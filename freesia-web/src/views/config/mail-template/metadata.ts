@@ -1,30 +1,38 @@
-import type { MailTemplateMetadata } from '@/api/mailTemplate'
+import {
+  previewMailTemplate,
+  type MailTemplateExample,
+  type MailTemplate,
+  type MailTemplateMetadata
+} from '@/api/mailTemplate'
+import { previewDocument, validateTemplate } from './template-content'
 
 export function createEmptyMailTemplateMetadata(): MailTemplateMetadata {
   return {
     sendTypes: [],
     templateTypes: [],
     variables: [],
-    validityMinutes: {},
+    languages: [],
     previewSample: {
       username: '',
       code: '',
       appName: '',
-      fromAddress: '',
-      toAddress: ''
+      validityMinutes: 0
     }
   }
 }
 
-export function buildPreviewVariables(
-  metadata: MailTemplateMetadata,
-  typeCode: string
-): Record<string, string> {
-  const sample = metadata.previewSample
-  return {
-    username: sample.username,
-    code: sample.code,
-    validityMinutes: String(metadata.validityMinutes[typeCode] ?? ''),
-    appName: sample.appName
-  }
+export interface DisplayExample {
+  subject: string
+  document: string
 }
+export async function prepareExample(input: MailTemplateExample): Promise<DisplayExample> {
+  validateTemplate(input)
+  const example = await previewMailTemplate(input)
+  return { subject: example.subject, document: previewDocument(example.html) }
+}
+
+/** A not-yet-saved copy has a source, but no database identity of its own. */
+export type EditorTemplate = Pick<
+  MailTemplate,
+  'name' | 'sendType' | 'language' | 'templateType' | 'subject' | 'remark' | 'enabled' | 'sort'
+> & { id: string | null; content: string }

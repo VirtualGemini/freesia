@@ -60,7 +60,7 @@ com.freesia.system/
 │   ├── api/
 │   └── internal/product/{controller,dto}
 ├── file/{api,internal}
-└── notification/{api,internal}
+└── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
 
 | 职责包 | 放置内容 |
@@ -76,7 +76,7 @@ com.freesia.system/
 
 认证请求与密码失败计数归 `auth`，Access／Refresh 生命周期、会话策略归 `session`，账号查询归 `account`，角色归 `role`，菜单导航归 `menu`，权限判定归 `authorization`；密码哈希、来源 IP／离线归属地和可用性分别归 `password`、`origin`、`availability`。审计按登录、操作等能力拆开，不能把所有审计写入和监听器混在 `login`。
 
-只为已有职责建包，不创建空目录、空 Service、占位 Mapper 或转发层。HTTP 直接调用所属 Query／用例即可，不添加仅转发调用的 Service。尚未实现的 file／notification 保持模块边界，不预建存储、模板等未来能力。
+只为已有职责建包，不创建空目录、空 Service、占位 Mapper 或转发层。HTTP 直接调用所属 Query／用例即可，不添加仅转发调用的 Service。尚未实现的 file 保持模块边界。notification 的发件配置、凭据、发送、传输、模板和记录分别由对应能力负责。跨模块使用 `notification :: api` 的 `MailSender`；全范围检查由 IAM 实现 framework 技术契约，提交不明审计只通过 `audit :: api` 的关联凭据核实。不得通过查询记录重放投递。
 
 同一模块内的不同能力可直接使用所需内部类型，保持依赖方向清晰；优先 package-private，确需跨包调用或框架要求时才使用 `public`。Java 的 `public` 不解除 Spring Modulith 的 `internal` 限制。禁止全局职责包、强制接口＋`Impl` 配对以及没有真实变化点的 Repository／Manager／Facade。调整包名时同步 import、Mapper 扫描与实际装配，执行 `mvn clean test`，避免旧字节码掩盖漏迁；`ModuleStructureTest` 同时约束能力优先布局、HTTP／查询／持久化职责归属和既有模块依赖。
 

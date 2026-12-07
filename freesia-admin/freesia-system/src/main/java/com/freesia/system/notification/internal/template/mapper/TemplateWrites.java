@@ -1,0 +1,34 @@
+package com.freesia.system.notification.internal.template.mapper;
+
+import com.freesia.system.notification.internal.template.dto.MailTemplate;
+import org.apache.ibatis.annotations.*;
+import java.util.UUID;
+
+/** Used only inside MailManagement's reauthorized write transaction (including the sibling switch and audit). */
+@Mapper
+public interface TemplateWrites {
+    @Select(value = """
+            INSERT INTO freesia.mail_template(name,purpose,language,subject,content,enabled,sort,remark)
+            VALUES(#{name},#{sendType},#{language},#{subject},#{content},(#{enabled}=1),#{sort},#{remark}) RETURNING id
+            """, affectData = true)
+    @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
+    UUID create(MailTemplate template);
+
+    @Update("""
+            UPDATE freesia.mail_template SET name=#{name},subject=#{subject},content=#{content},enabled=(#{enabled}=1),
+              sort=#{sort},remark=#{remark},updated_at=now() WHERE id=#{id} AND NOT deleted
+            """)
+    int change(MailTemplate template);
+
+    @Update("""
+            UPDATE freesia.mail_template SET enabled=false,updated_at=now()
+            WHERE purpose=#{purpose} AND language=#{language} AND enabled AND NOT deleted AND id IS DISTINCT FROM #{except}
+            """)
+    int disableSiblings(@Param("purpose") String purpose, @Param("language") String language, @Param("except") UUID except);
+
+    @Update("UPDATE freesia.mail_template SET enabled=#{enabled},updated_at=now() WHERE id=#{id} AND NOT deleted")
+    int setEnabled(@Param("id") UUID id, @Param("enabled") boolean enabled);
+
+    @Update("UPDATE freesia.mail_template SET deleted=true,enabled=false,updated_at=now() WHERE id=#{id} AND NOT deleted")
+    int delete(UUID id);
+}

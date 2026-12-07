@@ -38,11 +38,13 @@ services:
       retries: 20
 
   freesia-admin:
+    stop_grace_period: 45s # 邮件任务最多排空 30 秒，预留关闭进程时间
     build:
       context: ./freesia-admin # 多阶段构建，不依赖宿主机已有 target 产物
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE} # 默认 test，生产文件设为 prod
+      FREESIA_MAIL_OWNERDIRECTORY: /var/lib/freesia/mail-owner # 同一 Docker 主机的独占卷；不可复制、热替换或删除锁文件
       FREESIA_PORT: '8080' # 容器内固定端口，与代理及就绪探针一致，不发布到宿主机
       FREESIA_DB_URL: jdbc:postgresql://postgres:5432/${FREESIA_DB_NAME}
       FREESIA_DB_USERNAME: ${FREESIA_DB_USERNAME}
@@ -57,6 +59,9 @@ services:
         condition: service_healthy # 数据库接受连接后再启动 Flyway
       valkey:
         condition: service_healthy # Valkey 为启动硬依赖
+    volumes:
+      - mail-owner:/var/lib/freesia/mail-owner
+      - mail-keys:/run/secrets/freesia-mail:ro # 部署端提供的版本化 SMTP 密钥；空卷不生成密钥
     read_only: true # 应用日志输出至容器日志，仅 /tmp 可写
     tmpfs:
       - /tmp # JVM 和离线数据读取所需临时目录，容器删除后不保留
@@ -106,5 +111,7 @@ networks:
         - subnet: ${FREESIA_PROXY_SUBNET} # 独立代理网段，固定 IP 必须属于此网段
 
 volumes:
+  mail-owner: # 独立于数据库／密钥，记录实际进程独占的 OS 文件锁
+  mail-keys: # 仅部署者填入版本化配置文件，不与数据库同卷
   postgres-data:
   valkey-data:

@@ -5,7 +5,7 @@ spring:
   profiles:
     default: test
   messages:
-    basename: i18n/messages,i18n/iam/messages
+    basename: i18n/messages,i18n/iam/messages,i18n/notification/messages
     encoding: UTF-8
     fallback-to-system-locale: false
     use-code-as-default-message: false

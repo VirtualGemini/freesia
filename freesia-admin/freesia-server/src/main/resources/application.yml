@@ -2,13 +2,15 @@ server:
   port: ${FREESIA_PORT:8080}
   forward-headers-strategy: none # 由统一可信代理规则解析来源, 不让转发头直接覆盖直连地址
 spring:
+  config:
+    import: optional:configtree:/run/secrets/freesia-mail/ # 部署可挂载版本化密钥，无密钥时不阻止启动
   application:
     name: freesia-admin
   profiles:
     default: dev # 本地默认 dev
   # 国际化消息解析 用于错误等本地化文案
   messages:
-    basename: i18n/messages,i18n/iam/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
+    basename: i18n/messages,i18n/iam/messages,i18n/notification/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
     encoding: UTF-8
     fallback-to-system-locale: false # 不回退到宿主机语言 推荐保持 false 避免不同服务器产生不同文案
     use-code-as-default-message: false # 缺失翻译回退默认文案, 不向用户返回 key

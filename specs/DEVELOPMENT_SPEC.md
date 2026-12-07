@@ -55,7 +55,7 @@ com.freesia.system/
 │   ├── api/
 │   └── internal/product/{controller,dto}
 ├── file/{api,internal}
-└── notification/{api,internal}
+└── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
 
 | Responsibility package | Contents |
@@ -71,7 +71,7 @@ com.freesia.system/
 
 Authentication requests and password-failure counting belong to `auth`; Access/Refresh lifecycle and session policy to `session`; account queries to `account`; roles to `role`; menu navigation to `menu`; and permission decisions to `authorization`. Password hashing, source IP/offline location, and availability belong to `password`, `origin`, and `availability` respectively. Split auditing by capabilities such as login and operation; do not collect every audit write/listener under `login`.
 
-Create packages only for existing responsibilities, without empty directories, services, placeholder mappers or forwarding layers. HTTP handlers may call their query/use case directly rather than introducing a pass-through service. Unimplemented file/notification modules retain their module boundaries without speculative storage/template capabilities.
+Create packages only for existing responsibilities, without empty directories, services, placeholder mappers or forwarding layers. HTTP handlers may call their query/use case directly rather than introducing a pass-through service. The file module retains its boundary without speculative storage code. Notification owns configuration, credentials, delivery, transport, templates and records. Callers use `MailSender` from `notification :: api`; IAM implements the framework global-scope check. For uncertain audit commits notification verifies the correlated receipt through `audit :: api`; reading a record must never replay delivery.
 
 Capabilities within the same module may directly use necessary internal types while keeping dependencies clear. Prefer package-private visibility and use `public` only for cross-package calls or framework requirements. Java `public` does not bypass Spring Modulith's `internal` restrictions. Avoid global responsibility packages, mandatory interface/`Impl` pairs and Repository/Manager/Facade abstractions without a real variation point. Package moves must update imports, mapper scanning and actual assembly; run `mvn clean test` so stale bytecode cannot hide missed moves. `ModuleStructureTest` checks capability-first layout, HTTP/query/persistence ownership and existing module dependencies.
 

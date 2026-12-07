@@ -22,7 +22,7 @@ public class RecordOperationAudit {
 
     @EventListener
     public void operation(OperationAudit event) {
-        if (event.success()) {
+        if (event.success() || event.correlationId() != null) {
             if (!TransactionSynchronizationManager.isActualTransactionActive()) {
                 throw new IllegalStateException("Successful operation audit requires the business transaction");
             }

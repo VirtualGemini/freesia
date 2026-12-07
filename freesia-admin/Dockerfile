@@ -6,10 +6,12 @@ COPY . .
 RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests clean package
 
 FROM eclipse-temurin:25-jre-alpine
-RUN addgroup -S freesia && adduser -S -D -H -G freesia freesia
+RUN addgroup -S freesia && adduser -S -D -H -G freesia freesia \
+    && mkdir -p /var/lib/freesia/mail-owner && chown freesia:freesia /var/lib/freesia/mail-owner \
+    && chmod 0700 /var/lib/freesia/mail-owner
 WORKDIR /app
 COPY --from=build --chown=freesia:freesia /workspace/freesia-server/target/freesia-admin.jar ./freesia-admin.jar
 USER freesia
 EXPOSE 8080
 # 参数可由 compose run freesia-admin bootstrap-admin ... 追加，普通启动不自动创建账号。
-ENTRYPOINT ["java", "-jar", "/app/freesia-admin.jar"]
+ENTRYPOINT ["java", "--enable-native-access=ALL-UNNAMED", "-jar", "/app/freesia-admin.jar"]

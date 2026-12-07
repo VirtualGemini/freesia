@@ -320,6 +320,36 @@ UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE nam
 UPDATE freesia.sys_menu action SET parent_id=page.id FROM freesia.sys_menu page
 WHERE action.menu_type='button' AND action.parent_id IS NULL AND page.menu_type='menu'
   AND lower(page.name)=split_part(action.auth_mark,':',2);
+-- Mail configuration keeps the existing routes, with separate query, management and test permissions.
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
+    ('Config','menu','Configuration','/config','/index/index','ri:settings-3-line',70);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort FROM freesia.sys_menu root CROSS JOIN (VALUES
+    ('MailAccount','Mail accounts','mail-account','/config/mail-account',1),
+    ('EmailTemplate','Mail templates','mail-template','/config/mail-template',2),
+    ('MailRecord','Send records','mail-record','/config/mail-record',3)
+) AS page(name,title,path,component,sort) WHERE root.name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page JOIN (VALUES
+    ('MailAccount','MailAccountQuery','View sending accounts','system:mail-account:query',1),
+    ('MailAccount','MailAccountCreate','Create sending accounts','system:mail-account:create',2),
+    ('MailAccount','MailAccountUpdate','Edit sending accounts','system:mail-account:update',3),
+    ('MailAccount','MailAccountDelete','Delete sending accounts','system:mail-account:delete',4),
+    ('MailAccount','MailAccountEnable','Enable or disable sending accounts','system:mail-account:enable',5),
+    ('MailAccount','MailAccountTest','Test sending accounts','system:mail-account:test',6),
+    ('MailAccount','MailGroupQuery','View sending groups','system:mail-group:query',7),
+    ('MailAccount','MailGroupCreate','Create sending groups','system:mail-group:create',8),
+    ('MailAccount','MailGroupUpdate','Edit sending groups','system:mail-group:update',9),
+    ('MailAccount','MailGroupEnable','Enable or disable sending groups','system:mail-group:enable',17),
+    ('MailAccount','MailGroupDelete','Delete sending groups','system:mail-group:delete',10),
+    ('EmailTemplate','MailTemplateQuery','View mail templates','system:mail-template:query',11),
+    ('EmailTemplate','MailTemplateCreate','Create mail templates','system:mail-template:create',12),
+    ('EmailTemplate','MailTemplateUpdate','Edit mail templates','system:mail-template:update',13),
+    ('EmailTemplate','MailTemplateDelete','Delete mail templates','system:mail-template:delete',14),
+    ('EmailTemplate','MailTemplateEnable','Enable or disable mail templates','system:mail-template:enable',15),
+    ('MailRecord','MailRecordQuery','View send records','system:mail-record:query',16)
+) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
+
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
 WHERE role.role_code='R_SUPER';
@@ -384,6 +414,8 @@ CREATE TABLE freesia.sys_operation_log (
     result integer NOT NULL CHECK (result IN (0,1)),
     outcome_code varchar(80) NOT NULL,
     trace_id varchar(64),
+    source_ip varchar(45),
+    correlation_id uuid,
     occurred_at timestamptz NOT NULL
 );
 COMMENT ON TABLE freesia.sys_operation_log IS 'Administration audit snapshots; actor/target identifiers do not create cross-module foreign keys.';
@@ -401,3 +433,228 @@ COMMENT ON COLUMN freesia.sys_operation_log.occurred_at IS 'Actual operation ins
 CREATE UNIQUE INDEX uk_login_log_logout_session ON freesia.sys_login_log(session_id)
 WHERE event_type='LOGOUT' AND session_id IS NOT NULL;
 COMMENT ON INDEX freesia.uk_login_log_logout_session IS 'Allows at most one LOGOUT per non-null session_id, deduplicating logout audit retries.';
+
+COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS 'Trusted initiating client address; a system task does not store its server address.';
+COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS 'Optional business fact correlation, independent of reusable request traces.';
+
+CREATE TABLE freesia.mail_group (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(120) NOT NULL,
+    enabled boolean NOT NULL DEFAULT true,
+    sort integer NOT NULL DEFAULT 0,
+    remark varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_group IS 'Sending groups; disabling a group prevents normal delivery, not authorized tests.';
+COMMENT ON COLUMN freesia.mail_group.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_group.name IS 'Display name assigned by an administrator.';
+COMMENT ON COLUMN freesia.mail_group.enabled IS 'Whether this group participates in normal delivery.';
+COMMENT ON COLUMN freesia.mail_group.sort IS 'List order, lowest first.';
+COMMENT ON COLUMN freesia.mail_group.remark IS 'Optional administrative note; not used for delivery.';
+COMMENT ON COLUMN freesia.mail_group.created_at IS 'Creation instant, unchanged by later edits.';
+COMMENT ON COLUMN freesia.mail_group.updated_at IS 'Instant of the latest committed configuration change.';
+COMMENT ON COLUMN freesia.mail_group.deleted IS 'Soft deletion removes eligibility without erasing history.';
+
+CREATE TABLE freesia.mail_account (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    group_id uuid NOT NULL REFERENCES freesia.mail_group(id),
+    name varchar(120) NOT NULL,
+    username varchar(320) NOT NULL,
+    secret_cipher text NOT NULL,
+    secret_key_version varchar(80) NOT NULL,
+    from_address varchar(320) NOT NULL,
+    from_name varchar(120),
+    reply_to varchar(320),
+    host varchar(255) NOT NULL,
+    port integer NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    tls_mode varchar(20) NOT NULL CHECK (tls_mode IN ('TLS','STARTTLS')),
+    priority integer NOT NULL DEFAULT 100 CHECK (priority BETWEEN 0 AND 9999),
+    enabled boolean NOT NULL DEFAULT true,
+    remark varchar(500),
+    config_version bigint NOT NULL DEFAULT 1 CHECK (config_version > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_account IS 'SMTP sending configuration; encryption keys are supplied only by the deployment.';
+COMMENT ON COLUMN freesia.mail_account.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_account.group_id IS 'The one group to which this account belongs.';
+COMMENT ON COLUMN freesia.mail_account.name IS 'Display name assigned by an administrator.';
+COMMENT ON COLUMN freesia.mail_account.username IS 'TLS authentication username, not necessarily an email address.';
+COMMENT ON COLUMN freesia.mail_account.secret_cipher IS 'Authenticated ciphertext with its random nonce, never returned by queries.';
+COMMENT ON COLUMN freesia.mail_account.secret_key_version IS 'Deployment key version used to encrypt the credential.';
+COMMENT ON COLUMN freesia.mail_account.from_address IS 'Actual ASCII sender address.';
+COMMENT ON COLUMN freesia.mail_account.from_name IS 'Optional Unicode display name for the sender.';
+COMMENT ON COLUMN freesia.mail_account.reply_to IS 'Optional reply address, independent of the authentication identity.';
+COMMENT ON COLUMN freesia.mail_account.host IS 'SMTP host confirmed by the administrator.';
+COMMENT ON COLUMN freesia.mail_account.port IS 'Explicit SMTP TCP port; it does not determine the TLS mode.';
+COMMENT ON COLUMN freesia.mail_account.tls_mode IS 'Implicit TLS or mandatory STARTTLS, both with hostname checks.';
+COMMENT ON COLUMN freesia.mail_account.priority IS 'Failover priority: smaller first, creation order breaks ties.';
+COMMENT ON COLUMN freesia.mail_account.enabled IS 'Eligibility for ordinary delivery; an authorized test can select a disabled account.';
+COMMENT ON COLUMN freesia.mail_account.remark IS 'Optional administrative note; not used for delivery.';
+COMMENT ON COLUMN freesia.mail_account.config_version IS 'Effective configuration generation; fences late health results.';
+COMMENT ON COLUMN freesia.mail_account.created_at IS 'Creation instant, unchanged by later edits.';
+COMMENT ON COLUMN freesia.mail_account.updated_at IS 'Instant of the latest committed configuration change.';
+COMMENT ON COLUMN freesia.mail_account.deleted IS 'Soft deletion removes eligibility without erasing history.';
+
+CREATE TABLE freesia.mail_health (
+    account_id uuid PRIMARY KEY REFERENCES freesia.mail_account(id),
+    config_version bigint NOT NULL CHECK (config_version > 0),
+    epoch bigint NOT NULL DEFAULT 0,
+    fail_count integer NOT NULL DEFAULT 0 CHECK (fail_count >= 0),
+    avoid_until timestamptz,
+    trial_id uuid,
+    trial_owner varchar(100),
+    trial_started_at timestamptz,
+    CHECK ((trial_id IS NULL) = (trial_owner IS NULL) AND (trial_id IS NULL) = (trial_started_at IS NULL))
+);
+COMMENT ON TABLE freesia.mail_health IS 'Shared sending-account health; a TTL never releases an unfinished trial.';
+COMMENT ON COLUMN freesia.mail_health.account_id IS 'One persistent health row per sending account.';
+COMMENT ON COLUMN freesia.mail_health.config_version IS 'Current effective configuration generation.';
+COMMENT ON COLUMN freesia.mail_health.epoch IS 'Fences in-flight work from an earlier avoidance cycle.';
+COMMENT ON COLUMN freesia.mail_health.fail_count IS 'Consecutive confirmed account-specific failures.';
+COMMENT ON COLUMN freesia.mail_health.avoid_until IS 'Earliest eligible recovery trial; not proof an earlier trial ended.';
+COMMENT ON COLUMN freesia.mail_health.trial_id IS 'Current exclusive trial identity; null outside a recovery trial.';
+COMMENT ON COLUMN freesia.mail_health.trial_owner IS 'Instance owning the recovery trial; heartbeats do not release it.';
+COMMENT ON COLUMN freesia.mail_health.trial_started_at IS 'Start of the claim, not a lease deadline.';
+
+CREATE TABLE freesia.mail_template (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(120) NOT NULL,
+    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','REGISTER_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE')),
+    language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
+    subject varchar(500) NOT NULL,
+    content text NOT NULL,
+    enabled boolean NOT NULL DEFAULT false,
+    sort integer NOT NULL DEFAULT 0,
+    remark varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_template IS 'Custom purpose/language overrides; read-only built-ins are not rows in this table.';
+COMMENT ON COLUMN freesia.mail_template.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_template.name IS 'Display name assigned by an administrator.';
+COMMENT ON COLUMN freesia.mail_template.purpose IS 'Fixed template purpose; immutable after creation.';
+COMMENT ON COLUMN freesia.mail_template.language IS 'Recipient language explicitly selected by the caller.';
+COMMENT ON COLUMN freesia.mail_template.subject IS 'Subject template with allowed text placeholders, not a sent-message snapshot.';
+COMMENT ON COLUMN freesia.mail_template.content IS 'Validated saved template HTML, not the substituted body of a particular send.';
+COMMENT ON COLUMN freesia.mail_template.enabled IS 'Overrides the built-in for this purpose and language when enabled; initially off.';
+COMMENT ON COLUMN freesia.mail_template.sort IS 'List order, lowest first.';
+COMMENT ON COLUMN freesia.mail_template.remark IS 'Optional administrative note; not used for delivery.';
+COMMENT ON COLUMN freesia.mail_template.created_at IS 'Creation instant, unchanged by later edits.';
+COMMENT ON COLUMN freesia.mail_template.updated_at IS 'Instant of the latest committed configuration change.';
+COMMENT ON COLUMN freesia.mail_template.deleted IS 'Soft deletion removes eligibility without erasing history.';
+
+CREATE TABLE freesia.mail_message (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','REGISTER_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE','NOTIFICATION','ACCOUNT_TEST')),
+    language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    result varchar(40) NOT NULL,
+    acceptance varchar(30) NOT NULL,
+    record_confirmed boolean NOT NULL DEFAULT true,
+    execution_owner varchar(100),
+    attempt_count integer DEFAULT 0 CHECK (attempt_count >= 0)
+);
+COMMENT ON TABLE freesia.mail_message IS 'One safe summary per logical message; no content and no replay queue.';
+COMMENT ON COLUMN freesia.mail_message.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_message.purpose IS 'Purpose category at submission.';
+COMMENT ON COLUMN freesia.mail_message.language IS 'Recipient language explicitly selected by the caller.';
+COMMENT ON COLUMN freesia.mail_message.created_at IS 'Creation instant, unchanged by later edits.';
+COMMENT ON COLUMN freesia.mail_message.finished_at IS 'Completion instant when a reliable terminal outcome exists.';
+COMMENT ON COLUMN freesia.mail_message.result IS 'Known execution outcome or explicit uncertainty, not inbox delivery.';
+COMMENT ON COLUMN freesia.mail_message.acceptance IS 'Task acceptance independently of the SMTP outcome.';
+COMMENT ON COLUMN freesia.mail_message.record_confirmed IS 'Whether persistence of the reported outcome is confirmed.';
+COMMENT ON COLUMN freesia.mail_message.execution_owner IS 'Optional execution identity for positive OS exit evidence. Historical unknown owners remain null.';
+COMMENT ON COLUMN freesia.mail_message.attempt_count IS 'Actual attempt count, null if execution start is uncertain.';
+
+CREATE TABLE freesia.mail_target (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    message_id uuid NOT NULL REFERENCES freesia.mail_message(id),
+    display_code varchar(16) NOT NULL CHECK (display_code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$'),
+    role varchar(3) NOT NULL CHECK (role IN ('TO','CC','BCC')),
+    masked_address varchar(320) NOT NULL,
+    result varchar(40) NOT NULL DEFAULT 'NOT_ATTEMPTED',
+    UNIQUE (message_id,display_code)
+);
+COMMENT ON TABLE freesia.mail_target IS 'Masked targets of one message, without full addresses or a cross-message fingerprint.';
+COMMENT ON COLUMN freesia.mail_target.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_target.message_id IS 'The logical message owning this target.';
+COMMENT ON COLUMN freesia.mail_target.display_code IS 'Random message-local display code, stable across attempts.';
+COMMENT ON COLUMN freesia.mail_target.role IS 'Recipient role in the envelope: To, Cc or Bcc.';
+COMMENT ON COLUMN freesia.mail_target.masked_address IS 'Only first/last characters, underscore and lowercase domain are stored.';
+COMMENT ON COLUMN freesia.mail_target.result IS 'Latest reliable target outcome, or explicit uncertainty.';
+
+CREATE TABLE freesia.mail_attempt (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    message_id uuid NOT NULL REFERENCES freesia.mail_message(id),
+    account_id uuid,
+    account_name varchar(120),
+    config_version bigint,
+    health_epoch bigint,
+    trial_id uuid,
+    started_at timestamptz,
+    finished_at timestamptz,
+    result varchar(40) NOT NULL,
+    safe_reason varchar(40),
+    execution_owner varchar(100) NOT NULL
+);
+COMMENT ON TABLE freesia.mail_attempt IS 'Minimum pre-send fact and outcome of one attempt; preparation is not SMTP acceptance.';
+COMMENT ON COLUMN freesia.mail_attempt.id IS 'Entity identifier; PostgreSQL generates UUIDv7.';
+COMMENT ON COLUMN freesia.mail_attempt.message_id IS 'All attempts reference the same logical message.';
+COMMENT ON COLUMN freesia.mail_attempt.account_id IS 'Sending account identity snapshot, retained across deletion.';
+COMMENT ON COLUMN freesia.mail_attempt.account_name IS 'Display-name snapshot of the selected sending configuration.';
+COMMENT ON COLUMN freesia.mail_attempt.config_version IS 'Effective configuration generation observed when preparing the attempt.';
+COMMENT ON COLUMN freesia.mail_attempt.health_epoch IS 'Health generation observed when preparing the attempt.';
+COMMENT ON COLUMN freesia.mail_attempt.trial_id IS 'Recovery claim for this attempt; null for ordinary delivery.';
+COMMENT ON COLUMN freesia.mail_attempt.started_at IS 'Start time when known; nullable during preparation.';
+COMMENT ON COLUMN freesia.mail_attempt.finished_at IS 'Time a completed execution was observed.';
+COMMENT ON COLUMN freesia.mail_attempt.result IS 'Safe protocol outcome or explicit uncertainty, not a server response.';
+COMMENT ON COLUMN freesia.mail_attempt.safe_reason IS 'Optional stable reason without addresses or raw protocol text.';
+COMMENT ON COLUMN freesia.mail_attempt.execution_owner IS 'Instance owning execution; timeout is not evidence it exited.';
+
+CREATE TABLE freesia.mail_attempt_target (
+    attempt_id uuid NOT NULL REFERENCES freesia.mail_attempt(id),
+    target_id uuid NOT NULL REFERENCES freesia.mail_target(id),
+    result varchar(40) NOT NULL,
+    PRIMARY KEY (attempt_id,target_id)
+);
+COMMENT ON TABLE freesia.mail_attempt_target IS 'Per-target attempt facts: RCPT permission alone is not message acceptance.';
+COMMENT ON COLUMN freesia.mail_attempt_target.attempt_id IS 'Attempt to which this fact belongs.';
+COMMENT ON COLUMN freesia.mail_attempt_target.target_id IS 'Message-local target stable across attempts.';
+COMMENT ON COLUMN freesia.mail_attempt_target.result IS 'Reliably observed target stage or unknown outcome.';
+
+CREATE UNIQUE INDEX mail_group_name ON freesia.mail_group(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_group_name IS 'Active group names are unique.';
+
+CREATE UNIQUE INDEX mail_account_name ON freesia.mail_account(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_account_name IS 'Active sending account names are unique.';
+
+CREATE INDEX mail_account_order ON freesia.mail_account(priority,created_at,id) WHERE enabled AND NOT deleted;
+COMMENT ON INDEX freesia.mail_account_order IS 'Stable normal selection by priority and creation order.';
+
+CREATE UNIQUE INDEX mail_template_enabled ON freesia.mail_template(purpose,language) WHERE enabled AND NOT deleted;
+COMMENT ON INDEX freesia.mail_template_enabled IS 'At most one enabled custom override per purpose and language.';
+
+CREATE INDEX mail_message_order ON freesia.mail_message(created_at DESC,id DESC);
+COMMENT ON INDEX freesia.mail_message_order IS 'Stable message pagination by time and identity.';
+
+CREATE INDEX mail_attempt_message ON freesia.mail_attempt(message_id,id);
+COMMENT ON INDEX freesia.mail_attempt_message IS 'Read attempts for one logical message.';
+
+CREATE INDEX mail_attempt_sender ON freesia.mail_attempt(account_id,message_id);
+COMMENT ON INDEX freesia.mail_attempt_sender IS 'Filter summaries by participating sender.';
+
+CREATE UNIQUE INDEX operation_correlation_action ON freesia.sys_operation_log(correlation_id,action) WHERE correlation_id IS NOT NULL;
+COMMENT ON INDEX freesia.operation_correlation_action IS 'Deduplicates each correlated audit action independently.';
+
+CREATE UNIQUE INDEX mail_template_name ON freesia.mail_template(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_template_name IS 'Names of non-deleted custom templates are unique.';
+
+CREATE INDEX mail_message_open_owner ON freesia.mail_message(execution_owner COLLATE "C",id)
+WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT NULL;
+COMMENT ON INDEX freesia.mail_message_open_owner IS 'Find unfinished accepted work by local owner namespace and message without scanning completed history.';

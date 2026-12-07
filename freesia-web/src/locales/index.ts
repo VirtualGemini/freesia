@@ -29,6 +29,10 @@ import { StorageKeyManager } from '@/utils/storage/storage-key-manager'
 // 同步导入语言文件
 import enMessages from './langs/en.json'
 import zhMessages from './langs/zh.json'
+import enMail from '@/views/config/mail-account/locales/en.json'
+import enTemplate from '@/views/config/mail-template/locales/en.json'
+import zhMail from '@/views/config/mail-account/locales/zh.json'
+import zhTemplate from '@/views/config/mail-template/locales/zh.json'
 import { logger } from '@/utils/sys/logger'
 
 /**
@@ -40,8 +44,30 @@ const storageKeyManager = new StorageKeyManager()
  * 语言消息对象
  */
 const messages = {
-  [LanguageEnum.EN]: enMessages,
-  [LanguageEnum.ZH]: zhMessages
+  [LanguageEnum.EN]: {
+    ...enMessages,
+    mail: enMail.mail,
+    pages: {
+      ...enMessages.pages,
+      config: {
+        ...enMessages.pages.config,
+        mailTemplate: { ...enMessages.pages.config.mailTemplate, ...enTemplate }
+      }
+    },
+    menus: { ...enMessages.menus, ...enMail.menus }
+  },
+  [LanguageEnum.ZH]: {
+    ...zhMessages,
+    mail: zhMail.mail,
+    pages: {
+      ...zhMessages.pages,
+      config: {
+        ...zhMessages.pages.config,
+        mailTemplate: { ...zhMessages.pages.config.mailTemplate, ...zhTemplate }
+      }
+    },
+    menus: { ...zhMessages.menus, ...zhMail.menus }
+  }
 }
 
 /**

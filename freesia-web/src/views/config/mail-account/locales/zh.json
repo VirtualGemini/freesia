@@ -1,0 +1,97 @@
+{
+  "menus": {
+    "config": {
+      "title": "配置管理",
+      "mailAccount": "邮件配置",
+      "mailTemplate": "邮件模板",
+      "mailRecord": "发送记录"
+    }
+  },
+  "mail": {
+    "account": {
+      "fromHint": "实际发件邮箱，可与认证用户名不同",
+      "hostHint": "已知服务商可预填；其他域名请手动填写服务器地址。",
+      "hostPlaceholder": "请输入 SMTP 服务器地址",
+      "portHint": "请输入 1 至 65535 的整数端口。",
+      "tls": "连接即 TLS",
+      "starttls": "强制 STARTTLS",
+      "tlsHint": "必须使用一种加密方式。切换此项将同步切换另一项，不会降级为明文。",
+      "replyTo": "回复地址",
+      "priority": "优先级",
+      "priorityHint": "请输入 0 至 9999 的整数。数字越小越优先；相同值按创建先后选择。",
+      "failCount": "连续失败次数",
+      "nextRetry": "暂避截止时间",
+      "testOutcome": "{acceptance}；{result}。记录更新：{record}；试发结果审计：{audit}。",
+      "testUnconfirmed": "未取得可靠的试发结果，请核对发送记录。未自动重发。"
+    },
+    "health": { "NORMAL": "正常", "AVOIDED": "暂避中", "TRIAL": "恢复试用" },
+    "confirmed": "已确认",
+    "unconfirmed": "未确认",
+    "acceptance": { "ACCEPTED": "请求已受理", "NOT_ACCEPTED": "请求未受理" },
+    "result": {
+      "SMTP_ACCEPTED": "SMTP 已接收",
+      "NOT_ACCEPTED_TEMPORARY": "SMTP 明确未接收（临时）",
+      "NOT_ACCEPTED_PERMANENT": "SMTP 明确未接收（永久）",
+      "PARTIALLY_ACCEPTED": "SMTP 部分接收",
+      "ACCEPTANCE_UNKNOWN": "SMTP 接收结果不明",
+      "NOT_ATTEMPTED": "未尝试发送",
+      "EXECUTION_UNCONFIRMED": "执行状态未确认",
+      "INTERRUPTED": "执行已中断",
+      "QUEUED": "已排队，尚无发送结果"
+    },
+    "role": { "TO": "收件", "CC": "抄送", "BCC": "密送" },
+    "targetResult": {
+      "SMTP_ACCEPTED": "SMTP 已接收",
+      "NOT_ACCEPTED": "SMTP 明确未接收",
+      "RCPT_GRANTED": "收件地址获准（非正文接收）",
+      "RCPT_REJECTED": "收件地址被拒",
+      "NOT_ATTEMPTED": "未尝试",
+      "ACCEPTANCE_UNKNOWN": "接收结果不明"
+    },
+    "reason": {
+      "ACCEPTED": "SMTP 已接收",
+      "ACCOUNT_TEMPORARY": "发件账号临时故障",
+      "ACCOUNT_PERMANENT": "发件账号永久故障",
+      "ADDRESS_TEMPORARY": "收件地址临时拒绝",
+      "ADDRESS_PERMANENT": "收件地址永久拒绝",
+      "MESSAGE_REJECTED": "邮件被拒",
+      "TRANSPORT_UNKNOWN": "传输结果不明",
+      "RESOURCE_FAILURE": "资源不可用"
+    },
+    "purpose": {
+      "LOGIN_CODE": "邮箱验证码登录",
+      "LOGIN_MFA_CODE": "登录邮箱二次验证",
+      "REGISTER_CODE": "注册邮箱验证",
+      "PASSWORD_RESET_CODE": "找回密码验证",
+      "BIND_EMAIL_CODE": "首次安全邮箱绑定",
+      "REBIND_EMAIL_CODE": "换绑新邮箱验证",
+      "EMAIL_LOGIN_ENABLE_CODE": "已绑定安全邮箱额外验证",
+      "SENSITIVE_OPERATION_CODE": "敏感操作邮箱验证",
+      "EMAIL_CHANGED_NOTICE": "换绑成功安全通知",
+      "PASSWORD_CHANGED_NOTICE": "密码变更成功安全通知",
+      "NOTIFICATION": "普通通知",
+      "ACCOUNT_TEST": "指定账号试发"
+    },
+    "record": {
+      "id": "逻辑邮件 ID",
+      "timeRange": "创建时间",
+      "purpose": "用途",
+      "language": "邮件语言",
+      "createdAt": "创建时间",
+      "startedAt": "尝试开始时间",
+      "finishedAt": "结束时间",
+      "account": "发件账号",
+      "accountId": "发件账号 ID",
+      "accountHint": "选择当前页账号或输入账号 UUID",
+      "acceptance": "请求受理",
+      "result": "执行结果",
+      "recordConfirmed": "记录更新",
+      "attemptCount": "尝试次数",
+      "targets": "收件目标",
+      "attempts": "发送尝试",
+      "reason": "结果类别",
+      "detail": "发送记录详情",
+      "noAttempts": "没有已记录的发送尝试"
+    }
+  }
+}

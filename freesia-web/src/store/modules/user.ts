@@ -96,7 +96,10 @@ export const useAccountStore = defineStore(
       const current = info.value.accountId
       if (!current) return
       // Unknown legacy ownership is not a reason to expose another account's worktabs.
-      if (worktabOwnerId !== current) useWorktabStore().clearAll()
+      if (worktabOwnerId !== current) {
+        clearMailEditorDrafts()
+        useWorktabStore().clearAll()
+      }
       worktabOwnerId = current
       // Retain ownership across browser restart, not just explicit logout.
       localStorage.setItem(StorageConfig.LAST_USER_ID_KEY, current)
@@ -146,6 +149,7 @@ export const useAccountStore = defineStore(
       searchHistory.value = []
       clearSwrCache()
       sessionStorage.removeItem('iframeRoutes')
+      clearMailEditorDrafts()
       useMenuStore().setHomePath('')
       resetRouterState(0)
     }
@@ -269,5 +273,13 @@ export const useAccountStore = defineStore(
     }
   }
 )
+
+// Do not clear the whole tab: other application state has a separate lifetime.
+function clearMailEditorDrafts() {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const key = sessionStorage.key(i)
+    if (key?.startsWith('freesia:mail-template:')) sessionStorage.removeItem(key)
+  }
+}
 
 export const useUserStore = useAccountStore

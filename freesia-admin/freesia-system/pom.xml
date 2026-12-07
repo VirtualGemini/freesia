@@ -25,6 +25,23 @@
       <groupId>com.freesia</groupId>
       <artifactId>freesia-starter-data</artifactId>
     </dependency>
+    <!-- Dynamic account settings belong to notification, not Boot's single-mailbox autoconfiguration. -->
+    <dependency>
+      <groupId>jakarta.mail</groupId>
+      <artifactId>jakarta.mail-api</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.angus</groupId>
+      <artifactId>smtp</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-context-support</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+    </dependency>
     <!-- Password hashing only; Sa-Token remains the authentication infrastructure. -->
     <dependency>
       <groupId>org.springframework.security</groupId>
@@ -75,4 +92,13 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration><argLine>--enable-native-access=ALL-UNNAMED</argLine></configuration>
+      </plugin>
+    </plugins>
+  </build>
 </project>

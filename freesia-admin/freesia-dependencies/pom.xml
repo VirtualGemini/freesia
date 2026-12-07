@@ -15,6 +15,7 @@
     <sa-token.version>1.46.0</sa-token.version>
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
     <bouncycastle.version>1.87</bouncycastle.version>
+    <jsoup.version>1.24.1</jsoup.version>
     <ip2region.version>3.3.7</ip2region.version>
     <!-- Optional analytics drivers: versions are locked here, nothing depends on them by default. -->
     <duckdb.version>2.0.0.1</duckdb.version>
@@ -60,6 +61,11 @@
         <groupId>org.lionsoul</groupId>
         <artifactId>ip2region</artifactId>
         <version>${ip2region.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.jsoup</groupId>
+        <artifactId>jsoup</artifactId>
+        <version>${jsoup.version}</version>
       </dependency>
       <dependency>
         <groupId>org.duckdb</groupId>

@@ -1,0 +1,97 @@
+{
+  "menus": {
+    "config": {
+      "title": "Configuration",
+      "mailAccount": "Mail Accounts",
+      "mailTemplate": "Mail Templates",
+      "mailRecord": "Mail Records"
+    }
+  },
+  "mail": {
+    "account": {
+      "fromHint": "Sender address (may differ from the SMTP username)",
+      "hostHint": "Known providers can be prefilled. For other domains enter the server address manually.",
+      "hostPlaceholder": "Enter the SMTP server address",
+      "portHint": "Enter a port number from 1 to 65535.",
+      "tls": "TLS on connect",
+      "starttls": "Require STARTTLS",
+      "tlsHint": "Exactly one TLS mode is required. Changing either setting updates the other. Plaintext fallback is not supported.",
+      "replyTo": "Reply-To address",
+      "priority": "Priority",
+      "priorityHint": "Enter an integer from 0 to 9999. Lower numbers are tried first; ties use creation order.",
+      "failCount": "Consecutive failures",
+      "nextRetry": "Avoid until",
+      "testOutcome": "{acceptance}; {result}. Record update: {record}; test result audit: {audit}.",
+      "testUnconfirmed": "No reliable test result was received. Check the mail records. The test was not resent."
+    },
+    "health": { "NORMAL": "Normal", "AVOIDED": "Temporarily avoided", "TRIAL": "Recovery trial" },
+    "confirmed": "Confirmed",
+    "unconfirmed": "Unconfirmed",
+    "acceptance": { "ACCEPTED": "Request accepted", "NOT_ACCEPTED": "Request not accepted" },
+    "result": {
+      "SMTP_ACCEPTED": "Accepted by SMTP",
+      "NOT_ACCEPTED_TEMPORARY": "Not accepted by SMTP (temporary)",
+      "NOT_ACCEPTED_PERMANENT": "Not accepted by SMTP (permanent)",
+      "PARTIALLY_ACCEPTED": "Partially accepted by SMTP",
+      "ACCEPTANCE_UNKNOWN": "SMTP acceptance unknown",
+      "NOT_ATTEMPTED": "Not attempted",
+      "EXECUTION_UNCONFIRMED": "Execution unconfirmed",
+      "INTERRUPTED": "Execution interrupted",
+      "QUEUED": "Queued, no send result yet"
+    },
+    "role": { "TO": "To", "CC": "Cc", "BCC": "Bcc" },
+    "targetResult": {
+      "SMTP_ACCEPTED": "Accepted by SMTP",
+      "NOT_ACCEPTED": "Not accepted by SMTP",
+      "RCPT_GRANTED": "Recipient permitted (not message acceptance)",
+      "RCPT_REJECTED": "Recipient rejected",
+      "NOT_ATTEMPTED": "Not attempted",
+      "ACCEPTANCE_UNKNOWN": "Acceptance unknown"
+    },
+    "reason": {
+      "ACCEPTED": "Accepted by SMTP",
+      "ACCOUNT_TEMPORARY": "Temporary sender account failure",
+      "ACCOUNT_PERMANENT": "Permanent sender account failure",
+      "ADDRESS_TEMPORARY": "Temporary recipient rejection",
+      "ADDRESS_PERMANENT": "Permanent recipient rejection",
+      "MESSAGE_REJECTED": "Message rejected",
+      "TRANSPORT_UNKNOWN": "Transport result unknown",
+      "RESOURCE_FAILURE": "Resource unavailable"
+    },
+    "purpose": {
+      "LOGIN_CODE": "Email code sign-in",
+      "LOGIN_MFA_CODE": "Email sign-in verification",
+      "REGISTER_CODE": "Registration verification",
+      "PASSWORD_RESET_CODE": "Password recovery verification",
+      "BIND_EMAIL_CODE": "First security email binding",
+      "REBIND_EMAIL_CODE": "New security email verification",
+      "EMAIL_LOGIN_ENABLE_CODE": "Enable email sign-in",
+      "SENSITIVE_OPERATION_CODE": "Sensitive action verification",
+      "EMAIL_CHANGED_NOTICE": "Security email changed",
+      "PASSWORD_CHANGED_NOTICE": "Password changed",
+      "NOTIFICATION": "Notification",
+      "ACCOUNT_TEST": "Account test"
+    },
+    "record": {
+      "id": "Message ID",
+      "timeRange": "Created between",
+      "purpose": "Purpose",
+      "language": "Mail language",
+      "createdAt": "Created",
+      "startedAt": "Attempt started",
+      "finishedAt": "Finished",
+      "account": "Sender account",
+      "accountId": "Sender account ID",
+      "accountHint": "Select an account on this page or enter its UUID",
+      "acceptance": "Request acceptance",
+      "result": "Execution result",
+      "recordConfirmed": "Record update",
+      "attemptCount": "Attempts",
+      "targets": "Recipients",
+      "attempts": "Send attempts",
+      "reason": "Result category",
+      "detail": "Mail record details",
+      "noAttempts": "No send attempts recorded"
+    }
+  }
+}

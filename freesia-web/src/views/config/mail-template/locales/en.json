@@ -1,0 +1,16 @@
+{
+  "enabledHint": "Only one custom template can be enabled for each purpose and language. Enabling this template disables the previous override. Without an enabled override, the built-in template for the same language is used.",
+  "validation": {
+    "markup": "The HTML is malformed or contains an unsupported element. Edit the source; your input has not been replaced.",
+    "attribute": "The template contains an unsupported attribute. Remove event, redirect or resource-loading attributes and try again.",
+    "url": "A link or image address contains control characters or executable content. Edit the original address.",
+    "style": "An inline style is invalid or could load a resource. Use layout styles that do not need external resources.",
+    "variables": "Check the variable names, double braces and placement. Only variables allowed for this purpose may appear in the subject or body text.",
+    "subject": "Enter a nonblank subject of up to 500 characters, without line breaks or control characters.",
+    "body": "The body must contain readable content and fit within the template size limit.",
+    "codeBody": "The verification code and its validity in minutes must both appear in visible body text, not only in the subject, links, images or hidden content.",
+    "category": "Choose a supported template purpose and mail language (zh or en).",
+    "draft": "This tab could not read or save its template draft. Check the browser’s session storage. The draft has not overwritten the saved template.",
+    "layout": "Block editing cannot preserve this layout. The original source is intact; use the Source tab to edit it."
+  }
+}

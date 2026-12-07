@@ -1,0 +1,853 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { compileFunction } from 'node:vm'
+
+// Mount the actual, locally compiled SFCs; no Vite server, browser, or shared build output.
+const require = createRequire(import.meta.url)
+const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const win = new JSDOM('<main></main>', { url: 'https://app.invalid/', pretendToBeVisual: true })
+  .window
+for (const k of [
+  'window',
+  'document',
+  'Node',
+  'SVGElement',
+  'Element',
+  'HTMLElement',
+  'DOMParser',
+  'MutationObserver',
+  'sessionStorage',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame'
+])
+  Object.defineProperty(globalThis, k, { configurable: true, value: k === 'window' ? win : win[k] })
+const { computed, createApp, h, nextTick, onBeforeUnmount, reactive, ref } = require('vue')
+const { parse, compileScript } = require('@vue/compiler-sfc')
+const ts = require('typescript')
+const { tabDrafts } = require('../drafts.ts')
+const stubs = {}
+const buttons = (name, tag) => ({
+  name,
+  inheritAttrs: false,
+  setup(_, { attrs, slots }) {
+    return () => h(tag, { ...attrs }, [slots.default?.(), slots.left?.(), slots.footer?.()])
+  }
+})
+const button = buttons('ElButton', 'button'),
+  box = buttons('Box', 'div')
+const messages = []
+const identity = reactive({ account: 'test', session: 'tab', pending: false })
+const owner = () => ({ ...identity })
+const mockApi = {}
+const external = {
+  'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
+  'element-plus': {
+    ...require('element-plus'),
+    ElMessage: { success: (s) => messages.push(s), error: (s) => messages.push(s) }
+  },
+  '@/api/mailTemplate': mockApi,
+  '@/store/modules/user': {
+    useAccountStore: () => ({
+      get activeUserId() {
+        return identity.account
+      }
+    })
+  },
+  '@/utils/http/browser-session': {
+    browserSessionId: computed(() => (identity.pending ? '' : identity.session)),
+    isSessionLoggingOut: computed(() => identity.pending)
+  },
+  '../use-tab-drafts': {
+    useTabDrafts: () => {
+      const store = tabDrafts(sessionStorage, owner)
+      onBeforeUnmount(store.close)
+      return store
+    }
+  },
+  './use-tab-drafts': {
+    useTabDrafts: () => {
+      const store = tabDrafts(sessionStorage, owner)
+      onBeforeUnmount(store.close)
+      return store
+    }
+  },
+  '@/hooks/core/useAuth': {
+    useAuth: () => ({
+      hasAuth: (key) =>
+        key === 'system:mail-template:create' ||
+        (identity.account === 'query-owner' && key === 'system:mail-template:query')
+    })
+  },
+  'vue-router': {
+    useRoute: () => ({ query: {}, meta: {} }),
+    useRouter: () => ({ replace: () => {} })
+  },
+  '@/utils/http/error': { HttpError: class extends Error {} },
+  '@/hooks/core/useTable': {
+    useTable: ({ core }) => {
+      if (identity.account !== 'query-owner' && core.immediate !== false)
+        throw Error('create-only issued a list query')
+      return {
+        data: ref([]),
+        pagination: {},
+        columns: [],
+        columnChecks: ref([]),
+        clearData: () => {},
+        cancelRequest: () => {},
+        refreshData: () => {
+          throw Error('unexpected query')
+        }
+      }
+    }
+  },
+  '@vueuse/core': { useWindowSize: () => ({ width: ref(1100) }) }
+}
+function load(file) {
+  const url = new URL(file, import.meta.url),
+    r = createRequire(url)
+  const text = readFileSync(url, 'utf8')
+  const code = file.endsWith('.vue')
+    ? compileScript(parse(text, { filename: url.pathname }).descriptor, {
+        id: 'test-mail-template',
+        inlineTemplate: true
+      }).content
+    : text
+  const { outputText } = ts.transpileModule(code, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true
+    }
+  })
+  const exports = {}
+  compileFunction(outputText, ['require', 'exports'], { filename: url.pathname })(
+    (k) => (k in external ? external[k] : k in stubs ? stubs[k] : k.endsWith('.vue') ? box : r(k)),
+    exports
+  )
+  return exports
+}
+const metadata = {
+  sendTypes: ['EMAIL_CHANGED_NOTICE'],
+  languages: ['zh', 'en'],
+  templateTypes: ['CUSTOM', 'SYSTEM'],
+  variables: ['username', 'appName'],
+  previewSample: { username: 'Guest', appName: 'Mail', code: '001234', validityMinutes: 7 }
+}
+stubs['../metadata'] = stubs['./metadata'] = load('../metadata.ts')
+external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-drafts.ts')
+const Editor = load('../components/MailEditor.vue').default
+stubs['./components/MailEditor.vue'] = Editor
+const Page = load('../MailTemplatePage.vue').default
+stubs['./MailTemplatePage.vue'] = Page
+const RoutePage = load('../index.vue').default
+const flush = async () => {
+  await new Promise((ok) => setTimeout(ok, 0))
+  await nextTick()
+}
+const mount = (component, props, components = {}) => {
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp(component, props)
+  app.config.warnHandler = () => {}
+  for (const name of [
+    'ElButton',
+    'ElForm',
+    'ElFormItem',
+    'ElSelect',
+    'ElOption',
+    'ElSpace',
+    'ElCard',
+    'ElRow',
+    'ElCol',
+    'ElSwitch',
+    'ElInput',
+    'ElDialog',
+    'FreesiaSearchBar',
+    'FreesiaTableHeader',
+    'FreesiaTable'
+  ])
+    app.component(name, components[name] || (name === 'ElButton' ? button : box))
+  app.directive('ripple', {})
+  app.directive('loading', {})
+  app.mount(root)
+  return {
+    root,
+    close() {
+      app.unmount()
+      root.remove()
+    }
+  }
+}
+const click = (root, key) => {
+  const el = [...root.querySelectorAll('button')].find((b) => b.textContent.trim().endsWith(key))
+  assert.ok(el, key)
+  el.click()
+}
+
+test('create-only opens from the matching built-in with no list or direct-id request', async () => {
+  const calls = []
+  mockApi.fetchMailTemplateMetadata = async () => metadata
+  mockApi.fetchBuiltinTemplate = async (p, l) => {
+    calls.push([p, l])
+    return {
+      templateType: 'SYSTEM',
+      language: l,
+      sendType: p,
+      subject: 'Builtin',
+      content: '<p>notice</p>'
+    }
+  }
+  const page = mount(Page, {})
+  try {
+    await flush()
+    click(page.root, 'mailTemplate.actions.add')
+    await flush()
+    assert.deepEqual(calls, [['EMAIL_CHANGED_NOTICE', 'zh']])
+    assert.equal(page.root.querySelector('div.mail-template-form') !== null, true)
+  } finally {
+    page.close()
+  }
+})
+
+test('an owner or session boundary clears the mounted page editor and rejects late source results', async () => {
+  for (const boundary of ['account', 'session']) {
+    sessionStorage.clear()
+    identity.account = 'query-owner'
+    identity.session = 'old-session'
+    tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
+    let resolveSource
+    let slow = false
+    mockApi.fetchMailTemplateMetadata = async () => metadata
+    mockApi.fetchMailTemplateGet = async () => {
+      if (slow) return new Promise((resolve) => (resolveSource = resolve))
+      return {
+        id: 'private-template',
+        name: 'Private owner-only template',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: 'CUSTOM',
+        subject: 'Private subject',
+        content: '<p>Private old-account draft</p>'
+      }
+    }
+    const page = mount(Page, {})
+    try {
+      await flush()
+      await flush()
+      await new Promise((resolve) =>
+        win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+      )
+      page.root
+        .querySelector('.slide-left-leave-active')
+        ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
+      await flush()
+      assert.match(page.root.textContent, /Private old-account draft/)
+      identity[boundary] = 'different'
+      await flush()
+      assert.equal(page.root.querySelector('.mail-editor'), null)
+      assert.doesNotMatch(page.root.textContent, /Private old-account|Private subject/)
+    } finally {
+      page.close()
+    }
+
+    sessionStorage.clear()
+    identity.account = 'query-owner'
+    identity.session = 'old-session'
+    tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
+    slow = true
+    const pending = mount(Page, {})
+    try {
+      await flush()
+      assert.ok(resolveSource)
+      identity[boundary] = 'different'
+      await flush()
+      resolveSource({
+        id: 'private-template',
+        name: 'Late private template',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: 'CUSTOM',
+        subject: 'Late private subject',
+        content: '<p>Late private content</p>'
+      })
+      await flush()
+      assert.equal(pending.root.querySelector('.mail-editor'), null)
+      assert.doesNotMatch(pending.root.textContent, /Late private/)
+    } finally {
+      pending.close()
+      identity.account = 'test'
+      identity.session = 'tab'
+    }
+  }
+})
+
+test('the cached route remounts a clean page for a returning authorized owner without a reload', async () => {
+  sessionStorage.clear()
+  identity.account = 'query-owner'
+  identity.session = 'first-login'
+  tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
+  mockApi.fetchMailTemplateMetadata = async () => metadata
+  mockApi.fetchMailTemplateGet = async () => ({
+    id: 'private-template',
+    name: 'Private owner-only template',
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    templateType: 'CUSTOM',
+    subject: 'Notice',
+    content: '<p>Private owner-only content</p>'
+  })
+  const page = mount(RoutePage, {})
+  try {
+    await flush()
+    await new Promise((resolve) =>
+      win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+    )
+    page.root
+      .querySelector('.slide-left-leave-active')
+      ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
+    await flush()
+    assert.match(page.root.textContent, /Private owner-only content/)
+    identity.account = ''
+    identity.session = ''
+    await flush()
+    assert.equal(page.root.querySelector('.mail-template-page'), null)
+    identity.account = 'other-account'
+    identity.session = 'other-login'
+    await flush()
+    assert.doesNotMatch(page.root.textContent, /Private owner-only/)
+    assert.ok(page.root.querySelector('.mail-template-page'))
+    identity.account = 'query-owner'
+    identity.session = 'new-login'
+    await flush()
+    assert.ok(page.root.querySelector('.mail-template-page'))
+    assert.doesNotMatch(page.root.textContent, /Private owner-only/)
+    click(page.root, 'mailTemplate.actions.add')
+    await flush()
+    assert.ok(page.root.querySelector('.mail-template-form'))
+  } finally {
+    page.close()
+    identity.account = 'test'
+    identity.session = 'tab'
+  }
+})
+
+test('an unsuccessful pending logout keeps the same editor and dirty input without refetching', async () => {
+  sessionStorage.clear()
+  identity.account = 'query-owner'
+  identity.session = 'same-login'
+  identity.pending = false
+  tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
+  let metadataCalls = 0
+  let detailCalls = 0
+  mockApi.fetchMailTemplateMetadata = async () => {
+    metadataCalls++
+    if (metadataCalls > 1) throw Error('network remains unavailable')
+    return metadata
+  }
+  mockApi.fetchMailTemplateGet = async () => {
+    detailCalls++
+    if (detailCalls > 1) throw Error('network remains unavailable')
+    return {
+      id: 'private-template',
+      name: 'Pending logout',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: '<p>Original</p>'
+    }
+  }
+  const page = mount(RoutePage, {})
+  try {
+    await flush()
+    await new Promise((resolve) =>
+      win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+    )
+    page.root
+      .querySelector('.slide-left-leave-active')
+      ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
+    await flush()
+    const editor = page.root.querySelector('.mail-editor')
+    const source = page.root.querySelector('.mail-editor__source-textarea')
+    assert.ok(editor)
+    source.value = '<form>Unsaved input must survive</form>'
+    source.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    identity.pending = true
+    await flush()
+    assert.equal(page.root.querySelector('.mail-editor'), editor)
+    assert.equal(page.root.querySelector('.mail-template-page').style.display, 'none')
+    identity.pending = false
+    await flush()
+    assert.equal(page.root.querySelector('.mail-editor'), editor)
+    assert.equal(page.root.querySelector('.mail-editor__source-textarea'), source)
+    assert.equal(source.value, '<form>Unsaved input must survive</form>')
+    assert.equal(metadataCalls, 1)
+    assert.equal(detailCalls, 1)
+  } finally {
+    page.close()
+    identity.account = 'test'
+    identity.session = 'tab'
+    identity.pending = false
+  }
+})
+
+test('copy: invalid source and a failed create retain input across remount; confirmed create then updates the new ID without losing a later edit', async () => {
+  sessionStorage.clear()
+  const calls = []
+  let release
+  let attempt = 0
+  mockApi.fetchMailTemplateCreate = async (d) => {
+    calls.push(['create', d])
+    if (!attempt++) throw Error('unavailable')
+    return new Promise((ok) => {
+      release = ok
+    })
+  }
+  mockApi.fetchMailTemplateUpdate = async (d) => {
+    calls.push(['update', d])
+    return true
+  }
+  const props = {
+    template: {
+      id: null,
+      sort: 1,
+      remark: '',
+      subject: 'Notice',
+      content: '<p>Original</p>',
+      name: 'Copy',
+      language: 'en',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      templateType: 'CUSTOM',
+      enabled: 0
+    },
+    metadata,
+    readOnly: false,
+    draftOrigin: 'copy',
+    sourceId: 'original'
+  }
+  let editor = mount(Editor, props)
+  const source = () => editor.root.querySelector('textarea.mail-editor__source-textarea')
+  const edit = async (value) => {
+    source().value = value
+    source().dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+  }
+  try {
+    await edit('<form>not a template</form>')
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 0)
+    assert.equal(source().value, '<form>not a template</form>')
+    const html =
+      '<main style="width:73%"><img src="/original-img" width="71" height="28"><p>Body</p></main>'
+    await edit(html)
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(source().value, html)
+    editor.close()
+    editor = mount(Editor, props)
+    await flush()
+    assert.equal(source().value, html)
+    const inputNode = source()
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 2)
+    const later = html.replace('Body', 'Later edit')
+    await edit(later)
+    release('new-uuid')
+    await flush()
+    assert.equal(source(), inputNode)
+    assert.equal(source().value, later)
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(
+      calls.map((x) => x[0]),
+      ['create', 'create', 'update']
+    )
+    assert.equal(calls[0][1].id, undefined)
+    assert.equal(calls[0][1].enabled, 0)
+    assert.equal(calls[0][1].content, html)
+    assert.equal(calls[2][1].id, 'new-uuid')
+    assert.equal(calls[2][1].content, later)
+  } finally {
+    editor.close()
+  }
+})
+
+test('restored canvas blocks never expose template resources or navigation, including forged originals', async () => {
+  sessionStorage.clear()
+  const { createBlock } = require('../editor-constants.ts')
+  const source = '<p>Saved body</p>'
+  const blocks = [
+    ['image', { src: '/same-origin-image', width: '239', height: '67' }],
+    ['button', { href: '/same-origin-button', content: 'Button' }],
+    ['link', { href: 'https://example.invalid/destination', content: 'Link' }],
+    ['markdown', { content: '![Image](/markdown-image) [Read](/markdown-target)' }],
+    [
+      'source',
+      {
+        content:
+          '<p style="font-family:RemoteReference,serif"><a href="/nested-target" download target="_blank"><img src="/nested-image" width="31" height="22"></a>Nested</p>'
+      }
+    ],
+    ['text', { content: 'Unsafe', color: 'red;background:url(/style-image)' }]
+  ].map(([type, props]) => ({
+    ...createBlock(type),
+    props: { ...createBlock(type).props, ...props },
+    original: { html: '<img src="/forged-original">', props: '{}' }
+  }))
+  tabDrafts(sessionStorage, owner).write('editor', 'saved', {
+    subject: 'Draft',
+    blocks,
+    applied: { html: source, model: '' },
+    sourceDraft: '<iframe src="/source-draft"></iframe>',
+    sourceDirty: true
+  })
+  const editor = mount(Editor, {
+    template: {
+      id: 'saved',
+      name: 'Notice',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: source
+    },
+    sourceId: '',
+    draftOrigin: 'create',
+    metadata,
+    readOnly: false
+  })
+  try {
+    await flush()
+    const canvas = editor.root.querySelector('.mail-editor__mail-body')
+    assert.doesNotMatch(
+      canvas.innerHTML,
+      /same-origin|example\.invalid|markdown-image|markdown-target|nested-target|nested-image|style-image|forged-original|RemoteReference/
+    )
+    assert.equal(canvas.querySelector('a[href],[download],[target],iframe,link,style'), null)
+    for (const img of canvas.querySelectorAll('img')) assert.match(img.src, /^data:image\/gif;/)
+    assert.equal(canvas.querySelector('img').style.width, '239px')
+    assert.equal(canvas.querySelector('img').style.height, '67px')
+    assert.match(canvas.textContent, /validation\.style/)
+    assert.equal(
+      editor.root.querySelector('.mail-editor__source-textarea').value,
+      '<iframe src="/source-draft"></iframe>'
+    )
+  } finally {
+    editor.close()
+  }
+})
+
+test('list and editor preview use the same isolated document and reject unsafe samples before mounting', async () => {
+  const { prepareExample } = stubs['../metadata']
+  const input = {
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    subject: 'Notice',
+    content: '<p>Original</p>'
+  }
+  const response =
+    '<p><a href="/preview-target" target="_blank"><img src="/preview-image" width="42" height="23"></a>Sample</p>'
+  mockApi.previewMailTemplate = async () => ({ subject: 'Sample subject', html: response })
+  const example = await prepareExample(input)
+  const Preview = load('../components/MailPreviewDialog.vue').default
+  const preview = mount(Preview, { visible: true, metadata, example })
+  try {
+    await flush()
+    const frame = preview.root.querySelector('iframe')
+    assert.ok(frame)
+    assert.equal(frame.getAttribute('sandbox'), '')
+    assert.equal(frame.getAttribute('referrerpolicy'), 'no-referrer')
+    assert.doesNotMatch(frame.srcdoc, /preview-target|preview-image|href=|target=/)
+    assert.match(frame.srcdoc, /default-src 'none'/)
+    assert.match(frame.srcdoc, /width:42px;height:23px/)
+    mockApi.previewMailTemplate = async () => ({ subject: 'Bad', html: '<iframe src="/bad">' })
+    await assert.rejects(() => prepareExample(input), { message: 'markup' })
+  } finally {
+    preview.close()
+  }
+})
+
+test('editing an authored paragraph through the property input saves its original layout', async () => {
+  sessionStorage.clear()
+  const calls = []
+  mockApi.fetchMailTemplateUpdate = async (data) => calls.push(data)
+  const input = {
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup:
+      (props, { emit }) =>
+      () =>
+        h('textarea', {
+          value: props.modelValue,
+          onInput: (event) => emit('update:modelValue', event.target.value)
+        })
+  }
+  const source =
+    '<main style="width:73%"><h2>Heading</h2><p dir="rtl" style="padding:7px;line-height:31px">Before</p></main>'
+  const editor = mount(
+    Editor,
+    {
+      template: {
+        id: 'styled',
+        name: 'Styled notice',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: 'CUSTOM',
+        subject: 'Notice',
+        content: source
+      },
+      sourceId: '',
+      draftOrigin: 'create',
+      metadata,
+      readOnly: false
+    },
+    { ElInput: input }
+  )
+  try {
+    await flush()
+    editor.root.querySelectorAll('.mail-editor__node')[1].click()
+    await flush()
+    const field = editor.root.querySelector('.mail-editor__field textarea')
+    assert.ok(field)
+    field.value = 'After'
+    field.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].content, source.replace('Before', 'After'))
+  } finally {
+    editor.close()
+  }
+})
+
+test('the actual canvas keeps inherited preformatted whitespace and adjacent inline content together', async () => {
+  sessionStorage.clear()
+  const source =
+    '<div style="white-space:pre"><p>Alpha  Beta&nbsp;Gamma\n\tDelta</p><span>Inline</span> <span>Gap</span><img src="/never-load" width="120" height="60"></div>'
+  const editor = mount(Editor, {
+    template: {
+      id: 'preformatted-canvas',
+      name: 'Preformatted',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: source
+    },
+    sourceId: '',
+    draftOrigin: 'create',
+    metadata,
+    readOnly: false
+  })
+  try {
+    await flush()
+    const canvas = editor.root.querySelector('.mail-editor__mail-body')
+    const paragraph = [...canvas.querySelectorAll('p')].find((el) =>
+      el.textContent.includes('Alpha')
+    )
+    assert.ok(paragraph)
+    assert.equal(paragraph.textContent, 'Alpha  Beta\u00a0Gamma\n\tDelta')
+    const context = paragraph.closest('[style*="white-space"]')
+    assert.ok(context, 'the canvas must retain the inherited white-space context')
+    assert.equal(context.style.whiteSpace, 'pre')
+    const inline = [...canvas.querySelectorAll('span')].find((el) => el.textContent === 'Inline')
+    assert.ok(inline)
+    assert.equal(inline.nextSibling.textContent, ' ')
+    assert.equal(inline.nextElementSibling.textContent, 'Gap')
+    assert.equal(inline.parentElement, paragraph.parentElement)
+    assert.equal(canvas.querySelector('[src],[href],[target],[download]'), null)
+    const image = canvas.querySelector('[role="img"]')
+    assert.equal(image.style.width, '120px')
+    assert.equal(image.style.height, '60px')
+  } finally {
+    editor.close()
+  }
+})
+
+test('the canvas displays the authored paragraph style instead of palette defaults', async () => {
+  sessionStorage.clear()
+  const editor = mount(Editor, {
+    template: {
+      id: 'authored-canvas',
+      name: 'Authored',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: '<p style="font-size:27px;padding:7px">Alpha Beta</p>'
+    },
+    sourceId: '',
+    draftOrigin: 'create',
+    metadata,
+    readOnly: false
+  })
+  try {
+    await flush()
+    const paragraph = editor.root.querySelector('.mail-editor__mail-body p')
+    assert.equal(paragraph.style.fontSize, '27px')
+    assert.equal(paragraph.style.padding, '7px')
+    assert.equal(paragraph.textContent, 'Alpha Beta')
+  } finally {
+    editor.close()
+  }
+})
+
+test('the actual canvas does not split inline siblings or adjacent text into separate blocks', async () => {
+  for (const source of [
+    '<span>Inline</span> <span>Gap</span>',
+    'Before <span>Inline</span> After'
+  ]) {
+    sessionStorage.clear()
+    const editor = mount(Editor, {
+      template: {
+        id: 'inline-canvas',
+        name: 'Inline',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: 'CUSTOM',
+        subject: 'Notice',
+        content: source
+      },
+      sourceId: '',
+      draftOrigin: 'create',
+      metadata,
+      readOnly: false
+    })
+    try {
+      await flush()
+      const canvas = editor.root.querySelector('.mail-editor__mail-body')
+      assert.equal(canvas.querySelectorAll('.mail-editor__node').length, 1)
+      const inline = [...canvas.querySelectorAll('span')].find((el) => el.textContent === 'Inline')
+      assert.ok(inline)
+      assert.equal(
+        inline.parentElement.textContent,
+        source.startsWith('Before') ? 'Before Inline After' : 'Inline Gap'
+      )
+    } finally {
+      editor.close()
+    }
+  }
+})
+
+test('refresh reparses an unchanged legacy canvas model without discarding a dirty source draft', async () => {
+  sessionStorage.clear()
+  const { createBlock } = require('../editor-constants.ts')
+  const html = '<div style="white-space:pre"><span>Inline</span> <span>Gap</span></div>'
+  const blocks = ['Inline', 'Gap'].map((content) => ({
+    ...createBlock('text'),
+    props: { content }
+  }))
+  const model = JSON.stringify(
+    blocks.map(({ type, props, original }) => ({ type, props, original }))
+  )
+  tabDrafts(sessionStorage, owner).write('editor', 'legacy', {
+    subject: 'Notice',
+    blocks,
+    applied: { html, model },
+    sourceDraft: '<form>Keep rejected source exactly</form>',
+    sourceDirty: true
+  })
+  const editor = mount(Editor, {
+    template: {
+      id: 'legacy',
+      name: 'Legacy',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: '<p>Saved body</p>'
+    },
+    sourceId: '',
+    draftOrigin: 'create',
+    metadata,
+    readOnly: false
+  })
+  try {
+    await flush()
+    const canvas = editor.root.querySelector('.mail-editor__mail-body')
+    assert.equal(canvas.querySelectorAll('.mail-editor__node').length, 1)
+    assert.equal(canvas.querySelector('[style*="white-space"]').style.whiteSpace, 'pre')
+    assert.match(canvas.textContent, /Inline Gap/)
+    assert.equal(
+      editor.root.querySelector('.mail-editor__source-textarea').value,
+      '<form>Keep rejected source exactly</form>'
+    )
+  } finally {
+    editor.close()
+  }
+})
+
+test('list property edits preserve visible numbering and styles through the save request; structural edits keep input and do not submit', async () => {
+  sessionStorage.clear()
+  const calls = []
+  mockApi.fetchMailTemplateUpdate = async (data) => calls.push(data)
+  const input = {
+    props: ['modelValue'],
+    emits: ['update:modelValue'],
+    setup:
+      (props, { emit }) =>
+      () =>
+        h('textarea', {
+          value: props.modelValue,
+          onInput: (event) => emit('update:modelValue', event.target.value)
+        })
+  }
+  const source = '<ol start="5" style="padding:7px"><li style="margin:3px">Alpha</li></ol>'
+  const editor = mount(
+    Editor,
+    {
+      template: {
+        id: 'list',
+        name: 'List notice',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: 'CUSTOM',
+        subject: 'Notice',
+        content: source
+      },
+      sourceId: '',
+      draftOrigin: 'create',
+      metadata,
+      readOnly: false
+    },
+    { ElInput: input }
+  )
+  try {
+    await flush()
+    const list = () => editor.root.querySelector('.mail-editor__mail-body ol')
+    assert.equal(list().getAttribute('start'), '5')
+    assert.equal(list().style.padding, '7px')
+    editor.root.querySelector('.mail-editor__node').click()
+    await flush()
+    const field = editor.root.querySelector('.mail-editor__field textarea')
+    assert.equal(field.value, '5. Alpha')
+    field.value = '5. Revised'
+    field.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    assert.equal(list().getAttribute('start'), '5')
+    assert.equal(list().querySelector('li').style.margin, '3px')
+    assert.equal(list().textContent, 'Revised')
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].content, source.replace('Alpha', 'Revised'))
+    field.value = '- Revised'
+    field.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(field.value, '- Revised')
+    assert.match(editor.root.textContent, /validation\.layout/)
+  } finally {
+    editor.close()
+  }
+})

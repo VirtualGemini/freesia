@@ -1,0 +1,72 @@
+package com.freesia.system.notification.internal.template.controller;
+
+import com.freesia.common.result.R;
+import com.freesia.framework.security.RequireAuthenticated;
+import com.freesia.system.notification.api.MailPurpose;
+import com.freesia.system.notification.internal.management.service.MailManagement;
+import com.freesia.system.notification.internal.template.dto.*;
+import com.freesia.system.notification.internal.template.query.TemplateQueries;
+import com.freesia.system.notification.internal.template.service.*;
+import org.slf4j.MDC;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/mail-template")
+@RequireAuthenticated
+class MailTemplateController {
+    // Sample metadata/preview are used by viewers and both editors. Only the create form loads a starting definition.
+    private static final List<String> SAMPLE_ACCESS = List.of(ManageTemplates.QUERY, ManageTemplates.CREATE, ManageTemplates.UPDATE);
+    private static final List<String> BUILTIN_ACCESS = List.of(ManageTemplates.QUERY, ManageTemplates.CREATE);
+    private final MailManagement management;
+    private final ManageTemplates commands;
+    private final TemplateQueries queries;
+    private final BuiltinTemplates builtins;
+    MailTemplateController(MailManagement management, ManageTemplates commands, TemplateQueries queries, BuiltinTemplates builtins) {
+        this.management = management; this.commands = commands; this.queries = queries; this.builtins = builtins;
+    }
+    @GetMapping("/page")
+    R<Page> page(@RequestHeader("Authorization") String token, @ModelAttribute TemplateFilter filter) {
+        return R.ok(management.read(management.actor(token), ManageTemplates.QUERY, () -> queries.page(filter)));
+    }
+    @GetMapping("/get")
+    R<MailTemplate> get(@RequestHeader("Authorization") String token, @RequestParam UUID id) {
+        return R.ok(management.read(management.actor(token), ManageTemplates.QUERY, () -> queries.get(id)));
+    }
+    @GetMapping("/metadata")
+    R<Metadata> metadata(@RequestHeader("Authorization") String token) {
+        return R.ok(management.readAny(management.actor(token), SAMPLE_ACCESS, MailTemplates::metadata));
+    }
+    @GetMapping("/builtin")
+    R<MailTemplate> builtin(@RequestHeader("Authorization") String token, @RequestParam String sendType, @RequestParam String language) {
+        return R.ok(management.readAny(management.actor(token), BUILTIN_ACCESS, () -> builtins.get(MailPurpose.require(sendType), language)));
+    }
+    record Preview(String sendType, String language, String subject, String content) {}
+    @PostMapping("/preview")
+    R<RenderedMail> preview(@RequestHeader("Authorization") String token, @RequestBody Preview input) {
+        return R.ok(management.readAny(management.actor(token), SAMPLE_ACCESS,
+                () -> MailTemplates.preview(MailPurpose.require(input.sendType()), input.language(), input.subject(), input.content())));
+    }
+    @PostMapping("/create")
+    R<UUID> create(@RequestHeader("Authorization") String token, @RequestBody TemplateInput input) {
+        return R.ok(commands.create(management.actor(token), input, MDC.get("traceId")));
+    }
+    @PutMapping("/update")
+    R<Boolean> update(@RequestHeader("Authorization") String token, @RequestBody TemplateInput input) {
+        return R.ok(commands.update(management.actor(token), input, MDC.get("traceId")));
+    }
+    @PutMapping("/update-enabled")
+    R<Boolean> enable(@RequestHeader("Authorization") String token, @RequestParam UUID id, @RequestParam int enabled) {
+        return R.ok(commands.enable(management.actor(token), id, enabled, MDC.get("traceId")));
+    }
+    @DeleteMapping("/delete")
+    R<Boolean> delete(@RequestHeader("Authorization") String token, @RequestParam UUID id) {
+        return R.ok(commands.delete(management.actor(token), List.of(id), MDC.get("traceId")));
+    }
+    @DeleteMapping("/delete-batch")
+    R<Boolean> deleteBatch(@RequestHeader("Authorization") String token, @RequestParam List<UUID> ids) {
+        return R.ok(commands.delete(management.actor(token), ids, MDC.get("traceId")));
+    }
+}
