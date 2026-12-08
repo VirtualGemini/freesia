@@ -56,30 +56,35 @@ export function fetchUpdateThirdPartyRegister(values: string[]) {
   })
 }
 
-/** 验证策略（按场景一行） */
+/** Password/MFA limits are always enforced; email-code exposes only its error ceiling. */
 export interface VerificationPolicyConfig {
   sceneKey: string
-  enabled: boolean
   maxAttempts: number
+  windowSeconds: number
   recoverySeconds: number
-  limitByAccount: boolean
-  limitByIp: boolean
+  version: number
 }
-
-/** 单场景可更新字段 */
-export type VerificationSceneUpdate = Omit<VerificationPolicyConfig, 'sceneKey'>
-
-/** 获取验证设置（所有场景策略） */
+export type VerificationSceneUpdate = Pick<
+  VerificationPolicyConfig,
+  'maxAttempts' | 'windowSeconds' | 'recoverySeconds'
+>
+export interface VerificationIpPolicy {
+  maxRequests: number | null
+  windowSeconds: number
+  version?: number
+}
 export function fetchGetVerificationSettings() {
-  return request.get<VerificationPolicyConfig[]>({
-    url: '/api/settings/verification-settings'
-  })
+  return request.get<VerificationPolicyConfig[]>({ url: '/api/settings/verification-settings' })
 }
-
-/** 更新某场景的验证设置 */
 export function fetchUpdateVerificationScene(sceneKey: string, data: VerificationSceneUpdate) {
+  return request.put<boolean>({ url: `/api/settings/verification-settings/${sceneKey}`, data })
+}
+export function fetchGetVerificationIpPolicy() {
+  return request.get<VerificationIpPolicy>({ url: '/api/settings/verification-ip' })
+}
+export function fetchUpdateVerificationIpPolicy(data: VerificationIpPolicy) {
   return request.put<boolean>({
-    url: `/api/settings/verification-settings/${sceneKey}`,
-    data
+    url: '/api/settings/verification-ip',
+    data: { maxRequests: data.maxRequests, windowSeconds: data.windowSeconds }
   })
 }

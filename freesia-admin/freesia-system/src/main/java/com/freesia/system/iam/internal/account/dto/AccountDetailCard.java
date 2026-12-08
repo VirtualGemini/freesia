@@ -12,6 +12,6 @@ public record AccountDetailCard(Snapshot header, Profile profile, Snapshot accou
                            Instant createTime, Instant updateTime, List<AssignedRole> roles,
                            List<String> roleCodes, boolean pendingDeletion) {}
     public record Profile(String nickname, String displayEmail, String displayMobile, List<String> tags) {}
-    public record Security(boolean emailMfaEnabled, boolean totpMfaEnabled, List<String> loginMethods,
+    public record Security(String securityEmail, Instant emailVerifiedAt, boolean emailMfaEnabled, boolean totpMfaEnabled, List<String> loginMethods,
                            List<String> disabledLoginMethods, List<String> allowedLoginMethods) {}
 }

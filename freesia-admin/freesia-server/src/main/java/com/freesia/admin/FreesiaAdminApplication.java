@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter;
 
 import com.freesia.system.FreesiaSystemConfiguration;
 import com.freesia.system.iam.api.BootstrapAdministratorCommand;
+import com.freesia.system.iam.api.RotateTotpKeysCommand;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.metrics.buffering.BufferingApplicationStartup;
@@ -22,6 +23,10 @@ public class FreesiaAdminApplication {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FreesiaAdminApplication.class);
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("rotate-totp-keys")) {
+            RotateTotpKeysCommand.run(FreesiaAdminApplication.class, args);
+            return;
+        }
         if (args.length > 0 && args[0].equals("bootstrap-admin")) {
             BootstrapAdministratorCommand.run(FreesiaAdminApplication.class, args);
             return;

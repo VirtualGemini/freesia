@@ -41,6 +41,7 @@ CREATE TABLE freesia.sys_account (
     organization_id uuid REFERENCES freesia.sys_organization(id),
     remark varchar(500),
     password_hash text NOT NULL,
+    password_changed_at timestamptz,
     enabled boolean NOT NULL DEFAULT true,
     abnormal boolean NOT NULL DEFAULT false CHECK (NOT abnormal OR enabled),
     deleted boolean NOT NULL DEFAULT false,
@@ -58,6 +59,7 @@ COMMENT ON COLUMN freesia.sys_account.username IS 'Login name, 3-50 characters w
 COMMENT ON COLUMN freesia.sys_account.organization_id IS 'Optional single organization; root reserved for the unique owner.';
 COMMENT ON COLUMN freesia.sys_account.remark IS 'Optional account remark, up to 500 characters.';
 COMMENT ON COLUMN freesia.sys_account.password_hash IS 'Argon2id PHC password hash including cost parameters; never a plaintext password.';
+COMMENT ON COLUMN freesia.sys_account.password_changed_at IS 'Last committed password change or administrator reset; null for unknown history, never inferred from profile edits.';
 COMMENT ON COLUMN freesia.sys_account.enabled IS 'Whether the account is enabled; disabled accounts cannot sign in or authorize requests.';
 COMMENT ON COLUMN freesia.sys_account.abnormal IS 'Manual abnormal status; does not block login and is cleared on disable. No automatic detection rules.';
 COMMENT ON COLUMN freesia.sys_account.deleted IS 'Soft-delete flag; deleted accounts are excluded from login, authorization and active-name uniqueness.';
@@ -76,8 +78,24 @@ CREATE TABLE freesia.sys_profile (
     email varchar(254),
     phone varchar(32),
     language varchar(8) NOT NULL DEFAULT 'en' CHECK (language IN ('zh', 'en')),
-    time_zone varchar(80)
+    time_zone varchar(80),
+    real_name varchar(50),
+    gender integer CHECK (gender BETWEEN 0 AND 3),
+    address varchar(255),
+    introduction varchar(1000),
+    signature varchar(255),
+    position varchar(50),
+    company varchar(100),
+    tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags)='array' AND jsonb_array_length(tags)<=10)
 );
+COMMENT ON COLUMN freesia.sys_profile.real_name IS 'Optional real name.';
+COMMENT ON COLUMN freesia.sys_profile.gender IS 'Optional gender: 0 unknown, 1 male, 2 female, 3 other.';
+COMMENT ON COLUMN freesia.sys_profile.address IS 'Optional contact address.';
+COMMENT ON COLUMN freesia.sys_profile.introduction IS 'Optional profile introduction.';
+COMMENT ON COLUMN freesia.sys_profile.signature IS 'Optional personal signature.';
+COMMENT ON COLUMN freesia.sys_profile.position IS 'Optional position.';
+COMMENT ON COLUMN freesia.sys_profile.company IS 'Optional company name.';
+COMMENT ON COLUMN freesia.sys_profile.tags IS 'Profile tag array, at most ten entries; an empty array means none.';
 COMMENT ON TABLE freesia.sys_profile IS 'One-to-one account profile, separate from login credentials; language is an account preference.';
 COMMENT ON COLUMN freesia.sys_profile.account_id IS 'Owning account ID; both the profile primary key and a foreign key to sys_account.';
 COMMENT ON COLUMN freesia.sys_profile.nickname IS 'Optional display nickname, preserved as entered by the user.';
@@ -87,6 +105,71 @@ COMMENT ON COLUMN freesia.sys_profile.language IS 'Preferred account language, z
 COMMENT ON COLUMN freesia.sys_profile.time_zone IS 'Optional account display time zone; does not change the database/API UTC time contract.';
 
 -- Role definitions without levels or organization ownership; use and grant permissions are independent.
+
+CREATE TABLE freesia.sys_account_security (
+    account_id uuid PRIMARY KEY REFERENCES freesia.sys_account(id),
+    security_email varchar(254) UNIQUE,
+    email_verified_at timestamptz,
+    email_login_verified_at timestamptz,
+    email_mfa boolean NOT NULL DEFAULT false,
+    binding_id uuid UNIQUE,
+    totp_cipher text,
+    key_version varchar(80),
+    security_version bigint NOT NULL DEFAULT 0 CHECK (security_version >= 0),
+    CHECK ((security_email IS NULL) = (email_verified_at IS NULL)),
+    CHECK (email_login_verified_at IS NULL OR email_verified_at IS NOT NULL),
+    CHECK (NOT email_mfa OR email_verified_at IS NOT NULL),
+    CHECK ((binding_id IS NULL AND totp_cipher IS NULL AND key_version IS NULL)
+        OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL))
+);
+CREATE TABLE freesia.sys_totp_recovery_code (
+    account_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    binding_id uuid NOT NULL,
+    code_digest char(64) NOT NULL,
+    used_at timestamptz,
+    PRIMARY KEY (binding_id, code_digest)
+);
+CREATE TABLE freesia.sys_totp_used_step (
+    binding_id uuid NOT NULL,
+    time_step bigint NOT NULL CHECK (time_step >= 0),
+    PRIMARY KEY (binding_id,time_step)
+);
+CREATE TABLE freesia.sys_security_recovery_audit (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    actor_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    target_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    action varchar(64) NOT NULL CHECK (action IN ('system:account:reset-totp','system:account:disable-email-mfa')),
+    reason varchar(1000) NOT NULL CHECK (length(trim(reason)) > 0),
+    identity_verified boolean NOT NULL CHECK (identity_verified),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE freesia.sys_account_security IS 'Account security identity and factors, independent of profile contact email.';
+COMMENT ON COLUMN freesia.sys_account_security.account_id IS 'Account key and owner of security state.';
+COMMENT ON COLUMN freesia.sys_account_security.security_email IS 'Verified security email, normalized and globally unique; null means unbound.';
+COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS 'UTC email ownership verification time; null when unbound.';
+COMMENT ON COLUMN freesia.sys_account_security.email_login_verified_at IS 'UTC additional email login verification in account center; null means ineligible.';
+COMMENT ON COLUMN freesia.sys_account_security.email_mfa IS 'Email MFA factor, off by default; requires a verified security email.';
+COMMENT ON COLUMN freesia.sys_account_security.binding_id IS 'Current TOTP binding UUID; null when disabled; database generates a new value for each binding.';
+COMMENT ON COLUMN freesia.sys_account_security.totp_cipher IS 'AES-GCM encrypted secret authenticated to account, purpose and key version; null when disabled.';
+COMMENT ON COLUMN freesia.sys_account_security.key_version IS 'Non-secret deployment key version for TOTP; null when disabled.';
+COMMENT ON COLUMN freesia.sys_account_security.security_version IS 'Security state generation, initially zero; changes invalidate pending proofs.';
+COMMENT ON TABLE freesia.sys_totp_recovery_code IS 'Single-use recovery code digests for a binding; plaintext appears only in the generation response.';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.account_id IS 'Account owning the recovery code.';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.binding_id IS 'Binding generation; old bindings cannot verify.';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.code_digest IS 'SHA-256 recovery code digest; plaintext is never stored.';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.used_at IS 'UTC successful consumption time; null means unused.';
+COMMENT ON TABLE freesia.sys_totp_used_step IS 'Successfully used binding and TOTP time step; prevents reuse across purposes.';
+COMMENT ON COLUMN freesia.sys_totp_used_step.binding_id IS 'Consumed binding UUID; retaining old binding records does not grant validity.';
+COMMENT ON COLUMN freesia.sys_totp_used_step.time_step IS 'Nonnegative Unix time step in units of 30 seconds.';
+COMMENT ON TABLE freesia.sys_security_recovery_audit IS 'Identity verification declarations for administrator factor recovery, committed with the operation audit.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.id IS 'Database-generated UUIDv7 declaration key.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.actor_id IS 'Actor declaring that the target identity was verified.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.target_id IS 'Target account whose factor is recovered.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.action IS 'Separately authorized TOTP reset or email MFA disabling action.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.reason IS 'Required administrator recovery reason, at most 1000 characters.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.identity_verified IS 'Explicit identity verification declaration; successful records must be true.';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.created_at IS 'UTC declaration time; defaults to the current transaction time.';
+
 CREATE TABLE freesia.sys_role (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
     role_code varchar(80) NOT NULL,
@@ -236,20 +319,39 @@ INSERT INTO freesia.sys_access_control(scope_key) VALUES ('global');
 
 -- Per-scene verification-failure policy; atomic counters and pause state live in Valkey.
 CREATE TABLE freesia.sys_verification_policy (
-    scene varchar(32) PRIMARY KEY CHECK (scene IN ('password', 'login-mfa')),
+    scene varchar(32) PRIMARY KEY CHECK (scene IN ('password', 'login-mfa', 'email-code')),
     max_failures integer NOT NULL DEFAULT 5 CHECK (max_failures BETWEEN 1 AND 100),
     window_seconds integer NOT NULL DEFAULT 900 CHECK (window_seconds BETWEEN 1 AND 86400),
-    pause_seconds integer NOT NULL DEFAULT 900 CHECK (pause_seconds BETWEEN 1 AND 86400)
+    pause_seconds integer NOT NULL DEFAULT 900 CHECK (pause_seconds BETWEEN 1 AND 86400),
+    version bigint NOT NULL DEFAULT 0 CHECK (version>=0),
+    changes jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(changes)='array')
 );
+COMMENT ON COLUMN freesia.sys_verification_policy.version IS 'Policy revision, incremented on save to reject stale concurrent decisions.';
+COMMENT ON COLUMN freesia.sys_verification_policy.changes IS 'Rule changes during the last two days, with effective times and parameters; expired failure facts are never revived.';
 COMMENT ON TABLE freesia.sys_verification_policy IS 'Per-scene verification-failure policy; atomic counters and pause state live in Valkey.';
-COMMENT ON COLUMN freesia.sys_verification_policy.scene IS 'Authentication scene key: password or login-mfa; MFA is a separate capability.';
+COMMENT ON COLUMN freesia.sys_verification_policy.scene IS 'Authentication scene: password, login-mfa, or purpose-bound email-code.';
 COMMENT ON COLUMN freesia.sys_verification_policy.max_failures IS 'Failure threshold per username/source IP in the window, 1-100; default 5.';
 COMMENT ON COLUMN freesia.sys_verification_policy.window_seconds IS 'Failure-count window in seconds, 1-86400; default 900 seconds (15 minutes).';
 COMMENT ON COLUMN freesia.sys_verification_policy.pause_seconds IS 'Pause duration after reaching the threshold in seconds, 1-86400; default 900 seconds (15 minutes).';
--- Seed password/MFA failure policies; this does not implement the separate MFA flow.
+-- Password/MFA: five failures, 900-second window/pause; email codes: 300-second lifetime and 60-second resend interval.
 INSERT INTO freesia.sys_verification_policy(scene) VALUES ('password'), ('login-mfa');
+INSERT INTO freesia.sys_verification_policy(scene,window_seconds,pause_seconds) VALUES ('email-code',300,60);
 
 -- One-time first-administrator initialization marker; the command uses a row lock for concurrency.
+
+CREATE TABLE freesia.sys_login_ip_policy (
+    scope_key varchar(20) PRIMARY KEY CHECK (scope_key='global'),
+    max_requests integer CHECK (max_requests>0),
+    window_seconds integer NOT NULL DEFAULT 60 CHECK (window_seconds BETWEEN 1 AND 86400),
+    version bigint NOT NULL DEFAULT 0 CHECK (version>=0)
+);
+COMMENT ON TABLE freesia.sys_login_ip_policy IS 'Optional source IP password request limit, independent of mandatory pair protection.';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.scope_key IS 'The single global policy.';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.max_requests IS 'Maximum requests in the window; null means unlimited.';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.window_seconds IS 'Counting window in seconds, 1-86400.';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.version IS 'Policy revision after saving.';
+INSERT INTO freesia.sys_login_ip_policy(scope_key) VALUES ('global');
+
 CREATE TABLE freesia.sys_bootstrap (
     purpose varchar(32) PRIMARY KEY CHECK (purpose = 'first-super'),
     account_id uuid REFERENCES freesia.sys_account(id),
@@ -658,3 +760,15 @@ COMMENT ON INDEX freesia.mail_template_name IS 'Names of non-deleted custom temp
 CREATE INDEX mail_message_open_owner ON freesia.mail_message(execution_owner COLLATE "C",id)
 WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT NULL;
 COMMENT ON INDEX freesia.mail_message_open_owner IS 'Find unfinished accepted work by local owner namespace and message without scanning completed history.';
+
+-- Account security and live verification settings.
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('Verification','menu','Verification settings','/settings/verification-settings','/settings/verification-settings',70);
+UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','Update verification settings','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','Reset TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','Disable email MFA','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;

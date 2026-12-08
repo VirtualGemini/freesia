@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import type { MailExecutionResult, MailResult } from '@/api/mailRecord'
+import { formatDisplayTime } from '@/utils/time'
 
 // FreesiaSearchBar serializes plain values. Epoch milliseconds avoid interpreting local
 // clock text as UTC (including on DST boundaries).
@@ -25,12 +26,11 @@ export function resultTone(result: MailExecutionResult) {
 }
 
 export function useMailLabels() {
-  const { t, te, locale } = useI18n()
-  const dateFormat = computed(
-    () => new Intl.DateTimeFormat(locale.value, { dateStyle: 'short', timeStyle: 'medium' })
-  )
+  const { t, te } = useI18n()
   const time = (iso: string | null) =>
-    iso && Number.isFinite(Date.parse(iso)) ? dateFormat.value.format(new Date(iso)) : '—'
+    iso && Number.isFinite(Date.parse(iso))
+      ? formatDisplayTime(iso, { dateStyle: 'short', timeStyle: 'medium' })
+      : '—'
   // Unknown enum/reason values are not safe diagnostic text. Never echo a raw protocol response.
   const label = (group: string, code?: string | null) => {
     const key = `mail.${group}.${code}`

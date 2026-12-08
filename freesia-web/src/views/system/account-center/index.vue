@@ -1,15 +1,24 @@
 <script setup lang="ts">
-  import { computed, nextTick, onMounted, ref, watch } from 'vue'
+  import {
+    computed,
+    nextTick,
+    onMounted,
+    onBeforeUnmount,
+    onActivated,
+    onDeactivated,
+    ref,
+    shallowRef,
+    watch
+  } from 'vue'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useWindowSize } from '@vueuse/core'
   import { useRoute, useRouter } from 'vue-router'
   import { useHorizontalDragScroll } from '@/hooks'
-  import { useAccountDetail } from './composables/useUserDetail'
-  import { useAccountTab } from './composables/useAccountTab'
+  import { fetchPersonalProfile } from '@/api/profile'
+  import { useAccountStore } from '@/store/modules/user'
+  import { captureSession, isSameSession } from '@/utils/http/browser-session'
   import ProfileTab from './components/tabs/ProfileTab.vue'
-  import AccountTab from './components/tabs/AccountTab.vue'
   import AccountSecurityTab from './components/tabs/AccountSecurityTab.vue'
-  import ThirdPartyTab from './components/tabs/ThirdPartyTab.vue'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'AccountCenter' })
@@ -18,10 +27,44 @@
   const { width } = useWindowSize()
   const route = useRoute()
   const router = useRouter()
-  const { detail, load, patch, syncStoreBasic } = useAccountDetail()
-  const { detail: accountTabDetail, load: loadAccountTab, patch: patchAccountTab } = useAccountTab()
+  const accountStore = useAccountStore()
+  const detail = shallowRef<Api.Profile.Detail>()
+  const loading = ref(false)
+  const loadError = ref('')
+  let generation = 0
 
-  const validTabs = ['profile', 'account', 'security', 'third-party'] as const
+  const load = async () => {
+    const request = ++generation
+    const session = captureSession()
+    const accountId = accountStore.activeUserId
+    detail.value = undefined
+    loadError.value = ''
+    if (!session || !accountId) {
+      loading.value = false
+      return
+    }
+    loading.value = true
+    try {
+      const current = await fetchPersonalProfile()
+      if (
+        request !== generation ||
+        !isSameSession(session) ||
+        accountStore.activeUserId !== accountId ||
+        current.accountId !== accountId
+      )
+        return
+      detail.value = current
+      accountStore.setProfileInfo(current)
+    } catch (error) {
+      if (request === generation && isSameSession(session)) {
+        loadError.value = error instanceof Error ? error.message : t('httpMsg.requestFailed')
+      }
+    } finally {
+      if (request === generation) loading.value = false
+    }
+  }
+
+  const validTabs = ['profile', 'security'] as const
   type TabKey = (typeof validTabs)[number]
 
   const resolveTab = (raw: unknown): TabKey => {
@@ -92,9 +135,29 @@
   }
 
   onMounted(() => {
-    load()
-    loadAccountTab()
     nextTick(updateAccountCenterTabsScrollState)
+  })
+
+  watch(
+    () => accountStore.activeUserId,
+    () => void load(),
+    { immediate: true, flush: 'sync' }
+  )
+  let reentering = false
+  onDeactivated(() => {
+    reentering = true
+    generation++
+    detail.value = undefined
+    loading.value = false
+  })
+  onActivated(() => {
+    if (reentering) {
+      reentering = false
+      void load()
+    }
+  })
+  onBeforeUnmount(() => {
+    generation++
   })
 
   watch(
@@ -105,42 +168,31 @@
     { immediate: true }
   )
 
-  const onProfileSaved = (patchValue: Partial<Api.Auth.AccountDetail>) => {
-    patch(patchValue)
-    syncStoreBasic({ email: patchValue.email, phone: patchValue.phone })
+  const onProfileSaved = (saved: Api.Profile.Update) => {
+    if (!detail.value) return
+    detail.value = { ...detail.value, ...saved }
+    accountStore.setProfileInfo(detail.value)
   }
 
   const onDetailUpdated = (patchValue: Partial<Api.Auth.AccountDetail>) => {
-    patch(patchValue)
-    syncStoreBasic({ email: patchValue.email, phone: patchValue.phone })
+    if (!detail.value || !('securityEmail' in patchValue)) return
+    detail.value = { ...detail.value, securityEmail: patchValue.securityEmail ?? null }
   }
 
-  const onAvatarUpdated = (avatar: string) => {
-    patch({ avatar })
-  }
-
-  const onUsernameUpdated = (username: string) => {
-    patchAccountTab({ username })
-    patch({ userName: username })
-    syncStoreBasic({ userName: username })
-  }
-
-  const onDeletionRequested = () => {
-    patchAccountTab({ pendingDeletion: true })
-  }
-
-  const onAccountTabPatched = (patchValue: Partial<Api.Auth.AccountTabInfo>) => {
-    patchAccountTab(patchValue)
-  }
-
-  const cardDetail = computed(() => detail.value)
-  const accountCardDetail = computed(() => accountTabDetail.value)
+  // The security tab owns its authoritative factor state and loads it independently.
+  const securityDetail = computed<Partial<Api.Auth.AccountDetail>>(() => ({
+    accountId: detail.value?.accountId,
+    userName: detail.value?.userName,
+    securityEmail: detail.value?.securityEmail ?? undefined
+  }))
 </script>
 
 <template>
   <div class="freesia-account-center-page freesia-full-height">
     <ElCard class="freesia-table-card freesia-account-center-card">
+      <ElAlert v-if="loadError" :title="loadError" type="error" :closable="false" />
       <div
+        v-loading="loading"
         ref="accountCenterTabsShellRef"
         class="tab-scroll-shell"
         :class="{ 'is-scrollable': accountCenterTabsScrollable }"
@@ -168,30 +220,19 @@
         >
           <ElTabPane :label="t('pages.system.accountCenter.tabs.profile')" name="profile">
             <ProfileTab
-              v-if="activeTab === 'profile'"
-              :detail="cardDetail"
+              v-if="detail"
+              :key="detail.accountId"
+              :detail="detail"
               @saved="onProfileSaved"
-              @avatar-updated="onAvatarUpdated"
-            />
-          </ElTabPane>
-          <ElTabPane :label="t('pages.system.accountCenter.tabs.account')" name="account">
-            <AccountTab
-              v-if="activeTab === 'account'"
-              :detail="accountCardDetail"
-              @username-updated="onUsernameUpdated"
-              @deletion-requested="onDeletionRequested"
             />
           </ElTabPane>
           <ElTabPane :label="t('pages.system.accountCenter.tabs.security')" name="security">
             <AccountSecurityTab
-              v-if="activeTab === 'security'"
-              :detail="cardDetail"
+              v-if="activeTab === 'security' && detail"
+              :key="detail.accountId"
+              :detail="securityDetail"
               @detail-updated="onDetailUpdated"
-              @account-tab-updated="onAccountTabPatched"
             />
-          </ElTabPane>
-          <ElTabPane :label="t('pages.system.accountCenter.tabs.thirdParty')" name="third-party">
-            <ThirdPartyTab v-if="activeTab === 'third-party'" />
           </ElTabPane>
         </ElTabs>
         <ElButton

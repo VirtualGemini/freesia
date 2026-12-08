@@ -1,160 +1,87 @@
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { computed, reactive, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { fetchDisableMfaTotp } from '@/api/security'
-
+  import { useAccountStore } from '@/store/modules/user'
+  import { securityMessages } from './security-messages'
+  import { useSecurityDialog } from './useSecurityDialog'
   const props = defineProps<{ visible: boolean }>()
-
-  const emit = defineEmits<{
-    (e: 'update:visible', value: boolean): void
-    (e: 'success'): void
-  }>()
-
-  const { t } = useI18n()
-  const formRef = ref<FormInstance>()
-  const form = reactive({
-    verifyType: 'totp' as 'totp' | 'recovery',
-    code: '',
-    recoveryCode: ''
-  })
+  const emit = defineEmits<{ (e: 'update:visible', value: boolean): void; (e: 'success'): void }>()
+  const { t } = useI18n({ useScope: 'local', messages: securityMessages })
+  const account = useAccountStore()
+  const form = reactive({ currentPassword: '', code: '' })
   const submitting = ref(false)
-
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (v) => emit('update:visible', v)
-  })
-
-  const rules = computed<FormRules>(() => ({
-    code: [
-      {
-        required: form.verifyType === 'totp',
-        message: t('pages.system.accountCenter.security.mfa.totp.codeRequired'),
-        trigger: 'blur'
-      },
-      {
-        pattern: /^\d{6,8}$/,
-        message: t('pages.system.accountCenter.security.mfa.totp.codeFormat', { digits: 6 }),
-        trigger: 'blur'
-      }
-    ],
-    recoveryCode: [
-      {
-        required: form.verifyType === 'recovery',
-        message: t('pages.system.accountCenter.security.mfa.totp.recoveryCodeRequired'),
-        trigger: 'blur'
-      },
-      {
-        pattern: /^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/,
-        message: t('pages.system.accountCenter.security.mfa.totp.recoveryCodeFormat'),
-        trigger: 'blur'
-      }
-    ]
-  }))
-
-  watch(
-    () => props.visible,
-    (v) => {
-      if (!v) {
-        form.verifyType = 'totp'
-        form.code = ''
-        form.recoveryCode = ''
-        formRef.value?.clearValidate()
-      }
+    set: (v) => {
+      if (!submitting.value) emit('update:visible', v)
     }
+  })
+  const lifetime = useSecurityDialog(
+    () => props.visible,
+    () => {
+      form.currentPassword = ''
+      form.code = ''
+      submitting.value = false
+    },
+    () => emit('update:visible', false)
   )
-
   const submit = async () => {
     if (submitting.value) return
+    if (!form.currentPassword.trim() || !/^\d{6}$/.test(form.code)) {
+      ElMessage.warning(t('security.required'))
+      return
+    }
+    const owner = lifetime.capture()
     submitting.value = true
     try {
-      const valid = await formRef.value?.validate().catch(() => false)
-      if (!valid) return
-
-      await fetchDisableMfaTotp({
-        code: form.verifyType === 'totp' ? form.code.trim() : undefined,
-        recoveryCode:
-          form.verifyType === 'recovery' ? form.recoveryCode.trim().toUpperCase() : undefined
+      const result = await fetchDisableMfaTotp({
+        currentPassword: form.currentPassword,
+        code: form.code
       })
-      ElMessage.success(t('pages.system.accountCenter.security.mfa.totp.disableSuccess'))
-      emit('success')
-      dialogVisible.value = false
+      if (!lifetime.current(owner)) return
+      ElMessage.success(t('security.success'))
+      emit('update:visible', false)
+      if (result.requiresLogin) await account.logOut({ remote: false })
+      else emit('success')
     } finally {
-      submitting.value = false
+      if (lifetime.current(owner)) submitting.value = false
     }
   }
 </script>
-
 <template>
   <ElDialog
     v-model="dialogVisible"
-    :title="t('pages.system.accountCenter.security.mfa.totp.disableTitle')"
+    :title="t('security.disableTotp')"
     width="440px"
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
+    :show-close="!submitting"
+    :close-on-press-escape="!submitting"
   >
-    <div class="text-sm text-g-700 mb-4">
-      {{ t('pages.system.accountCenter.security.mfa.totp.disableTip') }}
-    </div>
-    <ElForm ref="formRef" :model="form" :rules="rules" label-position="top">
-      <ElFormItem :label="t('pages.system.accountCenter.security.mfa.totp.disableMethod')">
-        <ElRadioGroup
-          v-model="form.verifyType"
-          @change="
-            () => {
-              form.code = ''
-              form.recoveryCode = ''
-              formRef?.clearValidate()
-            }
-          "
-        >
-          <ElRadioButton label="totp">
-            {{ t('pages.system.accountCenter.security.mfa.totp.code') }}
-          </ElRadioButton>
-          <ElRadioButton label="recovery">
-            {{ t('pages.system.accountCenter.security.mfa.totp.recoveryCode') }}
-          </ElRadioButton>
-        </ElRadioGroup>
-        <div class="mt-2 text-xs text-g-500">
-          {{
-            form.verifyType === 'recovery'
-              ? t('pages.system.accountCenter.security.mfa.totp.recoveryCodeHint')
-              : t('pages.system.accountCenter.security.mfa.totp.codeHint')
-          }}
-        </div>
-      </ElFormItem>
-      <ElFormItem
-        v-if="form.verifyType === 'totp'"
-        :label="t('pages.system.accountCenter.security.mfa.totp.code')"
-        prop="code"
-      >
+    <p class="text-sm text-g-700 mb-4">{{ t('security.relogin') }}</p>
+    <ElForm label-position="top">
+      <ElFormItem :label="t('security.password')">
         <ElInput
-          v-model="form.code"
-          :placeholder="
-            t('pages.system.accountCenter.security.mfa.totp.codePlaceholder', { digits: 6 })
-          "
-          maxlength="8"
+          v-model="form.currentPassword"
+          type="password"
+          show-password
+          autocomplete="current-password"
         />
       </ElFormItem>
-      <ElFormItem
-        v-else
-        :label="t('pages.system.accountCenter.security.mfa.totp.recoveryCode')"
-        prop="recoveryCode"
-      >
-        <ElInput
-          v-model="form.recoveryCode"
-          :placeholder="t('pages.system.accountCenter.security.mfa.totp.recoveryCodePlaceholder')"
-          maxlength="9"
-        />
-      </ElFormItem>
+      <ElFormItem :label="t('security.totp')"
+        ><ElInput v-model="form.code" maxlength="6" autocomplete="one-time-code"
+      /></ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="danger" :disabled="submitting" :aria-busy="submitting" @click="submit">
-        {{ t('common.confirm') }}
-      </ElButton>
+      <ElButton :disabled="submitting" @click="dialogVisible = false">{{
+        t('security.cancel')
+      }}</ElButton>
+      <ElButton type="primary" :disabled="submitting" :aria-busy="submitting" @click="submit">{{
+        t('security.confirm')
+      }}</ElButton>
     </template>
   </ElDialog>
 </template>

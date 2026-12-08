@@ -22,16 +22,23 @@
               @keyup.enter="handleSubmit"
               style="margin-top: 25px"
             >
+              <ElFormItem>
+                <ElRadioGroup v-model="factor" :disabled="loading" @change="formData.code = ''">
+                  <ElRadioButton v-for="method in methods" :key="method" :value="method">{{
+                    factorLabel(method)
+                  }}</ElRadioButton>
+                </ElRadioGroup>
+              </ElFormItem>
               <ElFormItem prop="code">
                 <div class="flex gap-3 w-full">
                   <ElInput
                     class="custom-height flex-1"
                     v-model.trim="formData.code"
                     :placeholder="codePlaceholder"
-                    :maxlength="isTotp ? totpDigits : undefined"
+                    :maxlength="factor === 'recovery' ? 9 : 6"
                   />
                   <ElButton
-                    v-if="!isTotp"
+                    v-if="factor === 'email'"
                     class="custom-height code-send-btn"
                     :disabled="countdown > 0 || sendingCode"
                     :aria-busy="sendingCode"
@@ -76,6 +83,8 @@
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
+  import { pendingMfa } from '../shared/pendingMfa'
+  import { subscribeBrowserSession } from '@/utils/http/browser-session'
 
   defineOptions({ name: 'MfaChallenge' })
 
@@ -91,18 +100,28 @@
   const countdown = ref(0)
   const timer = ref<number | null>(null)
 
-  const challenge = computed(() => (route.query.challenge as string) || '')
-  const target = computed(() => (route.query.target as string) || '')
-  const mfaType = computed(() => (route.query.mfaType as string) || 'email')
-  const totpDigits = computed(() => {
-    const raw = Number(route.query.mfaTotpDigits)
-    return Number.isFinite(raw) && raw > 0 ? raw : 6
-  })
-  const isTotp = computed(() => mfaType.value === 'totp')
+  const pending = pendingMfa.value
+  const challenge = ref(pending?.mfaChallenge || '')
+  const target = ref(pending?.mfaEmailMasked || '')
+  const methods = ref(pending?.mfaMethods || [])
+  const factor = ref<'totp' | 'email' | 'recovery'>(methods.value[0] || 'totp')
+  const totpDigits = 6
+  const isTotp = computed(() => factor.value === 'totp')
+  const factorLabel = (value: string) => {
+    const labels =
+      locale.value === 'en'
+        ? { totp: 'Authenticator', email: 'Email', recovery: 'Recovery code' }
+        : { totp: '动态码', email: '邮箱验证码', recovery: '恢复码' }
+    return labels[value as keyof typeof labels]
+  }
 
   const subTitleText = computed(() => {
+    if (factor.value === 'recovery')
+      return locale.value === 'en'
+        ? 'Enter one unused recovery code. TOTP stays enabled.'
+        : '输入一枚未使用的恢复码，TOTP 将继续保持开启。'
     if (isTotp.value) {
-      return t('login.mfaChallenge.totpSubTitle', { digits: totpDigits.value })
+      return t('login.mfaChallenge.totpSubTitle', { digits: totpDigits })
     }
     return target.value
       ? t('login.mfaChallenge.subTitleWithTarget', { target: target.value })
@@ -110,9 +129,11 @@
   })
 
   const codePlaceholder = computed(() =>
-    isTotp.value
-      ? t('login.mfaChallenge.totpPlaceholder', { digits: totpDigits.value })
-      : t('login.placeholder.code')
+    factor.value === 'recovery'
+      ? 'XXXX-XXXX'
+      : isTotp.value
+        ? t('login.mfaChallenge.totpPlaceholder', { digits: totpDigits })
+        : t('login.placeholder.code')
   )
 
   const formData = reactive({
@@ -174,6 +195,7 @@
 
       const { token } = await fetchVerifyMfaChallenge({
         challenge: challenge.value,
+        factor: factor.value,
         code: formData.code
       })
 
@@ -202,7 +224,19 @@
     ensureChallenge()
   })
 
+  const unsubscribe = subscribeBrowserSession((event) => {
+    if (event.peer) {
+      challenge.value = ''
+      pendingMfa.value = null
+      formData.code = ''
+      void router.replace({ name: 'Login' })
+    }
+  })
   onBeforeUnmount(() => {
+    unsubscribe()
+    challenge.value = ''
+    pendingMfa.value = null
+    formData.code = ''
     if (timer.value) {
       window.clearInterval(timer.value)
     }

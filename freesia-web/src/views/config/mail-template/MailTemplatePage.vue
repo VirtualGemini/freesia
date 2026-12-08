@@ -278,6 +278,7 @@
   import { isRecord } from './drafts'
   import { useTabDrafts } from './use-tab-drafts'
   import { HttpError } from '@/utils/http/error'
+  import { formatDisplayTime } from '@/utils/time'
 
   defineOptions({ name: 'MailTemplatePage' })
 
@@ -609,13 +610,15 @@
           prop: 'createTime',
           label: 'pages.config.mailTemplate.columns.createTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: MailTemplate) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'updateTime',
           label: 'pages.config.mailTemplate.columns.updateTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: MailTemplate) => formatDisplayTime(row.updateTime)
         },
         {
           prop: 'operation',

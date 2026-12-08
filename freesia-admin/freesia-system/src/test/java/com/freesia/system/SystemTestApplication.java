@@ -1,6 +1,7 @@
 package com.freesia.system;
 
 import com.freesia.system.iam.api.BootstrapAdministratorCommand;
+import com.freesia.system.iam.api.RotateTotpKeysCommand;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.annotation.Import;
@@ -12,6 +13,10 @@ import org.springframework.modulith.Modulithic;
 @Modulithic(systemName = "Freesia Admin")
 public class SystemTestApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("rotate-totp-keys")) {
+            RotateTotpKeysCommand.run(SystemTestApplication.class, args);
+            return;
+        }
         if (args.length > 0 && args[0].equals("bootstrap-admin")) {
             BootstrapAdministratorCommand.run(SystemTestApplication.class, args);
             return;

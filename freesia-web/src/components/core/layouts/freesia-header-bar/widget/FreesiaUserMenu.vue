@@ -12,19 +12,20 @@
     popper-style="padding: 5px 16px;"
   >
     <template #reference>
-      <img
+      <ElAvatar
         class="size-8.5 mr-5 c-p rounded-full max-sm:w-6.5 max-sm:h-6.5 max-sm:mr-[16px]"
         :src="userAvatar"
-        alt="avatar"
-      />
+        >{{ avatarInitial }}</ElAvatar
+      >
     </template>
     <template #default>
       <div class="pt-3">
         <div class="flex-c pb-1 px-0">
-          <img
+          <ElAvatar
             class="w-10 h-10 mr-3 ml-0 overflow-hidden rounded-full float-left"
             :src="userAvatar"
-          />
+            >{{ avatarInitial }}</ElAvatar
+          >
           <div class="w-[calc(100%-60px)] h-full">
             <span class="block text-sm font-medium text-g-800 truncate">{{
               userInfo.userName
@@ -60,7 +61,6 @@
 </template>
 
 <script setup lang="ts">
-  import avatarImg from '@imgs/user/avatar.webp'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
@@ -76,7 +76,10 @@
 
   const { getUserInfo: userInfo } = storeToRefs(userStore)
   const userMenuPopover = ref()
-  const userAvatar = computed(() => userInfo.value.avatar || avatarImg)
+  const userAvatar = computed(() => userInfo.value.avatar || undefined)
+  const avatarInitial = computed(
+    () => Array.from((userInfo.value.nickname || userInfo.value.userName || '').trim())[0] || '?'
+  )
 
   /**
    * 页面跳转

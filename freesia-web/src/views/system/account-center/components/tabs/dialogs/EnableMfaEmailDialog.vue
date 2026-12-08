@@ -1,157 +1,132 @@
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { computed, reactive, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { fetchSendMfaEmailCode, fetchUpdateMfaEmail } from '@/api/security'
-
-  const props = defineProps<{
-    visible: boolean
-    enable: boolean
-  }>()
-
-  const emit = defineEmits<{
-    (e: 'update:visible', value: boolean): void
-    (e: 'success'): void
-  }>()
-
-  const { t } = useI18n()
-  const formRef = ref<FormInstance>()
-  const form = reactive({ code: '' })
-  const cooldown = ref(0)
+  import { useAccountStore } from '@/store/modules/user'
+  import { securityMessages } from './security-messages'
+  import { useSecurityDialog } from './useSecurityDialog'
+  const props = defineProps<{ visible: boolean; enable: boolean; totpEnabled?: boolean }>()
+  const emit = defineEmits<{ (e: 'update:visible', value: boolean): void; (e: 'success'): void }>()
+  const { t } = useI18n({ useScope: 'local', messages: securityMessages })
+  const account = useAccountStore()
+  const form = reactive({ currentPassword: '', code: '', factor: 'email' as 'email' | 'totp' })
   const sending = ref(false)
   const submitting = ref(false)
-
+  const cooldown = ref(0)
+  let timer: ReturnType<typeof setInterval> | undefined
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (v) => emit('update:visible', v)
-  })
-
-  const dialogTitle = computed(() =>
-    props.enable
-      ? t('pages.system.accountCenter.security.mfa.email.enableTitle')
-      : t('pages.system.accountCenter.security.mfa.email.disableTitle')
-  )
-
-  const dialogTip = computed(() =>
-    props.enable
-      ? t('pages.system.accountCenter.security.mfa.email.enableTip')
-      : t('pages.system.accountCenter.security.mfa.email.disableTip')
-  )
-
-  const rules: FormRules = {
-    code: [
-      {
-        required: true,
-        message: t('pages.system.accountCenter.security.mfa.email.codeRequired'),
-        trigger: 'blur'
-      }
-    ]
-  }
-
-  watch(
-    () => props.visible,
-    (v) => {
-      if (!v) {
-        form.code = ''
-        cooldown.value = 0
-        formRef.value?.clearValidate()
-      }
+    set: (v) => {
+      if (!submitting.value) emit('update:visible', v)
     }
+  })
+  const needsFactor = computed(() => !props.enable || props.totpEnabled)
+  const lifetime = useSecurityDialog(
+    () => props.visible,
+    () => {
+      form.currentPassword = ''
+      form.code = ''
+      form.factor = props.totpEnabled ? 'totp' : 'email'
+      submitting.value = false
+      sending.value = false
+      cooldown.value = 0
+      clearInterval(timer)
+    },
+    () => emit('update:visible', false)
   )
-
-  let cooldownTimer: number | undefined
-  const startCooldown = () => {
-    cooldown.value = 60
-    cooldownTimer = window.setInterval(() => {
-      cooldown.value -= 1
-      if (cooldown.value <= 0) {
-        window.clearInterval(cooldownTimer)
-        cooldownTimer = undefined
-      }
-    }, 1000)
-  }
-
   const sendCode = async () => {
-    if (sending.value || cooldown.value > 0) return
+    if (sending.value || cooldown.value) return
+    const owner = lifetime.capture()
     sending.value = true
     try {
-      await fetchSendMfaEmailCode()
-      ElMessage.success(t('pages.system.accountCenter.security.mfa.email.codeSent'))
-      startCooldown()
+      await fetchSendMfaEmailCode('EMAIL_DISABLE')
+      if (!lifetime.current(owner)) return
+      ElMessage.success(t('security.sent'))
+      cooldown.value = 60
+      timer = setInterval(() => {
+        if (--cooldown.value <= 0) clearInterval(timer)
+      }, 1000)
     } finally {
-      sending.value = false
+      if (lifetime.current(owner)) sending.value = false
     }
   }
-
   const submit = async () => {
     if (submitting.value) return
+    if (!form.currentPassword.trim() || (needsFactor.value && !/^\d{6}$/.test(form.code))) {
+      ElMessage.warning(t('security.required'))
+      return
+    }
+    const owner = lifetime.capture()
     submitting.value = true
     try {
-      const valid = await formRef.value?.validate().catch(() => false)
-      if (!valid) return
-
-      await fetchUpdateMfaEmail({ enabled: props.enable, code: form.code.trim() })
-      ElMessage.success(
-        props.enable
-          ? t('pages.system.accountCenter.security.mfa.email.enableSuccess')
-          : t('pages.system.accountCenter.security.mfa.email.disableSuccess')
-      )
-      emit('success')
-      dialogVisible.value = false
+      const result = await fetchUpdateMfaEmail({
+        enabled: props.enable,
+        currentPassword: form.currentPassword,
+        factor: props.enable ? 'totp' : form.factor,
+        code: form.code
+      })
+      if (!lifetime.current(owner)) return
+      ElMessage.success(t('security.success'))
+      emit('update:visible', false)
+      if (result.requiresLogin) await account.logOut({ remote: false })
+      else emit('success')
     } finally {
-      submitting.value = false
+      if (lifetime.current(owner)) submitting.value = false
     }
   }
 </script>
-
 <template>
   <ElDialog
     v-model="dialogVisible"
-    :title="dialogTitle"
+    :title="t(enable ? 'security.enableEmail' : 'security.disableEmail')"
     width="480px"
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
+    :show-close="!submitting"
+    :close-on-press-escape="!submitting"
   >
-    <div class="text-sm text-g-700 mb-4">
-      {{ dialogTip }}
-    </div>
-    <ElForm ref="formRef" :model="form" :rules="rules" label-position="top">
-      <ElFormItem :label="t('pages.system.accountCenter.security.mfa.email.code')" prop="code">
+    <p class="text-sm text-g-700 mb-4">{{ t('security.relogin') }}</p>
+    <p v-if="enable" class="text-sm text-g-600 mb-4">{{ t('security.emailReady') }}</p>
+    <ElForm label-position="top">
+      <ElFormItem :label="t('security.password')">
+        <ElInput
+          v-model="form.currentPassword"
+          type="password"
+          show-password
+          autocomplete="current-password"
+        />
+      </ElFormItem>
+      <ElFormItem v-if="!enable && totpEnabled" :label="t('security.chooseFactor')">
+        <ElRadioGroup v-model="form.factor">
+          <ElRadioButton value="totp">{{ t('security.totp') }}</ElRadioButton>
+          <ElRadioButton value="email">{{ t('security.email') }}</ElRadioButton>
+        </ElRadioGroup>
+      </ElFormItem>
+      <ElFormItem
+        v-if="needsFactor"
+        :label="t(enable || form.factor === 'totp' ? 'security.totp' : 'security.email')"
+      >
         <div class="flex gap-2 w-full">
-          <ElInput
-            v-model="form.code"
-            :placeholder="t('pages.system.accountCenter.security.mfa.email.codePlaceholder')"
-            maxlength="6"
-          />
+          <ElInput v-model="form.code" maxlength="6" autocomplete="one-time-code" />
           <ElButton
-            class="mfa-code-button"
-            :disabled="cooldown > 0 || sending"
-            :aria-busy="sending"
+            v-if="!enable && form.factor === 'email'"
+            :disabled="sending || cooldown > 0"
             @click="sendCode"
           >
-            {{
-              cooldown > 0
-                ? `${cooldown}s`
-                : t('pages.system.accountCenter.security.mfa.email.sendCode')
-            }}
+            {{ cooldown ? `${cooldown}s` : t('security.send') }}
           </ElButton>
         </div>
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :disabled="submitting" :aria-busy="submitting" @click="submit">
-        {{ t('common.confirm') }}
-      </ElButton>
+      <ElButton :disabled="submitting" @click="dialogVisible = false">{{
+        t('security.cancel')
+      }}</ElButton>
+      <ElButton type="primary" :disabled="submitting" :aria-busy="submitting" @click="submit">{{
+        t('security.confirm')
+      }}</ElButton>
     </template>
   </ElDialog>
 </template>
-
-<style scoped>
-  .mfa-code-button {
-    flex: 0 0 104px;
-    width: 104px;
-  }
-</style>

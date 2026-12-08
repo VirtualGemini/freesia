@@ -2,6 +2,11 @@
   <div>
     <SectionTitle :title="$t('setting.basics.title')" class="mt-10" />
     <SettingItem
+      :config="timeZoneConfig"
+      :model-value="accountStore.showTimeZone"
+      @change="accountStore.showTimeZone = Boolean($event)"
+    />
+    <SettingItem
       v-for="config in basicSettingsConfig"
       :key="config.key"
       :config="config"
@@ -19,8 +24,25 @@
   import { useSettingsConfig } from '../composables/useSettingsConfig'
   import { useSettingsHandlers } from '../composables/useSettingsHandlers'
   import { storeToRefs } from 'pinia'
+  import { computed } from 'vue'
+  import { useI18n } from 'vue-i18n'
+  import { useAccountStore } from '@/store/modules/user'
 
   const settingStore = useSettingStore()
+  const accountStore = useAccountStore()
+  const { t } = useI18n({
+    useScope: 'local',
+    messages: {
+      zh: { timeZoneEntry: '显示时区选择' },
+      en: { timeZoneEntry: 'Show time zone selection' }
+    }
+  })
+  const timeZoneConfig = computed(() => ({
+    key: 'showTimeZone',
+    label: t('timeZoneEntry'),
+    type: 'switch' as const,
+    handler: 'timeZone'
+  }))
   const { basicSettingsConfig } = useSettingsConfig()
   const { basicHandlers } = useSettingsHandlers()
 

@@ -101,7 +101,13 @@
                   >{{ $t('login.otherLogin') }}</RouterLink
                 >
               </div>
+              <div class="mt-5 text-sm">
+                <ElButton link type="primary" @click="lostVisible = true">{{
+                  locale === 'en' ? 'Lost your authenticator?' : '验证器丢失？'
+                }}</ElButton>
+              </div>
             </ElForm>
+            <LostTotpDialog v-model="lostVisible" :username="formData.username" />
           </AuthLoggedInGuard>
         </div>
       </div>
@@ -119,6 +125,8 @@
   import { useSettingStore } from '@/store/modules/setting'
   import { completeLogin } from '../shared/completeLogin'
   import { grantAuthRouteAccess } from '../shared/routeAccess'
+  import { pendingMfa } from '../shared/pendingMfa'
+  import LostTotpDialog from './LostTotpDialog.vue'
 
   defineOptions({ name: 'Login' })
 
@@ -173,6 +181,10 @@
   }))
 
   const loading = ref(false)
+  const lostVisible = ref(false)
+  onBeforeUnmount(() => {
+    formData.password = ''
+  })
 
   // 登录
   const handleSubmit = async () => {
@@ -198,37 +210,18 @@
         password
       })
 
-      const { token, mfaChallenge, mfaType, mfaEmailMasked, mfaTotpDigits } = response
+      const { token, mfaChallenge } = response
 
       if (mfaChallenge) {
+        pendingMfa.value = response
+        formData.password = ''
         grantAuthRouteAccess('MfaChallenge')
         router.push({
           name: 'MfaChallenge',
           query: {
-            challenge: mfaChallenge,
-            mfaType: mfaType || undefined,
-            target: mfaEmailMasked || undefined,
-            mfaTotpDigits: mfaTotpDigits ? String(mfaTotpDigits) : undefined,
             redirect: route.query.redirect as string | undefined
           }
         })
-        return
-      }
-
-      if (response.pendingDeletion) {
-        if (response.token) {
-          userStore.setToken(response.token)
-        }
-        userStore.setPendingDeletionLogin(response)
-        userStore.setAccountInfo({
-          accountId: response.accountId || '',
-          userName: response.userName || '',
-          email: response.email || '',
-          avatar: response.avatar || '',
-          roles: [],
-          buttons: []
-        })
-        userStore.setLoginStatus(false)
         return
       }
 

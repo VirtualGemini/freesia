@@ -41,6 +41,7 @@ CREATE TABLE freesia.sys_account (
     organization_id uuid REFERENCES freesia.sys_organization(id),
     remark varchar(500),
     password_hash text NOT NULL,
+    password_changed_at timestamptz,
     enabled boolean NOT NULL DEFAULT true,
     abnormal boolean NOT NULL DEFAULT false CHECK (NOT abnormal OR enabled),
     deleted boolean NOT NULL DEFAULT false,
@@ -58,6 +59,7 @@ COMMENT ON COLUMN freesia.sys_account.username IS '登录名，必须无首尾�
 COMMENT ON COLUMN freesia.sys_account.organization_id IS '可空单一所属组织，根仅供唯一超管。';
 COMMENT ON COLUMN freesia.sys_account.remark IS '可空账号备注，最多 500 字符。';
 COMMENT ON COLUMN freesia.sys_account.password_hash IS 'Argon2id PHC 密码摘要，包含计算参数；禁止存储明文密码。';
+COMMENT ON COLUMN freesia.sys_account.password_changed_at IS '最近一次实际改密或管理员重置时刻；历史未知为空，不由资料更新时间推断。';
 COMMENT ON COLUMN freesia.sys_account.enabled IS '账号是否启用；禁用后拒绝登录和鉴权。';
 COMMENT ON COLUMN freesia.sys_account.abnormal IS '人工异常状态标记；不阻断登录，停用时清除；不包含自动判定规则。';
 COMMENT ON COLUMN freesia.sys_account.deleted IS '逻辑删除标记；登录、授权及用户名唯一性检查排除已删除账号。';
@@ -76,8 +78,24 @@ CREATE TABLE freesia.sys_profile (
     email varchar(254),
     phone varchar(32),
     language varchar(8) NOT NULL DEFAULT 'zh' CHECK (language IN ('zh', 'en')),
-    time_zone varchar(80)
+    time_zone varchar(80),
+    real_name varchar(50),
+    gender integer CHECK (gender BETWEEN 0 AND 3),
+    address varchar(255),
+    introduction varchar(1000),
+    signature varchar(255),
+    position varchar(50),
+    company varchar(100),
+    tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags)='array' AND jsonb_array_length(tags)<=10)
 );
+COMMENT ON COLUMN freesia.sys_profile.real_name IS '可空真实姓名。';
+COMMENT ON COLUMN freesia.sys_profile.gender IS '可空性别：0 未知、1 男、2 女、3 其他。';
+COMMENT ON COLUMN freesia.sys_profile.address IS '可空联系地址。';
+COMMENT ON COLUMN freesia.sys_profile.introduction IS '可空个人简介。';
+COMMENT ON COLUMN freesia.sys_profile.signature IS '可空个性签名。';
+COMMENT ON COLUMN freesia.sys_profile.position IS '可空职位。';
+COMMENT ON COLUMN freesia.sys_profile.company IS '可空公司名称。';
+COMMENT ON COLUMN freesia.sys_profile.tags IS '个人标签数组，最多十项；无标签为空数组。';
 COMMENT ON TABLE freesia.sys_profile IS '账号一对一个人资料；与登录凭据分离，语言用于账号偏好。';
 COMMENT ON COLUMN freesia.sys_profile.account_id IS '所属账号主键，同时为资料主键及 sys_account 外键。';
 COMMENT ON COLUMN freesia.sys_profile.nickname IS '可空的用户昵称，保留用户原文。';
@@ -87,6 +105,71 @@ COMMENT ON COLUMN freesia.sys_profile.language IS '账号偏好语言，仅 zh/e
 COMMENT ON COLUMN freesia.sys_profile.time_zone IS '可空的账号显示时区；不改变数据库和 API 的 UTC 时间契约。';
 
 -- 角色定义；只有一个内置超管，无等级或所属组织，M 与 G 独立。
+
+CREATE TABLE freesia.sys_account_security (
+    account_id uuid PRIMARY KEY REFERENCES freesia.sys_account(id),
+    security_email varchar(254) UNIQUE,
+    email_verified_at timestamptz,
+    email_login_verified_at timestamptz,
+    email_mfa boolean NOT NULL DEFAULT false,
+    binding_id uuid UNIQUE,
+    totp_cipher text,
+    key_version varchar(80),
+    security_version bigint NOT NULL DEFAULT 0 CHECK (security_version >= 0),
+    CHECK ((security_email IS NULL) = (email_verified_at IS NULL)),
+    CHECK (email_login_verified_at IS NULL OR email_verified_at IS NOT NULL),
+    CHECK (NOT email_mfa OR email_verified_at IS NOT NULL),
+    CHECK ((binding_id IS NULL AND totp_cipher IS NULL AND key_version IS NULL)
+        OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL))
+);
+CREATE TABLE freesia.sys_totp_recovery_code (
+    account_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    binding_id uuid NOT NULL,
+    code_digest char(64) NOT NULL,
+    used_at timestamptz,
+    PRIMARY KEY (binding_id, code_digest)
+);
+CREATE TABLE freesia.sys_totp_used_step (
+    binding_id uuid NOT NULL,
+    time_step bigint NOT NULL CHECK (time_step >= 0),
+    PRIMARY KEY (binding_id,time_step)
+);
+CREATE TABLE freesia.sys_security_recovery_audit (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    actor_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    target_id uuid NOT NULL REFERENCES freesia.sys_account(id),
+    action varchar(64) NOT NULL CHECK (action IN ('system:account:reset-totp','system:account:disable-email-mfa')),
+    reason varchar(1000) NOT NULL CHECK (length(trim(reason)) > 0),
+    identity_verified boolean NOT NULL CHECK (identity_verified),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+COMMENT ON TABLE freesia.sys_account_security IS '账号安全身份与因素；与资料联系邮箱独立。';
+COMMENT ON COLUMN freesia.sys_account_security.account_id IS '账号主键与安全状态所有者。';
+COMMENT ON COLUMN freesia.sys_account_security.security_email IS '已验证安全邮箱，规范化后全局唯一；空表示未绑定。';
+COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS '安全邮箱归属验证时间，UTC；未绑定为空。';
+COMMENT ON COLUMN freesia.sys_account_security.email_login_verified_at IS '个人中心额外登录资格验证时间，UTC；空表示无资格。';
+COMMENT ON COLUMN freesia.sys_account_security.email_mfa IS '邮箱二次验证因素开关，默认关闭；只能对已验证安全邮箱开启。';
+COMMENT ON COLUMN freesia.sys_account_security.binding_id IS '当前 TOTP 绑定代际 UUID；空表示未开启，每次绑定由数据库生成新值。';
+COMMENT ON COLUMN freesia.sys_account_security.totp_cipher IS '带账号、用途及版本认证上下文的 AES-GCM 加密秘密；空表示未开启。';
+COMMENT ON COLUMN freesia.sys_account_security.key_version IS 'TOTP 部署密钥版本，非秘密；空表示未开启。';
+COMMENT ON COLUMN freesia.sys_account_security.security_version IS '安全状态代际，默认零；改变后旧在途证明失效。';
+COMMENT ON TABLE freesia.sys_totp_recovery_code IS '当前绑定的单次恢复码摘要；原文仅生成响应可见。';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.account_id IS '恢复码所属账号。';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.binding_id IS '恢复码绑定代际；旧绑定不能验证。';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.code_digest IS '恢复码 SHA-256 摘要，不保存原文。';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.used_at IS 'UTC 成功消费时间；空表示尚未消费。';
+COMMENT ON TABLE freesia.sys_totp_used_step IS '成功使用过的绑定与 TOTP 时间步，跨用途禁止重复成功。';
+COMMENT ON COLUMN freesia.sys_totp_used_step.binding_id IS '已消费的绑定 UUID；保留已替换绑定记录不授予有效性。';
+COMMENT ON COLUMN freesia.sys_totp_used_step.time_step IS 'Unix 时间除以 30 秒的非负时间步。';
+COMMENT ON TABLE freesia.sys_security_recovery_audit IS '管理员恢复安全因素时保存的身份核实声明，与成功业务审计同事务。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.id IS '数据库生成的 UUIDv7 声明主键。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.actor_id IS '声明已核实本人身份的操作者。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.target_id IS '被恢复的目标账号。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.action IS '独立授权的 TOTP 重置或关闭邮箱二次验证动作。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.reason IS '管理员填写的恢复原因，非空，最多 1000 字符。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.identity_verified IS '显式身份核实声明，成功记录只能为真。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.created_at IS '声明保存时间，UTC，默认当前事务时间。';
+
 CREATE TABLE freesia.sys_role (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
     role_code varchar(80) NOT NULL,
@@ -236,20 +319,39 @@ INSERT INTO freesia.sys_access_control(scope_key) VALUES ('global');
 
 -- 按认证场景保存验证失败阈值；原子计数与暂停状态存于 Valkey。
 CREATE TABLE freesia.sys_verification_policy (
-    scene varchar(32) PRIMARY KEY CHECK (scene IN ('password', 'login-mfa')),
+    scene varchar(32) PRIMARY KEY CHECK (scene IN ('password', 'login-mfa', 'email-code')),
     max_failures integer NOT NULL DEFAULT 5 CHECK (max_failures BETWEEN 1 AND 100),
     window_seconds integer NOT NULL DEFAULT 900 CHECK (window_seconds BETWEEN 1 AND 86400),
-    pause_seconds integer NOT NULL DEFAULT 900 CHECK (pause_seconds BETWEEN 1 AND 86400)
+    pause_seconds integer NOT NULL DEFAULT 900 CHECK (pause_seconds BETWEEN 1 AND 86400),
+    version bigint NOT NULL DEFAULT 0 CHECK (version>=0),
+    changes jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(changes)='array')
 );
+COMMENT ON COLUMN freesia.sys_verification_policy.version IS '规则版本，每次成功保存递增，防止在途旧判定覆盖。';
+COMMENT ON COLUMN freesia.sys_verification_policy.changes IS '最近两天的规则变更时刻及参数，用于重算仍有效的失败事实；自然到期记录不复活。';
 COMMENT ON TABLE freesia.sys_verification_policy IS '按认证场景保存验证失败阈值；原子计数与暂停状态存于 Valkey。';
-COMMENT ON COLUMN freesia.sys_verification_policy.scene IS '认证场景主键：password 为密码，login-mfa 为登录二次验证。';
+COMMENT ON COLUMN freesia.sys_verification_policy.scene IS '认证场景主键：password 为密码，login-mfa 为二次验证，email-code 为各用途邮箱码。';
 COMMENT ON COLUMN freesia.sys_verification_policy.max_failures IS '同一账号与来源 IP 在窗口内允许的失败阈值，1–100；默认 5 次。';
 COMMENT ON COLUMN freesia.sys_verification_policy.window_seconds IS '失败计数窗口秒数，1–86400；默认 900 秒（15 分钟）。';
 COMMENT ON COLUMN freesia.sys_verification_policy.pause_seconds IS '达到阈值后的暂停秒数，1–86400；默认 900 秒（15 分钟）。';
--- 按密码/二次验证场景预置失败策略，不代表 MFA 流程已实现。
+-- 密码与二次验证默认 5 次／15 分钟／暂停 15 分钟；邮箱码 5 分钟有效、重发间隔 60 秒。
 INSERT INTO freesia.sys_verification_policy(scene) VALUES ('password'), ('login-mfa');
+INSERT INTO freesia.sys_verification_policy(scene,window_seconds,pause_seconds) VALUES ('email-code',300,60);
 
 -- 首位超管的一次性初始化标记；命令通过行锁保证并发执行只能完成一次。
+
+CREATE TABLE freesia.sys_login_ip_policy (
+    scope_key varchar(20) PRIMARY KEY CHECK (scope_key='global'),
+    max_requests integer CHECK (max_requests>0),
+    window_seconds integer NOT NULL DEFAULT 60 CHECK (window_seconds BETWEEN 1 AND 86400),
+    version bigint NOT NULL DEFAULT 0 CHECK (version>=0)
+);
+COMMENT ON TABLE freesia.sys_login_ip_policy IS '可选来源 IP 密码请求总量限制，不替代必要的账号组合防刷。';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.scope_key IS '全局唯一设置。';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.max_requests IS '窗口内最多请求数；null 表示不限制。';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.window_seconds IS '统计窗口秒数，1–86400。';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.version IS '保存后的配置版本。';
+INSERT INTO freesia.sys_login_ip_policy(scope_key) VALUES ('global');
+
 CREATE TABLE freesia.sys_bootstrap (
     purpose varchar(32) PRIMARY KEY CHECK (purpose = 'first-super'),
     account_id uuid REFERENCES freesia.sys_account(id),
@@ -658,3 +760,15 @@ COMMENT ON INDEX freesia.mail_template_name IS '非删除自定义模板的名�
 CREATE INDEX mail_message_open_owner ON freesia.mail_message(execution_owner COLLATE "C",id)
 WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT NULL;
 COMMENT ON INDEX freesia.mail_message_open_owner IS '仅索引未结束且已受理的所有者，按本机命名空间和未完成邮件定位；历史终态不参与扫描。';
+
+-- 账号安全与验证设置的实际能力。
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('Verification','menu','验证设置','/settings/verification-settings','/settings/verification-settings',70);
+UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;

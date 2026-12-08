@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue'
+  import { computed, reactive, ref } from 'vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -7,16 +7,21 @@
   import {
     fetchRebindEmail,
     fetchSendEmailRebindCode,
-    fetchSendEmailRebindProofCode,
+    fetchSendMfaEmailCode,
+    fetchCancelSecurityProof,
     fetchVerifyEmailRebindProof
   } from '@/api/security'
+
+  import { useAccountStore } from '@/store/modules/user'
+  import { useSecurityDialog } from './useSecurityDialog'
 
   type StepKey = 'verify_identity' | 'bind_new_email'
 
   const props = defineProps<{
     visible: boolean
-    currentEmail?: string
+    currentEmail?: string | null
     totpEnabled: boolean
+    emailMfaEnabled?: boolean
   }>()
 
   const emit = defineEmits<{
@@ -25,6 +30,8 @@
   }>()
 
   const { t } = useI18n()
+  const account = useAccountStore()
+  const factor = ref<'email' | 'totp'>('totp')
 
   const identityFormRef = ref<FormInstance>()
   const bindFormRef = ref<FormInstance>()
@@ -51,14 +58,19 @@
 
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (v) => emit('update:visible', v)
+    set: (v) => {
+      if (!submitting.value && !verifyingIdentity.value) {
+        const proof = proofTicket.value
+        if (!v && proof) void fetchCancelSecurityProof(proof).catch(() => {})
+        emit('update:visible', v)
+      }
+    }
   })
 
   const proofType = computed<Api.User.Security.EmailRebindProofType>(() => {
-    if (props.currentEmail?.trim()) return 'current_email_code'
-    return props.totpEnabled ? 'totp' : 'password'
+    if (!props.totpEnabled && !props.emailMfaEnabled) return 'password'
+    return factor.value === 'email' && props.emailMfaEnabled ? 'current_email_code' : 'totp'
   })
-
   const isCurrentEmailProof = computed(() => proofType.value === 'current_email_code')
   const isTotpProof = computed(() => proofType.value === 'totp')
   const currentEmailSendTip = computed(() =>
@@ -75,21 +87,21 @@
   const identityRules: FormRules = {
     currentEmailCode: [
       {
-        required: isCurrentEmailProof.value,
+        required: true,
         message: t('pages.system.accountCenter.security.email.dialog.currentEmailCodeRequired'),
         trigger: 'blur'
       }
     ],
     totpCode: [
       {
-        required: isTotpProof.value,
+        required: true,
         message: t('pages.system.accountCenter.security.email.dialog.totpCodeRequired'),
         trigger: 'blur'
       }
     ],
     currentPassword: [
       {
-        required: proofType.value === 'password',
+        required: true,
         message: t('pages.system.accountCenter.security.email.dialog.currentPasswordRequired'),
         trigger: 'blur'
       }
@@ -146,6 +158,11 @@
   }
 
   const resetState = () => {
+    submitting.value = false
+    verifyingIdentity.value = false
+    sendingProofCode.value = false
+    sendingBindCode.value = false
+    factor.value = props.totpEnabled ? 'totp' : 'email'
     step.value = 'verify_identity'
     proofTicket.value = ''
     proofExpiresInSeconds.value = 0
@@ -164,18 +181,15 @@
     bindCooldownTimer = undefined
   }
 
-  watch(
+  const lifetime = useSecurityDialog(
     () => props.visible,
-    (visible) => {
-      if (!visible) {
-        resetState()
-      }
-    }
+    resetState,
+    () => emit('update:visible', false)
   )
 
   const handleProofExpired = (error: unknown) => {
     if (!(error instanceof HttpError)) return false
-    if (error.code !== 12047) return false
+    if (error.code !== 10101) return false
     ElMessage.warning(t('pages.system.accountCenter.security.email.dialog.proofExpired'))
     step.value = 'verify_identity'
     proofTicket.value = ''
@@ -187,40 +201,48 @@
 
   const sendProofCode = async () => {
     if (sendingProofCode.value || proofCooldown.value > 0) return
+    const owner = lifetime.capture()
     sendingProofCode.value = true
     try {
-      await fetchSendEmailRebindProofCode()
+      await fetchSendMfaEmailCode('EMAIL_BIND')
+      if (!lifetime.current(owner)) return
       ElMessage.success(t('pages.system.accountCenter.security.email.dialog.codeSent'))
       startCooldown('proof')
     } finally {
-      sendingProofCode.value = false
+      if (lifetime.current(owner)) sendingProofCode.value = false
     }
   }
 
   const verifyIdentity = async () => {
     if (verifyingIdentity.value) return
+    const owner = lifetime.capture()
     verifyingIdentity.value = true
     try {
       const valid = await identityFormRef.value?.validate().catch(() => false)
       if (!valid) return
 
       const result = await fetchVerifyEmailRebindProof({
-        proofType: proofType.value,
-        currentEmailCode: identityForm.currentEmailCode.trim() || undefined,
-        totpCode: identityForm.totpCode.trim() || undefined,
-        currentPassword: identityForm.currentPassword.trim() || undefined
+        purpose: 'EMAIL_BIND',
+        factor: proofType.value === 'current_email_code' ? 'email' : 'totp',
+        code:
+          proofType.value === 'current_email_code'
+            ? identityForm.currentEmailCode.trim()
+            : identityForm.totpCode.trim(),
+        currentPassword: identityForm.currentPassword || undefined
       })
+      if (!lifetime.current(owner)) return
       proofTicket.value = result.proofTicket
       proofExpiresInSeconds.value = result.expiresInSeconds
       step.value = 'bind_new_email'
       ElMessage.success(t('pages.system.accountCenter.security.email.dialog.verifySuccess'))
     } finally {
-      verifyingIdentity.value = false
+      if (lifetime.current(owner)) verifyingIdentity.value = false
     }
   }
 
   const sendBindCode = async () => {
     if (sendingBindCode.value || bindCooldown.value > 0) return
+    const owner = lifetime.capture()
     sendingBindCode.value = true
     try {
       const ok = await bindFormRef.value?.validateField('newEmail').catch(() => false)
@@ -234,40 +256,48 @@
         newEmail: bindForm.newEmail.trim(),
         proofTicket: proofTicket.value
       })
+      if (!lifetime.current(owner)) return
       ElMessage.success(t('pages.system.accountCenter.security.email.dialog.codeSent'))
       startCooldown('bind')
     } catch (error) {
+      if (!lifetime.current(owner)) return
       if (handleProofExpired(error)) return
       throw error
     } finally {
-      sendingBindCode.value = false
+      if (lifetime.current(owner)) sendingBindCode.value = false
     }
   }
 
   const submit = async () => {
     if (submitting.value) return
+    const owner = lifetime.capture()
     submitting.value = true
     try {
       const valid = await bindFormRef.value?.validate().catch(() => false)
       if (!valid) return
 
-      await fetchRebindEmail({
+      const result = await fetchRebindEmail({
         newEmail: bindForm.newEmail.trim(),
         newEmailCode: bindForm.newEmailCode.trim(),
         proofTicket: proofTicket.value
       })
+      if (!lifetime.current(owner)) return
       ElMessage.success(
         props.currentEmail?.trim()
           ? t('pages.system.accountCenter.security.email.dialog.success')
           : t('pages.system.accountCenter.security.email.dialog.bindSuccess')
       )
-      emit('success', bindForm.newEmail.trim())
-      dialogVisible.value = false
+      const email = bindForm.newEmail.trim()
+      proofTicket.value = ''
+      emit('update:visible', false)
+      if (result.requiresLogin) await account.logOut({ remote: false })
+      else emit('success', email)
     } catch (error) {
+      if (!lifetime.current(owner)) return
       if (handleProofExpired(error)) return
       throw error
     } finally {
-      submitting.value = false
+      if (lifetime.current(owner)) submitting.value = false
     }
   }
 </script>
@@ -280,6 +310,8 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
+    :show-close="!submitting && !verifyingIdentity"
+    :close-on-press-escape="!submitting && !verifyingIdentity"
   >
     <div class="mb-4 text-xs text-g-500">
       {{
@@ -296,6 +328,19 @@
       :rules="identityRules"
       label-position="top"
     >
+      <ElFormItem
+        v-if="totpEnabled && emailMfaEnabled"
+        :label="t('pages.system.accountCenter.security.passwordReset.mfa.type')"
+      >
+        <ElRadioGroup v-model="factor">
+          <ElRadioButton value="totp">{{
+            t('pages.system.accountCenter.security.passwordReset.mfa.totp')
+          }}</ElRadioButton>
+          <ElRadioButton value="email">{{
+            t('pages.system.accountCenter.security.passwordReset.mfa.email')
+          }}</ElRadioButton>
+        </ElRadioGroup>
+      </ElFormItem>
       <div class="mb-4 text-sm text-g-600">
         {{ t('pages.system.accountCenter.security.email.dialog.proofTip') }}
       </div>
@@ -388,7 +433,9 @@
     </ElForm>
 
     <template #footer>
-      <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
+      <ElButton :disabled="submitting || verifyingIdentity" @click="dialogVisible = false">{{
+        t('common.cancel')
+      }}</ElButton>
       <ElButton
         v-if="step === 'verify_identity'"
         type="primary"

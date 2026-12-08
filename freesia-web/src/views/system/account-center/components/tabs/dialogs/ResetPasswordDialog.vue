@@ -1,10 +1,12 @@
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue'
+  import { computed, reactive, ref } from 'vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { fetchSendMfaEmailCode } from '@/api/security'
-  import { fetchUpdateAccountPassword } from '@/api/auth'
+  import { fetchSendMfaEmailCode, fetchChangePersonalPassword } from '@/api/security'
+  import { useAccountStore } from '@/store/modules/user'
+  import { useSecurityDialog } from './useSecurityDialog'
+  import { securityMessages } from './security-messages'
 
   type MfaType = 'email' | 'totp'
 
@@ -19,7 +21,8 @@
     (e: 'success'): void
   }>()
 
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'local', messages: securityMessages })
+  const account = useAccountStore()
   const passwordFormRef = ref<FormInstance>()
   const mfaFormRef = ref<FormInstance>()
   const activeTab = ref<'password' | 'mfa'>('password')
@@ -41,7 +44,9 @@
 
   const dialogVisible = computed({
     get: () => props.visible,
-    set: (v) => emit('update:visible', v)
+    set: (v) => {
+      if (!submitting.value) emit('update:visible', v)
+    }
   })
 
   const hasMfa = computed(() => props.emailMfaEnabled || props.totpMfaEnabled)
@@ -74,12 +79,6 @@
       {
         required: true,
         message: t('pages.system.accountCenter.password.validation.newPasswordRequired'),
-        trigger: 'blur'
-      },
-      {
-        min: 6,
-        max: 32,
-        message: t('pages.system.accountCenter.password.validation.passwordLength'),
         trigger: 'blur'
       }
     ],
@@ -144,6 +143,8 @@
   }
 
   const resetForms = () => {
+    submitting.value = false
+    sendingCode.value = false
     activeTab.value = 'password'
     mfaType.value = props.totpMfaEnabled ? 'totp' : 'email'
     cooldown.value = 0
@@ -157,31 +158,29 @@
     clearCooldownTimer()
   }
 
-  watch(
+  const lifetime = useSecurityDialog(
     () => props.visible,
-    (visible) => {
-      if (visible) {
-        resetForms()
-        return
-      }
-      resetForms()
-    }
+    resetForms,
+    () => emit('update:visible', false)
   )
 
   const sendEmailCode = async () => {
     if (sendingCode.value || cooldown.value > 0) return
+    const owner = lifetime.capture()
     sendingCode.value = true
     try {
-      await fetchSendMfaEmailCode()
+      await fetchSendMfaEmailCode('PASSWORD_CHANGE')
+      if (!lifetime.current(owner)) return
       ElMessage.success(t('pages.system.accountCenter.security.mfa.email.codeSent'))
       startCooldown()
     } finally {
-      sendingCode.value = false
+      if (lifetime.current(owner)) sendingCode.value = false
     }
   }
 
   const submit = async () => {
     if (submitting.value) return
+    const owner = lifetime.capture()
     submitting.value = true
     try {
       const passwordValid = await passwordFormRef.value?.validate().catch(() => false)
@@ -199,20 +198,26 @@
         }
       }
 
-      await fetchUpdateAccountPassword({
-        currentPassword: passwordForm.currentPassword.trim(),
-        newPassword: passwordForm.newPassword.trim(),
-        confirmPassword: passwordForm.confirmPassword.trim(),
-        mfaType: hasMfa.value ? mfaType.value : undefined,
-        mfaEmailCode:
-          hasMfa.value && mfaType.value === 'email' ? mfaForm.emailCode.trim() : undefined,
-        mfaTotpCode: hasMfa.value && mfaType.value === 'totp' ? mfaForm.totpCode.trim() : undefined
+      const result = await fetchChangePersonalPassword({
+        currentPassword: passwordForm.currentPassword,
+        newPassword: passwordForm.newPassword,
+        confirmPassword: passwordForm.confirmPassword,
+        factor: hasMfa.value ? mfaType.value : undefined,
+        code: hasMfa.value
+          ? mfaType.value === 'email'
+            ? mfaForm.emailCode.trim()
+            : mfaForm.totpCode.trim()
+          : undefined
       })
+      if (!lifetime.current(owner)) return
       ElMessage.success(t('pages.system.accountCenter.messages.passwordUpdateSuccess'))
-      emit('success')
-      dialogVisible.value = false
+      if (!['NOT_REQUIRED', 'SMTP_ACCEPTED'].includes(result.notification))
+        ElMessage.warning(t('security.noticeFailed'))
+      emit('update:visible', false)
+      if (result.requiresLogin) await account.logOut({ remote: false })
+      else emit('success')
     } finally {
-      submitting.value = false
+      if (lifetime.current(owner)) submitting.value = false
     }
   }
 </script>
@@ -225,7 +230,10 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
+    :show-close="!submitting"
+    :close-on-press-escape="!submitting"
   >
+    <p class="mb-4 text-sm text-g-600">{{ t('security.relogin') }}</p>
     <ElTabs v-if="hasMfa" v-model="activeTab" class="mb-4">
       <ElTabPane
         :label="t('pages.system.accountCenter.security.passwordReset.tabs.password')"
@@ -322,7 +330,9 @@
     </div>
 
     <template #footer>
-      <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
+      <ElButton :disabled="submitting" @click="dialogVisible = false">{{
+        t('common.cancel')
+      }}</ElButton>
       <ElButton type="primary" :disabled="submitting" :aria-busy="submitting" @click="submit">
         {{ t('common.confirm') }}
       </ElButton>

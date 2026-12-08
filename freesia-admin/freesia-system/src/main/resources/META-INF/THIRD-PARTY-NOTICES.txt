@@ -24,3 +24,8 @@ Original LICENSE.md and NOTICE.md files: META-INF/licenses/<artifact>-{LICENSE,N
 Offline HTML parsing:
 org.jsoup:jsoup:1.24.1. MIT License; copyright Jonathan Hedley.
 License: META-INF/licenses/jsoup-LICENSE
+
+Selected IAM personal-profile and security capabilities adapted from velox-web-pro.
+Source revision: 9dd4f30af568c3307621c0fe0f63fe2b355308d4.
+MIT License. Copyright VirtualGemini, as retained in the original license.
+License: META-INF/licenses/velox-web-pro-LICENSE.txt

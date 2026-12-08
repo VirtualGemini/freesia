@@ -1,0 +1,56 @@
+import { ref } from 'vue'
+
+// Account preferences are hydrated from PostgreSQL and never restored from browser snapshots.
+const accountTimeZone = ref<string | null>(null)
+const accountLanguage = ref('zh')
+
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+}
+
+export function displayTimeZone(): string {
+  return accountTimeZone.value || deviceTimeZone()
+}
+
+export function applyDisplayPreferences(timeZone: string | null, language: string): void {
+  accountTimeZone.value = timeZone
+  accountLanguage.value = language
+}
+
+export function timeZoneOptions(selected: string | null = null): string[] {
+  return [
+    ...new Set([
+      'UTC',
+      deviceTimeZone(),
+      ...(selected ? [selected] : []),
+      ...(typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [])
+    ])
+  ].sort()
+}
+
+/** Convert an instant for display only. Never write the displayed value back to an API. */
+export function formatDisplayTime(
+  value: string | number | Date | null | undefined,
+  options: Intl.DateTimeFormatOptions = {}
+): string {
+  if (value === null || value === undefined || value === '') return '-'
+  const instant = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(instant.getTime())) return '-'
+  const defaults: Intl.DateTimeFormatOptions =
+    options.dateStyle || options.timeStyle
+      ? {}
+      : {
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23'
+        }
+  return new Intl.DateTimeFormat(accountLanguage.value === 'en' ? 'en-US' : 'zh-CN', {
+    ...defaults,
+    ...options,
+    timeZone: displayTimeZone()
+  }).format(instant)
+}

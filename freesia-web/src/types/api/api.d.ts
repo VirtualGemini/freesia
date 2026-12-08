@@ -99,8 +99,10 @@ declare namespace Api {
     }
 
     /** 登录响应（保留尚未启用的认证步骤架构） */
-    interface LoginResponse extends SessionCredentials {
+    interface LoginResponse extends Partial<SessionCredentials> {
       mfaChallenge?: string
+      mfaMethods?: Array<'email' | 'totp' | 'recovery'>
+      expiresInSeconds?: number
       mfaType?: 'email' | 'totp'
       mfaEmailMasked?: string
       mfaTotpDigits?: number
@@ -118,6 +120,7 @@ declare namespace Api {
     }
 
     interface MfaChallengeVerifyParams {
+      factor: 'email' | 'totp' | 'recovery'
       challenge: string
       code: string
     }

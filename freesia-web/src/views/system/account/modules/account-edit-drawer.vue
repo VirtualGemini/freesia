@@ -379,17 +379,6 @@
                       class="setting-block"
                       :placeholder="t('pages.system.account.editDrawer.security.email.placeholder')"
                     />
-                    <div class="setting-buttons setting-buttons--compact">
-                      <ElButton
-                        type="danger"
-                        plain
-                        class="freesia-batch-delete setting-email-btn"
-                        disabled
-                        @click="clearSecurityEmail"
-                      >
-                        {{ t('pages.system.account.editDrawer.security.email.clear') }}
-                      </ElButton>
-                    </div>
                   </div>
                 </div>
 
@@ -404,11 +393,17 @@
                     }}</p>
                   </div>
                   <div class="setting-action">
-                    <ElSwitch
-                      :model-value="localDetail.security.emailMfaEnabled"
-                      disabled
-                      @change="onEmailMfaChange"
-                    />
+                    <ElTag>{{
+                      localDetail.security.emailMfaEnabled
+                        ? recoveryText.enabled
+                        : recoveryText.disabled
+                    }}</ElTag>
+                    <ElButton
+                      v-if="hasAuth('system:account:disable-email-mfa')"
+                      :disabled="!!pending || !localDetail.security.emailMfaEnabled"
+                      @click="openRecovery('email')"
+                      >{{ recoveryText.disableEmail }}</ElButton
+                    >
                   </div>
                 </div>
 
@@ -423,11 +418,17 @@
                     }}</p>
                   </div>
                   <div class="setting-action">
-                    <ElSwitch
-                      :model-value="localDetail.security.totpMfaEnabled"
-                      disabled
-                      @change="onTotpChange"
-                    />
+                    <ElTag>{{
+                      localDetail.security.totpMfaEnabled
+                        ? recoveryText.enabled
+                        : recoveryText.disabled
+                    }}</ElTag>
+                    <ElButton
+                      v-if="hasAuth('system:account:reset-totp')"
+                      :disabled="!!pending || !localDetail.security.totpMfaEnabled"
+                      @click="openRecovery('totp')"
+                      >{{ recoveryText.resetTotp }}</ElButton
+                    >
                   </div>
                 </div>
 
@@ -506,6 +507,52 @@
         </ElButton>
       </div>
     </template>
+    <ElDialog
+      :model-value="recoveryKind !== null"
+      :title="recoveryText.title"
+      width="520px"
+      append-to-body
+      :close-on-click-modal="false"
+      :close-on-press-escape="!pending"
+      @update:model-value="
+        (value) => {
+          if (!value && !pending) recoveryKind = null
+        }
+      "
+    >
+      <p class="mb-3">{{ localDetail?.header.username }} · {{ accountId }}</p>
+      <ElAlert :title="recoveryText.description" type="warning" :closable="false" class="mb-4" />
+      <ElAlert
+        v-if="recoveryError"
+        :title="recoveryError"
+        type="error"
+        :closable="false"
+        class="mb-4"
+      />
+      <ElForm label-position="top">
+        <ElFormItem :label="recoveryText.reason"
+          ><ElInput
+            v-model="recoveryReason"
+            type="textarea"
+            :maxlength="1000"
+            :disabled="!!pending"
+        /></ElFormItem>
+        <ElCheckbox v-model="identityVerified" :disabled="!!pending">{{
+          recoveryText.identity
+        }}</ElCheckbox>
+      </ElForm>
+      <template #footer>
+        <ElButton :disabled="!!pending" @click="recoveryKind = null">{{
+          recoveryText.cancel
+        }}</ElButton>
+        <ElButton
+          type="danger"
+          :disabled="!!pending || !identityVerified || !recoveryReason.trim()"
+          @click="recoverFactor"
+          >{{ recoveryText.confirm }}</ElButton
+        >
+      </template>
+    </ElDialog>
   </ElDrawer>
 </template>
 
@@ -513,7 +560,7 @@
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import type { FormInstance, FormRules, UploadRawFile } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { useHorizontalDragScroll } from '@/hooks'
@@ -521,9 +568,8 @@
   import {
     fetchAdminDisableTotp,
     fetchAdminResetPassword,
-    fetchAdminSetSecurityEmail,
+    fetchAdminDisableEmailMfa,
     fetchAdminUpdateLoginMethods,
-    fetchAdminUpdateMfaEmail,
     fetchAssignableAccountRoles,
     fetchChangeAccountStatus,
     fetchGetAccountDetailCard,
@@ -544,7 +590,7 @@
     (e: 'saved'): void
   }>()
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { hasAuth } = useAuth()
   const { width } = useWindowSize()
   const activeTab = ref('profile')
@@ -1064,57 +1110,81 @@
     }
   }
 
-  const clearSecurityEmail = async () => {
-    if (pending.value) return
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.account.editDrawer.security.email.clearConfirm'),
-        t('pages.system.account.editDrawer.security.email.clearConfirmTitle'),
-        { type: 'warning' }
-      )
-    } catch {
-      return
-    }
-    pending.value = 'emailClear'
-    try {
-      await fetchAdminSetSecurityEmail(accountId.value, { email: undefined })
-      ElMessage.success(t('pages.system.account.editDrawer.messages.emailCleared'))
-      await reload()
-    } finally {
-      pending.value = ''
-    }
+  const recoveryKind = ref<'totp' | 'email' | null>(null)
+  const recoveryReason = ref('')
+  const identityVerified = ref(false)
+  const recoveryError = ref('')
+  const recoveryText = computed(() =>
+    locale.value === 'en'
+      ? {
+          title: 'Recover a security factor',
+          description:
+            'This action signs the target account out on every device. Other factors and the security email identity are preserved.',
+          reason: 'Reason',
+          identity: 'I have verified the account owner’s identity',
+          confirm: 'Confirm recovery',
+          cancel: 'Cancel',
+          enabled: 'Enabled',
+          disabled: 'Disabled',
+          resetTotp: 'Reset TOTP',
+          disableEmail: 'Disable email MFA',
+          failed: 'Recovery could not be confirmed. Refresh the target state before retrying.'
+        }
+      : {
+          title: '恢复安全因素',
+          description: '此操作会让目标账号的所有设备退出登录，保留其他因素和安全邮箱身份。',
+          reason: '操作原因',
+          identity: '我已核实账号本人身份',
+          confirm: '确认恢复',
+          cancel: '取消',
+          enabled: '已启用',
+          disabled: '未启用',
+          resetTotp: '重置 TOTP',
+          disableEmail: '关闭邮箱二次验证',
+          failed: '未能确认操作结果，请先刷新目标状态再决定是否重试。'
+        }
+  )
+  function openRecovery(kind: 'totp' | 'email') {
+    recoveryKind.value = kind
+    recoveryReason.value = ''
+    identityVerified.value = false
+    recoveryError.value = ''
   }
-
-  const onEmailMfaChange = async (value: boolean | string | number) => {
-    if (pending.value) return
-    pending.value = 'emailMfa'
-    try {
-      await fetchAdminUpdateMfaEmail(accountId.value, { enabled: Boolean(value) })
-      ElMessage.success(t('pages.system.account.editDrawer.messages.mfaUpdated'))
-      await reload()
-    } catch {
-      await reload()
-    } finally {
-      pending.value = ''
+  watch(
+    () => props.visible,
+    () => {
+      recoveryKind.value = null
+      recoveryReason.value = ''
+      identityVerified.value = false
     }
-  }
-
-  const onTotpChange = async (value: boolean | string | number) => {
-    if (value || pending.value) return
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.account.editDrawer.security.totp.disableConfirm'),
-        t('pages.system.account.editDrawer.security.totp.disableConfirmTitle'),
-        { type: 'warning' }
-      )
-    } catch {
+  )
+  watch(accountId, () => {
+    recoveryKind.value = null
+    recoveryReason.value = ''
+    identityVerified.value = false
+  })
+  async function recoverFactor() {
+    if (
+      !recoveryKind.value ||
+      pending.value ||
+      !identityVerified.value ||
+      !recoveryReason.value.trim()
+    )
       return
-    }
-    pending.value = 'totp'
+    const kind = recoveryKind.value
+    const target = accountId.value
+    pending.value = 'factor-recovery'
+    recoveryError.value = ''
     try {
-      await fetchAdminDisableTotp(accountId.value)
-      ElMessage.success(t('pages.system.account.editDrawer.messages.totpDisabled'))
+      const declaration = { reason: recoveryReason.value, identityVerified: identityVerified.value }
+      if (kind === 'totp') await fetchAdminDisableTotp(target, declaration)
+      else await fetchAdminDisableEmailMfa(target, declaration)
+      if (target !== accountId.value) return
+      recoveryKind.value = null
+      dirty.value = true
       await reload()
+    } catch {
+      recoveryError.value = recoveryText.value.failed
     } finally {
       pending.value = ''
     }

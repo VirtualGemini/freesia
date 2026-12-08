@@ -60,7 +60,11 @@ public class AccountManagementQueries {
                 """).param("id",id).query((rs,n)->new AccountDetailCard.AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
         return jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
-                p.nickname,p.email,p.phone,o.name organization_name FROM freesia.sys_account a
+                p.nickname,p.email,p.phone,o.name organization_name,
+                sec.security_email,sec.email_verified_at,sec.email_login_verified_at,
+                COALESCE(sec.email_mfa,false) email_mfa,sec.binding_id
+                FROM freesia.sys_account a
+                LEFT JOIN freesia.sys_account_security sec ON sec.account_id=a.id
                 LEFT JOIN freesia.sys_profile p ON p.account_id=a.id
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id WHERE a.id=:id AND NOT a.deleted
                 """).param("id",id).query((rs,n)->{
@@ -69,7 +73,11 @@ public class AccountManagementQueries {
                             rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),roles,
                             roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),false);
                     var profile=new AccountDetailCard.Profile(rs.getString("nickname"),rs.getString("email"),rs.getString("phone"),List.of());
-                    return new AccountDetailCard(snapshot,profile,snapshot,new AccountDetailCard.Security(false,false,List.of("password"),List.of(),List.of("password")),List.of());
+                    var verified=rs.getTimestamp("email_verified_at");
+                    var methods=rs.getTimestamp("email_login_verified_at")!=null && verified!=null ? List.of("password","email_code") : List.of("password");
+                    var security=new AccountDetailCard.Security(rs.getString("security_email"),verified==null?null:verified.toInstant(),
+                            rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,methods,List.of(),List.of("password","email_code"));
+                    return new AccountDetailCard(snapshot,profile,snapshot,security,List.of());
                 }).optional().orElseThrow(()->new ApiException(CommonErrorCode.NOT_FOUND));
     }
     public VisibleRoleMembers members(UUID actor, UUID role) {

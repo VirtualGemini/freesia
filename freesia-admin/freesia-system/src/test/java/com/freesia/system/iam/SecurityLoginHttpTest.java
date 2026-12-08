@@ -1,0 +1,404 @@
+package com.freesia.system.iam;
+
+import com.freesia.system.SystemTestApplication;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.audit.LoginAudit;
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** S1: real HTTP and infrastructure; TOTP expectations are the independent RFC 6238 SHA1 vector. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "freesia.web.trusted-proxies[0]=127.0.0.1/32", "freesia.web.trusted-proxies[1]=::1/128",
+        "freesia.iam.security.keys.current=test",
+        "freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@Import(SecurityLoginHttpTest.Vector.class)
+class SecurityLoginHttpTest {
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
+            .withDatabaseName("security_login").withUsername("freesia").withPassword("test-only");
+    static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
+    static { POSTGRES.start(); VALKEY.start(); }
+    @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) {
+        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.username", POSTGRES::getUsername);
+        registry.add("spring.datasource.password", POSTGRES::getPassword);
+        registry.add("spring.data.redis.host", VALKEY::getHost);
+        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
+        registry.add("spring.data.redis.password", () -> "");
+    }
+    @TestConfiguration static class Vector {
+        static volatile String failedTarget;
+        static volatile String failedLogin;
+        static volatile String heldLogin;
+        static volatile java.util.concurrent.CountDownLatch entered;
+        static volatile java.util.concurrent.CountDownLatch release;
+        @EventListener void loginBarrier(LoginAudit audit) throws InterruptedException {
+            if (!audit.success()) return;
+            if (audit.username().equals(failedLogin)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+            if (audit.username().equals(heldLogin)) {
+                entered.countDown();
+                if (!release.await(10, java.util.concurrent.TimeUnit.SECONDS)) throw new IllegalStateException("Barrier timed out");
+            }
+        }
+        @EventListener void failSuccessfulBindingAudit(OperationAudit audit) {
+            if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals("iam:security:totp-bind"))
+                throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        }
+        @Bean Clock securityClock() { return Clock.fixed(Instant.ofEpochSecond(59), ZoneOffset.UTC); }
+        @Bean SecureRandom securityRandom() {
+            return new SecureRandom() {
+                @Override public void nextBytes(byte[] bytes) {
+                    if (bytes.length != 20) throw new IllegalArgumentException("Only the RFC TOTP seed uses this fixture");
+                    System.arraycopy("12345678901234567890".getBytes(StandardCharsets.US_ASCII), 0, bytes, 0, 20);
+                }
+            };
+        }
+    }
+    @LocalServerPort int port;
+    @TempDir static Path temporary;
+    final HttpClient client = HttpClient.newHttpClient();
+    final JsonMapper json = JsonMapper.builder().build();
+    String owner;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.core.env.ConfigurableEnvironment environment;
+    Process peer;
+    int peerPort;
+
+    @BeforeAll void initialize() throws Exception {
+        Path secret = temporary.resolve("bootstrap-secret");
+        Files.writeString(secret, "login-owner-password");
+        Path output = temporary.resolve("bootstrap.log");
+        var command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                SystemTestApplication.class.getName(), "bootstrap-admin", "--username=login-owner",
+                "--password-file=" + secret, "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
+                "--spring.datasource.username=" + POSTGRES.getUsername(), "--spring.datasource.password=" + POSTGRES.getPassword(),
+                "--spring.data.redis.host=" + VALKEY.getHost(), "--spring.data.redis.port=" + VALKEY.getMappedPort(6379));
+        var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        assertThat(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        assertThat(process.exitValue()).as(Files.readString(output)).isZero();
+        owner = data(call("POST", "/api/auth/login", null,
+                Map.of("userName", "login-owner", "password", "login-owner-password"))).path("token").asString();
+        Path peerLog = temporary.resolve("peer.log");
+        peer = new ProcessBuilder(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                SystemTestApplication.class.getName(), "--server.port=0",
+                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                "--spring.datasource.password=" + POSTGRES.getPassword(),
+                "--spring.data.redis.host=" + VALKEY.getHost(), "--spring.data.redis.port=" + VALKEY.getMappedPort(6379),
+                "--freesia.iam.security.keys.current=test",
+                "--freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="))
+                .redirectErrorStream(true).redirectOutput(peerLog.toFile()).start();
+        for (int i=0;i<200 && peer.isAlive();i++) {
+            var found = java.util.regex.Pattern.compile("Tomcat started on port ([0-9]+)").matcher(Files.readString(peerLog));
+            if (found.find()) { peerPort=Integer.parseInt(found.group(1)); break; }
+            Thread.sleep(100);
+        }
+        assertThat(peerPort).as(Files.readString(peerLog)).isPositive();
+    }
+    @org.junit.jupiter.api.AfterAll void stopPeer() throws Exception {
+        if (peer != null) {
+            peer.destroy();
+            if (!peer.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) peer.destroyForcibly();
+        }
+    }
+
+    @Test void passwordOnlyCreatesARestrictedChallengeAndEachTotpStepCanSucceedOnceAcrossPurposes() throws Exception {
+        var codes = bind("login-totp");
+        var pending = call("POST", "/api/auth/login", null, Map.of("userName", "login-totp", "password", "verbatim password "));
+        var challenge = data(pending);
+        assertThat(challenge.path("token").isMissingNode()).isTrue();
+        assertThat(pending.headers().allValues("Set-Cookie")).isEmpty();
+        assertThat(challenge.path("mfaMethods").toString()).contains("totp", "recovery");
+        String ticket = challenge.path("mfaChallenge").asString();
+        assertThat(call("GET", "/api/account/info", ticket, null).statusCode()).isEqualTo(401);
+        assertThat(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", ticket, "factor", "totp", "code", "287082")).statusCode()).isEqualTo(400);
+        var signed = call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", ticket, "factor", "totp", "code", "755224"));
+        String token = data(signed).path("token").asString();
+        assertThat(token).isNotBlank();
+        assertThat(signed.headers().allValues("Set-Cookie").toString()).contains("HttpOnly");
+        assertThat(call("GET", "/api/account/info", token, null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", ticket, "factor", "recovery", "code", codes.getFirst())).statusCode()).isEqualTo(400);
+    }
+
+    @Test void aRecoveryCodeIsConsumedOnceWithoutDisablingTotpAndRequiresANewPasswordChallenge() throws Exception {
+        var codes=bind("login-recovery");
+        String first=challenge("login-recovery");
+        var body=Map.of("challenge",first,"factor","recovery","code",codes.getFirst());
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var requests=pool.invokeAll(List.of(
+                    (java.util.concurrent.Callable<HttpResponse<String>>)()->call("POST","/api/auth/mfa/challenge/verify",null,body),
+                    ()->call("POST","/api/auth/mfa/challenge/verify",null,body)));
+            var responses=List.of(requests.get(0).get(),requests.get(1).get());
+            assertThat(responses.stream().map(HttpResponse::statusCode).sorted().toList()).containsExactly(200,400);
+            String token=data(responses.stream().filter(r->r.statusCode()==200).findFirst().orElseThrow()).path("token").asString();
+            var state=data(call("GET","/api/account/security/status",token,null));
+            assertThat(state.path("mfa").path("totp").asBoolean()).isTrue();
+            assertThat(state.path("recoveryRemaining").asInt()).isEqualTo(11);
+            assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",challenge("login-recovery"),"factor","recovery","code",codes.getFirst())).statusCode()).isEqualTo(400);
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test void lostAuthenticatorUsesPasswordAndOneRecoveryCodeAndNeverIssuesAnOrdinarySession() throws Exception {
+        var codes=bind("login-lost");
+        var pending=call("POST","/api/auth/mfa/totp/lost/provision",null,
+                Map.of("userName","login-lost","password","verbatim password ","recoveryCode",codes.getFirst()));
+        var provision=data(pending);
+        assertThat(pending.headers().allValues("Set-Cookie")).isEmpty();
+        assertThat(provision.path("token").isMissingNode()).isTrue();
+        String proof=provision.path("proofTicket").asString();
+        assertThat(call("GET","/api/account/info",proof,null).statusCode()).isEqualTo(401);
+        var replaced=data(call("POST","/api/auth/mfa/totp/lost/confirm",null,
+                Map.of("proofTicket",proof,"code","287082")));
+        assertThat(replaced.path("recoveryCodes").size()).isEqualTo(12);
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-lost"),"factor","recovery","code",codes.get(1))).statusCode()).isEqualTo(400);
+    }
+
+    @Test void administratorRecoveryRequiresAReasonAndIdentityDeclarationAndInvalidatesPendingChallenges() throws Exception {
+        bind("login-admin-reset");
+        var listed=data(call("GET","/api/account/list?username=login-admin-reset",owner,null));
+        String id=listed.path("records").get(0).path("accountId").asString();
+        String pending=challenge("login-admin-reset");
+        String endpoint="/api/account/"+id+"/security/mfa/totp/disable";
+        assertThat(call("PUT",endpoint,owner,Map.of("reason","verified offline","identityVerified",false)).statusCode()).isEqualTo(400);
+        assertThat(call("PUT",endpoint,owner,Map.of("reason"," ","identityVerified",true)).statusCode()).isEqualTo(400);
+        var ordinary=data(call("POST","/api/account",owner,Map.of("username","recovery-ordinary","password","ordinary","roleIds",List.of())));
+        String ordinaryToken=login("recovery-ordinary","ordinary");
+        assertThat(call("PUT",endpoint,ordinaryToken,Map.of("reason","verified offline","identityVerified",true)).statusCode()).isEqualTo(403);
+        data(call("PUT",endpoint,owner,Map.of("reason","Identity verified in person","identityVerified",true)));
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending,"factor","totp","code","755224")).statusCode()).isEqualTo(400);
+        String signed=login("login-admin-reset","verbatim password ");
+        assertThat(signed).isNotBlank();
+        assertThat(data(call("GET","/api/account/security/status",signed,null)).path("mfa").path("totp").asBoolean()).isFalse();
+    }
+
+    @Test void realMfaSessionsStayIndependentAcrossInstancesAndShareRotationAndRevocation() throws Exception {
+        var codes=bind("login-peer");
+        String first=challenge("login-peer");
+        String second=data(callAt(peerPort,"POST","/api/auth/login",null,
+                Map.of("userName","login-peer","password","verbatim password "),null)).path("mfaChallenge").asString();
+        var deviceA=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",first,"factor","recovery","code",codes.get(0)));
+        var deviceB=callAt(peerPort,"POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",second,"factor","recovery","code",codes.get(1)),null);
+        var a=data(deviceA);
+        var b=data(deviceB);
+        assertThat(a.path("sessionId").asString()).isNotEqualTo(b.path("sessionId").asString());
+        var rotated=callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(deviceA));
+        assertThat(data(rotated).path("sessionExpiresAt")).isEqualTo(a.path("sessionExpiresAt"));
+        assertThat(data(rotated).path("sessionId")).isEqualTo(a.path("sessionId"));
+        assertThat(call("GET","/api/account/info",b.path("token").asString(),null).statusCode()).isEqualTo(200);
+        var current=data(call("GET","/api/account/info",data(rotated).path("token").asString(),null));
+        data(call("PUT","/api/account/"+current.path("accountId").asString()+"/security/mfa/totp/disable",owner,
+                Map.of("reason","Verified both devices in person","identityVerified",true)));
+        for (var device:List.of(rotated,deviceB)) {
+            assertThat(callAt(peerPort,"GET","/api/account/info",data(device).path("token").asString(),null,null).statusCode()).isEqualTo(401);
+            assertThat(callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(device)).statusCode()).isEqualTo(401);
+        }
+    }
+
+    @Test void recoveryRegenerationDuringMfaActivationInvalidatesThePendingLoginButKeepsExistingSessions() throws Exception {
+        var codes=bind("login-activation-race");
+        var established=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-activation-race"),"factor","recovery","code",codes.get(0))));
+        String token=established.path("token").asString();
+        String pending=challenge("login-activation-race");
+        Vector.heldLogin="login-activation-race";
+        Vector.entered=new java.util.concurrent.CountDownLatch(1);
+        Vector.release=new java.util.concurrent.CountDownLatch(1);
+        try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var completing=executor.submit(()->call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",pending,"factor","recovery","code",codes.get(1))));
+            assertThat(Vector.entered.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var fresh=data(call("POST","/api/account/security/mfa/totp/recovery-codes",token,
+                    Map.of("currentPassword","verbatim password ","code","755224")));
+            assertThat(fresh.path("recoveryCodes").size()).isEqualTo(12);
+            Vector.release.countDown();
+            var denied=completing.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(denied.statusCode()).isEqualTo(400);
+            assertThat(denied.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(call("GET","/api/account/info",token,null).statusCode()).isEqualTo(200);
+        } finally { Vector.release.countDown(); Vector.heldLogin=null; }
+    }
+
+    @Test void failedMfaLoginAuditIssuesNoCredentialsAndPreservesOtherSessions() throws Exception {
+        var codes=bind("login-audit-failure");
+        var established=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-audit-failure"),"factor","recovery","code",codes.get(0))));
+        Vector.failedLogin="login-audit-failure";
+        try {
+            var failed=call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",challenge("login-audit-failure"),"factor","recovery","code",codes.get(1)));
+            assertThat(failed.statusCode()).isEqualTo(503);
+            assertThat(failed.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(call("GET","/api/account/info",established.path("token").asString(),null).statusCode()).isEqualTo(200);
+        } finally { Vector.failedLogin=null; }
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-audit-failure"),"factor","recovery","code",codes.get(2))).statusCode()).isEqualTo(200);
+    }
+
+    @Test void changingChallengeOrFactorDoesNotClearTheAccountAndSourceFailureCount() throws Exception {
+        var codes=bind("login-shared-failures");
+        for (int i=0;i<5;i++) {
+            var input=Map.of("challenge",challenge("login-shared-failures"),"factor",i%2==0?"totp":"recovery","code","000000");
+            assertThat(verifyFrom(input,"192.0.2.45").statusCode()).isEqualTo(400);
+        }
+        String pending=challenge("login-shared-failures");
+        var correct=Map.of("challenge",pending,"factor","recovery","code",codes.get(0));
+        assertThat(verifyFrom(correct,"192.0.2.45").statusCode()).isEqualTo(429);
+        assertThat(verifyFrom(correct,"192.0.2.46").statusCode()).isEqualTo(200);
+    }
+
+    @Test void administratorPasswordResetKeepsMfaRequiredAndRejectsTheOldChallenge() throws Exception {
+        var codes=bind("login-password-reset");
+        String pending=challenge("login-password-reset");
+        String id=data(call("GET","/api/account/list?username=login-password-reset",owner,null))
+                .path("records").get(0).path("accountId").asString();
+        data(call("PUT","/api/account/"+id+"/security/password",owner,Map.of("newPassword","new raw password ")));
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending,"factor","recovery","code",codes.get(0))).statusCode()).isEqualTo(400);
+        var response=call("POST","/api/auth/login",null,Map.of("userName","login-password-reset","password","new raw password "));
+        var changed=data(response);
+        assertThat(changed.path("mfaMethods").toString()).contains("totp","recovery");
+        assertThat(changed.path("token").isMissingNode()).isTrue();
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        var signed=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",changed.path("mfaChallenge").asString(),"factor","recovery","code",codes.get(0))));
+        assertThat(data(call("GET","/api/account/security/status",signed.path("token").asString(),null))
+                .path("lastPasswordChangeAt").asString()).endsWith("Z");
+    }
+
+    @Test void anUnavailableValkeyCannotTurnAnMfaProofIntoCredentials() throws Exception {
+        var codes=bind("login-valkey-failure");
+        var input=Map.of("challenge",challenge("login-valkey-failure"),"factor","recovery","code",codes.get(0));
+        VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
+        try {
+            var denied=call("POST","/api/auth/mfa/challenge/verify",null,input);
+            assertThat(denied.statusCode()).isEqualTo(503);
+            assertThat(denied.headers().allValues("Set-Cookie")).isEmpty();
+        } finally { VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec(); }
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,input).statusCode()).isEqualTo(200);
+    }
+
+    @Test void anUnavailableEncryptionKeyDoesNotDisableTotpOrBlockAnExistingRecoveryCode() throws Exception {
+        var codes=bind("login-key-failure");
+        String pending=challenge("login-key-failure");
+        environment.getPropertySources().addFirst(new org.springframework.core.env.MapPropertySource("test-key-outage",
+                Map.of("freesia.iam.security.keys.versions.test","unavailable")));
+        try {
+            var denied=call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",pending,"factor","totp","code","755224"));
+            assertThat(denied.statusCode()).isEqualTo(503);
+            assertThat(denied.headers().allValues("Set-Cookie")).isEmpty();
+            var recovered=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",pending,"factor","recovery","code",codes.get(0))));
+            var status=data(call("GET","/api/account/security/status",recovered.path("token").asString(),null));
+            assertThat(status.path("mfa").path("totp").asBoolean()).isTrue();
+            assertThat(status.path("recoveryRemaining").asInt()).isEqualTo(11);
+        } finally { environment.getPropertySources().remove("test-key-outage"); }
+    }
+
+    @Test void disablingAndReenablingARealMfaAccountDoesNotRestoreOldSessionsOrProofs() throws Exception {
+        var codes=bind("login-lifecycle");
+        var device=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-lifecycle"),"factor","recovery","code",codes.get(0)));
+        var signed=data(device);
+        String id=data(call("GET","/api/account/info",signed.path("token").asString(),null)).path("accountId").asString();
+        String pending=challenge("login-lifecycle");
+        data(call("PUT","/api/account/"+id+"/status",owner,Map.of("enabled",false)));
+        assertThat(callAt(peerPort,"GET","/api/account/info",signed.path("token").asString(),null,null).statusCode()).isEqualTo(401);
+        assertThat(callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(device)).statusCode()).isEqualTo(401);
+        data(call("PUT","/api/account/"+id+"/status",owner,Map.of("enabled",true)));
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending,"factor","recovery","code",codes.get(1))).statusCode()).isEqualTo(400);
+        assertThat(callAt(peerPort,"GET","/api/account/info",signed.path("token").asString(),null,null).statusCode()).isEqualTo(401);
+        var fresh=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("login-lifecycle"),"factor","recovery","code",codes.get(1))));
+        assertThat(fresh.path("token").asString()).isNotBlank();
+    }
+
+    HttpResponse<String> verifyFrom(Object body,String ip) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/mfa/challenge/verify"))
+                .header("Content-Type","application/json").header("X-Freesia-CSRF","1").header("X-Forwarded-For",ip)
+                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),HttpResponse.BodyHandlers.ofString());
+    }
+
+    String cookie(HttpResponse<String> response) {
+        return java.net.HttpCookie.parse(response.headers().firstValue("Set-Cookie").orElseThrow()).getFirst().getValue();
+    }
+    String challenge(String username) throws Exception {
+        return data(call("POST","/api/auth/login",null,Map.of("userName",username,"password","verbatim password ")))
+                .path("mfaChallenge").asString();
+    }
+    List<String> bind(String username) throws Exception {
+        data(call("POST","/api/account",owner,Map.of("username",username,"password","verbatim password ","roleIds",List.of())));
+        String token=login(username,"verbatim password ");
+        var proof=data(call("POST","/api/account/security/mfa/totp/provision",token,
+                Map.of("currentPassword","verbatim password ","mode","enable")));
+        var bound=data(call("PUT","/api/account/security/mfa/totp/enable",token,
+                Map.of("proofTicket",proof.path("proofTicket").asString(),"code","287082")));
+        var codes=new java.util.ArrayList<String>();
+        bound.path("recoveryCodes").forEach(node->codes.add(node.asString()));
+        return codes;
+    }
+
+    String login(String username, String password) throws Exception {
+        return data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", password))).path("token").asString();
+    }
+    JsonNode data(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        return json.readTree(response.body()).path("data");
+    }
+    HttpResponse<String> call(String method, String path, String access, Object body) throws Exception {
+        return callAt(port,method,path,access,body,null);
+    }
+    HttpResponse<String> callAt(int serverPort,String method,String path,String access,Object body,String refresh) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + serverPort + path)).timeout(Duration.ofSeconds(30))
+                .header("Accept-Language", "en").header("X-Freesia-CSRF", "1")
+                .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                        : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
+        if (access != null) request.header("Authorization", access);
+        if (refresh != null) request.header("Cookie","freesia_refresh="+refresh);
+        if (body != null) request.header("Content-Type", "application/json");
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+}
