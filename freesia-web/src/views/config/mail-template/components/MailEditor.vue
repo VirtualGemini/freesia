@@ -3,7 +3,13 @@
     <!-- ══ 顶部工具栏 ══ -->
     <header ref="toolbarRef" class="mail-editor__toolbar">
       <div class="mail-editor__toolbar-group mail-editor__toolbar-left">
-        <ElButton text :icon="ArrowLeft" class="mail-editor__back" @click="$emit('back')">
+        <ElButton
+          text
+          :icon="ArrowLeft"
+          class="mail-editor__back"
+          :disabled="saving || applying"
+          @click="$emit('back')"
+        >
           {{ t('pages.config.mailTemplate.editor.backToList') }}
         </ElButton>
         <span class="mail-editor__divider-v" />
@@ -59,16 +65,17 @@
           <ElButton
             class="mail-editor__action-btn"
             :icon="View"
-            :disabled="blocks.length === 0 || saving"
+            :disabled="saving || previewPending"
             @click="openPreview"
           >
             {{ t('pages.config.mailTemplate.editor.preview') }}
           </ElButton>
           <ElButton
+            v-if="!readOnly"
             class="mail-editor__action-btn"
             type="primary"
             :icon="Check"
-            :disabled="saving"
+            :disabled="saving || applying"
             @click="handleSave"
           >
             {{ t('pages.config.mailTemplate.editor.save') }}
@@ -114,7 +121,8 @@
                 :key="bt.type"
                 type="button"
                 class="mail-editor__palette-item"
-                draggable="true"
+                :disabled="visualReadOnly"
+                :draggable="!visualReadOnly"
                 @click="addBlock(bt.type)"
                 @dragstart="onPaletteDragStart(bt.type, $event)"
                 @dragend="onPaletteDragEnd"
@@ -138,6 +146,7 @@
               v-else
               v-model="blocks"
               :animation="160"
+              :disabled="visualReadOnly"
               handle=".mail-editor__layer-drag"
               class="mail-editor__layer-list"
             >
@@ -157,7 +166,11 @@
                   /></ElIcon>
                 </span>
                 <span class="mail-editor__layer-label">{{ blockLabel(block) }}</span>
-                <ElIcon class="mail-editor__layer-del" @click.stop="removeBlock(block.id)">
+                <ElIcon
+                  v-if="!visualReadOnly"
+                  class="mail-editor__layer-del"
+                  @click.stop="removeBlock(block.id)"
+                >
                   <Close />
                 </ElIcon>
               </div>
@@ -185,11 +198,17 @@
             <div class="mail-editor__mail-head">
               <div class="mail-editor__mail-subject">{{ renderedSubject || '—' }}</div>
               <div class="mail-editor__mail-from">
-                {{ previewVars.appName }} &lt;{{ props.metadata.previewSample.fromAddress }}&gt;
+                {{ metadata.previewSample.appName }}
               </div>
             </div>
 
             <div class="mail-editor__mail-body">
+              <div
+                v-if="layout.locked && !readOnly"
+                class="mail-editor__source-error"
+                role="status"
+                >{{ t('pages.config.mailTemplate.validation.layout') }}</div
+              >
               <!-- 空状态 -->
               <div v-if="blocks.length === 0" class="mail-editor__empty">
                 <ElIcon class="mail-editor__empty-icon"><Plus /></ElIcon>
@@ -208,7 +227,7 @@
                 <!-- 选中态浮动工具条 -->
                 <div v-if="selectedId === block.id" class="mail-editor__node-tools" @click.stop>
                   <span class="mail-editor__node-badge">{{ blockLabel(block) }}</span>
-                  <div class="mail-editor__node-actions">
+                  <div v-if="!visualReadOnly" class="mail-editor__node-actions">
                     <ElIcon
                       :class="{ 'is-disabled': index === 0 }"
                       @click="moveBlock(block.id, -1)"
@@ -233,10 +252,21 @@
                 只渲染叶子组件，不套 Html/Body/Container 外壳。
               -->
 
+                <div
+                  v-if="canvasBlocks[index].error"
+                  class="mail-editor__source-error"
+                  role="alert"
+                  >{{ canvasBlocks[index].error }}</div
+                >
+                <div
+                  v-else-if="canvasBlocks[index].html"
+                  class="mail-editor__passive"
+                  v-html="canvasBlocks[index].html"
+                />
                 <!-- heading -->
                 <component
                   :is="EmailHeading"
-                  v-if="block.type === 'heading'"
+                  v-else-if="block.type === 'heading'"
                   :as="(block.props.level as 'h1' | 'h2' | 'h3') || 'h2'"
                   :style="headingStyle(block)"
                   >{{ substituteVars(block.props.content) }}</component
@@ -252,42 +282,31 @@
 
                 <!-- button -->
                 <div v-else-if="block.type === 'button'" :style="alignWrapStyle(block)">
-                  <component
-                    :is="EmailButton"
-                    :href="block.props.href || '#'"
-                    :style="buttonStyle(block)"
-                    >{{ substituteVars(block.props.content) }}</component
-                  >
+                  <component :is="EmailButton" :style="buttonStyle(block)">{{
+                    substituteVars(block.props.content)
+                  }}</component>
                 </div>
 
                 <!-- link -->
-                <component
-                  :is="EmailLink"
-                  v-else-if="block.type === 'link'"
-                  :href="block.props.href || '#'"
-                  :style="linkStyle(block)"
-                  >{{ substituteVars(block.props.content || block.props.href || '') }}</component
-                >
+                <span v-else-if="block.type === 'link'" :style="linkStyle(block)">{{
+                  substituteVars(block.props.content || block.props.href || '')
+                }}</span>
 
                 <!-- image -->
                 <div v-else-if="block.type === 'image'" :style="alignWrapStyle(block)">
                   <component
                     :is="EmailImg"
-                    :src="block.props.src || PLACEHOLDER_IMG"
+                    :src="PLACEHOLDER_IMG"
                     :alt="block.props.alt"
-                    :width="block.props.width || undefined"
-                    :style="{ display: 'inline-block', maxWidth: '100%' }"
+                    :style="{
+                      display: 'inline-block',
+                      maxWidth: '100%',
+                      backgroundColor: '#eef2ff',
+                      width: imageDimension(block.props.width || '', '120px'),
+                      height: imageDimension(block.props.height || '', '64px')
+                    }"
                   />
                 </div>
-
-                <!-- markdown（用与序列化一致的 renderMarkdown，保证预览==产物） -->
-                <component
-                  :is="EmailMarkdown"
-                  v-else-if="block.type === 'markdown'"
-                  :source="substituteVars(block.props.content)"
-                  :markdown-custom-styles="markdownStyles"
-                  :markdown-container-styles="markdownContainerStyle"
-                />
 
                 <!-- inline code -->
                 <component
@@ -351,10 +370,10 @@
                 >
 
                 <!-- code block -->
-                <Suspense v-else-if="block.type === 'code'">
+                <Suspense v-else-if="block.type === 'code' && highlightable(block)">
                   <component
                     :is="EmailCodeBlock"
-                    :code="block.props.content || ''"
+                    :code="substituteVars(block.props.content)"
                     :lang="codeLanguage(block)"
                     theme="github-dark"
                     :show-line-numbers="false"
@@ -367,6 +386,11 @@
                   </template>
                 </Suspense>
 
+                <pre
+                  v-else-if="block.type === 'code'"
+                  class="mail-editor__code"
+                  :style="codeStyle(block)"
+                ><code>{{ substituteVars(block.props.content) }}</code></pre>
                 <!-- preview（preheader） -->
                 <component :is="EmailPreview" v-else-if="block.type === 'preview'">{{
                   block.props.content
@@ -412,7 +436,7 @@
             <p>{{ t('pages.config.mailTemplate.editor.noBlockSelected') }}</p>
           </div>
 
-          <template v-else>
+          <ElForm v-else :disabled="visualReadOnly">
             <!-- 内容组 -->
             <div
               v-if="
@@ -478,7 +502,8 @@
                 />
                 <div v-if="selectedBlock.type !== 'code'" class="mail-editor__var-chips">
                   <button
-                    v-for="v in props.metadata.variables"
+                    :disabled="visualReadOnly"
+                    v-for="v in variableChips"
                     :key="v"
                     type="button"
                     class="mail-editor__chip"
@@ -592,6 +617,7 @@
                 <label>{{ t('pages.config.mailTemplate.editor.properties.textAlign') }}</label>
                 <div class="mail-editor__align">
                   <button
+                    :disabled="visualReadOnly"
                     v-for="a in alignOptions"
                     :key="a.value"
                     type="button"
@@ -621,7 +647,7 @@
               <div v-if="hasProp('color')" class="mail-editor__field mail-editor__field--inline">
                 <label>{{ t('pages.config.mailTemplate.editor.properties.color') }}</label>
                 <ElColorPicker
-                  :model-value="selectedBlock.props.color || '#374151'"
+                  :model-value="pickerColor(selectedBlock.props.color)"
                   @update:model-value="setProp('color', $event || '')"
                 />
               </div>
@@ -635,7 +661,7 @@
                   t('pages.config.mailTemplate.editor.properties.backgroundColor')
                 }}</label>
                 <ElColorPicker
-                  :model-value="selectedBlock.props.backgroundColor || '#ffffff'"
+                  :model-value="pickerColor(selectedBlock.props.backgroundColor)"
                   @update:model-value="setProp('backgroundColor', $event || '')"
                 />
               </div>
@@ -662,16 +688,16 @@
                 />
               </div>
             </div>
-          </template>
+          </ElForm>
         </div>
 
         <!-- 源码面板 -->
         <div v-show="rightTab === 'source'" class="mail-editor__source-panel">
-          <div class="mail-editor__source-actions">
+          <div v-if="!readOnly" class="mail-editor__source-actions">
             <ElButton
               type="primary"
               size="small"
-              :disabled="!sourceDirty"
+              :disabled="!sourceDirty || applying || saving"
               @click="applySourceDraft()"
             >
               {{ t('pages.config.mailTemplate.editor.sourceApply') }}
@@ -681,6 +707,7 @@
             </ElButton>
           </div>
           <textarea
+            :readonly="readOnly"
             :value="sourceDraft"
             class="mail-editor__source-textarea"
             spellcheck="false"
@@ -697,9 +724,7 @@
     <MailPreviewDialog
       v-model:visible="previewVisible"
       :metadata="props.metadata"
-      :type="sendType"
-      :subject="currentSubject"
-      :content="sourceHtml"
+      :example="previewExample"
     />
   </div>
 </template>
@@ -753,45 +778,72 @@
     Button as EmailButton,
     Hr as EmailHr,
     Img as EmailImg,
-    Link as EmailLink,
     Row as EmailRow,
     Column as EmailColumn,
     Preview as EmailPreview,
     Container as EmailContainer,
-    Markdown as EmailMarkdown,
     CodeBlock as EmailCodeBlock,
     CodeInline as EmailCodeInline
   } from '@vue-email/components'
-  import type { MailTemplate, MailTemplateMetadata } from '@/api/mailTemplate'
-  import { fetchMailTemplateUpdate } from '@/api/mailTemplate'
+  import type { MailTemplateMetadata } from '@/api/mailTemplate'
+  import {
+    fetchMailTemplateCreate,
+    fetchMailTemplateUpdate,
+    previewMailTemplate
+  } from '@/api/mailTemplate'
   import {
     type EmailBlock,
     type EmailBlockType,
     EMAIL_BLOCK_CATEGORIES,
     createBlock,
-    parseHtmlToBlocks,
+    readBlockLayout,
+    type BlockLayout,
     serializeBlocksToHtml,
-    replaceVariables,
+    serializeBlock,
     getBlockTypeMeta,
     getBlockTypesByCategory
   } from '../editor-constants'
-  import { buildPreviewVariables } from '../metadata'
+  import { prepareExample, type EditorTemplate, type DisplayExample } from '../metadata'
+  import {
+    allowedVariables,
+    sampleText,
+    passiveFragment,
+    problemKey,
+    validateBody,
+    validateTemplate,
+    imageDimension,
+    invalid,
+    TemplateInputError
+  } from '../template-content'
+  import { isRecord } from '../drafts'
+  import { useTabDrafts } from '../use-tab-drafts'
   import MailPreviewDialog from './MailPreviewDialog.vue'
 
   const props = defineProps<{
-    template: MailTemplate & { subject: string; content: string }
+    template: EditorTemplate
+    sourceId: string
+    draftOrigin: 'copy' | 'create'
     metadata: MailTemplateMetadata
+    readOnly: boolean
   }>()
 
   const emit = defineEmits<{
     back: []
-    saved: []
+    saved: [id: string, subject: string, content: string]
   }>()
 
   const { t } = useI18n()
 
-  const PLACEHOLDER_IMG = 'https://placehold.co/600x200/eef2ff/6366f1?text=Image'
-  const EDITOR_STATE_PREFIX = 'freesia:mail-template:editor-state:'
+  const PLACEHOLDER_IMG = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
+  const drafts = useTabDrafts()
+  const savedId = ref(props.template.id)
+  const draftSlot = (): ['editor' | 'copy-editor' | 'create-editor', string] =>
+    savedId.value
+      ? ['editor', savedId.value]
+      : [props.draftOrigin === 'create' ? 'create-editor' : 'copy-editor', props.sourceId]
+  const previewExample = ref<DisplayExample | null>(null)
+  const previewPending = ref(false)
+  const applying = ref(false)
   type MailViewport = 'desktop' | 'tablet' | 'mobile'
 
   const DEFAULT_LEFT_SIDEBAR_WIDTH = 248
@@ -846,21 +898,6 @@
     }
   ]
   const fontSizes = ['12px', '13px', '14px', '16px', '18px', '20px', '24px', '28px', '32px']
-  const markdownStyles = {
-    p: { margin: '10px 0', fontSize: '14px', lineHeight: '24px', color: '#374151' },
-    link: { color: '#2563eb', textDecoration: 'underline' },
-    codeInline: {
-      background: '#f1f5f9',
-      padding: '1px 5px',
-      borderRadius: '4px',
-      fontSize: '13px'
-    }
-  }
-  const markdownContainerStyle = {
-    margin: '16px 0',
-    color: '#374151'
-  }
-
   // ── 状态 ──
   const blocks = ref<EmailBlock[]>([])
   const subject = ref(props.template.subject || '')
@@ -886,113 +923,200 @@
   let workspaceResizeObserver: ResizeObserver | null = null
   let layoutMeasureFrame = 0
 
-  function initBlocks() {
-    subject.value = props.template.subject || ''
-    blocks.value = parseHtmlToBlocks(props.template.content || '')
-    initialSnapshot.value = buildEditorSnapshot(
-      subject.value,
-      blocks.value,
-      serializeBlocksToHtml(blocks.value),
-      false
-    )
-    restoreEditorState()
+  const sendType = computed(() => props.template.sendType)
+  const variableChips = computed(() =>
+    props.metadata.variables.filter((v) => allowedVariables(sendType.value).includes(v))
+  )
+  const selectedBlock = computed(() => blocks.value.find((b) => b.id === selectedId.value) || null)
+  // Exact authored HTML until this block model actually changes; projection is never a save source.
+  const applied = ref({ html: '', model: '' })
+  const layout = ref<BlockLayout>({ before: '', after: '', locked: true })
+  const visualReadOnly = computed(() => props.readOnly || layout.value.locked)
+  const modelKey = () =>
+    JSON.stringify(blocks.value.map(({ type, props, original }) => ({ type, props, original })))
+  function acceptSource(html: string) {
+    const parsed = readBlockLayout(html)
+    layout.value = parsed.layout
+    blocks.value = parsed.blocks
+    if (layout.value.locked) rightTab.value = 'source'
+    applied.value = { html, model: modelKey() }
+    sourceDraft.value = html
+    sourceDirty.value = false
+    sourceError.value = ''
+    selectedId.value = null
   }
-  initBlocks()
-
-  function editorStateKey() {
-    return props.template.id ? `${EDITOR_STATE_PREFIX}${props.template.id}` : ''
-  }
-
-  function restoreEditorState() {
-    const key = editorStateKey()
-    if (!key) return
+  const blockSource = computed(() => {
     try {
-      const raw = window.sessionStorage.getItem(key)
-      if (!raw) return
-      const state = JSON.parse(raw) as {
-        viewport?: MailViewport
-        subject?: string
-        blocks?: EmailBlock[]
-        sourceDraft?: string
-        sourceDirty?: boolean
-        leftSidebarWidth?: number
-        rightSidebarWidth?: number
+      return {
+        html:
+          modelKey() === applied.value.model
+            ? applied.value.html
+            : serializeBlocksToHtml(blocks.value, props.template.language, layout.value),
+        error: ''
       }
-      if (
-        state.viewport === 'desktop' ||
-        state.viewport === 'tablet' ||
-        state.viewport === 'mobile'
-      ) {
-        viewport.value = state.viewport
-      }
-      if (typeof state.subject === 'string') {
-        subject.value = state.subject
-      }
-      if (Array.isArray(state.blocks)) {
-        blocks.value = state.blocks
-      }
-      if (typeof state.sourceDraft === 'string') {
-        sourceDraft.value = state.sourceDraft
-      }
-      sourceDirty.value = state.sourceDirty === true
-      if (typeof state.leftSidebarWidth === 'number') {
-        leftSidebarWidth.value = state.leftSidebarWidth
-      }
-      if (typeof state.rightSidebarWidth === 'number') {
-        rightSidebarWidth.value = state.rightSidebarWidth
-      }
-      normalizeViewportForWidth(true)
-      clampSidebarWidths()
-    } catch {
-      // Invalid session state is ignored; the server copy remains authoritative.
+    } catch (err) {
+      return { html: '', error: t(problemKey(err)) }
     }
-  }
+  })
+  const renderedSubject = computed(() => substituteVars(subject.value))
+  const canvasBlocks = computed(() =>
+    blocks.value.map((block) => {
+      try {
+        // Validate the very props used for native components, not a restored 'original' snapshot.
+        const html = serializeBlock({ ...block, original: undefined })
+        validateBody(html, allowedVariables(sendType.value))
+        // Original elements carry authored typography and spacing; native palette components
+        // would replace those with defaults. Project only the validated, destination-free HTML.
+        const authored =
+          block.original &&
+          readBlockLayout(block.original.html).blocks.some(
+            (original) =>
+              original.type === block.type &&
+              JSON.stringify(original.props) === block.original!.props
+          )
+        const rich = authored || block.type === 'source' || block.type === 'markdown'
+        return {
+          error: '',
+          html: rich
+            ? passiveFragment(serializeBlock(block), (s) =>
+                sampleText(s, sendType.value, { ...props.metadata.previewSample })
+              )
+            : ''
+        }
+      } catch (err) {
+        return { error: t(problemKey(err)), html: '' }
+      }
+    })
+  )
+  const snapshot = () =>
+    JSON.stringify([
+      subject.value,
+      sourceDirty.value ? sourceDraft.value : blockSource.value.html,
+      blockSource.value.error ? modelKey() : ''
+    ])
+  const hasUnsavedChanges = computed(() => !props.readOnly && snapshot() !== initialSnapshot.value)
 
+  let restoredViewport = false
+  function restoreEditorState() {
+    if (props.readOnly) return
+    const state = drafts.read(...draftSlot())
+    if (state === null) return
+    if (
+      !isRecord(state) ||
+      !Array.isArray(state.blocks) ||
+      !state.blocks.every(
+        (b) =>
+          isRecord(b) &&
+          typeof b.id === 'string' &&
+          typeof b.type === 'string' &&
+          (b.type === 'source' || !!getBlockTypeMeta(b.type as EmailBlockType)) &&
+          isRecord(b.props) &&
+          Object.values(b.props).every((v) => typeof v === 'string') &&
+          (!b.original ||
+            (isRecord(b.original) &&
+              typeof b.original.html === 'string' &&
+              typeof b.original.props === 'string'))
+      ) ||
+      typeof state.subject !== 'string' ||
+      typeof state.sourceDraft !== 'string'
+    )
+      invalid('draft')
+    blocks.value = state.blocks as EmailBlock[]
+    subject.value = state.subject
+    if (
+      isRecord(state.applied) &&
+      typeof state.applied.html === 'string' &&
+      typeof state.applied.model === 'string'
+    ) {
+      layout.value = readBlockLayout(state.applied.html).layout
+      applied.value = { html: state.applied.html, model: state.applied.model }
+      // A previous build may have split an unchanged source into lossy canvas blocks.
+      // Reparse only when there are no subsequent block edits; dirty source stays untouched.
+      if (modelKey() === applied.value.model) {
+        blocks.value = readBlockLayout(applied.value.html).blocks
+        applied.value.model = modelKey()
+      }
+    }
+    sourceDraft.value = state.sourceDraft
+    sourceDirty.value = state.sourceDirty === true
+    if (sourceDirty.value) {
+      try {
+        validateTemplate(exampleInput(sourceDraft.value))
+      } catch (err) {
+        sourceError.value = t(problemKey(err))
+      }
+    }
+    if (sourceDirty.value) rightTab.value = 'source'
+    if (['desktop', 'tablet', 'mobile'].includes(String(state.viewport))) {
+      viewport.value = state.viewport as MailViewport
+      restoredViewport = true
+    }
+    if (typeof state.leftSidebarWidth === 'number') leftSidebarWidth.value = state.leftSidebarWidth
+    if (typeof state.rightSidebarWidth === 'number')
+      rightSidebarWidth.value = state.rightSidebarWidth
+  }
+  function clearEditorState() {
+    drafts.remove(...draftSlot())
+  }
   function persistEditorState() {
-    const key = editorStateKey()
-    if (!key) return
-    window.sessionStorage.setItem(
-      key,
-      JSON.stringify({
-        viewport: viewport.value,
+    if (props.readOnly || !drafts.live()) return
+    if (!hasUnsavedChanges.value) {
+      clearEditorState()
+      return
+    }
+    try {
+      drafts.write(...draftSlot(), {
         subject: subject.value,
         blocks: blocks.value,
+        applied: applied.value,
         sourceDraft: sourceDraft.value,
         sourceDirty: sourceDirty.value,
+        viewport: viewport.value,
         leftSidebarWidth: leftSidebarWidth.value,
-        rightSidebarWidth: rightSidebarWidth.value,
-        updatedAt: Date.now()
+        rightSidebarWidth: rightSidebarWidth.value
       })
-    )
+    } catch {
+      ElMessage.error(t(problemKey(new TemplateInputError('draft'))))
+    }
   }
-
-  function clearEditorState() {
-    const key = editorStateKey()
-    if (key) window.sessionStorage.removeItem(key)
+  function showIssue(err: unknown) {
+    sourceError.value = t(problemKey(err))
+    ElMessage.error(sourceError.value)
   }
-
+  try {
+    acceptSource(props.template.content)
+    initialSnapshot.value = snapshot()
+    restoreEditorState()
+  } catch (err) {
+    if (!initialSnapshot.value) {
+      sourceDraft.value = props.template.content
+      sourceDirty.value = true
+      initialSnapshot.value = snapshot()
+    }
+    rightTab.value = 'source'
+    showIssue(err)
+  }
   watch(
-    [viewport, subject, blocks, sourceDraft, sourceDirty, leftSidebarWidth, rightSidebarWidth],
-    () => {
-      persistEditorState()
+    blockSource,
+    (value) => {
+      if (!sourceDirty.value && !value.error) sourceDraft.value = value.html
     },
+    { immediate: true }
+  )
+  watch(
+    [
+      viewport,
+      subject,
+      blocks,
+      applied,
+      sourceDraft,
+      sourceDirty,
+      leftSidebarWidth,
+      rightSidebarWidth
+    ],
+    persistEditorState,
     { deep: true }
   )
-
-  // ── 计算属性 ──
-  const sendType = computed(() => props.template.sendType || props.template.type)
-  const selectedBlock = computed(() =>
-    selectedId.value ? blocks.value.find((b) => b.id === selectedId.value) || null : null
-  )
-
-  const previewVars = computed(() => buildPreviewVariables(props.metadata, sendType.value))
-
-  const renderedSubject = computed(() =>
-    replaceVariables(currentSubject.value, previewVars.value, false)
-  )
-
-  const sourceHtml = computed(() => serializeBlocksToHtml(blocks.value))
-  const currentSubject = computed(() => subject.value || '')
   const currentPaperWidth = computed(() => effectivePaperWidthForViewport(viewport.value))
   const deviceSegmentStyle = computed<CSSProperties>(() => ({
     transform: `translateX(${deviceSegmentOffset.value}px)`
@@ -1003,25 +1127,6 @@
   const paperStyle = computed<CSSProperties>(() => ({
     width: `${currentPaperWidth.value}px`
   }))
-  const hasUnsavedChanges = computed(
-    () =>
-      buildEditorSnapshot(
-        currentSubject.value,
-        blocks.value,
-        sourceDirty.value ? sourceDraft.value : sourceHtml.value,
-        sourceDirty.value
-      ) !== initialSnapshot.value
-  )
-  watch(
-    sourceHtml,
-    (value) => {
-      if (!sourceDirty.value) {
-        sourceDraft.value = value
-      }
-    },
-    { immediate: true }
-  )
-
   /** 根据 block 类型返回对应的 placeholder key */
   const contentPlaceholder = computed(() => {
     const type = selectedBlock.value?.type
@@ -1035,6 +1140,7 @@
 
   // ── Block 操作 ──
   function addBlock(type: EmailBlockType, atIndex?: number) {
+    if (visualReadOnly.value) return
     const block = createBlock(type)
     if (typeof atIndex === 'number' && atIndex >= 0 && atIndex <= blocks.value.length) {
       blocks.value.splice(atIndex, 0, block)
@@ -1047,10 +1153,13 @@
 
   function selectBlock(id: string | null) {
     selectedId.value = id
-    if (id) rightTab.value = 'props'
+    if (id)
+      rightTab.value =
+        layout.value.locked || selectedBlock.value?.type === 'source' ? 'source' : 'props'
   }
 
   function removeBlock(id: string) {
+    if (visualReadOnly.value) return
     const idx = blocks.value.findIndex((b) => b.id === id)
     if (idx !== -1) {
       blocks.value.splice(idx, 1)
@@ -1059,12 +1168,14 @@
   }
 
   function duplicateBlock(id: string) {
+    if (visualReadOnly.value) return
     const idx = blocks.value.findIndex((b) => b.id === id)
     if (idx === -1) return
     const src = blocks.value[idx]
     const copy: EmailBlock = {
       id: `block_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       type: src.type,
+      original: src.original,
       props: { ...src.props }
     }
     blocks.value.splice(idx + 1, 0, copy)
@@ -1072,6 +1183,7 @@
   }
 
   function moveBlock(id: string, direction: -1 | 1) {
+    if (visualReadOnly.value) return
     const idx = blocks.value.findIndex((b) => b.id === id)
     if (idx === -1) return
     const newIdx = idx + direction
@@ -1081,11 +1193,13 @@
   }
 
   function setProp(prop: string, value: string) {
+    if (visualReadOnly.value) return
     const block = selectedBlock.value
     if (block) block.props[prop] = value
   }
 
   function handleSourceDraftInput(value: string) {
+    if (props.readOnly) return
     sourceDraft.value = value
     sourceDirty.value = true
     sourceError.value = ''
@@ -1095,57 +1209,43 @@
     handleSourceDraftInput((event.target as HTMLTextAreaElement).value)
   }
 
-  function applySourceDraft(showMessage = true): boolean {
-    try {
-      const parsed = parseHtmlToBlocks(sourceDraft.value)
-      blocks.value = parsed
-      selectedId.value = null
-      sourceDirty.value = false
-      sourceError.value = ''
-      sourceDraft.value = serializeBlocksToHtml(parsed)
-      if (showMessage) {
-        ElMessage.success(t('pages.config.mailTemplate.editor.sourceApplySuccess'))
-      }
-      return true
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : t('pages.config.mailTemplate.editor.sourceApplyError')
-      sourceError.value = message
-      if (showMessage) ElMessage.error(message)
-      return false
+  function exampleInput(html: string) {
+    return {
+      sendType: sendType.value,
+      language: props.template.language,
+      subject: subject.value,
+      content: html
     }
   }
-
+  async function applySourceDraft() {
+    if (props.readOnly || applying.value || saving.value) return
+    const input = exampleInput(sourceDraft.value)
+    applying.value = true
+    try {
+      validateTemplate(input)
+      await previewMailTemplate(input) // same authoritative validator; never use returned HTML as authored source
+      if (!drafts.live() || sourceDraft.value !== input.content) return
+      acceptSource(input.content)
+      ElMessage.success(t('pages.config.mailTemplate.editor.sourceApplySuccess'))
+    } catch (err) {
+      if (err instanceof TemplateInputError) showIssue(err)
+    } finally {
+      applying.value = false
+    }
+  }
   function resetSourceDraft() {
-    sourceDraft.value = sourceHtml.value
+    if (props.readOnly || blockSource.value.error) return
+    sourceDraft.value = blockSource.value.html
     sourceDirty.value = false
     sourceError.value = ''
   }
-
-  function buildEditorSnapshot(
-    snapshotSubject: string,
-    snapshotBlocks: EmailBlock[],
-    snapshotSource: string,
-    snapshotSourceDirty: boolean
-  ) {
-    return JSON.stringify({
-      subject: snapshotSubject,
-      blocks: snapshotBlocks.map((block) => ({
-        type: block.type,
-        props: block.props
-      })),
-      source: snapshotSource,
-      sourceDirty: snapshotSourceDirty
-    })
-  }
-
   function hasProp(prop: string): boolean {
     const block = selectedBlock.value
     if (!block) return false
     const meta = getBlockTypeMeta(block.type)
-    return meta ? Object.prototype.hasOwnProperty.call(meta.defaultProps, prop) : false
+    return block.type === 'source'
+      ? prop === 'content'
+      : !!meta && Object.hasOwn(meta.defaultProps, prop)
   }
 
   function hasAnyProp(propsList: string[]): boolean {
@@ -1154,7 +1254,7 @@
 
   function blockLabel(block: EmailBlock): string {
     const meta = getBlockTypeMeta(block.type)
-    if (!meta) return block.type
+    if (!meta) return t('pages.config.mailTemplate.editor.sourceTitle')
     const label = t(meta.labelKey)
     // 给部分类型显示预览片段
     if (block.type === 'heading' || block.type === 'text' || block.type === 'button') {
@@ -1170,6 +1270,7 @@
   }
 
   function insertVariable(name: string) {
+    if (visualReadOnly.value) return
     const block = selectedBlock.value
     if (!block) return
     block.props.content = (block.props.content || '') + `{{${name}}}`
@@ -1178,6 +1279,7 @@
   // ── 拖拽（调色板 → 画布） ──
   const draggingType = ref<EmailBlockType | null>(null)
   function onPaletteDragStart(type: EmailBlockType, e: DragEvent) {
+    if (visualReadOnly.value) return
     draggingType.value = type
     e.dataTransfer?.setData('text/plain', type)
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
@@ -1198,7 +1300,11 @@
   // ── 预览渲染辅助 ──
   function substituteVars(text: string | undefined): string {
     if (!text) return ''
-    return replaceVariables(text, previewVars.value, false)
+    try {
+      return sampleText(text, sendType.value, { ...props.metadata.previewSample })
+    } catch {
+      return text
+    }
   }
 
   // ── 组件样式映射 ──
@@ -1329,6 +1435,12 @@
     }
   }
 
+  const highlightable = (block: EmailBlock) =>
+    /^(javascript|typescript|html|css|json|java|sql|bash|python|xml|yaml|markdown)$/.test(
+      block.props.lang || 'javascript'
+    )
+  const pickerColor = (value: string) =>
+    /^(?:#[0-9a-f]{3,8}|rgba?\([0-9.,% ]+\))$/i.test(value) ? value : undefined
   type CodeBlockProps = InstanceType<typeof EmailCodeBlock>['$props']
   function codeLanguage(block: EmailBlock): CodeBlockProps['lang'] {
     return (block.props.lang || 'javascript') as CodeBlockProps['lang']
@@ -1496,48 +1608,78 @@
   }
 
   // ── 保存 ──
+  function currentInput() {
+    if (!sourceDirty.value) {
+      const invalidBlock = canvasBlocks.value.find((b) => b.error)
+      if (invalidBlock) {
+        ElMessage.error(invalidBlock.error)
+        return
+      }
+    }
+    if (!sourceDirty.value && blockSource.value.error) {
+      ElMessage.error(blockSource.value.error)
+      return
+    }
+    const input = exampleInput(sourceDirty.value ? sourceDraft.value : blockSource.value.html)
+    validateTemplate(input)
+    return input
+  }
   async function handleSave() {
-    if (saving.value) return
-    if (sourceDirty.value && !applySourceDraft(false)) return
+    if (props.readOnly || saving.value || applying.value || !drafts.live()) return
     saving.value = true
-    const submittedSnapshot = buildEditorSnapshot(
-      currentSubject.value,
-      blocks.value,
-      sourceHtml.value,
-      false
-    )
     try {
-      await fetchMailTemplateUpdate({
-        id: props.template.id,
-        name: props.template.name,
-        sendType: sendType.value,
-        subject: currentSubject.value,
-        content: sourceHtml.value,
-        enabled: props.template.enabled,
-        remark: props.template.remark
-      })
-      initialSnapshot.value = submittedSnapshot
-      if (
-        buildEditorSnapshot(
-          currentSubject.value,
-          blocks.value,
-          sourceDirty.value ? sourceDraft.value : sourceHtml.value,
-          sourceDirty.value
-        ) === submittedSnapshot
-      )
+      const input = currentInput()
+      if (!input) return
+      const submitted = snapshot()
+      const definition = { ...input, name: props.template.name }
+      const previousId = savedId.value
+      let id = previousId
+      if (id) await fetchMailTemplateUpdate({ ...definition, id })
+      else
+        id = await fetchMailTemplateCreate({
+          ...definition,
+          templateType: 'CUSTOM',
+          enabled: props.template.enabled,
+          remark: props.template.remark ?? undefined,
+          sort: props.template.sort
+        })
+      if (!drafts.live()) return
+      if (!previousId) {
+        drafts.remove(...draftSlot())
+        savedId.value = id
+      }
+
+      initialSnapshot.value = JSON.stringify([input.subject, input.content, ''])
+      if (snapshot() === submitted) {
+        if (sourceDirty.value) acceptSource(input.content)
         clearEditorState()
+      } else persistEditorState()
       ElMessage.success(t('pages.config.mailTemplate.editor.saveSuccess'))
-      emit('saved')
+      emit('saved', id, input.subject, input.content)
+    } catch (err) {
+      if (err instanceof TemplateInputError) showIssue(err)
     } finally {
       saving.value = false
     }
   }
-
-  function openPreview() {
-    if (sourceDirty.value && !applySourceDraft(false)) return
-    previewVisible.value = true
+  async function openPreview() {
+    if (previewPending.value) return
+    previewPending.value = true
+    try {
+      const input = currentInput()
+      if (!input) return
+      const submitted = snapshot()
+      const preview = await prepareExample(input)
+      if (drafts.live() && submitted === snapshot()) {
+        previewExample.value = preview
+        previewVisible.value = true
+      }
+    } catch (err) {
+      if (err instanceof TemplateInputError) showIssue(err)
+    } finally {
+      previewPending.value = false
+    }
   }
-
   watch(viewport, () => {
     clampSidebarWidths()
     scheduleLayoutMeasurement()
@@ -1572,7 +1714,7 @@
       }
     }
     window.addEventListener('resize', updateWorkspaceWidth)
-    normalizeViewportForWidth(true)
+    normalizeViewportForWidth(!restoredViewport)
     clampSidebarWidths()
   })
 
@@ -1588,7 +1730,10 @@
 
   defineExpose({
     hasUnsavedChanges: () => hasUnsavedChanges.value,
-    clearEditorState
+    clearEditorState: () => {
+      clearEditorState()
+      drafts.close()
+    }
   })
 
   // ── 对齐图标（内联 SVG 渲染函数） ──
@@ -2430,6 +2575,17 @@
       white-space: pre-wrap;
       background: #0f172a;
       border-radius: 8px;
+    }
+
+    // Template lists keep browser defaults rather than the application's list reset.
+    // Authored inline margins and padding still take precedence.
+    &__passive {
+      :deep(ol),
+      :deep(ul) {
+        padding: revert;
+        margin: revert;
+        list-style: revert;
+      }
     }
 
     // markdown 块（画布内）—— 邮件正文固定浅色观感

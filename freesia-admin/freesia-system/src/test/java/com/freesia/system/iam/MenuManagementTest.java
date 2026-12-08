@@ -203,6 +203,35 @@ class MenuManagementTest {
     }
 
     @Test
+    void globalMailResourcesDoNotBorrowScopeFromAnotherFunctionOrGrantPermission() throws Exception {
+        String readGroups = option("authMark", "system:mail-group:query");
+        String readRecords = option("authMark", "system:mail-record:query");
+        String allowGroups = role("MAIL_GROUP_READER", "ALL", List.of(readGroups), List.of(readRecords));
+        String localRecords = role("MAIL_LOCAL_RECORDS", "SELF", List.of(readRecords), List.of());
+        account("mail-group-reader", List.of(allowGroups, localRecords));
+        String reader = access("mail-group-reader");
+        assertThat(call("GET", "/api/mail-group/page?page=1&size=5", reader, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/api/mail-record/page?page=1&size=5", reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/mail-record/get?id=" + UUID.randomUUID(), reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("POST", "/api/mail-group/create", reader, "{\"name\":\"not-allowed\"}").statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void groupEditorsAndGroupOperatorsCannotSubstituteForEachOther() throws Exception {
+        String id=data(call("POST", "/api/mail-group/create", token, "{\"name\":\"separate-operations\"}")).asString();
+        String update=option("authMark", "system:mail-group:update"), enable=option("authMark", "system:mail-group:enable");
+        account("mail-group-editor", List.of(role("MAIL_GROUP_EDITOR", "ALL", List.of(update), List.of(enable))));
+        account("mail-group-operator", List.of(role("MAIL_GROUP_OPERATOR", "ALL", List.of(enable), List.of())));
+        String editor=access("mail-group-editor"), operator=access("mail-group-operator");
+        String body=json.writeValueAsString(Map.of("id", id,"name", "separate-operations", "active", 0));
+        assertThat(call("PUT", "/api/mail-group/update", editor, body).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/api/mail-group/update-enabled?id="+id+"&active=0", editor, null).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/api/mail-group/update-enabled?id="+id+"&active=0", operator,null).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", "/api/mail-group/update", operator, body).statusCode()).isEqualTo(403);
+        assertThat(data(call("GET", "/api/mail-group/get?id="+id, token,null)).path("active").asInt()).isZero();
+    }
+
+    @Test
     void existingDirectoriesKeepTheirBlankComponentWhileLinkOnlyPagesCannotBeClearedIntoBrokenRoutes() throws Exception {
         String directory = data(call("POST", "/api/v3/system/menus", token, """
                 {"menuType":"menu","name":"BlankDirectory","title":"Directory","path":"/blank-directory",

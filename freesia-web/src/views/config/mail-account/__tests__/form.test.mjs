@@ -1,0 +1,353 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { compileFunction } from 'node:vm'
+
+const require = createRequire(import.meta.url)
+const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const win = new JSDOM('', { url: 'https://app.invalid/', pretendToBeVisual: true }).window
+for (const key of [
+  'window',
+  'document',
+  'Node',
+  'SVGElement',
+  'Element',
+  'HTMLElement',
+  'HTMLInputElement',
+  'Event',
+  'MouseEvent',
+  'FocusEvent',
+  'MutationObserver',
+  'getComputedStyle',
+  'requestAnimationFrame',
+  'cancelAnimationFrame'
+])
+  Object.defineProperty(globalThis, key, {
+    configurable: true,
+    value: key === 'window' ? win : win[key]
+  })
+const vue = require('vue')
+const { createApp, h, nextTick, reactive, ref } = vue
+const element = require('element-plus')
+const { parse, compileScript } = require('@vue/compiler-sfc')
+const ts = require('typescript')
+const api = {}
+const messages = []
+const external = {
+  '@/api/mail': api,
+  '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },
+  '@vueuse/core': { useWindowSize: () => ({ width: ref(1100) }) },
+  'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
+  'element-plus': { ...element, ElMessage: { success: (s) => messages.push(s) } }
+}
+const url = new URL('../components/MailAccountFormDialog.vue', import.meta.url)
+// Match the existing build's Vue auto imports, without starting Vite or writing generated files.
+const source = readFileSync(url, 'utf8').replace(
+  '<script setup lang="ts">',
+  `<script setup lang="ts">\nimport { computed, ref, reactive, defineComponent, h, watch, onBeforeUnmount } from 'vue'\n`
+)
+const descriptor = parse(source, { filename: url.pathname }).descriptor
+const script = compileScript(descriptor, { id: 'account-form', inlineTemplate: true }).content
+const output = ts.transpileModule(script, {
+  compilerOptions: {
+    target: ts.ScriptTarget.ES2022,
+    module: ts.ModuleKind.CommonJS,
+    esModuleInterop: true
+  }
+}).outputText
+const exports = {}
+compileFunction(output, ['require', 'exports'], { filename: url.pathname })(
+  (key) => (key in external ? external[key] : createRequire(url)(key)),
+  exports
+)
+const Form = exports.default
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  await nextTick()
+}
+const detail = {
+  id: 'account-id',
+  name: 'Sender',
+  groupId: 'group-id',
+  username: 'login',
+  passwordSet: true,
+  fromAddress: 'sender@example.invalid',
+  fromName: '',
+  replyTo: null,
+  host: 'smtp.example.invalid',
+  port: 465,
+  sslEnabled: 1,
+  starttls: 0,
+  priority: 100,
+  enabled: 1,
+  remark: ''
+}
+async function mount(mode = 'edit') {
+  const state = reactive({
+    visible: false,
+    dialogMode: mode,
+    detail: mode === 'edit' ? detail : undefined,
+    groupOptions: [{ id: 'group-id', name: 'Group', active: 1 }],
+    providers: []
+  })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    setup: () => () => h(Form, { ...state, 'onUpdate:visible': (value) => (state.visible = value) })
+  })
+  for (const name of [
+    'ElButton',
+    'ElForm',
+    'ElFormItem',
+    'ElRow',
+    'ElCol',
+    'ElSelect',
+    'ElOption',
+    'ElSwitch',
+    'ElInput',
+    'ElInputNumber'
+  ])
+    app.component(name, element[name])
+  app.component('ElDialog', {
+    props: ['modelValue'],
+    setup:
+      (props, { slots }) =>
+      () =>
+        props.modelValue ? h('div', [slots.default?.(), slots.footer?.()]) : null
+  })
+  app.config.warnHandler = () => {}
+  app.mount(root)
+  state.visible = true
+  await flush()
+  return {
+    root,
+    state,
+    close() {
+      app.unmount()
+      root.remove()
+    }
+  }
+}
+async function input(node, value) {
+  assert.ok(node)
+  node.value = value
+  node.dispatchEvent(new win.Event('input', { bubbles: true }))
+  node.dispatchEvent(new win.Event('change', { bubbles: true }))
+  node.dispatchEvent(new win.FocusEvent('blur'))
+  await flush()
+}
+function button(root, key) {
+  const node = [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === key)
+  assert.ok(node, key)
+  node.click()
+  return node
+}
+
+test('priority rejects out-of-range and fractional input without clipping it or sending a request', async () => {
+  const calls = []
+  api.fetchMailAccountUpdate = async (data) => calls.push(data)
+  const form = await mount()
+  try {
+    const priority = form.root.querySelectorAll('input[role="spinbutton"]')[1]
+    for (const value of ['-1', '10000', '1.5']) {
+      await input(priority, value)
+      const submit = button(form.root, 'table.form.submit')
+      await nextTick()
+      // Wait for Element Plus's delayed feedback instead of racing its transition timer.
+      const deadline = Date.now() + 1500
+      while (
+        (submit.disabled || !form.root.querySelector('.el-form-item__error')) &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+        await nextTick()
+      }
+      assert.equal(submit.disabled, false)
+      assert.equal(priority.value, value)
+      assert.match(form.root.textContent, /mail\.account\.priorityHint/)
+      assert.equal(calls.length, 0)
+    }
+    await input(priority, '9999')
+    button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].priority, 9999)
+    assert.equal(Object.hasOwn(calls[0], 'password'), false)
+  } finally {
+    form.close()
+  }
+})
+
+test('failed save retains the exact password and input node; close and success clear it without storing it', async () => {
+  win.localStorage.clear()
+  win.sessionStorage.clear()
+  const calls = []
+  api.fetchMailAccountUpdate = async (data) => {
+    calls.push(data)
+    throw Error('unavailable')
+  }
+  const form = await mount()
+  try {
+    const password = form.root.querySelector('input[type="password"]')
+    const original = '  test-only value  '
+    await input(password, original)
+    button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(calls[0].password, original)
+    assert.equal(form.root.querySelector('input[type="password"]'), password)
+    assert.equal(password.value, original)
+    assert.equal(win.sessionStorage.length, 0)
+    assert.equal(win.localStorage.length, 0)
+    button(form.root, 'common.cancel')
+    await flush()
+    form.state.visible = true
+    await flush()
+    assert.equal(form.root.querySelector('input[type="password"]').value, '')
+    api.fetchMailAccountUpdate = async (data) => calls.push(data)
+    await input(form.root.querySelector('input[type="password"]'), original)
+    button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(form.state.visible, false)
+    form.state.visible = true
+    await flush()
+    assert.equal(form.root.querySelector('input[type="password"]').value, '')
+    assert.equal(win.sessionStorage.length, 0)
+    assert.equal(win.localStorage.length, 0)
+  } finally {
+    form.close()
+  }
+})
+
+test('editing opens with the current detail when a real parent patches detail and visibility in the same tick', async () => {
+  const calls = []
+  api.fetchMailAccountUpdate = async (data) => calls.push(data)
+  api.fetchMailAccountCreate = async () => assert.fail('an edit must not create an account')
+  const current = {
+    ...detail,
+    name: 'Selected sender',
+    groupId: 'selected-group',
+    fromName: 'Selected display',
+    replyTo: 'reply@example.invalid',
+    priority: 321,
+    remark: 'Selected remark'
+  }
+  const parent = `
+    <template>
+      <button data-open-edit @click="openEdit">Edit</button>
+      <MailAccountFormDialog
+        v-model:visible="visible"
+        :dialog-mode="mode"
+        :detail="selected"
+        :group-options="groups"
+        :providers="[]"
+      />
+    </template>
+    <script setup lang="ts">
+      import { ref } from 'vue'
+      import MailAccountFormDialog from 'test-account-form'
+      import { current } from 'test-account-detail'
+      const visible = ref(false)
+      const mode = ref('create')
+      const selected = ref()
+      const groups = [
+        { id: 'first-group', name: 'First group', active: 1 },
+        { id: 'selected-group', name: 'Selected group', active: 1 }
+      ]
+      function openEdit() {
+        mode.value = 'edit'
+        selected.value = current
+        visible.value = true
+      }
+    </script>
+  `
+  const filename = new URL('./SameTickAccountParent.vue', import.meta.url).pathname
+  const script = compileScript(parse(parent, { filename }).descriptor, {
+    id: 'same-tick-account-parent',
+    inlineTemplate: true
+  }).content
+  const { outputText } = ts.transpileModule(script, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true
+    }
+  })
+  const compiled = {}
+  compileFunction(outputText, ['require', 'exports'], { filename })(
+    (key) =>
+      key === 'test-account-form'
+        ? { default: Form, __esModule: true }
+        : key === 'test-account-detail'
+          ? { current }
+          : require(key),
+    compiled
+  )
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp(compiled.default)
+  for (const name of [
+    'ElButton',
+    'ElForm',
+    'ElFormItem',
+    'ElRow',
+    'ElCol',
+    'ElSelect',
+    'ElOption',
+    'ElSwitch',
+    'ElInput',
+    'ElInputNumber'
+  ])
+    app.component(name, element[name])
+  app.component('ElDialog', {
+    props: ['modelValue'],
+    setup:
+      (props, { slots }) =>
+      () =>
+        props.modelValue ? h('div', [slots.default?.(), slots.footer?.()]) : null
+  })
+  app.config.warnHandler = () => {}
+  app.mount(root)
+  try {
+    assert.equal(root.querySelector('.mail-account-form'), null)
+    root.querySelector('[data-open-edit]').click()
+    await flush()
+    const field = (placeholder) => root.querySelector(`input[placeholder="${placeholder}"]`)
+    assert.equal(field('pages.config.mailAccount.form.placeholders.name').value, 'Selected sender')
+    assert.equal(field('pages.config.mailAccount.form.placeholders.username').value, 'login')
+    assert.equal(field('mail.account.fromHint').value, 'sender@example.invalid')
+    assert.equal(
+      field('pages.config.mailAccount.form.placeholders.fromName').value,
+      'Selected display'
+    )
+    assert.equal(field('mail.account.hostPlaceholder').value, 'smtp.example.invalid')
+    assert.equal(root.querySelectorAll('input[role="spinbutton"]')[0].value, '465')
+    assert.equal(root.querySelectorAll('input[role="spinbutton"]')[1].value, '321')
+    assert.match(root.querySelector('.el-select').textContent, /Selected group/)
+    assert.equal(root.querySelector('input[type="password"]').value, '')
+    assert.equal(root.querySelector('.el-form-item__error'), null)
+    assert.equal(calls.length, 0)
+    button(root, 'table.form.submit')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.deepEqual(calls[0], {
+      id: 'account-id',
+      name: 'Selected sender',
+      groupId: 'selected-group',
+      username: 'login',
+      fromAddress: 'sender@example.invalid',
+      fromName: 'Selected display',
+      replyTo: 'reply@example.invalid',
+      host: 'smtp.example.invalid',
+      port: 465,
+      sslEnabled: 1,
+      starttls: 0,
+      priority: 321,
+      remark: 'Selected remark'
+    })
+  } finally {
+    app.unmount()
+    root.remove()
+  }
+})

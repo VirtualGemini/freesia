@@ -320,6 +320,36 @@ UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE nam
 UPDATE freesia.sys_menu action SET parent_id=page.id FROM freesia.sys_menu page
 WHERE action.menu_type='button' AND action.parent_id IS NULL AND page.menu_type='menu'
   AND lower(page.name)=split_part(action.auth_mark,':',2);
+-- 邮件管理沿用配置路由；独立授权查询、管理和试发。
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
+    ('Config','menu','配置管理','/config','/index/index','ri:settings-3-line',70);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort FROM freesia.sys_menu root CROSS JOIN (VALUES
+    ('MailAccount','邮件配置','mail-account','/config/mail-account',1),
+    ('EmailTemplate','邮件模板','mail-template','/config/mail-template',2),
+    ('MailRecord','发送记录','mail-record','/config/mail-record',3)
+) AS page(name,title,path,component,sort) WHERE root.name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page JOIN (VALUES
+    ('MailAccount','MailAccountQuery','查询发件账号','system:mail-account:query',1),
+    ('MailAccount','MailAccountCreate','新增发件账号','system:mail-account:create',2),
+    ('MailAccount','MailAccountUpdate','编辑发件账号','system:mail-account:update',3),
+    ('MailAccount','MailAccountDelete','删除发件账号','system:mail-account:delete',4),
+    ('MailAccount','MailAccountEnable','启停发件账号','system:mail-account:enable',5),
+    ('MailAccount','MailAccountTest','指定试发发件账号','system:mail-account:test',6),
+    ('MailAccount','MailGroupQuery','查询发件分组','system:mail-group:query',7),
+    ('MailAccount','MailGroupCreate','新增发件分组','system:mail-group:create',8),
+    ('MailAccount','MailGroupUpdate','编辑发件分组','system:mail-group:update',9),
+    ('MailAccount','MailGroupEnable','启停发件分组','system:mail-group:enable',17),
+    ('MailAccount','MailGroupDelete','删除发件分组','system:mail-group:delete',10),
+    ('EmailTemplate','MailTemplateQuery','查询邮件模板','system:mail-template:query',11),
+    ('EmailTemplate','MailTemplateCreate','新增邮件模板','system:mail-template:create',12),
+    ('EmailTemplate','MailTemplateUpdate','编辑邮件模板','system:mail-template:update',13),
+    ('EmailTemplate','MailTemplateDelete','删除邮件模板','system:mail-template:delete',14),
+    ('EmailTemplate','MailTemplateEnable','启停邮件模板','system:mail-template:enable',15),
+    ('MailRecord','MailRecordQuery','查询发送记录','system:mail-record:query',16)
+) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
+
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
 WHERE role.role_code='R_SUPER';
@@ -384,6 +414,8 @@ CREATE TABLE freesia.sys_operation_log (
     result integer NOT NULL CHECK (result IN (0,1)),
     outcome_code varchar(80) NOT NULL,
     trace_id varchar(64),
+    source_ip varchar(45),
+    correlation_id uuid,
     occurred_at timestamptz NOT NULL
 );
 COMMENT ON TABLE freesia.sys_operation_log IS '管理操作审计快照；账号与目标保留标识，不建立跨模块外键。';
@@ -401,3 +433,228 @@ COMMENT ON COLUMN freesia.sys_operation_log.occurred_at IS '操作实际发生�
 CREATE UNIQUE INDEX uk_login_log_logout_session ON freesia.sys_login_log(session_id)
 WHERE event_type='LOGOUT' AND session_id IS NOT NULL;
 COMMENT ON INDEX freesia.uk_login_log_logout_session IS '同一非空 session_id 最多一条 LOGOUT，保证退出重试审计不重复。';
+
+COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS '发信触发的可信客户端来源，系统任务不填写服务器 IP。';
+COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS '可空业务事实关联，独立于可复用的请求 Trace。';
+
+CREATE TABLE freesia.mail_group (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(120) NOT NULL,
+    enabled boolean NOT NULL DEFAULT true,
+    sort integer NOT NULL DEFAULT 0,
+    remark varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_group IS '发件分组；停用整组阻止正常投递，不妨碍授权试发。';
+COMMENT ON COLUMN freesia.mail_group.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_group.name IS '管理员设置的显示名称。';
+COMMENT ON COLUMN freesia.mail_group.enabled IS '是否允许本组参与正常投递。';
+COMMENT ON COLUMN freesia.mail_group.sort IS '列表顺序，值小的排在前面。';
+COMMENT ON COLUMN freesia.mail_group.remark IS '可空管理备注，不用于投递。';
+COMMENT ON COLUMN freesia.mail_group.created_at IS '首次创建时间，不随后续编辑变化。';
+COMMENT ON COLUMN freesia.mail_group.updated_at IS '最近一次已提交变更的时间。';
+COMMENT ON COLUMN freesia.mail_group.deleted IS '逻辑删除后不再可选，不级联删除历史事实。';
+
+CREATE TABLE freesia.mail_account (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    group_id uuid NOT NULL REFERENCES freesia.mail_group(id),
+    name varchar(120) NOT NULL,
+    username varchar(320) NOT NULL,
+    secret_cipher text NOT NULL,
+    secret_key_version varchar(80) NOT NULL,
+    from_address varchar(320) NOT NULL,
+    from_name varchar(120),
+    reply_to varchar(320),
+    host varchar(255) NOT NULL,
+    port integer NOT NULL CHECK (port BETWEEN 1 AND 65535),
+    tls_mode varchar(20) NOT NULL CHECK (tls_mode IN ('TLS','STARTTLS')),
+    priority integer NOT NULL DEFAULT 100 CHECK (priority BETWEEN 0 AND 9999),
+    enabled boolean NOT NULL DEFAULT true,
+    remark varchar(500),
+    config_version bigint NOT NULL DEFAULT 1 CHECK (config_version > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_account IS 'SMTP 发件配置；凭据密钥只由部署端提供。';
+COMMENT ON COLUMN freesia.mail_account.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_account.group_id IS '每个账号所属的唯一分组。';
+COMMENT ON COLUMN freesia.mail_account.name IS '管理员设置的显示名称。';
+COMMENT ON COLUMN freesia.mail_account.username IS 'TLS 认证用户名，不一定是邮箱地址。';
+COMMENT ON COLUMN freesia.mail_account.secret_cipher IS '带随机 nonce 的认证密文，永不通过查询返回。';
+COMMENT ON COLUMN freesia.mail_account.secret_key_version IS '加密时的部署密钥版本。';
+COMMENT ON COLUMN freesia.mail_account.from_address IS '实际发件人 ASCII 邮箱地址。';
+COMMENT ON COLUMN freesia.mail_account.from_name IS '可空的发件人显示名，支持 Unicode。';
+COMMENT ON COLUMN freesia.mail_account.reply_to IS '可选回复地址，与认证用户名无关。';
+COMMENT ON COLUMN freesia.mail_account.host IS '管理员确认的 SMTP 服务主机。';
+COMMENT ON COLUMN freesia.mail_account.port IS '显式配置的 SMTP TCP 端口，不能用于推断 TLS 模式。';
+COMMENT ON COLUMN freesia.mail_account.tls_mode IS '连接即 TLS 或强制 STARTTLS，均验证主机名。';
+COMMENT ON COLUMN freesia.mail_account.priority IS '主备优先级，小值优先，同值按创建先后。';
+COMMENT ON COLUMN freesia.mail_account.enabled IS '是否允许正常投递；授权试发仍可指定停用账号。';
+COMMENT ON COLUMN freesia.mail_account.remark IS '可空管理备注，不用于投递。';
+COMMENT ON COLUMN freesia.mail_account.config_version IS '有效配置代数，迟到结果不可更改更新后的健康状态。';
+COMMENT ON COLUMN freesia.mail_account.created_at IS '首次创建时间，不随后续编辑变化。';
+COMMENT ON COLUMN freesia.mail_account.updated_at IS '最近一次已提交变更的时间。';
+COMMENT ON COLUMN freesia.mail_account.deleted IS '逻辑删除后不再可选，不级联删除历史事实。';
+
+CREATE TABLE freesia.mail_health (
+    account_id uuid PRIMARY KEY REFERENCES freesia.mail_account(id),
+    config_version bigint NOT NULL CHECK (config_version > 0),
+    epoch bigint NOT NULL DEFAULT 0,
+    fail_count integer NOT NULL DEFAULT 0 CHECK (fail_count >= 0),
+    avoid_until timestamptz,
+    trial_id uuid,
+    trial_owner varchar(100),
+    trial_started_at timestamptz,
+    CHECK ((trial_id IS NULL) = (trial_owner IS NULL) AND (trial_id IS NULL) = (trial_started_at IS NULL))
+);
+COMMENT ON TABLE freesia.mail_health IS '共享发件账号健康状态；不通过 TTL 解除试用占用。';
+COMMENT ON COLUMN freesia.mail_health.account_id IS '每个发件账号唯一健康记录。';
+COMMENT ON COLUMN freesia.mail_health.config_version IS '当前有效配置代数。';
+COMMENT ON COLUMN freesia.mail_health.epoch IS '隔离进入暂避前仍在途的尝试。';
+COMMENT ON COLUMN freesia.mail_health.fail_count IS '当前连续已确认账号自身故障次数。';
+COMMENT ON COLUMN freesia.mail_health.avoid_until IS '可再次试用的最早时刻，不是旧试用结束证据。';
+COMMENT ON COLUMN freesia.mail_health.trial_id IS '进行中恢复试用的占用标识，正常账号为空。';
+COMMENT ON COLUMN freesia.mail_health.trial_owner IS '持有试用的执行实例，不根据心跳失效释放。';
+COMMENT ON COLUMN freesia.mail_health.trial_started_at IS '本次试用占用时间，不作为租约期限。';
+
+CREATE TABLE freesia.mail_template (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(120) NOT NULL,
+    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','REGISTER_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE')),
+    language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
+    subject varchar(500) NOT NULL,
+    content text NOT NULL,
+    enabled boolean NOT NULL DEFAULT false,
+    sort integer NOT NULL DEFAULT 0,
+    remark varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    deleted boolean NOT NULL DEFAULT false
+);
+COMMENT ON TABLE freesia.mail_template IS '按用途和语言覆盖的自定义模板；只读内置文案不入此表。';
+COMMENT ON COLUMN freesia.mail_template.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_template.name IS '管理员设置的显示名称。';
+COMMENT ON COLUMN freesia.mail_template.purpose IS '固定用途，创建后不可修改。';
+COMMENT ON COLUMN freesia.mail_template.language IS '调用方显式选择的收件语言。';
+COMMENT ON COLUMN freesia.mail_template.subject IS '可包含白名单文字占位符的模板主题，不是发送记录。';
+COMMENT ON COLUMN freesia.mail_template.content IS '校验后的正式模板 HTML，不含某次发送填入的变量。';
+COMMENT ON COLUMN freesia.mail_template.enabled IS '是否覆盖同用途、同语言内置模板；默认停用。';
+COMMENT ON COLUMN freesia.mail_template.sort IS '列表顺序，值小的排在前面。';
+COMMENT ON COLUMN freesia.mail_template.remark IS '可空管理备注，不用于投递。';
+COMMENT ON COLUMN freesia.mail_template.created_at IS '首次创建时间，不随后续编辑变化。';
+COMMENT ON COLUMN freesia.mail_template.updated_at IS '最近一次已提交变更的时间。';
+COMMENT ON COLUMN freesia.mail_template.deleted IS '逻辑删除后不再可选，不级联删除历史事实。';
+
+CREATE TABLE freesia.mail_message (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','REGISTER_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE','NOTIFICATION','ACCOUNT_TEST')),
+    language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    result varchar(40) NOT NULL,
+    acceptance varchar(30) NOT NULL,
+    record_confirmed boolean NOT NULL DEFAULT true,
+    execution_owner varchar(100),
+    attempt_count integer DEFAULT 0 CHECK (attempt_count >= 0)
+);
+COMMENT ON TABLE freesia.mail_message IS '一封逻辑邮件一行的运行摘要，不存内容、不作为补投队列。';
+COMMENT ON COLUMN freesia.mail_message.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_message.purpose IS '发送时的用途分类。';
+COMMENT ON COLUMN freesia.mail_message.language IS '调用方显式选择的收件语言。';
+COMMENT ON COLUMN freesia.mail_message.created_at IS '首次创建时间，不随后续编辑变化。';
+COMMENT ON COLUMN freesia.mail_message.finished_at IS '有可信终态时的完成时间。';
+COMMENT ON COLUMN freesia.mail_message.result IS '已知执行结果或明确的不明状态，不代表送达收件箱。';
+COMMENT ON COLUMN freesia.mail_message.acceptance IS '任务是否实际受理，独立于 SMTP 结果。';
+COMMENT ON COLUMN freesia.mail_message.record_confirmed IS '摘要所述结果是否已有可靠写入证据。';
+COMMENT ON COLUMN freesia.mail_message.execution_owner IS '可空执行实例标识，仅用来关联可靠的进程结束证据；历史未知记录保持为空。';
+COMMENT ON COLUMN freesia.mail_message.attempt_count IS '实际尝试次数，不能确认是否开始时为空。';
+
+CREATE TABLE freesia.mail_target (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    message_id uuid NOT NULL REFERENCES freesia.mail_message(id),
+    display_code varchar(16) NOT NULL CHECK (display_code ~ '^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}$'),
+    role varchar(3) NOT NULL CHECK (role IN ('TO','CC','BCC')),
+    masked_address varchar(320) NOT NULL,
+    result varchar(40) NOT NULL DEFAULT 'NOT_ATTEMPTED',
+    UNIQUE (message_id,display_code)
+);
+COMMENT ON TABLE freesia.mail_target IS '本封邮件脱敏目标；没有完整收件地址或可跨封关联的指纹。';
+COMMENT ON COLUMN freesia.mail_target.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_target.message_id IS '所属逻辑邮件。';
+COMMENT ON COLUMN freesia.mail_target.display_code IS '安全随机的本封内编码，跨本封尝试稳定。';
+COMMENT ON COLUMN freesia.mail_target.role IS '目标在 SMTP 信封中的收件、抄送或密送角色。';
+COMMENT ON COLUMN freesia.mail_target.masked_address IS '仅首尾字符、下划线与小写域名，不存完整地址。';
+COMMENT ON COLUMN freesia.mail_target.result IS '该目标最近一次可靠结果或显式不明。';
+
+CREATE TABLE freesia.mail_attempt (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    message_id uuid NOT NULL REFERENCES freesia.mail_message(id),
+    account_id uuid,
+    account_name varchar(120),
+    config_version bigint,
+    health_epoch bigint,
+    trial_id uuid,
+    started_at timestamptz,
+    finished_at timestamptz,
+    result varchar(40) NOT NULL,
+    safe_reason varchar(40),
+    execution_owner varchar(100) NOT NULL
+);
+COMMENT ON TABLE freesia.mail_attempt IS '一次发送的最小前置记录及真实结果；准备不表示已经 SMTP 接收。';
+COMMENT ON COLUMN freesia.mail_attempt.id IS '实体主键，由数据库生成 UUIDv7。';
+COMMENT ON COLUMN freesia.mail_attempt.message_id IS '多次尝试归属同一封逻辑邮件。';
+COMMENT ON COLUMN freesia.mail_attempt.account_id IS '发件账号身份快照，账号删除不影响历史。';
+COMMENT ON COLUMN freesia.mail_attempt.account_name IS '实际选择发件配置的安全显示名快照。';
+COMMENT ON COLUMN freesia.mail_attempt.config_version IS '创建尝试时观察到的配置代数。';
+COMMENT ON COLUMN freesia.mail_attempt.health_epoch IS '创建尝试时观察到的暂避代数。';
+COMMENT ON COLUMN freesia.mail_attempt.trial_id IS '本次恢复试用标识；普通投递为空。';
+COMMENT ON COLUMN freesia.mail_attempt.started_at IS '开始信息可确认时的时间；准备阶段可为空。';
+COMMENT ON COLUMN freesia.mail_attempt.finished_at IS '已确认结束的观察时间。';
+COMMENT ON COLUMN freesia.mail_attempt.result IS '实际协议结果或明确的不明，不存原回应。';
+COMMENT ON COLUMN freesia.mail_attempt.safe_reason IS '可空的稳定原因分类，不含原始地址或协议内容。';
+COMMENT ON COLUMN freesia.mail_attempt.execution_owner IS '负责本尝试的执行实例身份，不以超时推断其退出。';
+
+CREATE TABLE freesia.mail_attempt_target (
+    attempt_id uuid NOT NULL REFERENCES freesia.mail_attempt(id),
+    target_id uuid NOT NULL REFERENCES freesia.mail_target(id),
+    result varchar(40) NOT NULL,
+    PRIMARY KEY (attempt_id,target_id)
+);
+COMMENT ON TABLE freesia.mail_attempt_target IS '逐次尝试的目标事实；不将获得 RCPT 许可误报为正文已被接收。';
+COMMENT ON COLUMN freesia.mail_attempt_target.attempt_id IS '该目标事实所属的尝试。';
+COMMENT ON COLUMN freesia.mail_attempt_target.target_id IS '同封内跨尝试稳定的目标。';
+COMMENT ON COLUMN freesia.mail_attempt_target.result IS '该目标的可靠阶段结果或未确认状态。';
+
+CREATE UNIQUE INDEX mail_group_name ON freesia.mail_group(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_group_name IS '非删除分组名称唯一。';
+
+CREATE UNIQUE INDEX mail_account_name ON freesia.mail_account(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_account_name IS '非删除账号名称唯一。';
+
+CREATE INDEX mail_account_order ON freesia.mail_account(priority,created_at,id) WHERE enabled AND NOT deleted;
+COMMENT ON INDEX freesia.mail_account_order IS '正常发送按优先级、创建顺序稳定选择。';
+
+CREATE UNIQUE INDEX mail_template_enabled ON freesia.mail_template(purpose,language) WHERE enabled AND NOT deleted;
+COMMENT ON INDEX freesia.mail_template_enabled IS '同用途同语言最多一条启用自定义覆盖。';
+
+CREATE INDEX mail_message_order ON freesia.mail_message(created_at DESC,id DESC);
+COMMENT ON INDEX freesia.mail_message_order IS '逻辑邮件按时间和主键稳定翻页。';
+
+CREATE INDEX mail_attempt_message ON freesia.mail_attempt(message_id,id);
+COMMENT ON INDEX freesia.mail_attempt_message IS '按逻辑邮件读取全部尝试。';
+
+CREATE INDEX mail_attempt_sender ON freesia.mail_attempt(account_id,message_id);
+COMMENT ON INDEX freesia.mail_attempt_sender IS '按参与尝试的发件账号筛选摘要。';
+
+CREATE UNIQUE INDEX operation_correlation_action ON freesia.sys_operation_log(correlation_id,action) WHERE correlation_id IS NOT NULL;
+COMMENT ON INDEX freesia.operation_correlation_action IS '一次业务关联下的一种审计事实只写一次。';
+
+CREATE UNIQUE INDEX mail_template_name ON freesia.mail_template(name) WHERE NOT deleted;
+COMMENT ON INDEX freesia.mail_template_name IS '非删除自定义模板的名称唯一。';
+
+CREATE INDEX mail_message_open_owner ON freesia.mail_message(execution_owner COLLATE "C",id)
+WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT NULL;
+COMMENT ON INDEX freesia.mail_message_open_owner IS '仅索引未结束且已受理的所有者，按本机命名空间和未完成邮件定位；历史终态不参与扫描。';

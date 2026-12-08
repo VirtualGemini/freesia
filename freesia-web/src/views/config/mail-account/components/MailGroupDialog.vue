@@ -7,6 +7,7 @@
     type FormInstance,
     type FormRules
   } from 'element-plus'
+  import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import FreesiaTable from '@/components/core/tables/freesia-table/index.vue'
@@ -16,6 +17,7 @@
     fetchMailGroupDeleteBatch,
     fetchMailGroupList,
     fetchMailGroupUpdate,
+    fetchMailGroupSetActive,
     type MailGroup
   } from '@/api/mail'
 
@@ -29,6 +31,7 @@
   }>()
 
   const { t } = useI18n()
+  const { hasAuth } = useAuth()
 
   const dialogVisible = computed({
     get: () => props.visible,
@@ -59,7 +62,7 @@
   })
 
   const groupColumns = computed(() => [
-    { type: 'selection' as const, width: 46 },
+    ...(hasAuth('system:mail-group:delete') ? [{ type: 'selection' as const, width: 46 }] : []),
     {
       prop: 'name',
       label: t('pages.config.mailAccount.group.columns.name'),
@@ -67,12 +70,14 @@
       showOverflowTooltip: true
     },
     {
+      prop: 'active',
       label: t('pages.config.mailAccount.group.columns.active'),
       width: 90,
       align: 'center',
       formatter: (row: MailGroup) =>
         h(ElSwitch, {
           modelValue: row.active === 1,
+          disabled: !hasAuth('system:mail-group:enable') || switching.has(row.id),
           onChange: (val: string | number | boolean) => handleToggleActive(row, !!val)
         })
     },
@@ -96,198 +101,256 @@
       formatter: (row: MailGroup) => row.remark || '-'
     },
     {
+      prop: 'operation',
       label: t('pages.config.mailAccount.group.columns.operation'),
       width: 110,
       fixed: 'right' as const,
       formatter: (row: MailGroup) =>
         h('div', { class: 'flex items-center' }, [
-          h(FreesiaButtonTable, { type: 'edit', onClick: () => openEdit(row) }),
-          h(FreesiaButtonTable, { type: 'delete', onClick: () => handleDelete(row) })
+          hasAuth('system:mail-group:update')
+            ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openEdit(row) })
+            : null,
+          hasAuth('system:mail-group:delete')
+            ? h(FreesiaButtonTable, { type: 'delete', onClick: () => deleteGroups([row], false) })
+            : null
         ])
     }
   ])
 
-  function handleGroupPageChange(page: number) {
-    groupPage.value = page
-  }
-
-  async function loadGroups() {
-    loading.value = true
-    try {
-      groups.value = (await fetchMailGroupList()) || []
-      groupPage.value = 1
-    } finally {
-      loading.value = false
-    }
-  }
-
-  watch(
-    () => props.visible,
-    (visible) => {
-      if (visible) {
-        dirty.value = false
-        loadGroups()
-      } else if (dirty.value) {
-        emit('changed')
-      }
-    }
-  )
-
+  const canQuery = computed(() => hasAuth('system:mail-group:query'))
+  const switching = reactive(new Set<string>())
+  let viewVersion = 0
+  let queryVersion = 0
+  let deleting = false
   const formVisible = ref(false)
   const formMode = ref<'create' | 'edit'>('create')
   const submitting = ref(false)
   const formRef = ref<FormInstance>()
-  const formModel = reactive({
-    id: '',
-    name: '',
-    active: true,
-    sort: 1,
-    remark: ''
-  })
-
-  const formRules = reactive<FormRules>({
+  const formModel = reactive({ id: '', name: '', active: true, sort: 1, remark: '' })
+  const canSave = computed(() =>
+    hasAuth(`system:mail-group:${formMode.value === 'create' ? 'create' : 'update'}`)
+  )
+  const formRules = computed<FormRules>(() => ({
     name: [
       {
         required: true,
+        whitespace: true,
         message: t('pages.config.mailAccount.group.messages.enterName'),
         trigger: 'blur'
       }
     ]
-  })
+  }))
+  const handleGroupPageChange = (page: number) => {
+    groupPage.value = page
+  }
+
+  async function loadGroups() {
+    if (!props.visible || !canQuery.value) return
+    const current = ++queryVersion
+    loading.value = true
+    try {
+      const list = await fetchMailGroupList()
+      if (current !== queryVersion) return
+      groups.value = list
+      groupPage.value = Math.min(groupPage.value, Math.max(1, Math.ceil(list.length / pageSize)))
+    } catch {
+      if (current === queryVersion) groups.value = []
+    } finally {
+      if (current === queryVersion) loading.value = false
+    }
+  }
+  watch(
+    () => props.visible,
+    (visible) => {
+      viewVersion++
+      queryVersion++
+      if (visible) {
+        dirty.value = false
+        groups.value = []
+        selectedRows.value = []
+        void loadGroups()
+      } else {
+        formVisible.value = false
+        if (dirty.value) emit('changed')
+      }
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    canQuery,
+    (allowed) => {
+      queryVersion++
+      if (allowed) void loadGroups()
+      else {
+        groups.value = []
+        selectedRows.value = []
+        if (formMode.value === 'edit') formVisible.value = false
+      }
+    },
+    { flush: 'sync' }
+  )
+  watch(
+    canSave,
+    (allowed) => {
+      if (!allowed) formVisible.value = false
+    },
+    { flush: 'sync' }
+  )
 
   function openCreate() {
+    if (!props.visible || !hasAuth('system:mail-group:create')) return
     formMode.value = 'create'
     Object.assign(formModel, { id: '', name: '', active: true, sort: 1, remark: '' })
     formVisible.value = true
   }
-
   function openEdit(row: MailGroup) {
+    if (!canAct('update')) return
     formMode.value = 'edit'
     Object.assign(formModel, {
       id: row.id,
       name: row.name,
       active: row.active === 1,
-      sort: row.sort ?? 1,
-      remark: row.remark || ''
+      sort: row.sort,
+      remark: row.remark ?? ''
     })
     formVisible.value = true
   }
-
-  function handleFormClosed() {
-    formRef.value?.resetFields()
+  function canAct(action: string, current = viewVersion) {
+    return (
+      props.visible &&
+      current === viewVersion &&
+      canQuery.value &&
+      hasAuth(`system:mail-group:${action}`)
+    )
   }
-
+  function beforeFormClose(done: () => void) {
+    if (!submitting.value) done()
+  }
+  function handleFormClosed() {
+    if (!formVisible.value) formRef.value?.clearValidate()
+  }
   async function handleSubmit() {
-    if (!formRef.value) return
-    try {
-      await formRef.value.validate()
-    } catch {
+    if (
+      !formRef.value ||
+      !formVisible.value ||
+      !props.visible ||
+      !canSave.value ||
+      submitting.value
+    )
       return
-    }
-
+    const current = viewVersion
     submitting.value = true
     try {
+      if (
+        !(await formRef.value.validate().catch(() => false)) ||
+        current !== viewVersion ||
+        !canSave.value ||
+        !formVisible.value
+      )
+        return
       const payload = {
         name: formModel.name.trim(),
-        active: formModel.active ? 1 : 0,
+        active: formModel.active ? (1 as const) : (0 as const),
         sort: formModel.sort,
-        remark: formModel.remark.trim() || undefined
+        remark: formModel.remark.trim() || null
       }
-      if (formMode.value === 'create') {
-        await fetchMailGroupCreate(payload)
-        ElMessage.success(t('pages.config.mailAccount.group.messages.createSuccess'))
-      } else {
-        await fetchMailGroupUpdate({ ...payload, id: formModel.id })
-        ElMessage.success(t('pages.config.mailAccount.group.messages.updateSuccess'))
+      if (formMode.value === 'create') await fetchMailGroupCreate(payload)
+      else {
+        const { active, ...fields } = payload
+        await fetchMailGroupUpdate({
+          ...fields,
+          ...(hasAuth('system:mail-group:enable') ? { active } : {}),
+          id: formModel.id
+        })
       }
+      if (current !== viewVersion || !canSave.value) return
+      ElMessage.success(
+        t(
+          `pages.config.mailAccount.group.messages.${formMode.value === 'create' ? 'createSuccess' : 'updateSuccess'}`
+        )
+      )
       dirty.value = true
       formVisible.value = false
-      loadGroups()
+      void loadGroups()
+    } catch {
+      /* Keep the form and its input on rejection. */
     } finally {
       submitting.value = false
     }
   }
-
   async function handleToggleActive(row: MailGroup, value: boolean) {
-    const next = value ? 1 : 0
-    await fetchMailGroupUpdate({
-      id: row.id,
-      name: row.name,
-      active: next,
-      sort: row.sort,
-      remark: row.remark || undefined
-    })
-    row.active = next
-    dirty.value = true
-    ElMessage.success(
-      next
-        ? t('pages.config.mailAccount.group.messages.activeSuccess')
-        : t('pages.config.mailAccount.group.messages.inactiveSuccess')
-    )
-  }
-
-  async function handleDelete(row: MailGroup) {
-    await ElMessageBox.confirm(
-      t('pages.config.mailAccount.group.messages.confirmDelete', { name: row.name }),
-      t('pages.config.mailAccount.group.messages.deleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-    await fetchMailGroupDelete(row.id)
-    ElMessage.success(t('pages.config.mailAccount.group.messages.deleteSuccess'))
-    dirty.value = true
-    loadGroups()
-  }
-
-  async function handleBatchDelete() {
-    const ids = selectedRows.value.map((row) => row.id)
-    if (ids.length === 0) return
-
-    await ElMessageBox.confirm(
-      t('pages.config.mailAccount.group.messages.batchDeleteConfirm', { count: ids.length }),
-      t('pages.config.mailAccount.group.messages.batchDeleteTitle'),
-      {
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning'
-      }
-    )
-
-    const result = await fetchMailGroupDeleteBatch(ids)
-    if (result.inUseNames && result.inUseNames.length > 0) {
-      await ElMessageBox.alert(
-        t('pages.config.mailAccount.group.messages.batchDeleteInUse') +
-          '\n' +
-          result.inUseNames.map((name) => '  • ' + name).join('\n'),
-        t('pages.config.mailAccount.group.messages.batchDeleteTitle'),
-        { confirmButtonText: t('pages.config.mailAccount.group.messages.iKnow'), type: 'warning' }
+    if (!canAct('enable') || switching.has(row.id)) return
+    const current = viewVersion
+    const active = value ? 1 : 0
+    switching.add(row.id)
+    try {
+      await fetchMailGroupSetActive(row.id, active)
+      if (!canAct('enable', current)) return
+      row.active = active
+      dirty.value = true
+      ElMessage.success(
+        t(`pages.config.mailAccount.group.messages.${value ? 'activeSuccess' : 'inactiveSuccess'}`)
       )
-      return
+      void loadGroups()
+    } catch {
+      /* Do not optimistically toggle. */
+    } finally {
+      switching.delete(row.id)
     }
-
-    ElMessage.success(t('pages.config.mailAccount.group.messages.batchDeleteSuccess'))
-    dirty.value = true
-    loadGroups()
+  }
+  function handleBatchDelete() {
+    return deleteGroups([...selectedRows.value], true)
+  }
+  async function deleteGroups(rows: MailGroup[], batch: boolean) {
+    if (!canAct('delete') || deleting || !rows.length) return
+    const current = viewVersion
+    deleting = true
+    try {
+      await ElMessageBox.confirm(
+        batch
+          ? t('pages.config.mailAccount.group.messages.batchDeleteConfirm', { count: rows.length })
+          : t('pages.config.mailAccount.group.messages.confirmDelete', { name: rows[0].name }),
+        t(`pages.config.mailAccount.group.messages.${batch ? 'batchDeleteTitle' : 'deleteTitle'}`),
+        {
+          confirmButtonText: t('common.confirm'),
+          cancelButtonText: t('common.cancel'),
+          type: 'warning'
+        }
+      )
+      if (!canAct('delete', current)) return
+      if (batch) await fetchMailGroupDeleteBatch(rows.map((row) => row.id))
+      else await fetchMailGroupDelete(rows[0].id)
+      if (!canAct('delete', current)) return
+      ElMessage.success(
+        t(
+          `pages.config.mailAccount.group.messages.${batch ? 'batchDeleteSuccess' : 'deleteSuccess'}`
+        )
+      )
+      dirty.value = true
+      selectedRows.value = []
+      void loadGroups()
+    } catch {
+      /* 409 rejects the whole batch; keep rows and selection. */
+    } finally {
+      deleting = false
+    }
   }
 </script>
-
 <template>
   <ElDialog
     v-model="dialogVisible"
     :title="t('pages.config.mailAccount.group.title')"
     width="860px"
+    class="mail-group-dialog"
     align-center
     :close-on-click-modal="false"
-    :lock-scroll="false"
   >
     <div class="mb-3 flex items-center gap-2">
-      <ElButton @click="openCreate" v-ripple>
+      <ElButton v-if="hasAuth('system:mail-group:create')" @click="openCreate" v-ripple>
         {{ t('pages.config.mailAccount.group.add') }}
       </ElButton>
       <ElButton
+        v-if="canQuery && hasAuth('system:mail-group:delete')"
         type="danger"
         plain
         :disabled="selectedRows.length === 0"
@@ -299,6 +362,8 @@
     </div>
 
     <FreesiaTable
+      v-if="canQuery"
+      row-key="id"
       :loading="loading"
       :data="pagedGroups"
       :columns="groupColumns"
@@ -309,7 +374,9 @@
       }"
       :show-table-header="false"
       size="small"
-      height="237"
+      height="min(237px, max(140px, calc(100dvh - 240px)))"
+      max-height="600px"
+      empty-height="min(237px, max(140px, calc(100dvh - 240px)))"
       @pagination:current-change="handleGroupPageChange"
       @selection-change="handleSelectionChange"
     />
@@ -326,23 +393,34 @@
         ? t('pages.config.mailAccount.group.form.titles.create')
         : t('pages.config.mailAccount.group.form.titles.edit')
     "
-    width="460px"
+    width="min(460px, calc(100% - 24px))"
+    class="mail-group-dialog"
+    :before-close="beforeFormClose"
     align-center
     append-to-body
     :close-on-click-modal="false"
-    :lock-scroll="false"
     @closed="handleFormClosed"
   >
-    <ElForm ref="formRef" :model="formModel" :rules="formRules" label-width="80px">
+    <ElForm
+      ref="formRef"
+      :model="formModel"
+      :rules="formRules"
+      label-width="auto"
+      :disabled="submitting"
+      @submit.prevent="handleSubmit"
+    >
       <ElFormItem :label="t('pages.config.mailAccount.group.form.fields.name')" prop="name">
         <ElInput
           v-model="formModel.name"
-          maxlength="50"
+          maxlength="120"
           :placeholder="t('pages.config.mailAccount.group.form.placeholders.name')"
         />
       </ElFormItem>
       <ElFormItem :label="t('pages.config.mailAccount.group.form.fields.active')">
-        <ElSwitch v-model="formModel.active" />
+        <ElSwitch
+          v-model="formModel.active"
+          :disabled="formMode === 'edit' && !hasAuth('system:mail-group:enable')"
+        />
       </ElFormItem>
       <ElFormItem :label="t('pages.config.mailAccount.group.form.fields.sort')">
         <ElInputNumber v-model="formModel.sort" :min="0" :max="9999" controls-position="right" />
@@ -352,7 +430,7 @@
           v-model="formModel.remark"
           type="textarea"
           :rows="3"
-          maxlength="200"
+          maxlength="500"
           show-word-limit
           :placeholder="t('pages.config.mailAccount.group.form.placeholders.remark')"
         />
@@ -360,8 +438,26 @@
     </ElForm>
 
     <template #footer>
-      <ElButton @click="formVisible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" @click="handleSubmit">{{ t('table.form.submit') }}</ElButton>
+      <ElButton :disabled="submitting" @click="formVisible = false">{{
+        t('common.cancel')
+      }}</ElButton>
+      <ElButton type="primary" :disabled="submitting" @click="handleSubmit">{{
+        t('table.form.submit')
+      }}</ElButton>
     </template>
   </ElDialog>
 </template>
+
+<style scoped lang="scss">
+  .mail-group-dialog {
+    display: flex;
+    flex-direction: column;
+    max-width: min(1280px, calc(100% - 24px));
+    max-height: calc(100dvh - 24px);
+
+    :deep(.el-dialog__body) {
+      min-height: 0;
+      overflow: auto;
+    }
+  }
+</style>

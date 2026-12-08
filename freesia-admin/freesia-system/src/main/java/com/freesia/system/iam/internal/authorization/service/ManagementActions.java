@@ -8,7 +8,7 @@ import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.jdbc.core.simple.JdbcClient;
+import com.freesia.framework.security.GlobalResourceAccess;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -22,14 +22,14 @@ import java.util.function.Supplier;
 /** One transaction orders IAM management changes with permission revocation and successful audit. */
 @Component
 public class ManagementActions {
-    private final JdbcClient jdbc;
+    private final GlobalResourceAccess access;
     private final PermissionQueries permissions;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
 
-    public ManagementActions(JdbcClient jdbc, PermissionQueries permissions, ApplicationEventPublisher events,
+    public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, ApplicationEventPublisher events,
                              PlatformTransactionManager transactions) {
-        this.jdbc = jdbc; this.permissions = permissions; this.events = events;
+        this.access = access; this.permissions = permissions; this.events = events;
         transaction = new TransactionTemplate(transactions);
     }
 
@@ -73,8 +73,7 @@ public class ManagementActions {
     }
 
     private void lockAndAuthorize(UUID actor, String permission) {
-        jdbc.sql("SELECT purpose FROM freesia.sys_bootstrap WHERE purpose='first-super' FOR UPDATE")
-                .query(String.class).single();
+        access.lockGrants(true);
         if (!permissions.permissionsOf(actor).contains(permission)) throw new ApiException(CommonErrorCode.FORBIDDEN);
     }
 }

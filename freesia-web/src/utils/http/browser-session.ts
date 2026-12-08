@@ -47,6 +47,15 @@ let logoutFlight: Promise<boolean> | undefined
 
 export const browserAccessToken = computed(() => credentials.value?.token || '')
 export const isSessionLoggingOut = computed(() => fenceState.value.status === 'logging-out')
+// UI ownership follows the stable session, not the request epoch rotated by failed logout.
+// This pure projection is not authentication; HTTP still uses captureSession's full fence.
+export const browserSessionId = computed(() => {
+  const fence = fenceState.value
+  const snapshot = credentials.value
+  return fence.status === 'active' && snapshot?.sessionId === fence.sessionId
+    ? snapshot.sessionId
+    : ''
+})
 
 export class SessionChangedError extends HttpError {
   constructor() {

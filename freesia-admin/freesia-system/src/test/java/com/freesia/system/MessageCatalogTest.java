@@ -2,6 +2,7 @@ package com.freesia.system;
 
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
@@ -72,6 +73,7 @@ class MessageCatalogTest {
             }
         }
         assertThat(owners.keySet()).containsAll(Arrays.stream(CommonErrorCode.values()).map(CommonErrorCode::i18nKey).toList());
+        assertThat(owners.keySet()).containsAll(Arrays.stream(MailErrorCode.values()).map(MailErrorCode::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(IamErrorCode.values()).map(IamErrorCode::i18nKey).toList());
     }
 
