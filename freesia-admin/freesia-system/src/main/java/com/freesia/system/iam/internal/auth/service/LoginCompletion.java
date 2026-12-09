@@ -36,7 +36,8 @@ public class LoginCompletion {
         transaction=new TransactionTemplate(transactions);
     }
     private record Prepared(SecurityRecord current, LoginResult result) {}
-    public LoginResult complete(UUID owner, ClientOrigin origin, Function<SecurityRecord, LoginResult.Challenge> verify) {
+    public LoginResult complete(UUID owner, ClientOrigin origin, String method, String stage,
+                                Function<SecurityRecord, LoginResult.Challenge> verify) {
         var created=new AtomicReference<SessionCredentials>();
         try {
             Prepared prepared=transaction.execute(status -> {
@@ -51,7 +52,8 @@ public class LoginCompletion {
             });
             if (prepared.result().challenge()!=null) return prepared.result();
             var credentials=prepared.result().credentials();
-            events.publishEvent(new LoginAudit(owner,prepared.current().username(),credentials.sessionId(),"LOGIN",true,"SUCCESS",origin,Instant.now()));
+            events.publishEvent(new LoginAudit(owner,prepared.current().username(),credentials.sessionId(),"LOGIN",
+                    method,stage,true,"SUCCESS",origin,Instant.now()));
             return transaction.execute(status -> {
                 var locked=accounts.lock(owner);
                 if (!locked.enabled() || locked.deleted() || locked.version()!=prepared.current().sessionVersion()

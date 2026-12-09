@@ -40,21 +40,35 @@ public class RotateTotpKeys {
             var candidates = queries.rotationCandidates(fromVersion, cursor, 100);
             if (candidates.isEmpty()) break;
             for (UUID account : candidates) {
-                Boolean changed = transaction.execute(status -> {
-                    accounts.lock(account);
-                    var current = queries.encryptedBinding(account);
-                    if (current.isEmpty() || !fromVersion.equals(current.get().keyVersion())) return false;
-                    var binding = current.get();
-                    String plain = secrets.decrypt(account, fromVersion, binding.cipher());
-                    var replacement = secrets.encrypt(account, plain);
-                    if (!toVersion.equals(replacement.version())
-                            || writes.rotateKey(account, binding.binding(), fromVersion, toVersion, replacement.cipher()) != 1)
-                        throw new ApiException(CommonErrorCode.CONFLICT);
-                    events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
-                            account.toString(), true, "OK", null, Instant.now()));
-                    return true;
-                });
-                if (Boolean.TRUE.equals(changed)) rotated++;
+                try {
+                    Boolean changed = transaction.execute(status -> {
+                        accounts.lock(account);
+                        var current = queries.encryptedBinding(account);
+                        if (current.isEmpty() || !fromVersion.equals(current.get().keyVersion())) return false;
+                        var binding = current.get();
+                        String plain = secrets.decrypt(account, fromVersion, binding.cipher());
+                        var replacement = secrets.encrypt(account, plain);
+                        if (!toVersion.equals(replacement.version())
+                                || writes.rotateKey(account, binding.binding(), fromVersion, toVersion, replacement.cipher()) != 1)
+                            throw new ApiException(CommonErrorCode.CONFLICT);
+                        events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
+                                account.toString(), true, "OK", null, Instant.now()));
+                        return true;
+                    });
+                    if (Boolean.TRUE.equals(changed)) rotated++;
+                } catch (RuntimeException failure) {
+                    // The failure listener persists independently after this account's transaction has ended.
+                    try {
+                        events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
+                                account.toString(), false,
+                                failure instanceof ApiException api ? Integer.toString(api.errorCode().code()) : "INTERNAL_ERROR",
+                                null, Instant.now()));
+                    } catch (RuntimeException auditFailure) {
+                        org.slf4j.LoggerFactory.getLogger(RotateTotpKeys.class)
+                                .error("TOTP key rotation failure audit unavailable for account {}", account);
+                    }
+                    throw failure;
+                }
             }
             cursor = candidates.getLast();
         }

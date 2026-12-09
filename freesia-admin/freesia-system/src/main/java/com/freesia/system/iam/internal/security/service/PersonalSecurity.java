@@ -85,9 +85,12 @@ public class PersonalSecurity {
             if ("TOTP_ENABLE".equals(proof.purpose()) == current.state().totpEnabled()) throw changed();
             String secret = secrets.decrypt(owner, proof.keyVersion(), proof.cipher());
             long step = totp.verify(secret, input.code());
+            // A pending proof may predate an operator rotation. Persist only under the current key,
+            // and leave the proof unconsumed if that deployment key is unavailable.
+            var sealed = secrets.encrypt(owner, secret);
             proofs.consume(input.proofTicket(), proof);
             writes.ensure(owner);
-            writes.bindTotp(owner, proof.cipher(), proof.keyVersion());
+            writes.bindTotp(owner, sealed.cipher(), sealed.version());
             UUID binding = queries.state(owner).bindingId();
             if (writes.consumeStep(binding, step) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
             List<String> recovery = replaceRecovery(owner, binding);

@@ -61,6 +61,7 @@ class SecurityLoginHttpTest {
     }
     @TestConfiguration static class Vector {
         static volatile String failedTarget;
+        static volatile String failedAction = "iam:security:totp-bind";
         static volatile String failedLogin;
         static volatile String heldLogin;
         static volatile java.util.concurrent.CountDownLatch entered;
@@ -74,7 +75,7 @@ class SecurityLoginHttpTest {
             }
         }
         @EventListener void failSuccessfulBindingAudit(OperationAudit audit) {
-            if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals("iam:security:totp-bind"))
+            if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals(failedAction))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
         @Bean Clock securityClock() { return Clock.fixed(Instant.ofEpochSecond(59), ZoneOffset.UTC); }
@@ -93,6 +94,7 @@ class SecurityLoginHttpTest {
     final JsonMapper json = JsonMapper.builder().build();
     String owner;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.core.env.ConfigurableEnvironment environment;
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
     Process peer;
     int peerPort;
 
@@ -276,6 +278,33 @@ class SecurityLoginHttpTest {
                 Map.of("challenge",challenge("login-audit-failure"),"factor","recovery","code",codes.get(2))).statusCode()).isEqualTo(200);
     }
 
+    @Test void unavailableFailureAuditReturns503WithoutIssuingCredentials() throws Exception {
+        var codes=bind("failure-audit-unavailable");
+        String pending=challenge("failure-audit-unavailable");
+        jdbc.sql("""
+                CREATE FUNCTION freesia.reject_failed_login_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+                BEGIN
+                    IF NEW.result=0 THEN RAISE EXCEPTION 'failed login audit unavailable'; END IF;
+                    RETURN NEW;
+                END $$
+                """).update();
+        jdbc.sql("CREATE TRIGGER reject_failed_login_audit BEFORE INSERT ON freesia.sys_login_log "
+                + "FOR EACH ROW EXECUTE FUNCTION freesia.reject_failed_login_audit()").update();
+        try {
+            var rejected=call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",pending,"factor","recovery","code","invalid"));
+            assertThat(rejected.statusCode()).isEqualTo(503);
+            assertThat(json.readTree(rejected.body()).path("code").asInt()).isEqualTo(503);
+            assertThat(rejected.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+        } finally {
+            jdbc.sql("DROP TRIGGER reject_failed_login_audit ON freesia.sys_login_log").update();
+            jdbc.sql("DROP FUNCTION freesia.reject_failed_login_audit()").update();
+        }
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending,"factor","recovery","code",codes.get(0))).statusCode()).isEqualTo(200);
+    }
+
     @Test void changingChallengeOrFactorDoesNotClearTheAccountAndSourceFailureCount() throws Exception {
         var codes=bind("login-shared-failures");
         for (int i=0;i<5;i++) {
@@ -317,6 +346,97 @@ class SecurityLoginHttpTest {
             assertThat(denied.headers().allValues("Set-Cookie")).isEmpty();
         } finally { VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec(); }
         assertThat(call("POST","/api/auth/mfa/challenge/verify",null,input).statusCode()).isEqualTo(200);
+    }
+
+    @Test void administratorResetAuditRollbackStillRequiresTotpAndNeverRestoresRevokedSessions() throws Exception {
+        var codes=bind("mfa-reset-rollback");
+        var first=recoverySession("mfa-reset-rollback","verbatim password ",codes.get(0));
+        var second=recoverySession("mfa-reset-rollback","verbatim password ",codes.get(1));
+        String id=data(call("GET","/api/account/info",data(first).path("token").asString(),null)).path("accountId").asString();
+        String endpoint="/api/account/"+id+"/security/password";
+        assertThat(call("PUT",endpoint,owner,Map.of("newPassword"," ")).statusCode()).isEqualTo(400);
+        assertThat(call("GET","/api/account/info",data(first).path("token").asString(),null).statusCode()).isEqualTo(200);
+        Vector.failedTarget=id;
+        Vector.failedAction="system:account:reset-password";
+        HttpResponse<String> rejected;
+        try {
+            rejected=call("PUT",endpoint,owner,Map.of("newPassword","replacement password "));
+            assertThat(rejected.statusCode()).isEqualTo(503);
+        } finally { Vector.failedTarget=null; Vector.failedAction="iam:security:totp-bind"; }
+        assertSessionRevoked(first); assertSessionRevoked(second);
+        assertThat(call("POST","/api/auth/login",null,
+                Map.of("userName","mfa-reset-rollback","password","replacement password ")).statusCode()).isEqualTo(400);
+        var recovered=recoverySession("mfa-reset-rollback","verbatim password ",codes.get(2));
+        var state=data(call("GET","/api/account/security/status",data(recovered).path("token").asString(),null));
+        assertThat(state.path("mfa").path("totp").asBoolean()).isTrue();
+        assertThat(state.path("recoveryRemaining").asInt()).isEqualTo(9);
+        var audits=data(call("GET","/api/log/operation/observations?targetId="+id,owner,null));
+        String failedTrace=rejected.headers().firstValue("X-Trace-Id").orElseThrow();
+        var failedAudits=audits.valueStream().filter(row -> row.path("traceId").asString().equals(failedTrace)).toList();
+        assertThat(failedAudits).hasSize(1);
+        assertThat(failedAudits.getFirst().path("action").asString()).isEqualTo("system:account:reset-password");
+        assertThat(failedAudits.getFirst().path("success").asBoolean()).isFalse();
+        assertThat(failedAudits.getFirst().path("outcomeCode").asString()).isEqualTo("503");
+        data(call("PUT",endpoint,owner,Map.of("newPassword","replacement password ")));
+        assertSessionRevoked(first); assertSessionRevoked(second); assertSessionRevoked(recovered);
+        data(recoverySession("mfa-reset-rollback","replacement password ",codes.get(3)));
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
+    @Test void administratorResetValkeyTimeoutPreservesTheCommittedPasswordAndMfaRequirement() throws Exception {
+        var codes=bind("mfa-reset-valkey");
+        var device=recoverySession("mfa-reset-valkey","verbatim password ",codes.get(0));
+        String id=data(call("GET","/api/account/info",data(device).path("token").asString(),null)).path("accountId").asString();
+        String endpoint="/api/account/"+id+"/security/password";
+        boolean paused=false;
+        try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            try (var connection=POSTGRES.createConnection("")) {
+                connection.setAutoCommit(false);
+                try (var statement=connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                    statement.setString(1,id); statement.executeQuery().close();
+                }
+                var resetting=executor.submit(() -> call("PUT",endpoint,owner,Map.of("newPassword","replacement password ")));
+                long deadline=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+                boolean waiting=false;
+                while (System.nanoTime()<deadline) {
+                    waiting=jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' "
+                            +"AND query LIKE 'SELECT enabled,deleted,session_version,password_hash%FOR UPDATE%'")
+                            .query(Long.class).single()>0;
+                    if (waiting) break;
+                    Thread.sleep(10);
+                }
+                assertThat(waiting).as("The authenticated reset must reach the real account row lock").isTrue();
+                VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
+                paused=true;
+                connection.commit();
+                assertThat(resetting.get(20,java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(503);
+            } finally {
+                if (paused) VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec();
+            }
+        }
+        var recovered=recoverySession("mfa-reset-valkey","verbatim password ",codes.get(1));
+        assertThat(call("POST","/api/auth/login",null,
+                Map.of("userName","mfa-reset-valkey","password","replacement password ")).statusCode()).isEqualTo(400);
+        data(call("PUT",endpoint,owner,Map.of("newPassword","replacement password ")));
+        assertSessionRevoked(device); assertSessionRevoked(recovered);
+        data(recoverySession("mfa-reset-valkey","replacement password ",codes.get(2)));
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
+    HttpResponse<String> recoverySession(String username,String password,String recovery) throws Exception {
+        var response=call("POST","/api/auth/login",null,Map.of("userName",username,"password",password));
+        var pending=data(response);
+        assertThat(pending.path("token").isMissingNode()).isTrue();
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+        assertThat(pending.path("mfaMethods").toString()).contains("totp","recovery");
+        var signed=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending.path("mfaChallenge").asString(),"factor","recovery","code",recovery));
+        data(signed);
+        return signed;
+    }
+    void assertSessionRevoked(HttpResponse<String> device) throws Exception {
+        assertThat(callAt(peerPort,"GET","/api/account/info",data(device).path("token").asString(),null,null).statusCode()).isEqualTo(401);
+        assertThat(callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(device)).statusCode()).isEqualTo(401);
     }
 
     @Test void anUnavailableEncryptionKeyDoesNotDisableTotpOrBlockAnExistingRecoveryCode() throws Exception {

@@ -110,8 +110,9 @@ public class EmailCodes {
             valkey.execute(RELEASE, List.of(key(pending.email(), pending.purpose()), key(pending.email(), pending.purpose()) + ":sent"), pending.digest());
             throw new ApiException(SecurityError.MAIL_REJECTED);
         }
-        if (result.result() != MailResult.Result.SMTP_ACCEPTED || !result.recordConfirmed())
+        if (result.result() != MailResult.Result.SMTP_ACCEPTED)
             throw new ApiException(SecurityError.MAIL_UNCONFIRMED);
+        if (!result.recordConfirmed()) throw new ApiException(SecurityError.MAIL_RECORD_UNCONFIRMED);
         return result;
     }
     public void verify(SecurityRecord account, String email, String purpose, String code) {

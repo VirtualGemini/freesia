@@ -358,7 +358,7 @@ async function handleDynamicRoutes(
     registerDynamicNavigation(menuList, router)
 
     // 5. 静态路由不依赖菜单权限，初始化后直接恢复目标地址。
-    if (isStaticRoute(to.path)) {
+    if (isStaticRoute(to.path) || to.name === 'AccountCenter') {
       routeInitInProgress = false
       next({
         path: to.path,
@@ -477,9 +477,10 @@ export async function refreshDynamicNavigation(router: Router): Promise<void> {
   registerDynamicNavigation(menuList, router)
 
   const current = router.currentRoute.value
-  const path = isStaticRoute(current.path)
-    ? current.path
-    : RoutePermissionValidator.validatePath(current.path, menuList, menuStore.getHomePath()).path
+  const path =
+    isStaticRoute(current.path) || current.name === 'AccountCenter'
+      ? current.path
+      : RoutePermissionValidator.validatePath(current.path, menuList, menuStore.getHomePath()).path
   await router.replace({ path, query: current.query, hash: current.hash, force: true })
 }
 

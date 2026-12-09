@@ -13,7 +13,9 @@ public enum SecurityError implements ErrorCode {
     CODE_TOO_SOON(10108, 429, "iam.error.security-send-interval", "Wait before requesting another code"),
     CODE_EXHAUSTED(10109, 400, "iam.error.security-code-exhausted", "The code expired or reached its error limit; request a new code"),
     MAIL_UNCONFIRMED(10110, 503, "iam.error.security-mail-unconfirmed", "Mail acceptance could not be confirmed; do not automatically resend"),
-    MAIL_REJECTED(10111, 503, "iam.error.security-mail-rejected", "The mail was not accepted; you may request a new code");
+    MAIL_REJECTED(10111, 503, "iam.error.security-mail-rejected", "The mail was not accepted; you may request a new code"),
+    MAIL_RECORD_UNCONFIRMED(10112, 503, "iam.error.security-mail-record-unconfirmed",
+            "SMTP accepted the verification email, but its record could not be confirmed. Do not resend; use the received code.");
 
     private final int code;
     private final int status;

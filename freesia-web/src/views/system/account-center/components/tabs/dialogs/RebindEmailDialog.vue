@@ -14,6 +14,7 @@
 
   import { useAccountStore } from '@/store/modules/user'
   import { useSecurityDialog } from './useSecurityDialog'
+  import { securityMessages } from './security-messages'
 
   type StepKey = 'verify_identity' | 'bind_new_email'
 
@@ -29,7 +30,7 @@
     (e: 'success', newEmail: string): void
   }>()
 
-  const { t } = useI18n()
+  const { t } = useI18n({ useScope: 'local', messages: securityMessages })
   const account = useAccountStore()
   const factor = ref<'email' | 'totp'>('totp')
 
@@ -288,6 +289,8 @@
           : t('pages.system.accountCenter.security.email.dialog.bindSuccess')
       )
       const email = bindForm.newEmail.trim()
+      if (!['NOT_REQUIRED', 'SMTP_ACCEPTED'].includes(result.notification))
+        ElMessage.warning(t('security.noticeFailed'))
       proofTicket.value = ''
       emit('update:visible', false)
       if (result.requiresLogin) await account.logOut({ remote: false })

@@ -24,6 +24,7 @@
       }}</ElButton>
     </ElForm>
     <div v-else-if="provision">
+      <ElAlert :title="t('signOutWarning')" type="warning" :closable="false" class="mb-5" />
       <div class="flex justify-center mb-5"
         ><QrcodeVue :value="provision.otpAuthUri" :size="180" level="M"
       /></div>
@@ -69,6 +70,8 @@
         next: '验证并准备新验证器',
         secret: '手工输入密钥',
         newCode: '新验证器动态码',
+        signOutWarning:
+          '确认换绑后，所有设备将退出登录，旧验证器和旧恢复码立即失效。请保存随后生成的新恢复码。',
         confirm: '确认换绑',
         once: '换绑成功，所有设备已退出。请保存这 12 枚新恢复码，关闭后不会再次显示；旧恢复码已失效。',
         saved: '已保存，返回登录'
@@ -83,6 +86,8 @@
         next: 'Verify and prepare authenticator',
         secret: 'Manual setup key',
         newCode: 'New authenticator code',
+        signOutWarning:
+          'Confirming this replacement signs out all devices and immediately invalidates your previous authenticator and recovery codes. Save the new recovery codes shown next.',
         confirm: 'Confirm replacement',
         once: 'Authenticator replaced and all devices signed out. Save these 12 new recovery codes; they will not be shown again. Previous codes are invalid.',
         saved: 'Saved; return to login'

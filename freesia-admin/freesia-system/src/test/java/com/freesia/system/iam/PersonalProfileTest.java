@@ -234,6 +234,34 @@ class PersonalProfileTest {
                 .isEqualTo(nickname);
     }
 
+    @Test
+    void invalidProfileFieldsReturnLocalizedValidationMessages() throws Exception {
+        createAccount("profile-validation");
+        String access = login("profile-validation", "Profile-test-password!");
+        data(call("PUT", "/api/account/profile", access,
+                "{\"nickname\":\"Unchanged profile\",\"email\":\"profile-validation@example.test\"}"));
+        String invalid = json.writeValueAsString(Map.of("nickname", "n".repeat(51), "email", "not-an-email"));
+        var translations = Map.of(
+                "zh-CN", List.of("最多允许 50 个字符", "请输入有效的联系邮箱"),
+                "en-US", List.of("Use at most 50 characters", "Enter a valid contact email"));
+
+        for (var expected : translations.entrySet()) {
+            var response = call("PUT", "/api/account/profile", access, invalid, expected.getKey());
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+            JsonNode envelope = json.readTree(response.body());
+            assertThat(envelope.path("code").asInt()).isEqualTo(400);
+            assertThat(envelope.path("msg").asString())
+                    .contains(expected.getValue().toArray(String[]::new))
+                    .doesNotContain("{iam.validation.");
+            assertThat(envelope.path("data").isNull()).isTrue();
+            assertThat(response.headers().firstValue("X-Trace-Id").orElse("")).isNotBlank();
+        }
+
+        JsonNode unchanged = data(call("GET", "/api/account/detail", access, null));
+        assertThat(unchanged.path("nickname").asString()).isEqualTo("Unchanged profile");
+        assertThat(unchanged.path("email").asString()).isEqualTo("profile-validation@example.test");
+    }
+
     private String createAccount(String username) throws Exception {
         return data(call("POST", "/api/account", owner, json.writeValueAsString(Map.of(
                 "username", username, "password", "Profile-test-password!", "roleIds", List.of())))).asString();
@@ -253,9 +281,13 @@ class PersonalProfileTest {
     }
 
     private HttpResponse<String> call(String method, String path, String access, String body) throws Exception {
+        return call(method, path, access, body, "en");
+    }
+
+    private HttpResponse<String> call(String method, String path, String access, String body, String language) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(20))
-                .header("Accept-Language", "en")
+                .header("Accept-Language", language)
                 .header("X-Freesia-CSRF", "1")
                 .method(method, body == null
                         ? HttpRequest.BodyPublishers.noBody()

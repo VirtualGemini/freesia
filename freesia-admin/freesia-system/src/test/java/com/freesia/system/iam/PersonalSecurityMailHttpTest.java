@@ -49,7 +49,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "freesia.mail.credentials.current=test",
         "freesia.mail.credentials.keys.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "freesia.iam.security.keys.current=test",
-        "freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
+        "freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "spring.datasource.hikari.connection-timeout=1000",
+        "spring.datasource.hikari.validation-timeout=500"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import({PersonalSecurityMailHttpTest.Faults.class, PersonalSecurityHttpTest.Vector.class})
 @Isolated("Temporary SMTP TLS trust is restored after each scenario")
@@ -59,7 +61,8 @@ class PersonalSecurityMailHttpTest {
     static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
     static { POSTGRES.start(); VALKEY.start(); }
     @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
+                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "connectTimeout=1&socketTimeout=1");
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
         registry.add("spring.data.redis.host", VALKEY::getHost);
@@ -191,6 +194,90 @@ class PersonalSecurityMailHttpTest {
         } finally { SSLContext.setDefault(old); }
     }
 
+    @Test void acceptedCodeWithUnconfirmedRecordHasADistinctOutcomeAndKeepsItsInterval() throws Exception {
+        data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-record-uncertain", "password", "password", "roleIds", List.of())));
+        String actor = login("mail-record-uncertain", "password"), proof = identity(actor, "password");
+        var input = Map.of("proofTicket", proof, "newEmail", "record-uncertain@example.test");
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        try (var peer = new LoopbackSmtp(identity, true, script -> script.finalReplyGate = release)) {
+            String sender = sender(peer);
+            try {
+                try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    var sending = executor.submit(() -> call("POST", "/api/account/security/email/rebind/send-code", actor, input));
+                    boolean paused = false;
+                    try {
+                        assertThat(peer.dotSeen.await(8, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                        POSTGRES.getDockerClient().pauseContainerCmd(POSTGRES.getContainerId()).exec();
+                        paused = true;
+                        release.countDown(); // SMTP can return 250; the real database cannot acknowledge its record.
+                        var response = sending.get(25, java.util.concurrent.TimeUnit.SECONDS);
+                        assertThat(response.statusCode()).isEqualTo(503);
+                        var error = json.readTree(response.body());
+                        assertThat(error.path("code").asInt()).isEqualTo(10112);
+                        assertThat(error.path("msg").asString()).contains("SMTP accepted", "record", "Do not resend");
+                        peer.await();
+                        assertThat(peer.submissions).isOne();
+                    } finally {
+                        release.countDown();
+                        if (paused) POSTGRES.getDockerClient().unpauseContainerCmd(POSTGRES.getContainerId()).exec();
+                    }
+                }
+                awaitReady();
+                var repeated = call("POST", "/api/account/security/email/rebind/send-code", actor, input);
+                assertThat(repeated.statusCode()).isEqualTo(429);
+                assertThat(json.readTree(repeated.body()).path("code").asInt()).isEqualTo(10108);
+                assertThat(peer.connections.get()).isOne();
+                data(call("PUT", "/api/account/security/email/rebind", actor,
+                        Map.of("proofTicket", proof, "newEmail", "record-uncertain@example.test",
+                                "newEmailCode", code(peer.message()))));
+                assertThat(data(call("GET", "/api/account/security/status", actor, null))
+                        .path("emailLoginEligible").asBoolean()).isTrue();
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { release.countDown(); SSLContext.setDefault(old); }
+    }
+
+    @Test void directCodeSendIsNeutralDuringValkeyFailureAndRecoveryDoesNotReplayIt() throws Exception {
+        data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-neutral", "password", "password", "roleIds", List.of())));
+        String actor = login("mail-neutral", "password"), proof = identity(actor, "password");
+        data(call("PUT", "/api/account/profile", actor, Map.of("email", "ineligible-neutral@example.test")));
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 2, (attempt, script) -> {})) {
+            String sender = sender(peer);
+            try {
+                data(call("POST", "/api/account/security/email/rebind/send-code", actor,
+                        Map.of("proofTicket", proof, "newEmail", "neutral@example.test")));
+                data(call("PUT", "/api/account/security/email/rebind", actor,
+                        Map.of("proofTicket", proof, "newEmail", "neutral@example.test", "newEmailCode", code(peer.message()))));
+                VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
+                try {
+                    for (String email : List.of("neutral@example.test", "unknown-neutral@example.test", "ineligible-neutral@example.test")) {
+                        var unavailable = call("POST", "/api/auth/login-code/send", null, Map.of("email", email));
+                        assertThat(unavailable.statusCode()).as(email).isEqualTo(503);
+                        assertThat(json.readTree(unavailable.body()).path("code").asInt()).isEqualTo(503);
+                        assertThat(unavailable.headers().allValues("Set-Cookie")).isEmpty();
+                    }
+                    assertThat(peer.connections.get()).isOne();
+                } finally { VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec(); }
+                awaitReady();
+                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", "unknown-neutral@example.test")));
+                assertThat(peer.connections.get()).isOne();
+                var sent = call("POST", "/api/auth/login-code/send", null, Map.of("email", "neutral@example.test"));
+                data(sent);
+                peer.await();
+                assertThat(peer.connections.get()).isEqualTo(2);
+                assertThat(peer.submissions).isEqualTo(2);
+                var repeated = call("POST", "/api/auth/login-code/send", null, Map.of("email", "neutral@example.test"));
+                assertThat(json.readTree(repeated.body())).isEqualTo(json.readTree(sent.body()));
+                assertThat(peer.connections.get()).isEqualTo(2);
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
     @Test void verifiedEmailEnablesMfaWithoutAnotherOwnershipCodeAndDirectLoginDoesNotAddMfa() throws Exception {
         data(call("POST", "/api/account", owner,
                 Map.of("username", "mail-factors", "password", "password", "roleIds", List.of())));
@@ -249,7 +336,12 @@ class PersonalSecurityMailHttpTest {
     @Test void bothEnabledFactorsRemainSelectableForPasswordLoginWhileDirectEmailLoginBypassesBoth() throws Exception {
         data(call("POST", "/api/account", owner,
                 Map.of("username", "mail-both", "password", "password", "roleIds", List.of())));
-        String actor = login("mail-both", "password"), proof = identity(actor, "password");
+        var wrongPassword = call("POST", "/api/auth/login", null, Map.of("userName", "mail-both", "password", "incorrect"));
+        assertThat(wrongPassword.statusCode()).isEqualTo(400);
+        assertLoginAudit(wrongPassword, "password", "password", false);
+        var passwordLogin = call("POST", "/api/auth/login", null, Map.of("userName", "mail-both", "password", "password"));
+        String actor = data(passwordLogin).path("token").asString(), proof = identity(actor, "password");
+        assertLoginAudit(passwordLogin, "password", "password", true);
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);
         try (var peer = new LoopbackSmtp(identity, true, 3, (attempt, script) -> {})) {
@@ -265,8 +357,14 @@ class PersonalSecurityMailHttpTest {
                         Map.of("proofTicket", provision.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes");
                 String initial = data(call("POST", "/api/auth/login", null,
                         Map.of("userName", "mail-both", "password", "password"))).path("mfaChallenge").asString();
-                actor = data(call("POST", "/api/auth/mfa/challenge/verify", null,
-                        Map.of("challenge", initial, "factor", "recovery", "code", recovery.get(0).asString()))).path("token").asString();
+                var wrongRecovery = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", initial, "factor", "recovery", "code", "invalid"));
+                assertThat(wrongRecovery.statusCode()).isEqualTo(400);
+                assertLoginAudit(wrongRecovery, "password_recover", "mfa", false);
+                var recovered = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", initial, "factor", "recovery", "code", recovery.get(0).asString()));
+                actor = data(recovered).path("token").asString();
+                assertLoginAudit(recovered, "password_recover", "mfa", true);
                 data(call("PUT", "/api/account/security/mfa/email", actor,
                         Map.of("enabled", true, "currentPassword", "password", "factor", "totp", "code", "755224")));
                 assertThat(peer.connections.get()).isOne();
@@ -276,16 +374,34 @@ class PersonalSecurityMailHttpTest {
                 String challenge = pending.path("mfaChallenge").asString();
                 data(call("POST", "/api/auth/mfa/challenge/send-code", null, Map.of("challenge", challenge)));
                 String emailCode = code(peer.message());
-                String emailSession = data(call("POST", "/api/auth/mfa/challenge/verify", null,
-                        Map.of("challenge", challenge, "factor", "email", "code", emailCode))).path("token").asString();
+                var wrongEmail = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", challenge, "factor", "email", "code", "invalid"));
+                assertThat(wrongEmail.statusCode()).isEqualTo(400);
+                assertLoginAudit(wrongEmail, "password_email", "mfa", false);
+                var emailLogin = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", challenge, "factor", "email", "code", emailCode));
+                String emailSession = data(emailLogin).path("token").asString();
+                assertLoginAudit(emailLogin, "password_email", "mfa", true);
                 String otherChallenge = data(call("POST", "/api/auth/login", null,
                         Map.of("userName", "mail-both", "password", "password"))).path("mfaChallenge").asString();
-                String totpSession = data(call("POST", "/api/auth/mfa/challenge/verify", null,
-                        Map.of("challenge", otherChallenge, "factor", "totp", "code", "359152"))).path("token").asString();
+                var wrongTotp = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", otherChallenge, "factor", "totp", "code", "invalid"));
+                assertThat(wrongTotp.statusCode()).isEqualTo(400);
+                assertLoginAudit(wrongTotp, "password_totp", "mfa", false);
+                var totpLogin = call("POST", "/api/auth/mfa/challenge/verify", null,
+                        Map.of("challenge", otherChallenge, "factor", "totp", "code", "359152"));
+                String totpSession = data(totpLogin).path("token").asString();
+                assertLoginAudit(totpLogin, "password_totp", "mfa", true);
                 data(call("POST", "/api/auth/login-code/send", null, Map.of("email", "both@example.test")));
                 String directCode = code(peer.message());
-                var direct = data(call("POST", "/api/auth/login-code/login", null,
-                        Map.of("email", "both@example.test", "code", directCode)));
+                var wrongDirect = call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", "both@example.test", "code", "invalid"));
+                assertThat(wrongDirect.statusCode()).isEqualTo(400);
+                assertLoginAudit(wrongDirect, "email_code", "email_code", false);
+                var directLogin = call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", "both@example.test", "code", directCode));
+                var direct = data(directLogin);
+                assertLoginAudit(directLogin, "email_code", "email_code", true);
                 assertThat(direct.path("mfaChallenge").isMissingNode()).isTrue();
                 for (String token : List.of(emailSession, totpSession, direct.path("token").asString())) {
                     var state = data(call("GET", "/api/account/security/status", token, null));
@@ -371,6 +487,27 @@ class PersonalSecurityMailHttpTest {
 
     String login(String username, String password) throws Exception {
         return data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", password))).path("token").asString();
+    }
+    void assertLoginAudit(HttpResponse<String> response, String method, String stage, boolean success) throws Exception {
+        String trace = response.headers().firstValue("X-Trace-Id").orElseThrow();
+        var matching = data(call("GET", "/api/log/login/list?size=100", owner, null)).path("records")
+                .valueStream().filter(row -> trace.equals(row.path("traceId").asString())).toList();
+        assertThat(matching).hasSize(1);
+        var audit = matching.getFirst();
+        assertThat(audit.path("eventType").asString()).isEqualTo("LOGIN");
+        assertThat(audit.path("loginMethod").asString()).isEqualTo(method);
+        assertThat(audit.path("stage").asString()).isEqualTo(stage);
+        assertThat(audit.path("result").asInt()).isEqualTo(success ? 1 : 0);
+        if (success) assertThat(audit.path("sessionId").asString())
+                .isEqualTo(data(response).path("sessionId").asString());
+    }
+    void awaitReady() throws Exception {
+        Instant deadline = Instant.now().plusSeconds(15);
+        do {
+            if (call("GET", "/actuator/health/readiness", null, null).statusCode() == 200) return;
+            Thread.sleep(100);
+        } while (Instant.now().isBefore(deadline));
+        throw new AssertionError("Isolated PostgreSQL/Valkey did not recover");
     }
     JsonNode data(HttpResponse<String> response) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);

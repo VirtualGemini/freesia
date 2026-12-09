@@ -85,7 +85,7 @@ public class PasswordLogin {
     public LoginResult login(String username, String password, ClientOrigin origin) {
         var verified=verify(username,password,origin);
         try {
-            return completion.complete(verified.account().id(),origin,current -> {
+            return completion.complete(verified.account().id(),origin,"password","password",current -> {
                 recheck(verified,password,current);
                 if (!current.state().hasFactor()) return null;
                 String challenge=proofs.issue(current,"LOGIN",null,null);
@@ -124,7 +124,8 @@ public class PasswordLogin {
         return email.substring(0,1)+"***"+email.substring(at);
     }
     private void failure(java.util.UUID account, String username, ClientOrigin origin, String outcome) {
-        try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN", false, outcome, origin, Instant.now())); }
+        try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN",
+                "password", "password", false, outcome, origin, Instant.now())); }
         catch (RuntimeException auditFailure) {
             org.slf4j.LoggerFactory.getLogger(PasswordLogin.class).error("Failed login audit could not be persisted");
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);

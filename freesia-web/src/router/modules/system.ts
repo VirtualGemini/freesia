@@ -31,17 +31,6 @@ export const systemRoutes: AppRouteRecord = {
       }
     },
     {
-      path: 'account-center',
-      name: 'AccountCenter',
-      component: '/system/account-center',
-      meta: {
-        title: '账号中心',
-        isHide: true,
-        keepAlive: true,
-        isHideTab: true
-      }
-    },
-    {
       path: 'menu',
       name: 'Menus',
       component: '/system/menu',

@@ -93,6 +93,7 @@
           </template>
           <ElSelect
             :model-value="userStore.timeZone || ''"
+            :empty-values="[null, undefined]"
             filterable
             :disabled="savingTimeZone"
             :aria-label="profileT('timeZone.label')"

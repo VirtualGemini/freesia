@@ -19,7 +19,8 @@ public class LoginAuditQueries {
                 SELECT * FROM freesia.sys_login_log ORDER BY event_time DESC,id DESC LIMIT :size OFFSET :offset
                 """).param("size", limit).param("offset", (page - 1) * limit).query((rs,row) -> new LoginAuditRecord(
                         rs.getObject("id", UUID.class), rs.getObject("account_id", UUID.class), rs.getString("username"),
-                        rs.getString("session_id"), rs.getString("event_type"), rs.getString("login_method"), rs.getInt("result"),
+                        rs.getString("session_id"), rs.getString("event_type"), rs.getString("login_method"),
+                        rs.getString("stage"), rs.getInt("result"),
                         rs.getString("outcome_code"), rs.getString("client_ip"), rs.getString("trace_id"),
                         rs.getString("country_name"), rs.getString("province_name"), rs.getString("city_name"),
                         rs.getString("isp"), rs.getString("country_code"), rs.getTimestamp("event_time").toInstant(),
