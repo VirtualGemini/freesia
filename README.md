@@ -249,6 +249,7 @@ make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 Backend tests explicitly use the `test` environment and temporary PostgreSQL/Valkey containers, not the local development database. Frontend checks include ESLint, TypeScript and a production build.
 
 Security HTTP regressions exercise LOST audit rollback, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
+Lifecycle coverage verifies fresh MFA login while an account is abnormal and checks that re-enabling an account preserves its factors without restoring old Access, Refresh, or pending challenges.
 
 ## Documentation
 

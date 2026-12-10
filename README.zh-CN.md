@@ -174,6 +174,7 @@ make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 后端测试显式使用 `test` 环境及临时 PostgreSQL 和 Valkey 容器，不连接本地开发库。前端检查包含 ESLint、TypeScript 和生产构建。
 
 安全 HTTP 回归覆盖 LOST 审计回滚、MFA 账号生命周期，以及因素已验证但登录尚未激活时的密码／因素变更。通过公开 API 检查 Access 与 Refresh 撤销、因素与恢复码保留，以及无关会话不受影响。
+生命周期回归验证异常状态账号仍可发起新的 MFA 登录，重新启用后保留因素，但不恢复旧 Access、Refresh 或待验证挑战。
 
 ## 文档
 

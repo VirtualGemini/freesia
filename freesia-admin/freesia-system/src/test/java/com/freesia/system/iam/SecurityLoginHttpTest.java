@@ -663,6 +663,10 @@ class SecurityLoginHttpTest {
                 Map.of("challenge",pending,"factor","recovery","code",firstCodes.get(1)));
         data(abnormal);
         assertThat(call("GET","/api/account/info",data(first).path("token").asString(),null).statusCode()).isEqualTo(200);
+        String abnormalFreshProof=challenge("mfa-lifecycle-batch-a");
+        var abnormalFresh=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",abnormalFreshProof,"factor","recovery","code",firstCodes.get(2)));
+        data(abnormalFresh);
         String ownerId=data(call("GET","/api/account/info",owner,null)).path("accountId").asString();
         assertThat(call("PUT","/api/account/disable-batch?ids="+firstId+"&ids="+ownerId,owner,Map.of())
                 .statusCode()).isEqualTo(403);
@@ -670,10 +674,22 @@ class SecurityLoginHttpTest {
         List<String> pendingProofs=List.of(challenge("mfa-lifecycle-batch-a"),challenge("mfa-lifecycle-batch-b"));
         String targets="ids="+firstId+"&ids="+secondId;
         data(call("PUT","/api/account/disable-batch?"+targets,owner,Map.of()));
-        for (var device:List.of(first,second,abnormal)) assertSessionRevoked(device);
+        for (var device:List.of(first,second,abnormal,abnormalFresh)) assertSessionRevoked(device);
         for (String proof:pendingProofs)
             assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
                     Map.of("challenge",proof,"factor","totp","code","755224")).statusCode()).isEqualTo(400);
+        data(call("PUT","/api/account/"+firstId+"/status",owner,Map.of("status","1")));
+        assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pendingProofs.getFirst(),"factor","totp","code","755224")).statusCode()).isEqualTo(400);
+        var reenabled=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",challenge("mfa-lifecycle-batch-a"),"factor","recovery","code",firstCodes.get(3)));
+        var reenabledData=data(reenabled);
+        assertThat(reenabledData.path("token").asString()).isNotBlank();
+        assertThat(data(call("GET","/api/account/security/status",reenabledData.path("token").asString(),null))
+                .path("mfa").path("totp").asBoolean()).isTrue();
+        for (var device:List.of(first,abnormal,abnormalFresh)) assertSessionRevoked(device);
+        data(call("PUT","/api/account/"+firstId+"/status",owner,Map.of("status","2")));
+        assertSessionRevoked(reenabled);
         var preview=data(call("GET","/api/account/deletion-preview?"+targets,owner,null));
         assertThat(preview.path("accounts").size()).isEqualTo(2);
         data(call("DELETE","/api/account/delete-batch?"+targets,owner,
@@ -684,7 +700,7 @@ class SecurityLoginHttpTest {
         for (String proof:pendingProofs)
             assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
                     Map.of("challenge",proof,"factor","totp","code","755224")).statusCode()).isEqualTo(400);
-        for (var device:List.of(first,second,abnormal)) assertSessionRevoked(device);
+        for (var device:List.of(first,second,abnormal,abnormalFresh,reenabled)) assertSessionRevoked(device);
         assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
     }
 
