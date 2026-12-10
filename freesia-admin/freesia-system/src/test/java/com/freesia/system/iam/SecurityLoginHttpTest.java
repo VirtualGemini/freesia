@@ -5,6 +5,9 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -213,6 +216,52 @@ class SecurityLoginHttpTest {
         assertThat(data(call("GET","/api/account/security/status",signed,null)).path("mfa").path("totp").asBoolean()).isFalse();
     }
 
+    @Test void lostAuditRollbackPreservesRemainingRecoveryCodesWithoutRestoringRevokedSessions() throws Exception {
+        String username="lost-audit-rollback";
+        String auditPermission=data(call("GET","/api/role/permission-options",owner,null)).valueStream()
+                .filter(option -> "system:log:operation:query".equals(option.path("authMark").asString()))
+                .findFirst().orElseThrow().path("id").asString();
+        String auditRole=data(call("POST","/api/role",owner,Map.of(
+                "roleCode","LOST_AUDIT_READER","roleName","LOST audit reader","description","","enabled",true,
+                "dataScope","ALL","customOrganizationIds",List.of(),"menuIds",List.of(auditPermission),"grantMenuIds",List.of()))).asString();
+        var codes=bind(username,auditRole);
+        var first=recoverySession(username,"verbatim password ",codes.get(0));
+        var second=recoverySession(username,"verbatim password ",codes.get(1));
+        String id=data(call("GET","/api/account/info",data(first).path("token").asString(),null))
+                .path("accountId").asString();
+        String proof=data(call("POST","/api/auth/mfa/totp/lost/provision",null,
+                Map.of("userName",username,"password","verbatim password ","recoveryCode",codes.get(2))))
+                .path("proofTicket").asString();
+        Vector.failedTarget=id;
+        HttpResponse<String> rejected;
+        try {
+            rejected=call("POST","/api/auth/mfa/totp/lost/confirm",null,
+                    Map.of("proofTicket",proof,"code","287082"));
+            assertThat(rejected.statusCode()).isEqualTo(503);
+            assertThat(rejected.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(json.readTree(rejected.body()).path("data").isNull()).isTrue();
+        } finally { Vector.failedTarget=null; }
+        assertSessionRevoked(first);
+        assertSessionRevoked(second);
+        var recovered=recoverySession(username,"verbatim password ",codes.get(3));
+        var state=data(call("GET","/api/account/security/status",data(recovered).path("token").asString(),null));
+        assertThat(state.path("mfa").path("totp").asBoolean()).isTrue();
+        assertThat(state.path("recoveryRemaining").asInt()).isEqualTo(8);
+        var audits=data(call("GET","/api/log/operation/observations?targetId="+id,
+                data(recovered).path("token").asString(),null));
+        String trace=rejected.headers().firstValue("X-Trace-Id").orElseThrow();
+        var failures=audits.valueStream().filter(row -> trace.equals(row.path("traceId").asString())).toList();
+        assertThat(failures).hasSize(1);
+        assertThat(failures.getFirst().path("action").asString()).isEqualTo("iam:security:totp-bind");
+        assertThat(failures.getFirst().path("success").asBoolean()).isFalse();
+        // The consumed LOST proof is not a replay mechanism for a failed/uncertain confirmation.
+        assertThat(call("POST","/api/auth/mfa/totp/lost/confirm",null,
+                Map.of("proofTicket",proof,"code","287082")).statusCode()).isEqualTo(400);
+        assertSessionRevoked(first);
+        assertSessionRevoked(second);
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
     @Test void realMfaSessionsStayIndependentAcrossInstancesAndShareRotationAndRevocation() throws Exception {
         var codes=bind("login-peer");
         String first=challenge("login-peer");
@@ -276,6 +325,131 @@ class SecurityLoginHttpTest {
         } finally { Vector.failedLogin=null; }
         assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
                 Map.of("challenge",challenge("login-audit-failure"),"factor","recovery","code",codes.get(2))).statusCode()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"self-password","admin-password","admin-totp","lost"})
+    void securityChangesRejectAnAlreadyVerifiedFactorBeforeSessionActivation(String change) throws Exception {
+        String username="activation-"+change;
+        var codes=bind(username);
+        var first=recoverySession(username,"verbatim password ",codes.get(0));
+        var second=recoverySession(username,"verbatim password ",codes.get(1));
+        String access=data(first).path("token").asString();
+        String id=data(call("GET","/api/account/info",access,null)).path("accountId").asString();
+        String waiting=challenge(username), completing=challenge(username);
+        String currentPassword="verbatim password ";
+        String currentRecovery=codes.get(4);
+        Vector.heldLogin=username;
+        Vector.entered=new java.util.concurrent.CountDownLatch(1);
+        Vector.release=new java.util.concurrent.CountDownLatch(1);
+        try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var signing=executor.submit(()->call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",completing,"factor","recovery","code",codes.get(2))));
+            assertThat(Vector.entered.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            switch (change) {
+                case "self-password" -> {
+                    currentPassword="replacement raw password ";
+                    data(call("PUT","/api/account/security/password",access,Map.of(
+                            "currentPassword","verbatim password ","newPassword",currentPassword,
+                            "confirmPassword",currentPassword,"factor","totp","code","755224")));
+                }
+                case "admin-password" -> {
+                    currentPassword="replacement raw password ";
+                    data(call("PUT","/api/account/"+id+"/security/password",owner,Map.of("newPassword",currentPassword)));
+                }
+                case "admin-totp" -> data(call("PUT","/api/account/"+id+"/security/mfa/totp/disable",owner,
+                        Map.of("reason","Verified the test account owner","identityVerified",true)));
+                case "lost" -> {
+                    String proof=data(call("POST","/api/auth/mfa/totp/lost/provision",null,
+                            Map.of("userName",username,"password",currentPassword,"recoveryCode",codes.get(3))))
+                            .path("proofTicket").asString();
+                    currentRecovery=data(call("POST","/api/auth/mfa/totp/lost/confirm",null,
+                            Map.of("proofTicket",proof,"code","287082"))).path("recoveryCodes").get(0).asString();
+                }
+                default -> throw new AssertionError(change);
+            }
+            assertSessionRevoked(first);
+            assertSessionRevoked(second);
+            Vector.release.countDown();
+            var denied=signing.get(10,java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(denied.statusCode()).as(change).isEqualTo(400);
+            assertThat(denied.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(json.readTree(denied.body()).path("data").isNull()).isTrue();
+            assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",waiting,"factor","recovery","code",codes.get(4))).statusCode()).isEqualTo(400);
+        } finally { Vector.release.countDown(); Vector.heldLogin=null; }
+        String fresh="admin-totp".equals(change) ? login(username,currentPassword)
+                : data(recoverySession(username,currentPassword,currentRecovery)).path("token").asString();
+        assertThat(fresh).isNotBlank();
+        assertThat(data(call("GET","/api/account/security/status",fresh,null)).path("mfa").path("totp").asBoolean())
+                .isEqualTo(!"admin-totp".equals(change));
+        assertSessionRevoked(first);
+        assertSessionRevoked(second);
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"self-password,true","self-password,false","admin-password,true","admin-password,false",
+            "admin-totp,true","admin-totp,false","lost,true","lost,false"})
+    void securityChangesAndOldRefreshRespectBothAccountLockOrders(String change,boolean refreshFirst) throws Exception {
+        String username="refresh-"+change+"-"+refreshFirst;
+        var codes=bind(username);
+        var device=recoverySession(username,"verbatim password ",codes.get(0));
+        var acting=recoverySession(username,"verbatim password ",codes.get(1));
+        String access=data(acting).path("token").asString();
+        String id=data(call("GET","/api/account/info",access,null)).path("accountId").asString();
+        java.util.concurrent.Callable<HttpResponse<String>> changing=switch (change) {
+            case "self-password" -> ()->call("PUT","/api/account/security/password",access,Map.of(
+                    "currentPassword","verbatim password ","newPassword","replacement password ",
+                    "confirmPassword","replacement password ","factor","totp","code","755224"));
+            case "admin-password" -> ()->call("PUT","/api/account/"+id+"/security/password",owner,
+                    Map.of("newPassword","replacement password "));
+            case "admin-totp" -> ()->call("PUT","/api/account/"+id+"/security/mfa/totp/disable",owner,
+                    Map.of("reason","Verified the test account owner","identityVerified",true));
+            case "lost" -> {
+                String proof=data(call("POST","/api/auth/mfa/totp/lost/provision",null,
+                        Map.of("userName",username,"password","verbatim password ","recoveryCode",codes.get(2))))
+                        .path("proofTicket").asString();
+                yield ()->call("POST","/api/auth/mfa/totp/lost/confirm",null,Map.of("proofTicket",proof,"code","287082"));
+            }
+            default -> throw new AssertionError(change);
+        };
+        java.util.concurrent.Callable<HttpResponse<String>> refreshing=
+                ()->callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(device));
+        try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            java.util.concurrent.Future<HttpResponse<String>> first,second;
+            try (var connection=POSTGRES.createConnection("")) {
+                connection.setAutoCommit(false);
+                try (var statement=connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                    statement.setString(1,id); statement.executeQuery().close();
+                }
+                first=executor.submit(refreshFirst ? refreshing : changing);
+                awaitAccountLocks(1);
+                second=executor.submit(refreshFirst ? changing : refreshing);
+                awaitAccountLocks(2);
+                connection.commit();
+            }
+            var rotated=(refreshFirst ? first : second).get(15,java.util.concurrent.TimeUnit.SECONDS);
+            data((refreshFirst ? second : first).get(15,java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(rotated.statusCode()).as(change+", refreshFirst="+refreshFirst).isEqualTo(refreshFirst ? 200 : 401);
+            if (refreshFirst) assertSessionRevoked(rotated);
+            else assertThat(rotated.headers().allValues("Set-Cookie")).isEmpty();
+        }
+        assertSessionRevoked(device);
+        assertSessionRevoked(acting);
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
+    void awaitAccountLocks(int count) throws Exception {
+        long deadline=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+        while (System.nanoTime()<deadline) {
+            long waiting=jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' "
+                    +"AND query LIKE 'SELECT enabled,deleted,session_version,password_hash%FOR UPDATE%'")
+                    .query(Long.class).single();
+            if (waiting>=count) return;
+            Thread.sleep(10);
+        }
+        throw new AssertionError("Requests did not reach the real account row lock: "+count);
     }
 
     @Test void unavailableFailureAuditReturns503WithoutIssuingCredentials() throws Exception {
@@ -476,6 +650,44 @@ class SecurityLoginHttpTest {
         assertThat(fresh.path("token").asString()).isNotBlank();
     }
 
+    @Test void abnormalAllowsMfaButBatchDisableAndDeletionRejectPendingProofsAndOldDevices() throws Exception {
+        var firstCodes=bind("mfa-lifecycle-batch-a");
+        var secondCodes=bind("mfa-lifecycle-batch-b");
+        var first=recoverySession("mfa-lifecycle-batch-a","verbatim password ",firstCodes.get(0));
+        var second=recoverySession("mfa-lifecycle-batch-b","verbatim password ",secondCodes.get(0));
+        String firstId=data(call("GET","/api/account/info",data(first).path("token").asString(),null)).path("accountId").asString();
+        String secondId=data(call("GET","/api/account/info",data(second).path("token").asString(),null)).path("accountId").asString();
+        String pending=challenge("mfa-lifecycle-batch-a");
+        data(call("PUT","/api/account/"+firstId+"/status",owner,Map.of("status","3")));
+        var abnormal=call("POST","/api/auth/mfa/challenge/verify",null,
+                Map.of("challenge",pending,"factor","recovery","code",firstCodes.get(1)));
+        data(abnormal);
+        assertThat(call("GET","/api/account/info",data(first).path("token").asString(),null).statusCode()).isEqualTo(200);
+        String ownerId=data(call("GET","/api/account/info",owner,null)).path("accountId").asString();
+        assertThat(call("PUT","/api/account/disable-batch?ids="+firstId+"&ids="+ownerId,owner,Map.of())
+                .statusCode()).isEqualTo(403);
+        assertThat(call("GET","/api/account/info",data(abnormal).path("token").asString(),null).statusCode()).isEqualTo(200);
+        List<String> pendingProofs=List.of(challenge("mfa-lifecycle-batch-a"),challenge("mfa-lifecycle-batch-b"));
+        String targets="ids="+firstId+"&ids="+secondId;
+        data(call("PUT","/api/account/disable-batch?"+targets,owner,Map.of()));
+        for (var device:List.of(first,second,abnormal)) assertSessionRevoked(device);
+        for (String proof:pendingProofs)
+            assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",proof,"factor","totp","code","755224")).statusCode()).isEqualTo(400);
+        var preview=data(call("GET","/api/account/deletion-preview?"+targets,owner,null));
+        assertThat(preview.path("accounts").size()).isEqualTo(2);
+        data(call("DELETE","/api/account/delete-batch?"+targets,owner,
+                Map.of("confirmationToken",preview.path("confirmationToken").asString())));
+        for (String username:List.of("mfa-lifecycle-batch-a","mfa-lifecycle-batch-b"))
+            assertThat(call("POST","/api/auth/login",null,
+                    Map.of("userName",username,"password","verbatim password ")).statusCode()).isEqualTo(400);
+        for (String proof:pendingProofs)
+            assertThat(call("POST","/api/auth/mfa/challenge/verify",null,
+                    Map.of("challenge",proof,"factor","totp","code","755224")).statusCode()).isEqualTo(400);
+        for (var device:List.of(first,second,abnormal)) assertSessionRevoked(device);
+        assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+    }
+
     HttpResponse<String> verifyFrom(Object body,String ip) throws Exception {
         return client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/mfa/challenge/verify"))
                 .header("Content-Type","application/json").header("X-Freesia-CSRF","1").header("X-Forwarded-For",ip)
@@ -489,8 +701,8 @@ class SecurityLoginHttpTest {
         return data(call("POST","/api/auth/login",null,Map.of("userName",username,"password","verbatim password ")))
                 .path("mfaChallenge").asString();
     }
-    List<String> bind(String username) throws Exception {
-        data(call("POST","/api/account",owner,Map.of("username",username,"password","verbatim password ","roleIds",List.of())));
+    List<String> bind(String username,String... roles) throws Exception {
+        data(call("POST","/api/account",owner,Map.of("username",username,"password","verbatim password ","roleIds",List.of(roles))));
         String token=login(username,"verbatim password ");
         var proof=data(call("POST","/api/account/security/mfa/totp/provision",token,
                 Map.of("currentPassword","verbatim password ","mode","enable")));

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -71,8 +73,9 @@ class PersonalSecurityMailHttpTest {
     }
     @TestConfiguration static class Faults {
         static volatile String target;
+        static volatile String action = "iam:security:email-send";
         @EventListener void failAudit(OperationAudit audit) {
-            if (audit.success() && audit.targetId().equals(target) && audit.action().equals("iam:security:email-send"))
+            if (audit.success() && audit.targetId().equals(target) && audit.action().equals(action))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
@@ -450,6 +453,81 @@ class PersonalSecurityMailHttpTest {
                 assertThat(data(call("GET", "/api/account/security/status", signed, null)).path("email").asString())
                         .isEqualTo("notice-new@example.test");
             } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans={false,true})
+    void administratorPasswordAuditRollbackPreservesEmailAndOptionalTotpWithoutRestoringSessions(boolean totp) throws Exception {
+        String username=totp ? "reset-rollback-both" : "reset-rollback-email";
+        String address=username+"@example.test";
+        String id=data(call("POST","/api/account",owner,
+                Map.of("username",username,"password","password","roleIds",List.of()))).asString();
+        String actor=login(username,"password"), proof=identity(actor,"password");
+        var identity=LoopbackSmtp.identity(temporary,"IP:127.0.0.1");
+        SSLContext old=trust(identity);
+        try (var peer=new LoopbackSmtp(identity,true,3,(attempt,script)->{})) {
+            String sender=sender(peer);
+            try {
+                data(call("POST","/api/account/security/email/rebind/send-code",actor,
+                        Map.of("proofTicket",proof,"newEmail",address)));
+                data(call("PUT","/api/account/security/email/rebind",actor,
+                        Map.of("proofTicket",proof,"newEmail",address,"newEmailCode",code(peer.message()))));
+                if (totp) {
+                    String binding=data(call("POST","/api/account/security/mfa/totp/provision",actor,
+                            Map.of("currentPassword","password","mode","enable"))).path("proofTicket").asString();
+                    String recovery=data(call("PUT","/api/account/security/mfa/totp/enable",actor,
+                            Map.of("proofTicket",binding,"code","287082"))).path("recoveryCodes").get(0).asString();
+                    String pending=data(call("POST","/api/auth/login",null,
+                            Map.of("userName",username,"password","password"))).path("mfaChallenge").asString();
+                    actor=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                            Map.of("challenge",pending,"factor","recovery","code",recovery))).path("token").asString();
+                }
+                data(call("PUT","/api/account/security/mfa/email",actor,totp
+                        ? Map.of("enabled",true,"currentPassword","password","factor","totp","code","755224")
+                        : Map.of("enabled",true,"currentPassword","password")));
+                data(call("POST","/api/auth/login-code/send",null,Map.of("email",address)));
+                var established=call("POST","/api/auth/login-code/login",null,Map.of("email",address,"code",code(peer.message())));
+                String access=data(established).path("token").asString();
+                String refresh=established.headers().firstValue("Set-Cookie").orElseThrow().split(";",2)[0];
+                var before=data(call("GET","/api/account/security/status",access,null));
+                Faults.target=id; Faults.action="system:account:reset-password";
+                HttpResponse<String> rejected;
+                try {
+                    rejected=call("PUT","/api/account/"+id+"/security/password",owner,Map.of("newPassword","replacement password"));
+                    assertThat(rejected.statusCode()).isEqualTo(503);
+                } finally { Faults.target=null; Faults.action="iam:security:email-send"; }
+                assertThat(call("GET","/api/account/info",access,null).statusCode()).isEqualTo(401);
+                assertThat(client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/refresh"))
+                        .header("Cookie",refresh).header("X-Freesia-CSRF","1").POST(HttpRequest.BodyPublishers.noBody()).build(),
+                        HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+                assertThat(call("POST","/api/auth/login",null,
+                        Map.of("userName",username,"password","replacement password")).statusCode()).isEqualTo(400);
+                var login=call("POST","/api/auth/login",null,Map.of("userName",username,"password","password"));
+                var challenge=data(login);
+                assertThat(challenge.path("token").isMissingNode()).isTrue();
+                assertThat(login.headers().allValues("Set-Cookie")).isEmpty();
+                assertThat(challenge.path("mfaMethods").valueStream().map(JsonNode::asString).toList())
+                        .containsExactlyInAnyOrderElementsOf(totp ? List.of("email","totp","recovery") : List.of("email"));
+                data(call("POST","/api/auth/mfa/challenge/send-code",null,Map.of("challenge",challenge.path("mfaChallenge").asString())));
+                String recovered=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                        Map.of("challenge",challenge.path("mfaChallenge").asString(),"factor","email","code",code(peer.message()))))
+                        .path("token").asString();
+                var after=data(call("GET","/api/account/security/status",recovered,null));
+                assertThat(after.path("mfa")).isEqualTo(before.path("mfa"));
+                assertThat(after.path("email").asString()).isEqualTo(address);
+                assertThat(after.path("emailLoginEligible").asBoolean()).isTrue();
+                assertThat(after.path("recoveryRemaining")).isEqualTo(before.path("recoveryRemaining"));
+                String trace=rejected.headers().firstValue("X-Trace-Id").orElseThrow();
+                var audits=data(call("GET","/api/log/operation/observations?targetId="+id,owner,null)).valueStream()
+                        .filter(row->trace.equals(row.path("traceId").asString())).toList();
+                assertThat(audits).hasSize(1);
+                assertThat(audits.getFirst().path("success").asBoolean()).isFalse();
+                assertThat(audits.getFirst().path("outcomeCode").asString()).isEqualTo("503");
+                assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+                peer.await();
+                assertThat(peer.submissions).isEqualTo(3);
+            } finally { data(call("DELETE","/api/mail-account/delete?id="+sender,owner,null)); }
         } finally { SSLContext.setDefault(old); }
     }
 

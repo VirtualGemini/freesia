@@ -248,6 +248,8 @@ make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 
 Backend tests explicitly use the `test` environment and temporary PostgreSQL/Valkey containers, not the local development database. Frontend checks include ESLint, TypeScript and a production build.
 
+Security HTTP regressions exercise LOST audit rollback, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
+
 ## Documentation
 
 - [Frontend development](./freesia-web/README.md)
