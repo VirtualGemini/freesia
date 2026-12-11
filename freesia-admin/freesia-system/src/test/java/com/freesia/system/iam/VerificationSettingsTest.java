@@ -153,6 +153,71 @@ class VerificationSettingsTest {
         } finally { policy(5, 900, 900); }
     }
 
+    @Test void extendingALiveWindowOnOneInstanceRetainsAnotherInstancesFailuresAtTheNewThreshold() throws Exception {
+        JsonNode previous = passwordPolicy(owner);
+        Path peerLog = temporary.resolve("verification-peer.log");
+        var peer = new ProcessBuilder(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                SystemTestApplication.class.getName(), "--server.port=0", "--spring.profiles.active=test",
+                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
+                "--spring.datasource.password=" + POSTGRES.getPassword(),
+                "--spring.data.redis.host=" + VALKEY.getHost(), "--spring.data.redis.port=" + VALKEY.getMappedPort(6379),
+                "--spring.data.redis.password=", "--freesia.web.trusted-proxies[0]=127.0.0.1/32",
+                "--freesia.web.trusted-proxies[1]=::1/128"))
+                .redirectErrorStream(true).redirectOutput(peerLog.toFile()).start();
+        try {
+            int peerPort = 0;
+            long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+            var started = java.util.regex.Pattern.compile("Tomcat started on port ([0-9]+)");
+            while (peerPort == 0 && peer.isAlive() && System.nanoTime() < deadline) {
+                var found = started.matcher(Files.readString(peerLog));
+                if (found.find()) peerPort = Integer.parseInt(found.group(1));
+                else Thread.sleep(100);
+            }
+            assertThat(peerPort).as(Files.readString(peerLog)).isPositive().isNotEqualTo(port);
+            // A's existing session must work on B against the same PostgreSQL and Valkey.
+            data(callAt(peerPort, "GET", "/api/account/info", owner, null, null));
+
+            int originalWindowSeconds = 5;
+            policy(5, originalWindowSeconds, 900);
+            long firstFailureStarted = System.nanoTime();
+            var first = loginAt(peerPort, "wrong", "192.0.2.24");
+            assertThat(first.statusCode()).as(first.body()).isEqualTo(400);
+            assertThat(json.readTree(first.body()).path("code").asInt()).isEqualTo(10001);
+            policy(2, 900, 900);
+            assertThat(System.nanoTime() - firstFailureStarted)
+                    .as("A extends the rule while B's first failure is still inside the original window")
+                    .isLessThan(Duration.ofSeconds(originalWindowSeconds).toNanos());
+            // Leave B idle past the former expiry so the new rule must retain the pre-change failure.
+            Thread.sleep(Duration.ofSeconds(originalWindowSeconds).plusMillis(100));
+            var second = loginAt(peerPort, "wrong", "192.0.2.24");
+            assertThat(second.statusCode()).as(second.body()).isEqualTo(400);
+            assertThat(json.readTree(second.body()).path("code").asInt()).isEqualTo(10001);
+            // Two failures reach the new threshold; clearing the first or keeping either old setting would allow login.
+            for (int targetPort : List.of(peerPort, port)) {
+                var paused = loginAt(targetPort, "Verification45-owner!", "192.0.2.24");
+                assertThat(paused.statusCode()).as(paused.body()).isEqualTo(429);
+                JsonNode rejected = json.readTree(paused.body());
+                assertThat(rejected.path("code").asInt()).isEqualTo(10004);
+                assertThat(rejected.path("data").isNull()).isTrue();
+                assertThat(paused.headers().allValues("Set-Cookie")).isEmpty();
+            }
+            assertThat(data(loginAt(peerPort, "Verification45-owner!", "192.0.2.25")).path("token").asString()).isNotBlank();
+            data(callAt(peerPort, "GET", "/api/account/info", owner, null, null));
+        } finally {
+            try {
+                policy(previous.path("maxAttempts").asInt(), previous.path("windowSeconds").asInt(),
+                        previous.path("recoverySeconds").asInt());
+            } finally {
+                peer.destroy();
+                if (!peer.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) {
+                    peer.destroyForcibly();
+                    assertThat(peer.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                }
+            }
+        }
+    }
+
     @Test void ordinaryAllDataReadersAndWritersHaveIndependentVerificationPermissions() throws Exception {
         String query = permission("system:verification:query");
         String update = permission("system:verification:update");
@@ -335,11 +400,17 @@ class VerificationSettingsTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     }
     HttpResponse<String> login(String password, String ip) throws Exception {
-        return call("POST", "/api/auth/login", null,
+        return loginAt(port, password, ip);
+    }
+    HttpResponse<String> loginAt(int targetPort, String password, String ip) throws Exception {
+        return callAt(targetPort, "POST", "/api/auth/login", null,
                 json.writeValueAsString(Map.of("userName", "verification-owner", "password", password)), ip);
     }
     HttpResponse<String> call(String method, String path, String token, String body, String ip) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+        return callAt(port, method, path, token, body, ip);
+    }
+    HttpResponse<String> callAt(int targetPort, String method, String path, String token, String body, String ip) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + targetPort + path))
                 .timeout(Duration.ofSeconds(20)).header("X-Freesia-CSRF", "1").header("Accept-Language", "en")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (token != null) request.header("Authorization", token);

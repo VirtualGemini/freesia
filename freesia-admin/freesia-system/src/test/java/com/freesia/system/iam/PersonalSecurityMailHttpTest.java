@@ -81,6 +81,7 @@ class PersonalSecurityMailHttpTest {
     }
     @LocalServerPort int port;
     @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
+    @Autowired org.springframework.data.redis.core.StringRedisTemplate valkey;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
@@ -169,6 +170,147 @@ class PersonalSecurityMailHttpTest {
             data(call("PUT", "/api/settings/verification-settings/email-code", owner,
                     Map.of("maxAttempts", 5, "windowSeconds", 300, "recoverySeconds", 60)));
         }
+    }
+
+    @Test void aVerifiedSecurityEmailNeedsIndependentQualificationBeforeDirectLogin() throws Exception {
+        String address = "qualification@example.test";
+        String id = data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-qualification", "password", "password", "roleIds", List.of()))).asString();
+        // Set up the pre-existing ownership fact; qualification is exercised only through HTTP.
+        jdbc.sql("""
+                INSERT INTO freesia.sys_account_security(account_id,security_email,email_verified_at,email_login_verified_at)
+                VALUES (:id::uuid,:email,now(),NULL)
+                """).param("id", id).param("email", address).update();
+        String actor = login("mail-qualification", "password");
+        var before = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(before.path("email").asString()).isEqualTo(address);
+        assertThat(before.path("emailVerifiedAt").asString()).isNotBlank();
+        assertThat(before.path("emailLoginEligible").asBoolean()).isFalse();
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 2, (attempt, script) -> {})) {
+            String sender = sender(peer);
+            try {
+                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+                assertThat(peer.connections.get()).isZero();
+                data(call("POST", "/api/account/security/email/qualification/send-code", actor, null));
+                String correct = code(peer.message());
+                String incorrect = "000000".equals(correct) ? "000001" : "000000";
+                assertCodeRejectedWithoutCredentials(call("PUT", "/api/account/security/email/qualification", actor,
+                        Map.of("code", incorrect)), 10102);
+                assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(before);
+                assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", address, "code", correct)), 10102);
+                data(call("PUT", "/api/account/security/email/qualification", actor, Map.of("code", correct)));
+                var qualified = data(call("GET", "/api/account/security/status", actor, null));
+                assertThat(qualified.path("email").asString()).isEqualTo(address);
+                assertThat(qualified.path("emailLoginEligible").asBoolean()).isTrue();
+                assertThat(qualified.path("mfa")).isEqualTo(before.path("mfa"));
+                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+                var signed = call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", address, "code", code(peer.message())));
+                var credentials = data(signed);
+                assertThat(credentials.path("sessionId").asString()).isNotBlank();
+                assertThat(credentials.path("mfaChallenge").isMissingNode()).isTrue();
+                assertThat(signed.headers().allValues("Set-Cookie").toString()).contains("HttpOnly");
+                assertThat(data(call("GET", "/api/account/info", credentials.path("token").asString(), null))
+                        .path("accountId").asString()).isEqualTo(id);
+                peer.await();
+                assertThat(peer.submissions).isEqualTo(2);
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
+    @Test void aDirectLoginCodeHasAFiveMinuteValkeyLifetimeAndRejectsTheCorrectCodeAfterExpiry() throws Exception {
+        String address = "direct-expiry@example.test";
+        data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-direct-expiry", "password", "password", "roleIds", List.of())));
+        String actor = login("mail-direct-expiry", "password"), proof = identity(actor, "password");
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 2, (attempt, script) -> {})) {
+            String sender = sender(peer);
+            try {
+                data(call("POST", "/api/account/security/email/rebind/send-code", actor,
+                        Map.of("proofTicket", proof, "newEmail", address)));
+                data(call("PUT", "/api/account/security/email/rebind", actor,
+                        Map.of("proofTicket", proof, "newEmail", address, "newEmailCode", code(peer.message()))));
+                long started = System.nanoTime();
+                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+                String correct = code(peer.message());
+                // This locator is only for observing/shortening TTL in the isolated test Valkey.
+                String key = "freesia:iam:security-email:" + java.util.HexFormat.of().formatHex(
+                        java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(("DIRECT_LOGIN\0" + address).getBytes(StandardCharsets.UTF_8)));
+                Long originalTtl = valkey.getExpire(key, java.util.concurrent.TimeUnit.MILLISECONDS);
+                long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+                assertThat(originalTtl).isNotNull().isBetween(Math.max(1L, 300_000L - elapsed - 1_000L), 300_000L);
+                var shortened = VALKEY.execInContainer("valkey-cli", "PEXPIRE", key, "100");
+                assertThat(shortened.getExitCode()).isZero();
+                assertThat(shortened.getStdout().trim()).isEqualTo("1");
+                long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+                while (Boolean.TRUE.equals(valkey.hasKey(key)) && System.nanoTime() < deadline) Thread.sleep(10);
+                assertThat(valkey.getExpire(key, java.util.concurrent.TimeUnit.MILLISECONDS)).isEqualTo(-2L);
+                assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", address, "code", correct)), 10109);
+                assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(200);
+                peer.await();
+                assertThat(peer.submissions).isEqualTo(2);
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
+    @Test void aDirectLoginCodeCreatesOnlyOneSessionUnderConcurrentAndSubsequentUse() throws Exception {
+        String address = "direct-single-use@example.test";
+        String id = data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-direct-single-use", "password", "password", "roleIds", List.of()))).asString();
+        String actor = login("mail-direct-single-use", "password"), proof = identity(actor, "password");
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 2, (attempt, script) -> {})) {
+            String sender = sender(peer);
+            try {
+                data(call("POST", "/api/account/security/email/rebind/send-code", actor,
+                        Map.of("proofTicket", proof, "newEmail", address)));
+                data(call("PUT", "/api/account/security/email/rebind", actor,
+                        Map.of("proofTicket", proof, "newEmail", address, "newEmailCode", code(peer.message()))));
+                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+                var input = Map.of("email", address, "code", code(peer.message()));
+                var ready = new java.util.concurrent.CountDownLatch(2);
+                var start = new java.util.concurrent.CountDownLatch(1);
+                List<HttpResponse<String>> responses;
+                try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    java.util.concurrent.Callable<HttpResponse<String>> attempt = () -> {
+                        ready.countDown();
+                        if (!start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                            throw new AssertionError("Concurrent login start timed out");
+                        return call("POST", "/api/auth/login-code/login", null, input);
+                    };
+                    var first = executor.submit(attempt);
+                    var second = executor.submit(attempt);
+                    try { assertThat(ready.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue(); }
+                    finally { start.countDown(); }
+                    responses = List.of(first.get(30, java.util.concurrent.TimeUnit.SECONDS),
+                            second.get(30, java.util.concurrent.TimeUnit.SECONDS));
+                }
+                assertThat(responses.stream().map(HttpResponse::statusCode).sorted().toList()).containsExactly(200, 400);
+                var winner = responses.stream().filter(response -> response.statusCode() == 200).findFirst().orElseThrow();
+                var rejected = responses.stream().filter(response -> response.statusCode() == 400).findFirst().orElseThrow();
+                var credentials = data(winner);
+                assertThat(credentials.path("sessionId").asString()).isNotBlank();
+                assertThat(winner.headers().allValues("Set-Cookie")).hasSize(1);
+                assertCodeRejectedWithoutCredentials(rejected, 10109);
+                assertLoginAudit(winner, "email_code", "email_code", true);
+                assertLoginAudit(rejected, "email_code", "email_code", false);
+                String token = credentials.path("token").asString();
+                assertThat(data(call("GET", "/api/account/info", token, null)).path("accountId").asString()).isEqualTo(id);
+                // A new HTTP request uses no consumed proof/challenge, isolating the code's own single use.
+                assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null, input), 10109);
+                assertThat(call("GET", "/api/account/info", token, null).statusCode()).isEqualTo(200);
+                peer.await();
+                assertThat(peer.submissions).isEqualTo(2);
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
     }
 
     @Test void definiteRejectionAllowsImmediateRetryButUnknownAcceptanceRetainsTheInterval() throws Exception {
@@ -651,6 +793,14 @@ class PersonalSecurityMailHttpTest {
         assertThat(client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/refresh"))
                 .timeout(Duration.ofSeconds(30)).header("Cookie",refresh).header("X-Freesia-CSRF","1")
                 .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+    }
+
+    void assertCodeRejectedWithoutCredentials(HttpResponse<String> response, int expectedCode) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        var error = json.readTree(response.body());
+        assertThat(error.path("code").asInt()).isEqualTo(expectedCode);
+        assertThat(error.path("data").isNull()).isTrue();
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
     }
 
     String identity(String actor, String password) throws Exception {
