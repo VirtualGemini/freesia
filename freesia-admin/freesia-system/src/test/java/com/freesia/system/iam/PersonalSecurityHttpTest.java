@@ -218,6 +218,82 @@ class PersonalSecurityHttpTest {
         assertThat(data(call("GET", "/api/account/security/status", normal, null)).path("recoveryRemaining").asInt()).isZero();
     }
 
+    @Test void lostBindingResponseCannotBeReadAgainButAuthenticatorLoginCanRegenerateRecoveryCodes() throws Exception {
+        String username = "security-lost-binding-response";
+        data(call("POST", "/api/account", owner, Map.of("username", username, "password", "password", "roleIds", List.of())));
+        String before = login(username, "password");
+        String proof = data(call("POST", "/api/account/security/mfa/totp/provision", before,
+                Map.of("currentPassword", "password", "mode", "enable"))).path("proofTicket").asString();
+        discardSuccessfulResponse("PUT", "/api/account/security/mfa/totp/enable", before,
+                Map.of("proofTicket", proof, "code", "287082"));
+        assertThat(call("GET", "/api/account/info", before, null).statusCode()).isEqualTo(401);
+        var pending = data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", "password")));
+        assertThat(pending.path("token").isMissingNode()).isTrue();
+        String actor = data(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", pending.path("mfaChallenge").asString(), "factor", "totp", "code", "755224")))
+                .path("token").asString();
+        var state = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(state.path("mfa").path("totp").asBoolean()).isTrue();
+        assertThat(state.path("recoveryRemaining").asInt()).isEqualTo(12);
+        assertThat(state.path("recoveryCodes").isMissingNode()).isTrue();
+        assertThat(state.toString()).doesNotContain("GEZDGNBV", "otpAuthUri", "proofTicket");
+        var replay = call("PUT", "/api/account/security/mfa/totp/enable", actor,
+                Map.of("proofTicket", proof, "code", "287082"));
+        assertThat(replay.statusCode()).isEqualTo(400);
+        assertThat(replay.body()).doesNotContain("recoveryCodes", "GEZDGNBV");
+        var replacement = data(call("POST", "/api/account/security/mfa/totp/recovery-codes", actor,
+                Map.of("currentPassword", "password", "code", "359152")));
+        assertThat(replacement.path("recoveryCodes").size()).isEqualTo(12);
+        assertThat(replacement.path("requiresLogin").asBoolean()).isFalse();
+        String challenge = data(call("POST", "/api/auth/login", null,
+                Map.of("userName", username, "password", "password"))).path("mfaChallenge").asString();
+        String recovered = data(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", challenge, "factor", "recovery", "code", replacement.path("recoveryCodes").get(0).asString())))
+                .path("token").asString();
+        assertThat(data(call("GET", "/api/account/security/status", recovered, null)).path("recoveryRemaining").asInt()).isEqualTo(11);
+        assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(200);
+    }
+
+    @Test void lostRegenerationResponseKeepsTheSessionAndRequiresANewAuthenticatorCodeToReplaceTheHiddenSet() throws Exception {
+        String username = "security-lost-regeneration-response";
+        data(call("POST", "/api/account", owner, Map.of("username", username, "password", "password", "roleIds", List.of())));
+        String before = login(username, "password");
+        String proof = data(call("POST", "/api/account/security/mfa/totp/provision", before,
+                Map.of("currentPassword", "password", "mode", "enable"))).path("proofTicket").asString();
+        var original = data(call("PUT", "/api/account/security/mfa/totp/enable", before,
+                Map.of("proofTicket", proof, "code", "287082"))).path("recoveryCodes");
+        String challenge = data(call("POST", "/api/auth/login", null,
+                Map.of("userName", username, "password", "password"))).path("mfaChallenge").asString();
+        String actor = data(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", challenge, "factor", "recovery", "code", original.get(0).asString())))
+                .path("token").asString();
+        var input = Map.of("currentPassword", "password", "code", "755224");
+        discardSuccessfulResponse("POST", "/api/account/security/mfa/totp/recovery-codes", actor, input);
+        var state = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(state.path("recoveryRemaining").asInt()).isEqualTo(12);
+        assertThat(state.path("recoveryCodes").isMissingNode()).isTrue();
+        assertThat(state.path("mfa").path("totp").asBoolean()).isTrue();
+        var replay = call("POST", "/api/account/security/mfa/totp/recovery-codes", actor, input);
+        assertThat(replay.statusCode()).isEqualTo(400);
+        assertThat(json.readTree(replay.body()).path("code").asInt()).isEqualTo(10106);
+        assertThat(replay.body()).doesNotContain("recoveryCodes");
+        String waiting = data(call("POST", "/api/auth/login", null,
+                Map.of("userName", username, "password", "password"))).path("mfaChallenge").asString();
+        assertThat(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", waiting, "factor", "recovery", "code", original.get(1).asString())).statusCode()).isEqualTo(400);
+        var replacement = data(call("POST", "/api/account/security/mfa/totp/recovery-codes", actor,
+                Map.of("currentPassword", "password", "code", "359152")));
+        assertThat(replacement.path("recoveryCodes").size()).isEqualTo(12);
+        assertThat(replacement.path("requiresLogin").asBoolean()).isFalse();
+        assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(200);
+        String fresh = data(call("POST", "/api/auth/login", null,
+                Map.of("userName", username, "password", "password"))).path("mfaChallenge").asString();
+        String recovered = data(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", fresh, "factor", "recovery", "code", replacement.path("recoveryCodes").get(0).asString())))
+                .path("token").asString();
+        assertThat(data(call("GET", "/api/account/security/status", recovered, null)).path("recoveryRemaining").asInt()).isEqualTo(11);
+    }
+
     @Test void administratorRecoveryUsesItsOwnScopeAndGrantOnlyCannotOperateOrManageTheOwner() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String org = data(call("POST", "/api/organization", owner,
@@ -261,6 +337,47 @@ class PersonalSecurityHttpTest {
                 Map.of("username", name, "password", "password", "organizationId", org, "roleIds", roles))).asString();
     }
     static String recoveryPath(String account) { return "/api/account/" + account + "/security/mfa/totp/disable"; }
+
+    /** Drop the response after the public upstream has committed, without retaining its sensitive body. */
+    void discardSuccessfulResponse(String method, String path, String access, Object body) throws Exception {
+        var proxy = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        var finished = new java.util.concurrent.CountDownLatch(1);
+        var status = new java.util.concurrent.atomic.AtomicInteger();
+        var requests = new java.util.concurrent.atomic.AtomicInteger();
+        var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        proxy.createContext("/", exchange -> {
+            requests.incrementAndGet();
+            try {
+                var upstream = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                        .timeout(Duration.ofSeconds(30)).header("Authorization", access)
+                        .header("Content-Type", "application/json").header("X-Freesia-CSRF", "1")
+                        .method(method, HttpRequest.BodyPublishers.ofByteArray(exchange.getRequestBody().readAllBytes())).build();
+                status.set(client.send(upstream, HttpResponse.BodyHandlers.discarding()).statusCode());
+            } catch (Exception error) {
+                failure.set(error);
+            } finally {
+                exchange.close();
+                finished.countDown();
+            }
+        });
+        proxy.start();
+        try (var socket = new java.net.Socket("127.0.0.1", proxy.getAddress().getPort())) {
+            socket.setSoTimeout(30000);
+            byte[] payload = json.writeValueAsBytes(body);
+            String headers = method + " / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: "
+                    + payload.length + "\r\n\r\n";
+            socket.getOutputStream().write(headers.getBytes(StandardCharsets.US_ASCII));
+            socket.getOutputStream().write(payload);
+            socket.getOutputStream().flush();
+            assertThat(socket.getInputStream().read()).as("The downstream receives neither success headers nor recovery codes").isEqualTo(-1);
+            assertThat(finished.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            assertThat(failure.get()).isNull();
+            assertThat(requests.get()).as("No transport retry replays the mutation").isOne();
+            assertThat(status.get()).as("The upstream completed before the response was dropped").isEqualTo(200);
+        } finally {
+            proxy.stop(0);
+        }
+    }
 
     String login(String username, String password) throws Exception {
         return data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", password))).path("token").asString();

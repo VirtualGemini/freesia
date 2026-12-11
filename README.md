@@ -250,6 +250,7 @@ Backend tests explicitly use the `test` environment and temporary PostgreSQL/Val
 
 Security HTTP regressions exercise LOST audit rollback, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
 Lifecycle coverage verifies fresh MFA login while an account is abnormal and checks that re-enabling an account preserves its factors without restoring old Access, Refresh, or pending challenges.
+Response-loss regressions discard committed binding and recovery-code responses at an HTTP proxy, then verify that replay cannot retrieve the codes and a fresh authenticator proof can replace them. Administrator reset regressions pause Valkey after authorization for email-only and combined MFA accounts, check that no credentials escape during the outage, and verify recovery and explicit reset without restoring old sessions.
 
 ## Documentation
 

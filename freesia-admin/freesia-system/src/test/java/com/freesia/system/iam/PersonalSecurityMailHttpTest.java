@@ -80,6 +80,7 @@ class PersonalSecurityMailHttpTest {
         }
     }
     @LocalServerPort int port;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
@@ -529,6 +530,127 @@ class PersonalSecurityMailHttpTest {
                 assertThat(peer.submissions).isEqualTo(3);
             } finally { data(call("DELETE","/api/mail-account/delete?id="+sender,owner,null)); }
         } finally { SSLContext.setDefault(old); }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans={false,true})
+    void administratorPasswordValkeyTimeoutPreservesEmailAndOptionalTotpAndAllowsExplicitRecovery(boolean totp) throws Exception {
+        String username=totp ? "reset-valkey-both" : "reset-valkey-email";
+        String address=username+"@example.test";
+        String id=data(call("POST","/api/account",owner,
+                Map.of("username",username,"password","password","roleIds",List.of()))).asString();
+        String actor=login(username,"password"), proof=identity(actor,"password");
+        var identity=LoopbackSmtp.identity(temporary,"IP:127.0.0.1");
+        SSLContext old=trust(identity);
+        try (var peer=new LoopbackSmtp(identity,true,3,(attempt,script)->{})) {
+            String sender=sender(peer);
+            try {
+                data(call("POST","/api/account/security/email/rebind/send-code",actor,
+                        Map.of("proofTicket",proof,"newEmail",address)));
+                data(call("PUT","/api/account/security/email/rebind",actor,
+                        Map.of("proofTicket",proof,"newEmail",address,"newEmailCode",code(peer.message()))));
+                if (totp) {
+                    String binding=data(call("POST","/api/account/security/mfa/totp/provision",actor,
+                            Map.of("currentPassword","password","mode","enable"))).path("proofTicket").asString();
+                    String recovery=data(call("PUT","/api/account/security/mfa/totp/enable",actor,
+                            Map.of("proofTicket",binding,"code","287082"))).path("recoveryCodes").get(0).asString();
+                    String pending=data(call("POST","/api/auth/login",null,
+                            Map.of("userName",username,"password","password"))).path("mfaChallenge").asString();
+                    actor=data(call("POST","/api/auth/mfa/challenge/verify",null,
+                            Map.of("challenge",pending,"factor","recovery","code",recovery))).path("token").asString();
+                }
+                data(call("PUT","/api/account/security/mfa/email",actor,totp
+                        ? Map.of("enabled",true,"currentPassword","password","factor","totp","code","755224")
+                        : Map.of("enabled",true,"currentPassword","password")));
+                data(call("POST","/api/auth/login-code/send",null,Map.of("email",address)));
+                var established=call("POST","/api/auth/login-code/login",null,Map.of("email",address,"code",code(peer.message())));
+                var before=data(call("GET","/api/account/security/status",data(established).path("token").asString(),null));
+                var pendingLogin=call("POST","/api/auth/login",null,Map.of("userName",username,"password","password"));
+                var challenge=data(pendingLogin);
+                assertThat(challenge.path("token").isMissingNode()).isTrue();
+                assertThat(pendingLogin.headers().allValues("Set-Cookie")).isEmpty();
+                data(call("POST","/api/auth/mfa/challenge/send-code",null,
+                        Map.of("challenge",challenge.path("mfaChallenge").asString())));
+                var verification=Map.of("challenge",challenge.path("mfaChallenge").asString(),"factor","email","code",code(peer.message()));
+                String endpoint="/api/account/"+id+"/security/password";
+                HttpResponse<String> rejected;
+                boolean paused=false;
+                try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                    try (var connection=POSTGRES.createConnection("")) {
+                        connection.setAutoCommit(false);
+                        try (var statement=connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                            statement.setString(1,id); statement.executeQuery().close();
+                        }
+                        var resetting=executor.submit(() -> call("PUT",endpoint,owner,Map.of("newPassword","replacement password")));
+                        long deadline=System.nanoTime()+Duration.ofSeconds(5).toNanos();
+                        boolean waiting=false;
+                        while (System.nanoTime()<deadline) {
+                            waiting=jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' "
+                                    +"AND query LIKE 'SELECT enabled,deleted,session_version,password_hash%FOR UPDATE%'")
+                                    .query(Long.class).single()>0;
+                            if (waiting) break;
+                            Thread.sleep(10);
+                        }
+                        assertThat(waiting).as("The authenticated reset must reach the real account row lock").isTrue();
+                        VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
+                        paused=true;
+                        connection.commit();
+                        rejected=resetting.get(20,java.util.concurrent.TimeUnit.SECONDS);
+                        assertThat(rejected.statusCode()).isEqualTo(503);
+                        var unavailable=call("POST","/api/auth/mfa/challenge/verify",null,verification);
+                        assertThat(unavailable.statusCode()).isEqualTo(503);
+                        assertThat(unavailable.headers().allValues("Set-Cookie")).isEmpty();
+                        assertThat(json.readTree(unavailable.body()).path("data").path("token").isMissingNode()).isTrue();
+                    } finally {
+                        if (paused) VALKEY.getDockerClient().unpauseContainerCmd(VALKEY.getContainerId()).exec();
+                    }
+                }
+                awaitReady();
+                assertThat(call("POST","/api/auth/login",null,
+                        Map.of("userName",username,"password","replacement password")).statusCode()).isEqualTo(400);
+                var freshLogin=call("POST","/api/auth/login",null,Map.of("userName",username,"password","password"));
+                var freshChallenge=data(freshLogin);
+                assertThat(freshChallenge.path("mfaChallenge").asString()).isNotBlank();
+                assertThat(freshChallenge.path("token").isMissingNode()).isTrue();
+                assertThat(freshLogin.headers().allValues("Set-Cookie")).isEmpty();
+                assertThat(freshChallenge.path("mfaMethods").valueStream().map(JsonNode::asString).toList())
+                        .containsExactlyInAnyOrderElementsOf(totp ? List.of("email","totp","recovery") : List.of("email"));
+                var recovered=call("POST","/api/auth/mfa/challenge/verify",null,verification);
+                var after=data(call("GET","/api/account/security/status",data(recovered).path("token").asString(),null));
+                assertThat(after.path("mfa")).isEqualTo(before.path("mfa"));
+                assertThat(after.path("email").asString()).isEqualTo(address);
+                assertThat(after.path("emailLoginEligible").asBoolean()).isTrue();
+                assertThat(after.path("recoveryRemaining")).isEqualTo(before.path("recoveryRemaining"));
+                String trace=rejected.headers().firstValue("X-Trace-Id").orElseThrow();
+                var audits=data(call("GET","/api/log/operation/observations?targetId="+id,owner,null)).valueStream()
+                        .filter(row->trace.equals(row.path("traceId").asString())).toList();
+                assertThat(audits).hasSize(1);
+                assertThat(audits.getFirst().path("success").asBoolean()).isFalse();
+                // The management audit records the infrastructure exception before HTTP maps it to 503.
+                assertThat(audits.getFirst().path("outcomeCode").asString()).isEqualTo("INTERNAL_ERROR");
+                data(call("PUT",endpoint,owner,Map.of("newPassword","replacement password")));
+                assertSessionRevoked(established); assertSessionRevoked(recovered);
+                assertThat(call("POST","/api/auth/login",null,Map.of("userName",username,"password","password")).statusCode()).isEqualTo(400);
+                var replacementLogin=call("POST","/api/auth/login",null,
+                        Map.of("userName",username,"password","replacement password"));
+                var replacement=data(replacementLogin);
+                assertThat(replacement.path("token").isMissingNode()).isTrue();
+                assertThat(replacementLogin.headers().allValues("Set-Cookie")).isEmpty();
+                assertThat(replacement.path("mfaMethods").valueStream().map(JsonNode::asString).toList())
+                        .containsExactlyInAnyOrderElementsOf(totp ? List.of("email","totp","recovery") : List.of("email"));
+                assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
+                peer.await();
+                assertThat(peer.submissions).isEqualTo(3);
+            } finally { data(call("DELETE","/api/mail-account/delete?id="+sender,owner,null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
+    void assertSessionRevoked(HttpResponse<String> device) throws Exception {
+        assertThat(call("GET","/api/account/info",data(device).path("token").asString(),null).statusCode()).isEqualTo(401);
+        String refresh=device.headers().firstValue("Set-Cookie").orElseThrow().split(";",2)[0];
+        assertThat(client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/refresh"))
+                .timeout(Duration.ofSeconds(30)).header("Cookie",refresh).header("X-Freesia-CSRF","1")
+                .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
     }
 
     String identity(String actor, String password) throws Exception {
