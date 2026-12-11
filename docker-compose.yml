@@ -62,6 +62,7 @@ services:
     volumes:
       - mail-owner:/var/lib/freesia/mail-owner
       - mail-keys:/run/secrets/freesia-mail:ro # 部署端提供的版本化 SMTP 密钥；空卷不生成密钥
+      - iam-keys:/run/secrets/freesia-iam:ro # TOTP 版本密钥，独立于邮件凭据和数据库
     read_only: true # 应用日志输出至容器日志，仅 /tmp 可写
     tmpfs:
       - /tmp # JVM 和离线数据读取所需临时目录，容器删除后不保留
@@ -113,5 +114,6 @@ networks:
 volumes:
   mail-owner: # 独立于数据库／密钥，记录实际进程独占的 OS 文件锁
   mail-keys: # 仅部署者填入版本化配置文件，不与数据库同卷
+  iam-keys: # 仅部署者提供 TOTP 加密密钥；密钥缺失不自动解除因素
   postgres-data:
   valkey-data:

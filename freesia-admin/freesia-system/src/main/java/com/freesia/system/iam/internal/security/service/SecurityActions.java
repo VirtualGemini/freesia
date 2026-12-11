@@ -1,0 +1,57 @@
+package com.freesia.system.iam.internal.security.service;
+
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.security.dto.SecurityError;
+import com.freesia.system.iam.internal.security.dto.SecurityRecord;
+import com.freesia.system.iam.internal.security.query.SecurityQueries;
+import com.freesia.system.iam.internal.session.service.Sessions;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.UUID;
+import java.util.function.Function;
+
+/** Personal writes share the existing account row lock and commit their successful audit together. */
+@Component
+public class SecurityActions {
+    private final AccountQueries accounts;
+    private final SecurityQueries security;
+    private final Sessions sessions;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate transaction;
+    public SecurityActions(AccountQueries accounts, SecurityQueries security, Sessions sessions,
+                           ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+        this.accounts = accounts; this.security = security; this.sessions = sessions; this.events = events;
+        transaction = new TransactionTemplate(transactions);
+    }
+    public <T> T run(UUID owner, String access, String action, String trace, Function<SecurityRecord, T> work) {
+        try {
+            return transaction.execute(status -> {
+                var locked = accounts.lock(owner);
+                if (!locked.enabled() || locked.deleted()) throw new ApiException(IamErrorCode.SESSION_INVALID);
+                if (access != null && !sessions.authenticate(access).equals(owner)) throw new ApiException(IamErrorCode.SESSION_INVALID);
+                T result = work.apply(security.record(owner));
+                events.publishEvent(new OperationAudit(owner, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
+                return result;
+            });
+        } catch (RuntimeException failure) {
+            RuntimeException error = failure instanceof DataIntegrityViolationException
+                    ? new ApiException(SecurityError.STATE_CHANGED) : failure;
+            try {
+                events.publishEvent(new OperationAudit(owner, action, "account", owner.toString(), false,
+                        error instanceof ApiException api ? "" + api.errorCode().code() : "INTERNAL_ERROR", trace, Instant.now()));
+            } catch (RuntimeException ignored) {
+                LoggerFactory.getLogger(SecurityActions.class).error("Personal security failure audit unavailable for {}", action);
+            }
+            throw error;
+        }
+    }
+}

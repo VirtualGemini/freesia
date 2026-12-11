@@ -466,7 +466,7 @@
             },
             "email": {
               "title": "安全邮箱",
-              "desc": "用于接收通知与邮箱验证码登录，可直接更换或清除，无需验证。",
+              "desc": "已验证的安全邮箱。本人完成验证后方可换绑，管理员不能代为修改。",
               "placeholder": "请输入安全邮箱，留空并保存可清除",
               "save": "保存",
               "clear": "清除",
@@ -475,7 +475,7 @@
             },
             "emailMfa": {
               "title": "邮箱二次验证",
-              "desc": "开启后该账号登录需额外校验邮箱验证码；未绑定安全邮箱或已开启 TOTP 时不可开启。"
+              "desc": "可与 TOTP 同时启用，密码登录时任选一种已启用因素。管理员只能关闭，不能代替本人开启。"
             },
             "totp": {
               "title": "TOTP 二次验证",
@@ -485,7 +485,7 @@
             },
             "loginMethods": {
               "title": "登录方式",
-              "desc": "开启或禁用该账号可用的登录方式，被禁用的方式该用户不可开启或使用，且至少保留一种。"
+              "desc": "显示该账号当前可用的登录方式。邮箱验证码登录资格由本人在个人中心验证安全邮箱后取得。"
             }
           },
           "thirdParty": {
@@ -945,7 +945,7 @@
           },
           "email": {
             "title": "邮箱",
-            "desc": "用于接收系统通知、找回密码、邮箱验证码登录",
+            "desc": "用于接收安全通知；完成验证后可使用邮箱验证码登录",
             "unbound": "尚未绑定邮箱",
             "rebind": "更换邮箱",
             "bind": "绑定邮箱",
@@ -1043,12 +1043,12 @@
           },
           "mfa": {
             "title": "多因子认证（MFA）",
-            "desc": "登录时需额外通过动态口令或验证码二次确认。TOTP 与邮箱二次验证只能开启一项，推荐使用 TOTP。",
+            "desc": "密码登录时需额外通过一种已启用的验证方式。TOTP 与邮箱二次验证可以同时开启。",
             "enabled": "已开启",
             "disabled": "未开启",
             "comingSoon": "敬请期待",
             "recommended": "推荐",
-            "mutualExclusive": "TOTP 与邮箱二次验证只能开启一项",
+            "mutualExclusive": "TOTP 与邮箱二次验证可以同时开启",
             "items": {
               "email": "邮箱二次验证",
               "totp": "TOTP 动态口令",
@@ -1088,7 +1088,7 @@
               "codeRequired": "请输入动态口令",
               "codeFormat": "请输入 {digits} 位数字口令",
               "recoveryCodesTitle": "请保存恢复码",
-              "recoveryCodesTip": "以下恢复码仅展示一次。认证器不可用时，你可以在'关闭 TOTP 动态口令'中选择'恢复码'来使用。每个恢复码只能使用一次，请立即保存。",
+              "recoveryCodesTip": "以下恢复码仅展示一次。每枚可用于一次登录二次验证，或在验证器丢失时配合当前密码换绑；不能用于直接关闭验证器。请立即保存。",
               "recoveryCodesListTitle": "恢复码列表",
               "recoveryCodesCopied": "恢复码已复制",
               "recoveryCodesConfirm": "我已保存恢复码",
@@ -1100,7 +1100,7 @@
               "recoveryCodeRequired": "请输入恢复码",
               "recoveryCodeFormat": "请输入形如 ABCD-1234 的恢复码",
               "enableSuccess": "TOTP 已开启",
-              "disableTip": "你可以输入当前认证器生成的动态口令，或使用之前保存的恢复码来关闭 TOTP。",
+              "disableTip": "关闭 TOTP 需要当前密码和当前验证器动态码，不能使用恢复码代替。",
               "disableSuccess": "TOTP 已关闭"
             }
           }

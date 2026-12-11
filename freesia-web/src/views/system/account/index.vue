@@ -106,6 +106,7 @@
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
+  import { formatDisplayTime } from '@/utils/time'
 
   defineOptions({ name: 'Account' })
 
@@ -243,13 +244,15 @@
           prop: 'createTime',
           label: 'pages.system.account.columns.createTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: AccountListItem) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'updateTime',
           label: 'pages.system.account.columns.updateTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: AccountListItem) => formatDisplayTime(row.updateTime)
         },
         {
           prop: 'operation',

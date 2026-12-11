@@ -83,7 +83,6 @@
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
-  import { grantAuthRouteAccess } from '../shared/routeAccess'
 
   defineOptions({ name: 'CodeLoginVerify' })
 
@@ -150,7 +149,11 @@
       if (!valid) return
 
       await fetchSendLoginCode({ type: 'email', target: formData.target })
-      ElMessage.success(t('login.code.sent'))
+      ElMessage.info(
+        locale.value === 'en'
+          ? 'If this email is eligible, a code will be sent. This does not confirm delivery.'
+          : '如果该邮箱具备登录资格，系统将尝试发送验证码。此提示不代表邮件已送达。'
+      )
       startCountdown()
     } catch (error) {
       if (!(error instanceof HttpError)) {
@@ -174,39 +177,7 @@
         code: formData.code
       })
 
-      const { token, mfaChallenge, mfaType, mfaEmailMasked, mfaTotpDigits } = response
-
-      if (mfaChallenge) {
-        grantAuthRouteAccess('MfaChallenge')
-        router.push({
-          name: 'MfaChallenge',
-          query: {
-            challenge: mfaChallenge,
-            mfaType: mfaType || undefined,
-            target: mfaEmailMasked || undefined,
-            mfaTotpDigits: mfaTotpDigits ? String(mfaTotpDigits) : undefined,
-            redirect: route.query.redirect as string | undefined
-          }
-        })
-        return
-      }
-
-      if (response.pendingDeletion) {
-        if (response.token) {
-          userStore.setToken(response.token)
-        }
-        userStore.setPendingDeletionLogin(response)
-        userStore.setAccountInfo({
-          accountId: response.accountId || '',
-          userName: response.userName || '',
-          email: response.email || '',
-          avatar: response.avatar || '',
-          roles: [],
-          buttons: []
-        })
-        userStore.setLoginStatus(false)
-        return
-      }
+      const { token } = response
 
       if (!token) {
         throw new Error('Login failed - no token received')

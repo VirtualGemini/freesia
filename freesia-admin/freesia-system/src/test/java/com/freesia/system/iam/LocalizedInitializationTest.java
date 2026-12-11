@@ -88,8 +88,8 @@ class LocalizedInitializationTest {
                 JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
-        assertThat(tableComments).hasSize(22).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(192).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(tableComments).hasSize(27).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(229).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());

@@ -466,7 +466,7 @@
             },
             "email": {
               "title": "Security Email",
-              "desc": "Used for notifications and email-code login. You can replace or clear it without verification.",
+              "desc": "Verified security email. Only its owner can replace it after verification; administrators cannot edit it.",
               "placeholder": "Enter security email; leave empty and save to clear",
               "save": "Save",
               "clear": "Clear",
@@ -475,7 +475,7 @@
             },
             "emailMfa": {
               "title": "Email MFA",
-              "desc": "When enabled, login requires an email code. It cannot be enabled without a security email or while TOTP is on."
+              "desc": "Email MFA and TOTP can both be enabled; password login requires either enabled factor. Administrators can only disable it, not enable it on the owner's behalf."
             },
             "totp": {
               "title": "TOTP MFA",
@@ -485,7 +485,7 @@
             },
             "loginMethods": {
               "title": "Login Methods",
-              "desc": "Enable or disable login methods for this account. Disabled methods cannot be enabled or used by the user, and at least one must remain."
+              "desc": "Shows this account's available login methods. The owner qualifies for email-code login by verifying the security email in Account Center."
             }
           },
           "thirdParty": {
@@ -945,7 +945,7 @@
           },
           "email": {
             "title": "Email",
-            "desc": "Used for system notifications, password recovery and email-code login",
+            "desc": "Used for security notices and email-code login after verification",
             "unbound": "No email bound",
             "rebind": "Change Email",
             "bind": "Bind Email",
@@ -1043,12 +1043,12 @@
           },
           "mfa": {
             "title": "Multi-Factor Authentication (MFA)",
-            "desc": "Require an additional verification step when signing in. TOTP and Email MFA are mutually exclusive; TOTP is recommended.",
+            "desc": "Password login requires one enabled verification method. TOTP and email MFA can both be enabled.",
             "enabled": "Enabled",
             "disabled": "Disabled",
             "comingSoon": "Coming soon",
             "recommended": "Recommended",
-            "mutualExclusive": "TOTP and Email MFA cannot be enabled at the same time",
+            "mutualExclusive": "TOTP and email MFA can both be enabled",
             "items": {
               "email": "Email MFA",
               "totp": "TOTP (Authenticator)",
@@ -1088,7 +1088,7 @@
               "codeRequired": "Please enter the code",
               "codeFormat": "Please enter a {digits}-digit code",
               "recoveryCodesTitle": "Save your recovery codes",
-              "recoveryCodesTip": "These recovery codes are shown only once. If your authenticator is unavailable, choose “Recovery code” in “Disable TOTP” to use one. Each recovery code can be used only once, so store them safely now.",
+              "recoveryCodesTip": "These recovery codes are shown only once. Each can complete one login verification, or replace a lost authenticator together with your current password. They cannot directly disable the authenticator. Store them safely now.",
               "recoveryCodesListTitle": "Recovery codes",
               "recoveryCodesCopied": "Recovery codes copied",
               "recoveryCodesConfirm": "I've saved the recovery codes",
@@ -1100,7 +1100,7 @@
               "recoveryCodeRequired": "Please enter a recovery code",
               "recoveryCodeFormat": "Please enter a recovery code like ABCD-1234",
               "enableSuccess": "TOTP enabled",
-              "disableTip": "You can disable TOTP with the current authenticator code or a recovery code you saved earlier.",
+              "disableTip": "Disabling TOTP requires your current password and a current authenticator code. Recovery codes cannot replace this verification.",
               "disableSuccess": "TOTP disabled"
             }
           }

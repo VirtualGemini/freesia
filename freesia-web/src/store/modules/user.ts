@@ -1,6 +1,7 @@
 /** Account/auth state is memory-only; persistence is a positive language allowlist. */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import { useStorage } from '@vueuse/core'
 import { LanguageEnum } from '@/enums/appEnum'
 import { router } from '@/router'
 import { useSettingStore } from './setting'
@@ -12,6 +13,7 @@ import { useMenuStore } from './menu'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { userPreferencesStorage } from '@/utils/storage/user-preferences'
 import { fetchGetUserInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
+import { applyDisplayPreferences } from '@/utils/time'
 import { HttpError, showError } from '@/utils/http/error'
 import {
   browserAccessToken,
@@ -31,6 +33,9 @@ export const useAccountStore = defineStore(
     // Old account-center snapshots are not an authenticated restore source.
     clearSwrCache()
     const language = ref(LanguageEnum.ZH)
+    const timeZone = ref<string | null>(null)
+    // This controls only the entry's visibility, not the account's selected time zone.
+    const showTimeZone = useStorage('freesia-admin:show-time-zone', true)
     const isLogin = ref(false)
     const isLock = ref(false)
     const lockPassword = ref('')
@@ -45,6 +50,8 @@ export const useAccountStore = defineStore(
     )
     let restoreFlight: Promise<void> | undefined
     let hydrationFlight: { key: string; promise: Promise<Api.Auth.AccountInfo> } | undefined
+    let timeZoneRevision = 0
+    let languageRevision = 0
     // This tab's worktabs retain their owner even when a sibling hydrates another
     // account and updates the shared browser-restart marker first.
     let worktabOwnerId = localStorage.getItem(StorageConfig.LAST_USER_ID_KEY) || ''
@@ -57,13 +64,34 @@ export const useAccountStore = defineStore(
 
     const setAccountInfo = (newInfo: Partial<Api.Auth.AccountInfo>) => {
       info.value = { ...info.value, ...newInfo }
+      if ('timeZone' in newInfo) setTimeZone(newInfo.timeZone ?? null)
+    }
+    const setProfileInfo = (profile: Api.Profile.Detail) => {
+      if (profile.accountId !== activeUserId.value) return
+      setAccountInfo({
+        accountId: profile.accountId,
+        userName: profile.userName,
+        email: profile.email ?? '',
+        phone: profile.phone ?? undefined,
+        avatar: profile.avatar ?? undefined,
+        nickname: profile.nickname
+      })
+    }
+    const setTimeZone = (value: string | null) => {
+      timeZoneRevision++
+      timeZone.value = value
+      info.value.timeZone = value
+      applyDisplayPreferences(value, language.value)
     }
     const setUserInfo = setAccountInfo
     const setLoginStatus = (status: boolean) => {
       isLogin.value = status
     }
     const setLanguage = (lang: LanguageEnum) => {
+      languageRevision++
       language.value = lang
+      if (info.value.accountId) info.value.language = lang
+      applyDisplayPreferences(timeZone.value, lang)
       setPageTitle(router.currentRoute.value)
     }
     const setSearchHistory = (list: AppRouteRecord[]) => {
@@ -113,20 +141,26 @@ export const useAccountStore = defineStore(
       }
       const key = `${snapshot.epoch}:${snapshot.sessionId}`
       if (hydrationFlight?.key === key) return hydrationFlight.promise
+      const timeZoneAtStart = timeZoneRevision
+      const languageAtStart = languageRevision
       const promise = (async () => {
         const data = await fetchGetUserInfo()
         if (!isSameSession(snapshot)) throw new SessionChangedError()
         info.value = data
+        if (timeZoneRevision === timeZoneAtStart) setTimeZone(data.timeZone ?? null)
+        else info.value.timeZone = timeZone.value
+        const unchangedLanguage = languageRevision === languageAtStart
+        if (!unchangedLanguage) info.value.language = language.value
         activeUserId.value = data.accountId
         checkAndClearWorktabs()
         const remoteLang = data.language as LanguageEnum | undefined
-        if (remoteLang && Object.values(LanguageEnum).includes(remoteLang)) {
+        if (unchangedLanguage && remoteLang && Object.values(LanguageEnum).includes(remoteLang)) {
           setLanguage(remoteLang)
           const locale = i18n.global.locale
           if (typeof locale === 'string') i18n.global.locale = remoteLang
           else locale.value = remoteLang
         }
-        return data
+        return info.value as Api.Auth.AccountInfo
       })()
       hydrationFlight = { key, promise }
       try {
@@ -141,6 +175,7 @@ export const useAccountStore = defineStore(
       rememberWorktabOwner()
       isLogin.value = false
       info.value = {}
+      setTimeZone(null)
       activeUserId.value = ''
       isLock.value = false
       lockPassword.value = ''
@@ -232,6 +267,8 @@ export const useAccountStore = defineStore(
 
     return {
       language,
+      timeZone,
+      showTimeZone,
       isLogin,
       isLock,
       lockPassword,
@@ -248,6 +285,8 @@ export const useAccountStore = defineStore(
       getSettingState,
       getWorktabState,
       setAccountInfo,
+      setProfileInfo,
+      setTimeZone,
       setUserInfo,
       setLoginStatus,
       setLanguage,

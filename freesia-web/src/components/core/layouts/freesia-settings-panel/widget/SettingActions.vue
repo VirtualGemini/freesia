@@ -16,6 +16,7 @@
   import { logger } from '@/utils/sys/logger'
   import { nextTick } from 'vue'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useAccountStore } from '@/store/modules/user'
   import { SETTING_DEFAULT_CONFIG } from '@/config/setting'
   import { useClipboard } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -26,6 +27,7 @@
 
   const { t } = useI18n()
   const settingStore = useSettingStore()
+  const accountStore = useAccountStore()
   const { copy, copied } = useClipboard()
   const { switchThemeStyles } = useTheme()
 
@@ -203,6 +205,7 @@
       )
 
       // 界面显示（直接设置类方法）
+      accountStore.showTimeZone = true
       settingStore.setWorkTab(config.showWorkTab)
       settingStore.setShowFestivalText(config.showFestivalText)
       settingStore.setWatermarkVisible(config.watermarkVisible)

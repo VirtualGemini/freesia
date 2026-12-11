@@ -84,13 +84,13 @@
               <span class="detail-label">
                 {{ t('pages.system.account.detailCard.header.createdAt') }}
               </span>
-              <span class="detail-value">{{ detail.header.createTime || '-' }}</span>
+              <span class="detail-value">{{ formatDisplayTime(detail.header.createTime) }}</span>
             </div>
             <div class="detail-field">
               <span class="detail-label">
                 {{ t('pages.system.account.detailCard.header.updatedAt') }}
               </span>
-              <span class="detail-value">{{ detail.header.updateTime || '-' }}</span>
+              <span class="detail-value">{{ formatDisplayTime(detail.header.updateTime) }}</span>
             </div>
           </div>
         </section>
@@ -208,6 +208,7 @@
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
   import { useHorizontalDragScroll } from '@/hooks'
+  import { formatDisplayTime } from '@/utils/time'
 
   interface DetailRow {
     label: string
@@ -472,11 +473,11 @@
       },
       {
         label: t('pages.system.account.detailCard.account.deletionRequestedAt'),
-        value: account.deletionRequestedAt || '-'
+        value: formatDisplayTime(account.deletionRequestedAt)
       },
       {
         label: t('pages.system.account.detailCard.account.deletionExpiresAt'),
-        value: account.deletionExpiresAt || '-'
+        value: formatDisplayTime(account.deletionExpiresAt)
       },
       {
         label: t('pages.system.account.detailCard.account.loginFailCount'),
@@ -484,7 +485,7 @@
       },
       {
         label: t('pages.system.account.detailCard.account.loginFailTime'),
-        value: account.loginFailTime || '-'
+        value: formatDisplayTime(account.loginFailTime)
       }
     ]
   })
@@ -513,11 +514,11 @@
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),
-        value: security.emailVerifiedAt || '-'
+        value: formatDisplayTime(security.emailVerifiedAt)
       },
       {
         label: t('pages.system.account.detailCard.security.lastPasswordChangeAt'),
-        value: security.lastPasswordChangeAt || '-'
+        value: formatDisplayTime(security.lastPasswordChangeAt)
       }
     ]
   })

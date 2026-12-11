@@ -374,9 +374,9 @@ export async function loginBrowserSession(
       if (readFence().epoch === pending.epoch) {
         const definitelyRejected =
           error instanceof HttpError &&
-          ((error.httpStatus === 400 && error.code === 10001) ||
-            error.httpStatus === 403 ||
-            (error.httpStatus === 429 && error.code === 10004))
+          error.httpStatus !== undefined &&
+          error.httpStatus >= 400 &&
+          error.httpStatus < 500
         // A timed-out login can still install a late cookie for an unknown session.
         // Never adopt it on next load; only explicit login/logout can resolve this fence.
         writeFence({

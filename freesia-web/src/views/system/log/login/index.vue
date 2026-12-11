@@ -87,6 +87,7 @@
   import AccountCell from '../components/AccountCell.vue'
   import LocationCell from '../components/LocationCell.vue'
   import { formatFallback, getLogResultTagType, getResultLabelKey } from '../utils'
+  import { formatDisplayTime } from '@/utils/time'
 
   defineOptions({ name: 'LoginLog' })
 
@@ -188,13 +189,15 @@
           prop: 'eventTime',
           label: 'pages.system.log.login.columns.eventTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: LoginLogRecord) => formatDisplayTime(row.eventTime)
         },
         {
           prop: 'createTime',
           label: 'pages.system.log.common.columns.createTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: LoginLogRecord) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'operation',
@@ -275,8 +278,18 @@
       full: true
     },
     { label: 'pages.system.log.login.detail.sessionId', prop: 'sessionId', section: 'session' },
-    { label: 'pages.system.log.login.detail.eventTime', prop: 'eventTime', section: 'session' },
-    { label: 'pages.system.log.login.detail.logoutTime', prop: 'logoutTime', section: 'session' },
+    {
+      label: 'pages.system.log.login.detail.eventTime',
+      prop: 'eventTime',
+      section: 'session',
+      time: true
+    },
+    {
+      label: 'pages.system.log.login.detail.logoutTime',
+      prop: 'logoutTime',
+      section: 'session',
+      time: true
+    },
     { label: 'pages.system.log.common.detail.clientIp', prop: 'clientIp', section: 'environment' },
     {
       label: 'pages.system.log.common.detail.location',
@@ -298,7 +311,12 @@
       code: true,
       full: true
     },
-    { label: 'pages.system.log.common.detail.createTime', prop: 'createTime', section: 'audit' },
+    {
+      label: 'pages.system.log.common.detail.createTime',
+      prop: 'createTime',
+      section: 'audit',
+      time: true
+    },
     { label: 'pages.system.log.common.detail.traceId', prop: 'traceId', section: 'audit' }
   ])
 

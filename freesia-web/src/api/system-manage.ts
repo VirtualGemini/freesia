@@ -191,10 +191,14 @@ export function fetchAdminUpdateMfaEmail(
 }
 
 // 关闭 TOTP 二次验证（仅支持关闭）
-export function fetchAdminDisableTotp(accountId: string) {
+export function fetchAdminDisableTotp(
+  accountId: string,
+  data: { reason: string; identityVerified: boolean }
+) {
   const normalizedAccountId = requireId(accountId, '账号')
   return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/security/mfa/totp/disable`
+    url: `/api/account/${normalizedAccountId}/security/mfa/totp/disable`,
+    data
   })
 }
 
@@ -353,5 +357,16 @@ export function fetchDeleteMenu(menuId: string) {
   const normalizedMenuId = requireId(menuId, '菜单')
   return request.del<boolean>({
     url: `/api/v3/system/menus/${normalizedMenuId}`
+  })
+}
+
+export function fetchAdminDisableEmailMfa(
+  accountId: string,
+  data: { reason: string; identityVerified: boolean }
+) {
+  const normalizedAccountId = requireId(accountId, '账号')
+  return request.put<boolean>({
+    url: `/api/account/${normalizedAccountId}/security/mfa/email/disable`,
+    data
   })
 }

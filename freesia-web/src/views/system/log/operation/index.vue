@@ -88,6 +88,7 @@
   import AccountCell from '../components/AccountCell.vue'
   import LocationCell from '../components/LocationCell.vue'
   import { formatCostTime, formatFallback, getLogResultTagType, getResultLabelKey } from '../utils'
+  import { formatDisplayTime } from '@/utils/time'
 
   defineOptions({ name: 'OperationLog' })
 
@@ -203,13 +204,15 @@
           prop: 'operationTime',
           label: 'pages.system.log.operation.columns.operationTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: OperationLogRecord) => formatDisplayTime(row.operationTime)
         },
         {
           prop: 'createTime',
           label: 'pages.system.log.common.columns.createTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: OperationLogRecord) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'operation',
@@ -362,9 +365,15 @@
     {
       label: 'pages.system.log.operation.detail.operationTime',
       prop: 'operationTime',
+      time: true,
       section: 'audit'
     },
-    { label: 'pages.system.log.common.detail.createTime', prop: 'createTime', section: 'audit' },
+    {
+      label: 'pages.system.log.common.detail.createTime',
+      prop: 'createTime',
+      section: 'audit',
+      time: true
+    },
     { label: 'pages.system.log.common.detail.traceId', prop: 'traceId', section: 'audit' }
   ])
 

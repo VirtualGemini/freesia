@@ -1,0 +1,53 @@
+package com.freesia.system.iam.internal.verification.query;
+
+import com.freesia.system.iam.internal.verification.dto.VerificationPolicy;
+import com.freesia.system.iam.internal.verification.dto.IpPolicy;
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.List;
+import java.util.function.Function;
+
+@Component
+public class VerificationPolicies {
+    private final JdbcClient jdbc;
+    private final TransactionTemplate transaction;
+    public VerificationPolicies(JdbcClient jdbc, PlatformTransactionManager transactions) {
+        this.jdbc = jdbc;
+        transaction = new TransactionTemplate(transactions);
+    }
+    public record Snapshot(VerificationPolicy policy, String changes) {}
+    /** Keep a decision and its rule read on one side of a concurrent configuration commit. */
+    public <T> T withPolicy(String scene, Function<Snapshot, T> decision) {
+        return transaction.execute(status -> decision.apply(jdbc.sql("""
+                        SELECT scene,max_failures,window_seconds,pause_seconds,version,changes::text
+                        FROM freesia.sys_verification_policy WHERE scene=:scene FOR SHARE
+                        """).param("scene", scene).query((rs, n) -> new Snapshot(
+                        new VerificationPolicy(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getLong(5)),
+                        rs.getString(6)))
+                .optional().orElseThrow(() -> new ApiException(CommonErrorCode.BAD_REQUEST))));
+    }
+    public <T> T withIp(Function<IpPolicy, T> decision) {
+        return transaction.execute(status -> decision.apply(jdbc.sql("""
+                        SELECT max_requests,window_seconds,version FROM freesia.sys_login_ip_policy
+                        WHERE scope_key='global' FOR SHARE
+                        """).query((rs, n) -> new IpPolicy(rs.getObject(1, Integer.class), rs.getInt(2), rs.getLong(3))).single()));
+    }
+    public List<VerificationPolicy> all() {
+        return jdbc.sql("SELECT scene,max_failures,window_seconds,pause_seconds,version FROM freesia.sys_verification_policy ORDER BY scene")
+                .query((rs, n) -> new VerificationPolicy(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getLong(5))).list();
+    }
+    public IpPolicy ip() {
+        return jdbc.sql("SELECT max_requests,window_seconds,version FROM freesia.sys_login_ip_policy WHERE scope_key='global'")
+                .query((rs, n) -> new IpPolicy(
+                        rs.getObject(1, Integer.class), rs.getInt(2), rs.getLong(3))).single();
+    }
+    public VerificationPolicy get(String scene) {
+        return jdbc.sql("SELECT scene,max_failures,window_seconds,pause_seconds,version FROM freesia.sys_verification_policy WHERE scene=:scene")
+                .param("scene", scene).query((rs, n) -> new VerificationPolicy(rs.getString(1), rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getLong(5)))
+                .optional().orElseThrow(() -> new ApiException(CommonErrorCode.BAD_REQUEST));
+    }
+}

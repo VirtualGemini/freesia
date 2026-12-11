@@ -138,6 +138,8 @@
     fetchFileTypes
   } from '@/api/file'
 
+  import { formatDisplayTime } from '@/utils/time'
+
   defineOptions({ name: 'FileManage' })
 
   const { hasAuth } = useAuth()
@@ -321,7 +323,7 @@
           label: 'pages.system.fileManage.columns.createTime',
           minWidth: 210,
           sortable: true,
-          formatter: (row: FileRecord) => row.uploadTime || '-'
+          formatter: (row: FileRecord) => formatDisplayTime(row.uploadTime)
         },
         {
           prop: 'operation',

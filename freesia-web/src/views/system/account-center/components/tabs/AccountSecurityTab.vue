@@ -1,120 +1,96 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue'
+  import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { useSecurityStatus } from '../../composables/useSecurityStatus'
   import RebindEmailDialog from './dialogs/RebindEmailDialog.vue'
-  import UnbindEmailDialog from './dialogs/UnbindEmailDialog.vue'
+  import QualifyEmailDialog from './dialogs/QualifyEmailDialog.vue'
   import EnableMfaEmailDialog from './dialogs/EnableMfaEmailDialog.vue'
   import EnableMfaTotpDialog from './dialogs/EnableMfaTotpDialog.vue'
   import DisableMfaTotpDialog from './dialogs/DisableMfaTotpDialog.vue'
   import ResetPasswordDialog from './dialogs/ResetPasswordDialog.vue'
-  import { fetchUpdateLoginMethods } from '@/api/security'
+  import { fetchPersonalSecurityStatus } from '@/api/security'
+  import { browserSessionId, subscribeBrowserSession } from '@/utils/http/browser-session'
+  import { securityMessages } from './dialogs/security-messages'
+  import { formatDisplayTime } from '@/utils/time'
 
-  defineProps<{
-    detail: Partial<Api.Auth.AccountDetail>
-  }>()
-
+  defineProps<{ detail: Partial<Api.Auth.AccountDetail> }>()
   const emit = defineEmits<{
     (e: 'detail-updated', patch: Partial<Api.Auth.AccountDetail>): void
     (e: 'account-tab-updated', patch: Partial<Api.Auth.AccountTabInfo>): void
   }>()
-
-  const { t } = useI18n()
-  const { status, loading, load, refresh } = useSecurityStatus()
-
+  const { t } = useI18n({ useScope: 'local', messages: securityMessages })
+  const status = ref<Api.SecurityV2.Status | null>(null)
+  const loading = ref(false)
   const rebindEmailVisible = ref(false)
-  const unbindEmailVisible = ref(false)
+  const qualificationVisible = ref(false)
   const resetPasswordVisible = ref(false)
   const mfaDialogVisible = ref(false)
   const mfaTargetEnabled = ref(false)
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
-
-  load()
-
-  const loginMethodKeys = ['password', 'email_code'] as const
-
-  const isMethodEnabled = (key: string) => status.value?.loginMethods?.includes(key) ?? false
-  // 全局策略（访问控制）是否开放该方式 —— 只有这里才叫“全局”。
-  const isMethodAllowed = (key: string) => status.value?.allowedLoginMethods?.includes(key) ?? false
-  // 管理员针对本账号单独禁用该方式（账号管理），与“全局未开放”是两回事。
-  const isMethodAdminDisabled = (key: string) =>
-    status.value?.adminDisabledLoginMethods?.includes(key) ?? false
-
-  const emailMfaOn = computed(() => status.value?.mfa?.email ?? false)
-  const totpMfaOn = computed(() => status.value?.mfa?.totp ?? false)
-
-  const onMethodChange = async (key: string, value: boolean) => {
-    if (!status.value) return
-    const next = new Set(status.value.loginMethods || [])
-    if (value) next.add(key)
-    else next.delete(key)
-
-    if (next.size === 0) {
-      ElMessage.warning(t('pages.system.accountCenter.security.loginMethods.atLeastOne'))
-      return refresh()
-    }
+  const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
+  const emailMfaOn = computed(() => status.value?.mfa.email ?? false)
+  const totpMfaOn = computed(() => status.value?.mfa.totp ?? false)
+  let generation = 0
+  let loadedSession = ''
+  const refresh = async () => {
+    const current = ++generation
+    status.value = null
+    if (!browserSessionId.value) return
+    loading.value = true
     try {
-      await fetchUpdateLoginMethods({ methods: Array.from(next) })
-      ElMessage.success(t('pages.system.accountCenter.security.loginMethods.saveSuccess'))
-      await refresh()
-    } catch {
-      await refresh()
+      const fresh = await fetchPersonalSecurityStatus()
+      if (current === generation) status.value = fresh
+    } finally {
+      if (current === generation) loading.value = false
     }
   }
-
+  watch(
+    browserSessionId,
+    (session) => {
+      if (!session || session === loadedSession) return
+      loadedSession = session
+      void refresh().catch(() => {})
+    },
+    { immediate: true }
+  )
+  const unsubscribe = subscribeBrowserSession(({ type }) => {
+    if (type === 'credentials') return
+    generation++
+    loadedSession = ''
+    status.value = null
+    rebindEmailVisible.value = false
+    qualificationVisible.value = false
+    resetPasswordVisible.value = false
+    mfaDialogVisible.value = false
+    mfaTotpEnableVisible.value = false
+    mfaTotpDisableVisible.value = false
+  })
+  onBeforeUnmount(() => {
+    generation++
+    status.value = null
+    unsubscribe()
+  })
+  const openTotp = (mode: 'enable' | 'rebind' | 'regenerate') => {
+    totpMode.value = mode
+    mfaTotpEnableVisible.value = true
+  }
+  const onMfaTotpSwitchChange = (enabled: boolean) => {
+    if (enabled) openTotp('enable')
+    else mfaTotpDisableVisible.value = true
+  }
   const onMfaEmailSwitchClick = () => {
-    if (totpMfaOn.value) {
-      ElMessage.warning(t('pages.system.accountCenter.security.mfa.mutualExclusive'))
-      return
-    }
-    if (!status.value?.email) {
-      ElMessage.warning(t('pages.system.accountCenter.security.mfa.email.noEmail'))
+    if (!status.value?.emailVerifiedAt) {
+      ElMessage.warning(t('security.unavailable'))
       return
     }
     mfaTargetEnabled.value = !emailMfaOn.value
     mfaDialogVisible.value = true
   }
-
-  const onMfaTotpSwitchChange = (val: boolean) => {
-    if (val) {
-      if (emailMfaOn.value) {
-        ElMessage.warning(t('pages.system.accountCenter.security.mfa.mutualExclusive'))
-        refresh()
-        return
-      }
-      mfaTotpEnableVisible.value = true
-    } else {
-      mfaTotpDisableVisible.value = true
-    }
-  }
-
-  const onEmailRebound = (newEmail: string) => {
-    emit('detail-updated', { securityEmail: newEmail })
-    emit('account-tab-updated', { securityEmail: newEmail, emailMfaEnabled: false })
-    refresh()
-  }
-
-  const onEmailUnbound = () => {
-    emit('detail-updated', { securityEmail: '' })
-    emit('account-tab-updated', { securityEmail: '', emailMfaEnabled: false })
-    refresh()
-  }
-
-  const onMfaEmailEnabled = () => {
-    emit('account-tab-updated', { emailMfaEnabled: mfaTargetEnabled.value })
-    refresh()
-  }
-
-  const onMfaTotpEnabled = () => {
-    emit('account-tab-updated', { totpMfaEnabled: true, emailMfaEnabled: false })
-    refresh()
-  }
-
-  const onMfaTotpDisabled = () => {
-    emit('account-tab-updated', { totpMfaEnabled: false })
-    refresh()
+  const onEmailRebound = (email: string) => {
+    emit('detail-updated', { securityEmail: email })
+    emit('account-tab-updated', { securityEmail: email })
+    void refresh().catch(() => {})
   }
 </script>
 
@@ -129,171 +105,146 @@
       </p>
     </header>
 
-    <div v-loading="loading">
-      <section class="setting-section">
-        <div class="setting-main">
-          <h2 class="setting-title">
-            {{ t('pages.system.accountCenter.security.passwordReset.entryTitle') }}
-          </h2>
-          <p class="setting-desc">
-            {{ t('pages.system.accountCenter.security.passwordReset.entryDesc') }}
-          </p>
-          <div v-if="status?.lastPasswordChangeAt" class="mt-2 text-sm text-g-600">
-            {{
-              t('pages.system.accountCenter.security.passwordReset.lastChangedAt', {
-                time: status.lastPasswordChangeAt
-              })
-            }}
-          </div>
-        </div>
-        <div class="setting-action">
-          <ElButton @click="resetPasswordVisible = true">
-            {{ t('pages.system.accountCenter.security.passwordReset.action') }}
-          </ElButton>
-        </div>
-      </section>
-
-      <section class="setting-section">
-        <div class="setting-main">
-          <h2 class="setting-title">
-            {{ t('pages.system.accountCenter.security.email.title') }}
-          </h2>
-          <p class="setting-desc">
-            {{ t('pages.system.accountCenter.security.email.desc') }}
-          </p>
-          <div class="mt-2 text-sm">
-            {{
-              detail.securityEmail ||
-              status?.email ||
-              t('pages.system.accountCenter.security.email.unbound')
-            }}
-          </div>
-        </div>
-        <div class="setting-action security-email-action">
-          <ElSpace>
-            <ElButton @click="rebindEmailVisible = true">
+    <div v-loading="loading" :aria-busy="loading">
+      <template v-if="status">
+        <section class="setting-section">
+          <div class="setting-main">
+            <h2 class="setting-title">
+              {{ t('pages.system.accountCenter.security.passwordReset.entryTitle') }}
+            </h2>
+            <p class="setting-desc">
+              {{ t('pages.system.accountCenter.security.passwordReset.entryDesc') }}
+            </p>
+            <div v-if="status?.lastPasswordChangeAt" class="mt-2 text-sm text-g-600">
               {{
-                status?.email
-                  ? t('pages.system.accountCenter.security.email.rebind')
-                  : t('pages.system.accountCenter.security.email.bind')
+                t('pages.system.accountCenter.security.passwordReset.lastChangedAt', {
+                  time: formatDisplayTime(status.lastPasswordChangeAt)
+                })
               }}
+            </div>
+          </div>
+          <div class="setting-action">
+            <ElButton @click="resetPasswordVisible = true">
+              {{ t('pages.system.accountCenter.security.passwordReset.action') }}
             </ElButton>
-          </ElSpace>
-          <div v-if="status?.email" class="security-email-unbind-row">
-            <ElButton @click="unbindEmailVisible = true">
-              {{ t('pages.system.accountCenter.security.email.unbind') }}
-            </ElButton>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="setting-section block-section">
-        <div class="mb-4">
-          <h2 class="setting-title">
-            {{ t('pages.system.accountCenter.security.loginMethods.title') }}
-          </h2>
-          <p class="setting-desc">
-            {{ t('pages.system.accountCenter.security.loginMethods.desc') }}
-          </p>
-        </div>
+        <section class="setting-section">
+          <div class="setting-main">
+            <h2 class="setting-title">
+              {{ t('pages.system.accountCenter.security.email.title') }}
+            </h2>
+            <p class="setting-desc">
+              {{ t('pages.system.accountCenter.security.email.desc') }}
+            </p>
+            <div class="mt-2 text-sm">
+              {{ status?.email || t('pages.system.accountCenter.security.email.unbound') }}
+            </div>
+          </div>
+          <div class="setting-action security-email-action">
+            <ElSpace>
+              <ElButton @click="rebindEmailVisible = true">
+                {{
+                  status?.email
+                    ? t('pages.system.accountCenter.security.email.rebind')
+                    : t('pages.system.accountCenter.security.email.bind')
+                }}
+              </ElButton>
+            </ElSpace>
+          </div>
+        </section>
 
-        <div class="setting-list">
-          <div v-for="key in loginMethodKeys" :key="key" class="setting-row">
-            <div class="setting-main">
-              <div class="text-sm font-medium">
-                {{ t(`pages.system.accountCenter.security.loginMethods.items.${key}`) }}
+        <section class="setting-section">
+          <div class="setting-main">
+            <h2 class="setting-title">{{ t('security.emailLogin') }}</h2>
+            <p class="setting-desc">{{
+              t(status.emailLoginEligible ? 'security.qualified' : 'security.qualifyHint')
+            }}</p>
+          </div>
+          <div class="setting-action">
+            <ElButton
+              v-if="status.email && !status.emailLoginEligible"
+              @click="qualificationVisible = true"
+              >{{ t('security.qualify') }}</ElButton
+            >
+          </div>
+        </section>
+
+        <section class="setting-section block-section">
+          <div class="mb-4">
+            <h2 class="setting-title">
+              {{ t('pages.system.accountCenter.security.mfa.title') }}
+            </h2>
+            <p class="setting-desc">
+              {{ t('pages.system.accountCenter.security.mfa.desc') }}
+            </p>
+          </div>
+
+          <div class="setting-list">
+            <div class="setting-row">
+              <div class="setting-main">
+                <div class="flex items-center gap-2 text-sm font-medium">
+                  {{ t('pages.system.accountCenter.security.mfa.items.totp') }}
+                  <span class="px-1.5 py-0.5 text-[10px] rounded bg-theme/10 text-theme">
+                    {{ t('pages.system.accountCenter.security.mfa.recommended') }}
+                  </span>
+                  <span v-if="totpMfaOn" class="ml-1 text-xs text-green-600">
+                    {{ t('pages.system.accountCenter.security.mfa.enabled') }}
+                  </span>
+                </div>
+                <div class="mt-1 text-xs text-g-500">
+                  {{ t('pages.system.accountCenter.security.mfa.totp.desc') }}
+                </div>
               </div>
-              <div v-if="!isMethodAllowed(key)" class="mt-1 text-xs text-g-500">
-                {{ t('pages.system.accountCenter.security.loginMethods.globalDisabled') }}
-              </div>
-              <div v-else-if="isMethodAdminDisabled(key)" class="mt-1 text-xs text-g-500">
-                {{ t('pages.system.accountCenter.security.loginMethods.adminDisabled') }}
+              <div class="flex flex-wrap items-center gap-2">
+                <ElButton v-if="totpMfaOn" @click="openTotp('rebind')">{{
+                  t('security.rebindTotp')
+                }}</ElButton>
+                <ElButton v-if="totpMfaOn" @click="openTotp('regenerate')">{{
+                  t('security.regenerate')
+                }}</ElButton>
+                <ElSwitch
+                  :model-value="totpMfaOn"
+                  @click.stop
+                  @change="(val: string | number | boolean) => onMfaTotpSwitchChange(Boolean(val))"
+                />
               </div>
             </div>
-            <ElSwitch
-              :model-value="isMethodEnabled(key)"
-              :disabled="!isMethodAllowed(key) || isMethodAdminDisabled(key)"
-              @change="(val: string | number | boolean) => onMethodChange(key, Boolean(val))"
-            />
-          </div>
-        </div>
-      </section>
 
-      <section class="setting-section block-section">
-        <div class="mb-4">
-          <h2 class="setting-title">
-            {{ t('pages.system.accountCenter.security.mfa.title') }}
-          </h2>
-          <p class="setting-desc">
-            {{ t('pages.system.accountCenter.security.mfa.desc') }}
-          </p>
-        </div>
-
-        <div class="setting-list">
-          <div class="setting-row">
-            <div class="setting-main">
-              <div class="flex items-center gap-2 text-sm font-medium">
-                {{ t('pages.system.accountCenter.security.mfa.items.totp') }}
-                <span class="px-1.5 py-0.5 text-[10px] rounded bg-theme/10 text-theme">
-                  {{ t('pages.system.accountCenter.security.mfa.recommended') }}
-                </span>
-                <span v-if="totpMfaOn" class="ml-1 text-xs text-green-600">
-                  {{ t('pages.system.accountCenter.security.mfa.enabled') }}
-                </span>
+            <div class="setting-row">
+              <div class="setting-main">
+                <div class="text-sm font-medium">
+                  {{ t('pages.system.accountCenter.security.mfa.items.email') }}
+                  <span v-if="emailMfaOn" class="ml-2 text-xs text-green-600">
+                    {{ t('pages.system.accountCenter.security.mfa.enabled') }}
+                  </span>
+                </div>
+                <div class="mt-1 text-xs text-g-500">
+                  {{ t('pages.system.accountCenter.security.mfa.email.hint') }}
+                </div>
               </div>
-              <div class="mt-1 text-xs text-g-500">
-                {{ t('pages.system.accountCenter.security.mfa.totp.desc') }}
-              </div>
+              <ElSwitch :model-value="emailMfaOn" @click.stop @change="onMfaEmailSwitchClick" />
             </div>
-            <ElSwitch
-              :model-value="totpMfaOn"
-              @click.stop
-              @change="(val: string | number | boolean) => onMfaTotpSwitchChange(Boolean(val))"
-            />
           </div>
-
-          <div class="setting-row">
-            <div class="setting-main">
-              <div class="text-sm font-medium">
-                {{ t('pages.system.accountCenter.security.mfa.items.email') }}
-                <span v-if="emailMfaOn" class="ml-2 text-xs text-green-600">
-                  {{ t('pages.system.accountCenter.security.mfa.enabled') }}
-                </span>
-              </div>
-              <div class="mt-1 text-xs text-g-500">
-                {{ t('pages.system.accountCenter.security.mfa.email.hint') }}
-              </div>
-            </div>
-            <ElSwitch
-              :model-value="emailMfaOn"
-              :disabled="totpMfaOn"
-              @click.stop
-              @change="
-                (val: string | number | boolean) => {
-                  if (val) onMfaEmailSwitchClick()
-                  else {
-                    mfaTargetEnabled = false
-                    mfaDialogVisible = true
-                  }
-                }
-              "
-            />
-          </div>
-        </div>
-      </section>
+        </section>
+        <p v-if="totpMfaOn" class="mt-3 text-sm text-g-600">{{
+          t('security.recoveryCount', { count: status.recoveryRemaining })
+        }}</p>
+      </template>
     </div>
 
     <RebindEmailDialog
       v-model:visible="rebindEmailVisible"
       :current-email="status?.email"
       :totp-enabled="status?.mfa?.totp ?? false"
+      :email-mfa-enabled="emailMfaOn"
       @success="onEmailRebound"
     />
-    <UnbindEmailDialog
-      v-model:visible="unbindEmailVisible"
+    <QualifyEmailDialog
+      v-model:visible="qualificationVisible"
       :email="status?.email"
-      :totp-enabled="status?.mfa?.totp ?? false"
-      @success="onEmailUnbound"
+      @success="refresh"
     />
     <ResetPasswordDialog
       v-model:visible="resetPasswordVisible"
@@ -304,10 +255,16 @@
     <EnableMfaEmailDialog
       v-model:visible="mfaDialogVisible"
       :enable="mfaTargetEnabled"
-      @success="onMfaEmailEnabled"
+      :totp-enabled="totpMfaOn"
+      @success="refresh"
     />
-    <EnableMfaTotpDialog v-model:visible="mfaTotpEnableVisible" @success="onMfaTotpEnabled" />
-    <DisableMfaTotpDialog v-model:visible="mfaTotpDisableVisible" @success="onMfaTotpDisabled" />
+    <EnableMfaTotpDialog
+      v-model:visible="mfaTotpEnableVisible"
+      :mode="totpMode"
+      :email-mfa-enabled="emailMfaOn"
+      @success="refresh"
+    />
+    <DisableMfaTotpDialog v-model:visible="mfaTotpDisableVisible" @success="refresh" />
   </div>
 </template>
 

@@ -1,0 +1,42 @@
+package com.freesia.system.iam.internal.profile.service;
+
+import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.profile.dto.ProfileUpdate;
+import com.freesia.system.iam.internal.profile.mapper.ProfileWrites;
+import com.freesia.system.iam.internal.session.service.Sessions;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.Objects;
+
+@Component
+public class SaveProfile {
+    private final Sessions sessions;
+    private final AccountQueries accounts;
+    private final ProfileWrites writes;
+    private final JsonMapper json;
+
+    public SaveProfile(Sessions sessions, AccountQueries accounts, ProfileWrites writes, JsonMapper json) {
+        this.sessions = sessions;
+        this.accounts = accounts;
+        this.writes = writes;
+        this.json = json;
+    }
+
+    @Transactional
+    public boolean save(String token, ProfileUpdate input) {
+        var account = sessions.authenticate(token);
+        accounts.lock(account);
+        // A disable/reset that won the account lock must also invalidate this write.
+        sessions.authenticate(token);
+        var tags = input.getTags().stream().filter(Objects::nonNull).map(String::trim)
+                .filter(value -> !value.isEmpty()).distinct().toList();
+        if (writes.update(account, input, json.writeValueAsString(tags)) != 1) {
+            throw new ApiException(IamErrorCode.SESSION_INVALID);
+        }
+        return true;
+    }
+}

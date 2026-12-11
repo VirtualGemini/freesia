@@ -87,6 +87,7 @@
   } from '../components/LogDetailDrawer.vue'
   import AccountCell from '../components/AccountCell.vue'
   import LocationCell from '../components/LocationCell.vue'
+  import { formatDisplayTime } from '@/utils/time'
   import {
     formatBytes,
     formatCostTime,
@@ -212,13 +213,15 @@
           prop: 'apiTime',
           label: 'pages.system.log.api.columns.apiTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: ApiLogRecord) => formatDisplayTime(row.apiTime)
         },
         {
           prop: 'createTime',
           label: 'pages.system.log.common.columns.createTime',
           minWidth: 180,
-          sortable: true
+          sortable: true,
+          formatter: (row: ApiLogRecord) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'operation',
@@ -389,10 +392,25 @@
     },
     { label: 'pages.system.log.api.detail.serverIp', prop: 'serverIp', section: 'node' },
     { label: 'pages.system.log.api.detail.serverNode', prop: 'serverNode', section: 'node' },
-    { label: 'pages.system.log.api.detail.requestTime', prop: 'requestTime', section: 'audit' },
-    { label: 'pages.system.log.api.detail.responseTime', prop: 'responseTime', section: 'audit' },
-    { label: 'pages.system.log.api.detail.apiTime', prop: 'apiTime', section: 'audit' },
-    { label: 'pages.system.log.common.detail.createTime', prop: 'createTime', section: 'audit' },
+    {
+      label: 'pages.system.log.api.detail.requestTime',
+      prop: 'requestTime',
+      section: 'audit',
+      time: true
+    },
+    {
+      label: 'pages.system.log.api.detail.responseTime',
+      prop: 'responseTime',
+      section: 'audit',
+      time: true
+    },
+    { label: 'pages.system.log.api.detail.apiTime', prop: 'apiTime', section: 'audit', time: true },
+    {
+      label: 'pages.system.log.common.detail.createTime',
+      prop: 'createTime',
+      section: 'audit',
+      time: true
+    },
     { label: 'pages.system.log.common.detail.traceId', prop: 'traceId', section: 'audit' }
   ])
 

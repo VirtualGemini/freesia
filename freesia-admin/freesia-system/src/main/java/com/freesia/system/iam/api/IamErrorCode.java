@@ -23,7 +23,8 @@ public enum IamErrorCode implements ErrorCode {
     ROLE_DELETION_CHANGED(10017, 409, "iam.error.role-deletion-changed", "The deletion preview expired or its impact changed; review a new preview before confirming"),
     ACCOUNT_MUST_BE_DISABLED(10018, 409, "iam.error.account-must-be-disabled", "Disable these accounts before deletion: {0}"),
     ACCOUNT_DELETION_CHANGED(10019, 409, "iam.error.account-deletion-changed", "The account deletion preview expired or changed; no accounts were deleted"),
-    SUPER_ACCOUNT_PROTECTED(10020, 403, "iam.error.super-account-protected", "Super administrator accounts cannot be operated on");
+    SUPER_ACCOUNT_PROTECTED(10020, 403, "iam.error.super-account-protected", "Super administrator accounts cannot be operated on"),
+    VERIFICATION_PAUSED(10021, 429, "iam.error.verification-paused", "Too many verification attempts; try again later");
 
     private final int code;
     private final int status;

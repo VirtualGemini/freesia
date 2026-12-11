@@ -92,6 +92,7 @@
 <script setup lang="ts">
   import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
   import { useTable } from '@/hooks/core/useTable'
+  import { formatDisplayTime } from '@/utils/time'
   import {
     fetchCreateRole,
     fetchGetRoleList,
@@ -211,13 +212,15 @@
           prop: 'createTime',
           label: 'pages.system.role.columns.createTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: RoleListItem) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'updateTime',
           label: 'pages.system.role.columns.updateTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: RoleListItem) => formatDisplayTime(row.updateTime)
         },
         {
           prop: 'operation',

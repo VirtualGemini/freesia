@@ -117,6 +117,7 @@
   import { useHorizontalDragScroll } from '@/hooks'
   import { useI18n } from 'vue-i18n'
   import { formatFallback, getLogResultTagType, getResultLabelKey } from '../utils'
+  import { formatDisplayTime } from '@/utils/time'
 
   export interface DetailField {
     label: string
@@ -125,6 +126,7 @@
     tag?: boolean
     full?: boolean
     section?: string
+    time?: boolean
     formatter?: (record?: Record<string, unknown>) => string
     tagType?: (record?: Record<string, unknown>) => TagProps['type']
   }
@@ -246,6 +248,14 @@
 
   function formatRow(row: DetailField) {
     if (row.formatter) return row.formatter(props.record)
+    if (row.time) {
+      const value = props.record?.[row.prop]
+      return formatDisplayTime(
+        typeof value === 'string' || typeof value === 'number' || value instanceof Date
+          ? value
+          : null
+      )
+    }
     return formatFallback(props.record?.[row.prop])
   }
 

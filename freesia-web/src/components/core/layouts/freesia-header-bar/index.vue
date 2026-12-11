@@ -87,6 +87,25 @@
           @click="toggleFullScreen"
         />
 
+        <ElPopover v-if="userStore.showTimeZone" trigger="click" :width="300">
+          <template #reference>
+            <FreesiaIconButton icon="ri:time-zone-line" :title="profileT('timeZone.label')" />
+          </template>
+          <ElSelect
+            :model-value="userStore.timeZone || ''"
+            :empty-values="[null, undefined]"
+            filterable
+            :disabled="savingTimeZone"
+            :aria-label="profileT('timeZone.label')"
+            class="w-full"
+            @change="changeTimeZone"
+          >
+            <ElOption :value="''" :label="profileT('timeZone.device', { zone: deviceZone })" />
+            <ElOption v-for="zone in availableTimeZones" :key="zone" :value="zone" :label="zone" />
+          </ElSelect>
+          <p class="mt-2 text-xs text-g-600">{{ timePreview }}</p>
+        </ElPopover>
+
         <!-- 国际化按钮 -->
         <ElDropdown
           @command="changeLanguage"
@@ -99,6 +118,7 @@
               <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
                 <ElDropdownItem
                   :command="item.value"
+                  :disabled="savingLanguage"
                   :class="{ 'is-selected': locale === item.value }"
                 >
                   <span class="menu-txt">{{ item.label }}</span>
@@ -187,7 +207,11 @@
   import { useCommon } from '@/hooks/core/useCommon'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import FreesiaUserMenu from './widget/FreesiaUserMenu.vue'
-  import { fetchUpdateUserLanguage } from '@/api/auth'
+  import { saveAccountLanguage, saveAccountTimeZone } from '@/api/profile'
+  import { browserSessionId, captureSession, isSameSession } from '@/utils/http/browser-session'
+  import { HttpError, showError } from '@/utils/http/error'
+  import { ElMessage } from 'element-plus'
+  import { deviceTimeZone, formatDisplayTime, timeZoneOptions } from '@/utils/time'
 
   defineOptions({ name: 'FreesiaHeaderBar' })
 
@@ -196,6 +220,19 @@
 
   const router = useRouter()
   const { locale } = useI18n()
+  const { t: profileT } = useI18n({
+    useScope: 'local',
+    messages: {
+      zh: {
+        timeZone: { label: '显示时区', device: '跟随当前设备（{zone}）' },
+        preferenceFailed: '偏好未保存，请重试。'
+      },
+      en: {
+        timeZone: { label: 'Display time zone', device: 'Follow this device ({zone})' },
+        preferenceFailed: 'Preference was not saved. Please try again.'
+      }
+    }
+  })
   const { width } = useWindowSize()
 
   const settingStore = useSettingStore()
@@ -226,6 +263,53 @@
 
   const showNotice = ref(false)
   const notice = ref(null)
+  const savingTimeZone = ref(false)
+  const savingLanguage = ref(false)
+  let timeZoneRequest = 0
+  let languageRequest = 0
+  let mounted = true
+  watch(
+    browserSessionId,
+    () => {
+      timeZoneRequest++
+      languageRequest++
+      savingTimeZone.value = false
+      savingLanguage.value = false
+    },
+    { flush: 'sync' }
+  )
+  const deviceZone = deviceTimeZone()
+  const availableTimeZones = computed(() => timeZoneOptions(userStore.timeZone))
+  const timePreview = computed(() => {
+    // Read store state so an accepted change updates the example without remounting the page.
+    void userStore.timeZone
+    void userStore.language
+    return formatDisplayTime(new Date())
+  })
+  const changeTimeZone = async (value: string) => {
+    if (savingTimeZone.value) return
+    const session = captureSession()
+    if (!session) return
+    const zone = value || null
+    const request = ++timeZoneRequest
+    savingTimeZone.value = true
+    try {
+      const saved = await saveAccountTimeZone(zone)
+      if (!mounted || request !== timeZoneRequest || !isSameSession(session)) return
+      if (!saved) throw new Error(profileT('preferenceFailed'))
+      userStore.setTimeZone(zone)
+    } catch (error) {
+      if (mounted && request === timeZoneRequest && isSameSession(session)) {
+        reportPreferenceFailure(error)
+      }
+    } finally {
+      if (request === timeZoneRequest) savingTimeZone.value = false
+    }
+  }
+  const reportPreferenceFailure = (error: unknown) => {
+    if (error instanceof HttpError) showError(error)
+    else ElMessage.error(error instanceof Error ? error.message : profileT('preferenceFailed'))
+  }
 
   // 菜单类型判断
   const isLeftMenu = computed(() => menuType.value === MenuTypeEnum.LEFT)
@@ -241,6 +325,9 @@
   })
 
   onUnmounted(() => {
+    mounted = false
+    timeZoneRequest++
+    languageRequest++
     document.removeEventListener('click', bodyCloseNotice)
   })
 
@@ -290,17 +377,24 @@
    * @param {LanguageEnum} lang - 目标语言类型
    */
   const changeLanguage = async (lang: LanguageEnum): Promise<void> => {
-    if (locale.value === lang) return
-    if (userStore.isLogin) {
-      try {
-        await fetchUpdateUserLanguage(lang)
-      } catch {
-        return
+    if (locale.value === lang || savingLanguage.value) return
+    const session = captureSession()
+    if (!session) return
+    const request = ++languageRequest
+    savingLanguage.value = true
+    try {
+      const saved = await saveAccountLanguage(lang)
+      if (!mounted || request !== languageRequest || !isSameSession(session)) return
+      if (!saved) throw new Error(profileT('preferenceFailed'))
+      locale.value = lang
+      userStore.setLanguage(lang)
+    } catch (error) {
+      if (mounted && request === languageRequest && isSameSession(session)) {
+        reportPreferenceFailure(error)
       }
+    } finally {
+      if (request === languageRequest) savingLanguage.value = false
     }
-    locale.value = lang
-    userStore.setLanguage(lang)
-    reload(50)
   }
 
   /**

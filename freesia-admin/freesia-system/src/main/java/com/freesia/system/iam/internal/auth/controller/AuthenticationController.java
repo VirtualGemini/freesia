@@ -22,14 +22,86 @@ class AuthenticationController {
     private final ClientOrigins origins;
     private final ApplicationEventPublisher events;
     private final BrowserSessions browser;
+    private final com.freesia.system.iam.internal.auth.service.FactorLogin factors;
+    private final com.freesia.system.iam.internal.security.service.PersonalSecurity security;
+    private final com.freesia.system.iam.internal.security.service.SecurityProofs proofs;
+    private final com.freesia.system.iam.internal.verification.service.VerificationFailures failures;
     AuthenticationController(PasswordLogin login, Sessions sessions, ClientOrigins origins, ApplicationEventPublisher events,
-                             BrowserSessions browser) {
+                             BrowserSessions browser, com.freesia.system.iam.internal.auth.service.FactorLogin factors,
+                             com.freesia.system.iam.internal.security.service.PersonalSecurity security,
+                             com.freesia.system.iam.internal.security.service.SecurityProofs proofs,
+                             com.freesia.system.iam.internal.verification.service.VerificationFailures failures) {
+        this.factors=factors; this.security=security; this.proofs=proofs; this.failures=failures;
         this.login = login; this.sessions = sessions;
         this.origins = origins; this.events = events; this.browser = browser;
     }
     @PostMapping("/api/auth/login")
-    R<SessionCredentials.Access> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http, HttpServletResponse response) {
-        return R.ok(browser.install(login.login(request.userName(), request.password(), origins.from(http)), response));
+    R<Object> login(@Valid @RequestBody LoginRequest request, HttpServletRequest http, HttpServletResponse response) {
+        return R.ok(expose(login.login(request.userName(), request.password(), origins.from(http)), response));
+    }
+    private Object expose(com.freesia.system.iam.internal.auth.dto.LoginResult result, HttpServletResponse response) {
+        return result.challenge()!=null ? result.challenge() : browser.install(result.credentials(),response);
+    }
+    record Challenge(String challenge, String factor, String code) {
+        @Override public String toString() { return "ChallengeInput[redacted]"; }
+    }
+    record EmailLogin(String email, String code) {
+        @Override public String toString() { return "EmailLogin[redacted]"; }
+    }
+    record Lost(
+            @jakarta.validation.constraints.NotBlank(message="{iam.validation.username-required}")
+            @jakarta.validation.constraints.Size(max=50,message="{iam.validation.username-length}") String userName,
+            @jakarta.validation.constraints.NotBlank(message="{iam.validation.password-required}") String password,
+            String recoveryCode) {
+        @Override public String toString() { return "LostInput[redacted]"; }
+    }
+    @PostMapping("/api/auth/mfa/challenge/verify")
+    R<Object> verify(@RequestBody Challenge request, HttpServletRequest http, HttpServletResponse response) {
+        return R.ok(expose(factors.verify(request.challenge(),request.factor(),request.code(),origins.from(http)),response));
+    }
+    @PostMapping("/api/auth/mfa/challenge/send-code")
+    R<com.freesia.system.notification.api.MailResult> sendFactor(@RequestBody Challenge request, HttpServletRequest http) {
+        var origin=origins.from(http);
+        var proof=proofs.peek(request.challenge());
+        if (!"LOGIN".equals(proof.purpose())) throw new com.freesia.common.error.ApiException(
+                com.freesia.system.iam.internal.security.dto.SecurityError.PROOF_INVALID);
+        failures.check("login-mfa",proof.account().toString(),origin.clientIp());
+        return R.ok(security.sendLoginFactorCode(request.challenge(),
+                new com.freesia.system.notification.api.MailSource(null,origin.clientIp(),origin.traceId())));
+    }
+    @PostMapping("/api/auth/login-code/send")
+    R<Void> sendDirect(@RequestBody EmailLogin request, HttpServletRequest http) {
+        factors.sendDirect(request.email(),origins.from(http));
+        return R.ok();
+    }
+    @PostMapping("/api/auth/login-code/login")
+    R<Object> direct(@RequestBody EmailLogin request, HttpServletRequest http, HttpServletResponse response) {
+        return R.ok(expose(factors.direct(request.email(),request.code(),origins.from(http)),response));
+    }
+    @PostMapping("/api/auth/mfa/totp/lost/provision")
+    R<com.freesia.system.iam.internal.security.service.PersonalSecurity.ProvisionResult> lost(@Valid @RequestBody Lost request, HttpServletRequest http) {
+        return R.ok(login.lost(request.userName(),request.password(),request.recoveryCode(),origins.from(http)));
+    }
+    @PostMapping("/api/auth/mfa/totp/lost/confirm")
+    R<com.freesia.system.iam.internal.security.service.PersonalSecurity.RecoveryResult> lostConfirm(
+            @RequestBody com.freesia.system.iam.internal.security.dto.SecurityInputs.Confirm request, HttpServletRequest http) {
+        var origin=origins.from(http);
+        var proof=proofs.peek(request.proofTicket());
+        failures.check("login-mfa",proof.account().toString(),origin.clientIp());
+        try { return R.ok(security.finishLost(request,origin.traceId())); }
+        catch (com.freesia.common.error.ApiException invalid) {
+            if (invalid.errorCode()==com.freesia.system.iam.internal.security.dto.SecurityError.VERIFICATION_FAILED)
+                failures.failed("login-mfa",proof.account().toString(),origin.clientIp());
+            throw invalid;
+        }
+    }
+    @PostMapping("/api/auth/mfa/totp/lost/cancel")
+    R<Void> lostCancel(@RequestBody com.freesia.system.iam.internal.security.dto.SecurityInputs.Confirm request) {
+        var proof=proofs.peek(request.proofTicket());
+        if (!"LOST".equals(proof.purpose())) throw new com.freesia.common.error.ApiException(
+                com.freesia.system.iam.internal.security.dto.SecurityError.PROOF_INVALID);
+        proofs.cancel(proof.account(),request.proofTicket());
+        return R.ok();
     }
     @PostMapping("/api/auth/refresh")
     R<SessionCredentials.Access> refresh(HttpServletRequest http, HttpServletResponse response) {
@@ -38,7 +110,7 @@ class AuthenticationController {
     @GetMapping("/api/auth/access-config")
     R<Map<String,Object>> accessConfig() {
         return R.ok(Map.of("generalRegisterEnabled", false, "forgotPasswordEnabled", false,
-                "loginMethods", List.of("password"), "thirdPartyLoginChannels", List.of(), "thirdPartyRegisterChannels", List.of()));
+                "loginMethods", List.of("password", "email_code"), "thirdPartyLoginChannels", List.of(), "thirdPartyRegisterChannels", List.of()));
     }
     @PostMapping("/api/auth/logout")
     R<Void> logout(@RequestHeader(value = "Authorization", required = false) String token, HttpServletRequest http,
