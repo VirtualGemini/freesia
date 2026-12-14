@@ -15,26 +15,19 @@
     </div>
 
     <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
-      <!-- 缓存路由动画 -->
+      <!-- 共用一次先出后入，避免跨缓存类型切换时两个页面同时占位。 -->
       <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
         <KeepAlive :max="10" :exclude="keepAliveExclude">
           <component
+            v-if="route.meta.keepAlive"
             class="freesia-page-view"
             :is="Component"
             :key="route.meta.isIframe ? `iframe:${route.path}` : route.path"
-            v-if="route.meta.keepAlive"
           />
+          <UncachedPage v-else :key="route.path">
+            <component class="freesia-page-view" :is="Component" />
+          </UncachedPage>
         </KeepAlive>
-      </Transition>
-
-      <!-- 非缓存路由动画 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
-        <component
-          class="freesia-page-view"
-          :is="Component"
-          :key="route.path"
-          v-if="!route.meta.keepAlive"
-        />
       </Transition>
     </RouterView>
 
@@ -48,13 +41,16 @@
   </div>
 </template>
 <script setup lang="ts">
-  import type { CSSProperties } from 'vue'
+  import type { CSSProperties, FunctionalComponent } from 'vue'
   import { useRoute } from 'vue-router'
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
   import { useSettingStore } from '@/store/modules/setting'
   import { useWorktabStore } from '@/store/modules/worktab'
 
   defineOptions({ name: 'FreesiaPageContent' })
+
+  // KeepAlive 跳过函数式组件，非缓存页面仍随路由卸载，无需额外的 DOM 容器。
+  const UncachedPage: FunctionalComponent = (_, { slots }) => slots.default?.()[0]
 
   const route = useRoute()
   const { containerMinHeight } = useAutoLayoutHeight()

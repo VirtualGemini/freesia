@@ -45,6 +45,15 @@ pnpm build
 
 ### 导航刷新回归
 
+在存储配置、邮箱配置、邮件模板和邮件记录之间相互切换，再进入文件管理、账号管理和组织管理。过渡过程中应只有一页占据布局。菜单动画应跟随全局设置，邮件模板编辑器的内部滑动不影响菜单。查询较慢时离开页面，在请求结束前切回，旧请求的结果不应清空新列表。仅在查询结束且没有记录时显示空状态。
+
+在 `freesia-web` 下执行以下组件测试前，将 `MAIL_TEMPLATE_JSDOM` 设为单独安装的 `jsdom` 包目录的绝对路径（已使用 26.1.0 验证）。测试使用模拟 DOM，滚动条与动画的实际显示效果需在浏览器中另行核对。
+
+```sh
+pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/views/config/mail-template/__tests__/editor.test.mjs
+```
+
 使用生产构建，在同一浏览器会话内操作专用测试菜单，并保留测试数据：
 
 1. 打开已启用缓存的 iframe 菜单，通过应用内“菜单管理”Tab 返回，将外链 A 改为 B 后再次打开，确认 iframe 实际加载 B。

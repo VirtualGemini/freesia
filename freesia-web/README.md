@@ -45,6 +45,15 @@ Build output is written to `dist/`. Use `pnpm serve` to preview it locally.
 
 ### Navigation refresh regression
 
+Switch between Storage Configuration, Mail Accounts, Mail Templates and Mail Records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should appear only after a completed query returns no rows.
+
+To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.
+
+```sh
+pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/views/config/mail-template/__tests__/editor.test.mjs
+```
+
 Check a production build in one browser session, using dedicated menus and retaining the test data:
 
 1. Open a cached iframe menu, return through the app's Menu Management tab, change its link from A to B and reopen it. Verify the iframe loads B.

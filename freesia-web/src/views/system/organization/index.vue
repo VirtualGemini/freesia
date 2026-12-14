@@ -16,6 +16,7 @@
 
       <ElTable
         v-loading="loading"
+        :empty-text="loading ? '' : undefined"
         :data="organizations"
         row-key="id"
         height="calc(100vh - 292px)"
@@ -144,7 +145,7 @@
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = ref<Organization[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const visible = ref(false)
   const editing = ref<string>()

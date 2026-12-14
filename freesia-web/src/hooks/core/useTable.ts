@@ -335,9 +335,9 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
       const response = await apiFn(requestParams)
 
-      // 检查请求是否被取消
+      // 切回缓存页时可能已有新请求，旧响应不能修改当前列表或加载状态。
       if (currentController.signal.aborted) {
-        throw new Error('请求已取消')
+        return { records: [], total: 0, current: 1, size: 10 }
       }
 
       // 使用响应适配器转换为标准格式
@@ -382,9 +382,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
       return standardResponse
     } catch (err) {
-      if (err instanceof Error && err.message === '请求已取消') {
-        // 请求被取消，回到 idle 状态
-        loadingState.value = 'idle'
+      if (currentController.signal.aborted) {
         return { records: [], total: 0, current: 1, size: 10 }
       }
 
@@ -396,6 +394,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     } finally {
       // 只有当前控制器是活跃的才清空
       if (abortController === currentController) {
+        if (currentController.signal.aborted) loadingState.value = 'idle'
         abortController = null
       }
     }
