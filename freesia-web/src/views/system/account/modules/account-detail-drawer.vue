@@ -14,7 +14,7 @@
         <section class="detail-hero">
           <div class="hero-identity">
             <div class="hero-media">
-              <AccountAvatar
+              <FreesiaAccountAvatar
                 class="hero-avatar"
                 :path="detail.header.avatar"
                 :label="detail.header.nickname || detail.header.username"
@@ -201,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-  import AccountAvatar from '@/components/core/media/AccountAvatar.vue'
+  import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'

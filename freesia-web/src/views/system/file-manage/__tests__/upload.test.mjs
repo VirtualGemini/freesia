@@ -6,11 +6,22 @@ import { compileFunction } from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
-const win = new JSDOM('').window
-for (const key of ['window', 'document', 'Node', 'Element', 'SVGElement', 'HTMLElement']) {
+const win = new JSDOM('', { pretendToBeVisual: true }).window
+for (const key of [
+  'window',
+  'document',
+  'Node',
+  'Element',
+  'SVGElement',
+  'HTMLElement',
+  'File',
+  'requestAnimationFrame',
+  'cancelAnimationFrame'
+]) {
   Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
 }
 const vue = require('vue')
+const { ElIcon, ElUpload } = require('element-plus')
 const { createApp, h, nextTick } = vue
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')
@@ -32,9 +43,10 @@ class HttpError extends Error {
 }
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
-// Mount the file page with upload permission only. Substitute the picker and remote services.
-async function open(t, replies, putStatus = 200) {
+// Use the real single-file picker so that replacing a selection exercises its limit handling.
+async function open(t, replies, { putStatus = 200, direct = true } = {}) {
   const calls = [],
+    sent = [],
     messages = [],
     logs = []
   const noop = () => {}
@@ -50,16 +62,15 @@ async function open(t, replies, putStatus = 200) {
     'element-plus': {
       ElMessage: { success: (s) => messages.push(s), error: (s) => messages.push(s) },
       ElButton: ({ disabled }, { slots }) => h('button', { disabled }, slots.default()),
-      ElUpload: {
-        props: ['onChange'],
-        setup(props, { expose }) {
-          expose({ clearFiles: noop })
-          return () =>
-            h('input', { onChange: () => props.onChange({ raw: new win.File(['x'], 'x.txt') }) })
-        }
-      }
+      ElIcon,
+      ElUpload
     },
+    '@element-plus/icons-vue': { Upload: noop },
     '@/api/file': {
+      async fetchFileUpload(file) {
+        sent.push(file.name)
+        return replies.shift()
+      },
       directUploadAvailable: async () => true,
       async requestDirectUpload() {
         calls.push('apply')
@@ -75,6 +86,7 @@ async function open(t, replies, putStatus = 200) {
   }
   const fetch = async (_, options) => {
     calls.push(options.method)
+    sent.push(options.body.name)
     return { status: putStatus, ok: putStatus === 200 }
   }
   const exports = {}
@@ -118,13 +130,21 @@ async function open(t, replies, putStatus = 200) {
   app.mount(root)
   root.querySelector('button').click()
   await flush()
-  root.querySelector('aside button').click()
-  const select = () => root.querySelector('input').dispatchEvent(new win.Event('change'))
+  if (direct) root.querySelector('aside button').click()
+  const select = (name = 'x.txt') => {
+    const input = root.querySelector('input[type=file]')
+    Object.defineProperty(input, 'files', {
+      configurable: true,
+      value: [new win.File(['x'], name)]
+    })
+    input.dispatchEvent(new win.Event('change'))
+  }
   select()
   await nextTick()
-  const submit = () => root.querySelector('aside button:last-child')
+  const submit = () => root.querySelector('aside > button:last-child')
   return {
     calls,
+    sent,
     messages,
     logs,
     select,
@@ -138,6 +158,19 @@ async function open(t, replies, putStatus = 200) {
 
 const unknown = '暂时无法确认是否上传成功，请重试。'
 const success = { id: 'registered' }
+test('a regular upload needs a file ID before it reports success and closes the dialog', async (t) => {
+  const page = await open(t, [null, { id: '  ' }, { id: true }, success], { direct: false })
+  for (let i = 1; i <= 3; i++) {
+    await page.click()
+    assert.deepEqual(page.messages, Array(i).fill(zh.httpMsg.saveUnknown))
+    assert.equal(page.submit().textContent, '上传')
+    assert.equal(page.sent.length, i)
+  }
+  await page.click()
+  assert.equal(page.messages.at(-1), '上传成功')
+  assert.equal(page.submit(), null)
+})
+
 test('unconfirmed completion waits for the user and retries the same ticket without another PUT', async (t) => {
   const page = await open(t, [
     new HttpError(503, 13008),
@@ -198,7 +231,7 @@ test('pending completion keeps Upload disabled until the server replies', async 
 })
 
 test('a storage PUT rejection is not a user permission denial', async (t) => {
-  const page = await open(t, [], 403)
+  const page = await open(t, [], { putStatus: 403 })
   await page.click()
   assert.deepEqual(page.messages, ['上传失败'])
   assert.equal(page.submit().textContent, '上传')
@@ -209,9 +242,10 @@ test('selecting another file cancels the old retry', async (t) => {
   const page = await open(t, [new HttpError(503, 503), success])
   await page.click()
   assert.equal(page.submit().textContent, '重试')
-  page.select()
+  page.select('other.txt')
   await nextTick()
   assert.equal(page.submit().textContent, '上传')
   await page.click()
   assert.deepEqual(page.calls, ['apply', 'PUT', 'id1', 'apply', 'PUT', 'id4'])
+  assert.deepEqual(page.sent, ['x.txt', 'other.txt'])
 })

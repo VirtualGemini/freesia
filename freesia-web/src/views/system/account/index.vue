@@ -101,7 +101,7 @@
   import AccountDetailDrawer from './modules/account-detail-drawer.vue'
   import AccountEditDrawer from './modules/account-edit-drawer.vue'
   import AccountLifecycleDialog from './modules/account-lifecycle-dialog.vue'
-  import AccountAvatar from '@/components/core/media/AccountAvatar.vue'
+  import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { ElTag } from 'element-plus'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
@@ -202,7 +202,7 @@
           minWidth: 400,
           formatter: (row: AccountListItem) =>
             h('div', { class: 'user flex-c' }, [
-              h(AccountAvatar, {
+              h(FreesiaAccountAvatar, {
                 class: 'size-9.5 rounded-md',
                 path: row.avatar,
                 label: row.nickname || row.username

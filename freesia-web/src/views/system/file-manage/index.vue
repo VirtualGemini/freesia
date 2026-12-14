@@ -162,6 +162,7 @@
         action="#"
         :auto-upload="false"
         :on-change="handleFileChange"
+        :on-exceed="replaceUploadFile"
         :on-remove="clearSelection"
         :disabled="uploadLoading"
         :limit="1"
@@ -690,6 +691,16 @@
     currentFile.value = uploadFile.raw ?? null
   }
 
+  function replaceUploadFile(files: File[]) {
+    if (uploadLoading.value || files.length !== 1) return
+    uploadRef.value?.clearFiles()
+    uploadRef.value?.handleStart(files[0] as import('element-plus').UploadRawFile)
+  }
+
+  function hasFileId(record: FileRecord | null) {
+    return typeof record?.id === 'string' && record.id.trim().length > 0
+  }
+
   async function sendDirect(file: File, version: number) {
     // PUT expiry does not invalidate a completed registration whose response was lost.
     // Only the server can tell whether this ticket still needs a new upload.
@@ -723,7 +734,7 @@
     logger.debug('uploadFinish')
     const record = await completeDirectUpload(pending.value)
     if (version !== uploadVersion) return false
-    if (!record?.id) {
+    if (!hasFileId(record)) {
       reportCompletionFailure()
       return false
     }
@@ -765,7 +776,15 @@
     try {
       if (direct.value) {
         if (!(await sendDirect(file, version))) return
-      } else await fetchFileUpload(file)
+      } else {
+        const record = await fetchFileUpload(file)
+        if (version !== uploadVersion) return
+        if (!hasFileId(record)) {
+          logger.error('invalidResponse')
+          ElMessage.error(t('httpMsg.saveUnknown'))
+          return
+        }
+      }
       if (version !== uploadVersion) return
       ElMessage.success(t('pages.system.fileManage.messages.uploadSuccess'))
       handleUploadDialogClose()

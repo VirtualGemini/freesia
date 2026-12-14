@@ -4,7 +4,7 @@
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
-  import AccountAvatar from '@/components/core/media/AccountAvatar.vue'
+  import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import AvatarEditor from '../AvatarEditor.vue'
   import { savePersonalProfile } from '@/api/profile'
   import { captureSession, isSameSession } from '@/utils/http/browser-session'
@@ -297,7 +297,7 @@
           <h2 class="mb-3 text-base font-medium leading-6 text-g-900">
             {{ t('pages.system.accountCenter.profile.avatar.title') }}
           </h2>
-          <AccountAvatar
+          <FreesiaAccountAvatar
             class="profile-avatar size-50 rounded-full text-6xl"
             :path="detail.avatar"
             :label="detail.nickname || detail.userName"

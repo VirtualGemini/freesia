@@ -3,8 +3,9 @@
   import { ElMessage } from 'element-plus'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { avatarAvailable, saveAvatar } from '@/api/profile'
+  import { avatarAvailable, isAvatarPath, saveAvatar } from '@/api/profile'
   import { captureSession, isSameSession } from '@/utils/http/browser-session'
+  import { logger } from '@/utils/sys/logger'
   import FreesiaCutterImg from '@/components/core/media/freesia-cutter-img/index.vue'
 
   const emit = defineEmits<{ saved: [path: string] }>()
@@ -43,6 +44,11 @@
     try {
       const path = await saveAvatar(image)
       if (!mounted || !isSameSession(owner)) return
+      if (!isAvatarPath(path)) {
+        logger.error('invalidAvatarPath')
+        ElMessage.error(t('httpMsg.saveUnknown'))
+        return
+      }
       pending.value = undefined
       emit('saved', path)
       visible.value = false
@@ -72,7 +78,7 @@
     @closed="pending = undefined"
   >
     <FreesiaCutterImg
-      class="avatar-cutter"
+      class="freesia-avatar-cutter"
       :box-width="box"
       :box-height="box"
       :cut-width="200"
@@ -95,7 +101,7 @@
 </template>
 
 <style scoped lang="scss">
-  .avatar-cutter {
+  .freesia-avatar-cutter {
     :deep(.dockMain) {
       top: calc(100% + 8px);
       bottom: auto;
