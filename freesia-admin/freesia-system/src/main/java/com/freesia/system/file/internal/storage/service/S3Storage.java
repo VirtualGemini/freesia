@@ -4,6 +4,7 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.storage.dto.Location;
+import com.freesia.system.file.internal.storage.dto.SignedLink;
 import com.freesia.system.file.internal.storage.dto.StoredObject;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.auth.credentials.*;
@@ -18,7 +19,6 @@ import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import org.springframework.http.ContentDisposition;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 
 import java.io.*;
 import java.net.ConnectException;
@@ -48,7 +48,7 @@ public final class S3Storage implements Storage {
     }
     private static String key(StoredObject object) { return prefix(object) + object.id(); }
     private static String pendingKey(StoredObject object) { return prefix(object) + STAGING + "/" + object.id(); }
-    public void removeExpired(StoredObject object) {
+    void removeExpired(StoredObject object) {
         try (var s3 = client(object.location())) {
             s3.deleteObject(b -> b.bucket(object.location().target().bucket()).key(pendingKey(object)));
         } catch (RuntimeException failure) { throw FileError.CLEANUP.error(); }
@@ -149,31 +149,28 @@ public final class S3Storage implements Storage {
         } catch (RuntimeException failure) { throw new IOException("S3 removal failed"); }
     }
 
-    public record Link(String url, Instant expiresAt) {
-        @Override public String toString() { return "Link[redacted]"; }
-    }
     private S3Presigner signer(Location location) {
         return S3Presigner.builder().endpointOverride(URI.create(location.target().endpoint()))
                 .credentialsProvider(provider(location)).region(Region.of(location.target().region()))
                 .serviceConfiguration(configuration(location)).build();
     }
-    public Link signDownload(StoredObject object, String name, Duration duration) {
+    public SignedLink signDownload(StoredObject object, String name, Duration duration) {
         String disposition = ContentDisposition.attachment().filename(name, StandardCharsets.UTF_8).build().toString();
         try (var signer = signer(object.location())) {
             var signed = signer.presignGetObject(p -> p.signatureDuration(duration).getObjectRequest(b -> b
                     .bucket(object.location().target().bucket()).key(key(object)).responseContentDisposition(disposition)
                     .responseCacheControl("private, no-store").responseContentType("application/octet-stream")));
-            return new Link(signed.url().toString(), signed.expiration());
+            return new SignedLink(signed.url().toString(), signed.expiration());
         } catch (ApiException error) {
             if (error.errorCode() == FileError.SECRET) throw FileError.DOWNLOAD_SECRET.error();
             throw error;
         } catch (RuntimeException failure) { throw FileError.READ.error(); }
     }
-    public Link signUpload(StoredObject stage, long size, Duration duration) {
+    public SignedLink signUpload(StoredObject stage, long size, Duration duration) {
         try (var signer = signer(stage.location())) {
             var signed = signer.presignPutObject(p -> p.signatureDuration(duration).putObjectRequest(b -> b
                     .bucket(stage.location().target().bucket()).key(pendingKey(stage)).ifNoneMatch("*").contentLength(size)));
-            return new Link(signed.url().toString(), signed.expiration());
+            return new SignedLink(signed.url().toString(), signed.expiration());
         } catch (ApiException error) { throw FileError.uploadFailure(error); }
         catch (RuntimeException failure) { throw FileError.WRITE.error(); }
     }

@@ -26,7 +26,7 @@ public final class ObjectsOnStorage {
         this.clients = clients.stream().collect(Collectors.toUnmodifiableMap(Storage::type, Function.identity()));
         this.queries = queries; this.writes = writes;
     }
-    public Set<Integer> types() { return clients.keySet(); }
+    Set<Integer> types() { return clients.keySet(); }
     public Storage client(int storage) {
         var client = clients.get(storage);
         if (client == null) throw FileError.INVALID.error();

@@ -5,10 +5,13 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.file.api.FileAuthority;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.management.service.FileActions;
+import com.freesia.system.file.internal.metadata.dto.DirectUploadRequest;
+import com.freesia.system.file.internal.metadata.dto.DirectUploadTicket;
 import com.freesia.system.file.internal.metadata.dto.FileView;
 import com.freesia.system.file.internal.metadata.mapper.FileWrites;
 import com.freesia.system.file.internal.metadata.query.FileQueries;
 import com.freesia.system.file.internal.storage.dto.Location;
+import com.freesia.system.file.internal.storage.dto.SignedLink;
 import com.freesia.system.file.internal.storage.dto.StoredObject;
 import com.freesia.system.file.internal.storage.query.StorageQueries;
 import com.freesia.system.file.internal.storage.service.ObjectsOnStorage;
@@ -46,10 +49,7 @@ public final class DirectTransfers {
         if (seconds < 1 || seconds > 604800) throw new IllegalArgumentException("Invalid storage signature duration");
         this.ttl = Duration.ofSeconds(seconds);
     }
-    public record Request(String name, long size) {}
-    public record Ticket(UUID id, String url, Instant expiresAt) {
-        @Override public String toString() { return "Ticket[redacted]"; }
-    }
+
     public boolean available(String token) {
         UUID actor = actions.actor(token);
         return actions.inspect(() -> {
@@ -57,7 +57,7 @@ public final class DirectTransfers {
             return limit > 0 && storage.current().filter(l -> l.storage() == 20).isPresent();
         });
     }
-    public S3Storage.Link download(String token, UUID id) {
+    public SignedLink download(String token, UUID id) {
         UUID actor = actions.actor(token);
         return actions.change(actor, DOWNLOAD, id, () -> {
             var entry = files.get(id, authority.require(actor, DOWNLOAD));
@@ -65,7 +65,7 @@ public final class DirectTransfers {
             return s3.signDownload(entry.object(), entry.file().name(), ttl);
         });
     }
-    public Ticket apply(String token, Request input) {
+    public DirectUploadTicket apply(String token, DirectUploadRequest input) {
         UUID actor = actions.actor(token);
         UUID id = storage.allocate();
         return actions.change(actor, "file:direct:apply", id, () -> {
@@ -81,7 +81,7 @@ public final class DirectTransfers {
             }
             // Keep this temporary key reserved until its signed PUT expires, including after a successful copy.
             objects.transition(id, "WRITING", "CLEANUP");
-            return new Ticket(id, link.url(), link.expiresAt());
+            return new DirectUploadTicket(id, link.url(), link.expiresAt());
         });
     }
     private void requireCurrent(FileQueries.Pending request) {
