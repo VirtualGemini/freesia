@@ -95,17 +95,17 @@ function isFormValidationError(value: unknown): boolean {
 /**
  * Vue 运行时错误处理
  */
-export function vueErrorHandler(err: unknown, instance: any, info: string) {
+export function vueErrorHandler(err: unknown, _instance: unknown, info: string) {
   // 已被 HTTP 层提示并按级别记录，视为已处理，避免二次红报
   if (isHttpError(err)) {
-    logger.warn('[VueError] 已处理的请求错误，忽略：', err.message)
+    logger.warn('vueHandled', err.code)
     return
   }
   // 表单校验失败属正常交互分支，不计为错误
   if (isFormValidationError(err)) {
     return
   }
-  logger.error('[VueError]', err, info, instance)
+  logger.error('vueError', err, info)
   // 这里可以上报到服务端，比如：
   // reportError({ type: 'vue', err, info })
 }
@@ -124,7 +124,13 @@ export function scriptErrorHandler(
     return true
   }
 
-  logger.error('[ScriptError]', { message, source, lineno, colno, error })
+  logger.error('scriptError', {
+    message,
+    source: source?.split(/[?#]/, 1)[0],
+    lineno,
+    colno,
+    error
+  })
   // reportError({ type: 'script', message, source, lineno, colno, error })
   return true // 阻止默认控制台报错，可根据需求改
 }
@@ -138,7 +144,7 @@ export function registerPromiseErrorHandler() {
     // 已处理的请求错误：HTTP 层已提示并记录，阻止浏览器默认的 "Uncaught (in promise)" 并忽略
     if (isHttpError(reason)) {
       event.preventDefault()
-      logger.warn('[PromiseError] 已处理的请求错误，忽略：', reason.message)
+      logger.warn('promiseHandled', reason.code)
       return
     }
     // 表单校验失败属正常交互分支，不计为错误
@@ -146,7 +152,7 @@ export function registerPromiseErrorHandler() {
       event.preventDefault()
       return
     }
-    logger.error('[PromiseError]', reason)
+    logger.error('promiseError', reason)
     // reportError({ type: 'promise', reason: event.reason })
   })
 }
@@ -163,12 +169,13 @@ export function registerResourceErrorHandler() {
         target &&
         (target.tagName === 'IMG' || target.tagName === 'SCRIPT' || target.tagName === 'LINK')
       ) {
-        logger.error('[ResourceError]', {
+        logger.error('resourceError', {
           tagName: target.tagName,
-          src:
+          src: (
             (target as HTMLImageElement).src ||
             (target as HTMLScriptElement).src ||
             (target as HTMLLinkElement).href
+          )?.split(/[?#]/, 1)[0]
         })
         // reportError({ type: 'resource', target })
       }

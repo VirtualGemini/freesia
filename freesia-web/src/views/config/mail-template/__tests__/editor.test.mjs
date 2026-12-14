@@ -43,6 +43,7 @@ const identity = reactive({ account: 'test', session: 'tab', pending: false })
 const owner = () => ({ ...identity })
 const mockApi = {}
 const external = {
+  '@/utils/sys/logger': { logger: { error() {} } },
   'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
   'element-plus': {
     ...require('element-plus'),
@@ -437,11 +438,17 @@ test('copy: invalid source and a failed create retain input across remount; conf
     await flush()
   }
   try {
+    const before = messages.length
     await edit('<form>not a template</form>')
     click(editor.root, '.save')
     await flush()
     assert.equal(calls.length, 0)
     assert.equal(source().value, '<form>not a template</form>')
+    assert.equal(messages.length, before)
+    assert.equal(
+      editor.root.querySelector('[role=alert]')?.textContent.trim(),
+      'pages.config.mailTemplate.validation.markup'
+    )
     const html =
       '<main style="width:73%"><img src="/original-img" width="71" height="28"><p>Body</p></main>'
     await edit(html)
@@ -849,5 +856,39 @@ test('list property edits preserve visible numbering and styles through the save
     assert.match(editor.root.textContent, /validation\.layout/)
   } finally {
     editor.close()
+  }
+})
+
+test('a draft storage failure does not report on every keystroke or turn a saved template into a failure', () => {
+  const storage = win.Storage.prototype
+  const write = storage.setItem
+  let drafts
+  const page = mount(
+    {
+      setup() {
+        drafts = external['./use-tab-drafts'].useTabDrafts()
+        return () => h('div')
+      }
+    },
+    {}
+  )
+  const before = messages.length
+  try {
+    const fail = () => {
+      throw new Error('internal storage error')
+    }
+    storage.setItem = fail
+    for (let i = 0; i < 4; i++) drafts.write('editor', 'one', { subject: 'sample' })
+    assert.deepEqual(messages.slice(before), ['pages.config.mailTemplate.validation.draft'])
+    storage.setItem = write
+    drafts.write('editor', 'one', { subject: 'saved' })
+    assert.equal(drafts.read('editor', 'one').subject, 'saved')
+    storage.setItem = fail
+    drafts.write('editor', 'one', { subject: 'second failure' })
+    assert.equal(messages.length, before + 2)
+    assert.equal(drafts.read('editor', 'one').subject, 'saved')
+  } finally {
+    storage.setItem = write
+    page.close()
   }
 })

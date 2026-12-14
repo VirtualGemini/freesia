@@ -16,7 +16,11 @@
           label('purpose', record.purpose)
         }}</ElDescriptionsItem>
         <ElDescriptionsItem :label="t('mail.record.language')">{{
-          record.language
+          record.language === 'zh'
+            ? t('mail.record.chinese')
+            : record.language === 'en'
+              ? t('mail.record.english')
+              : t('common.status.unknown')
         }}</ElDescriptionsItem>
         <ElDescriptionsItem :label="t('mail.record.createdAt')">{{
           time(record.createdAt)

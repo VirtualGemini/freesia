@@ -137,7 +137,7 @@
         await router.push(item.path)
       }
     } catch (error) {
-      logger.error('导航失败:', error)
+      logger.error('breadcrumb', error)
     }
   }
 </script>

@@ -72,7 +72,7 @@ export class IframeRouteManager {
         this.iframeRoutes = JSON.parse(data)
       }
     } catch (error) {
-      logger.error('[IframeRouteManager] 加载 iframe 路由失败:', error)
+      logger.error('routeFrame', error)
       this.iframeRoutes = []
     }
   }

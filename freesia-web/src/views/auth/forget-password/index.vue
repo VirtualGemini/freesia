@@ -166,7 +166,7 @@
       startCountdown()
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[ForgetPassword] 发送验证码异常:', error)
+        logger.error('resetCode', error)
       }
     } finally {
       sendingCode.value = false
@@ -196,7 +196,7 @@
       toLogin()
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[ForgetPassword] 重置密码异常:', error)
+        logger.error('resetPassword', error)
       }
     } finally {
       loading.value = false

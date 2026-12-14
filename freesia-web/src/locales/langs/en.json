@@ -1,24 +1,32 @@
 {
   "httpMsg": {
-    "sessionChanged": "The browser session changed. This operation was not replayed. Please review and try again.",
-    "sessionLogoutPending": "Sign-out is in progress. Please wait or retry sign-out.",
-    "sessionCoordinationUnavailable": "Secure browser session coordination is unavailable. Use a browser with Web Locks over HTTPS (localhost is supported for development).",
-    "sessionSameOriginRequired": "Browser authentication requires a same-origin /api proxy.",
-    "sessionResponseUnknown": "The session response could not be confirmed. No request was retried. Please sign in or explicitly retry recovery.",
-    "sessionLoginUncertain": "The previous sign-in could not be confirmed. Please sign in again or retry sign-out.",
-    "unauthorized": "Unauthorized access, please login again",
-    "forbidden": "Access to this resource is forbidden",
-    "notFound": "The requested resource does not exist",
-    "methodNotAllowed": "Request method not allowed",
-    "requestTimeout": "Request timeout, please try again later",
-    "internalServerError": "Internal server error, please try again later",
-    "badGateway": "Bad gateway error, please try again later",
-    "serviceUnavailable": "Service temporarily unavailable, please try again later",
-    "gatewayTimeout": "Gateway timeout, please try again later",
+    "unauthorized": "Please sign in again.",
+    "forbidden": "Insufficient permissions. Please contact your administrator.",
+    "notFound": "This content could not be found. Refresh the list.",
+    "methodNotAllowed": "This action is unavailable. Please contact your administrator.",
+    "requestTimeout": "Could not load the page. Check your connection and try again.",
+    "internalServerError": "The service is unavailable. Please try again later.",
+    "badGateway": "The service is unavailable. Please try again later.",
+    "serviceUnavailable": "The service is unavailable. Please try again later.",
+    "gatewayTimeout": "Could not load the page. Check your connection and try again.",
     "requestCancelled": "Request cancelled",
-    "networkError": "Network connection error, please check your connection",
-    "requestFailed": "Request failed",
-    "requestConfigError": "Request configuration error"
+    "networkError": "Could not load the page. Check your connection and try again.",
+    "requestFailed": "Something went wrong. Please try again later.",
+    "requestConfigError": "This action is unavailable. Please contact your administrator.",
+    "contactAdmin": "This action is unavailable. Please contact your administrator.",
+    "refreshPage": "Refresh the page and try again.",
+    "signInAgain": "Please sign in again and try again.",
+    "pleaseWait": "Please wait a moment and try again.",
+    "pageUnavailable": "This page is unavailable. Please contact your administrator.",
+    "checkInput": "Please check the information you entered.",
+    "tooFrequent": "Please wait a moment before trying again.",
+    "loginBusy": "Sign-in is temporarily unavailable. Please try again later.",
+    "saveUnknown": "We couldn’t confirm the save. Check the latest details before trying again.",
+    "deleteUnknown": "We couldn’t confirm the deletion. Check the list first.",
+    "actionUnknown": "We couldn’t confirm the result. Check the latest details first.",
+    "codeUnknown": "We couldn’t confirm whether the code was sent. Check your inbox first.",
+    "conflict": "This action could not be completed. Refresh the page and try again.",
+    "tooLarge": "The submitted content is too large. Reduce its size and try again."
   },
   "topBar": {
     "search": {
@@ -39,6 +47,13 @@
     }
   },
   "common": {
+    "exportSuccess": "Exported {count} rows.",
+    "exportFailed": "Could not export the file. Try again later.",
+    "exportEmpty": "No data to export.",
+    "exportMaxRows": "Export up to {count} rows at a time. Select fewer rows and try again.",
+    "imageUploaded": "Image uploaded.",
+    "imageUploadFailed": "Image upload failed.",
+    "storageReadFailed": "Could not load settings saved in this browser. Please sign in again.",
     "tips": "Prompt",
     "cancel": "Cancel",
     "previous": "Previous",
@@ -73,7 +88,11 @@
       "no": "No",
       "builtin": "Built-in",
       "custom": "Custom"
-    }
+    },
+    "updated": "Updated to version {version}.",
+    "updateTitle": "System update",
+    "colorInvalid": "Choose a valid color.",
+    "colorApplyFailed": "Could not apply the selected color."
   },
   "search": {
     "placeholder": "Search page",
@@ -141,7 +160,7 @@
     "actions": {
       "resetConfig": "Reset Config",
       "copyConfig": "Copy Config",
-      "copySuccess": "Configuration copied to clipboard, paste it into src/config/setting.ts file",
+      "copySuccess": "Settings copied.",
       "copyFailed": "Copy failed, please try again",
       "resetFailed": "Reset failed, please refresh the page and try again"
     }
@@ -226,7 +245,9 @@
     "success": {
       "title": "Login successful",
       "message": "Welcome back"
-    }
+    },
+    "sixDigits": "Enter the six-digit code.",
+    "authenticatorDigits": "Enter the six digits shown in your authenticator app."
   },
   "forgetPassword": {
     "title": "Forgot password?",
@@ -287,7 +308,7 @@
   },
   "exceptionPage": {
     "403": "Sorry, you do not have permission to access this page",
-    "404": "Sorry, the page you are trying to access does not exist",
+    "404": "Page not found.",
     "500": "Sorry, there was an error on the server",
     "gohome": "Go Home"
   },
@@ -363,7 +384,8 @@
           "activeStatus": "Active Status",
           "createTime": "Created At",
           "updateTime": "Edited At",
-          "operation": "Operation"
+          "operation": "Operation",
+          "organization": "Organization"
         },
         "detailCard": {
           "title": "Account Details",
@@ -459,15 +481,15 @@
           "security": {
             "password": {
               "title": "Login Password",
-              "desc": "Set a new login password. Saving replaces the current password immediately and signs this account out on every device.",
-              "placeholder": "Enter a nonblank new password",
+              "desc": "Resetting the password immediately replaces the old one and signs this account out on all devices.",
+              "placeholder": "Enter a new password",
               "action": "Reset Password",
-              "failed": "The reset outcome could not be confirmed. Your input is retained. Check whether the new password works before explicitly retrying; a lost response does not mean rollback."
+              "failed": "We could not confirm the password reset. Check with the account owner before trying again."
             },
             "email": {
               "title": "Security Email",
-              "desc": "Verified security email. Only its owner can replace it after verification; administrators cannot edit it.",
-              "placeholder": "Enter security email; leave empty and save to clear",
+              "desc": "Only the account owner can change the security email.",
+              "placeholder": "No security email linked.",
               "save": "Save",
               "clear": "Clear",
               "clearConfirm": "Clearing the security email will also disable email MFA. Continue?",
@@ -475,17 +497,17 @@
             },
             "emailMfa": {
               "title": "Email MFA",
-              "desc": "Email MFA and TOTP can both be enabled; password login requires either enabled factor. Administrators can only disable it, not enable it on the owner's behalf."
+              "desc": "Email and authenticator verification can both be on. Either one works after you enter your password. Administrators can only turn email verification off."
             },
             "totp": {
               "title": "TOTP MFA",
-              "desc": "An admin can only turn off this account's TOTP; it cannot be enabled on the user's behalf.",
+              "desc": "Administrators can turn the authenticator off. Only the account owner can turn it back on.",
               "disableConfirm": "Disable TOTP MFA for this account?",
               "disableConfirmTitle": "Disable TOTP MFA"
             },
             "loginMethods": {
               "title": "Login Methods",
-              "desc": "Shows this account's available login methods. The owner qualifies for email-code login by verifying the security email in Account Center."
+              "desc": "To sign in with an email code, the account owner needs to verify their security email in Account Center."
             }
           },
           "thirdParty": {
@@ -506,8 +528,9 @@
             "loginMethodsUpdated": "Login methods updated",
             "channelUpdated": "Channel status updated",
             "unbound": "Unbound",
-            "permissionDenied": "You do not have permission to save these changes. Refresh and try again.",
-            "passwordRequired": "Enter a nonblank password"
+            "passwordRequired": "Enter a new password",
+            "passwordBlank": "Your password can’t consist only of spaces.",
+            "roleDenied": "You can’t change roles. Undo that change before saving."
           },
           "notConnected": "This capability is not connected and cannot be changed yet."
         },
@@ -528,7 +551,7 @@
           },
           "validation": {
             "usernameRequired": "Please enter account",
-            "usernameLength": "Length must be between 2 and 50 characters",
+            "usernameLength": "The username must contain 3 to 50 characters.",
             "passwordRequired": "Please enter password",
             "passwordLength": "Password length must be between 6 and 32 characters",
             "remarkLength": "Remark cannot exceed 255 characters",
@@ -546,7 +569,7 @@
           "noRoles": "No roles"
         },
         "messages": {
-          "missingAccountId": "The current account data is missing accountId. Please verify the list API response.",
+          "missingAccountId": "Could not load this account. Refresh the list and try again.",
           "cannotOperateCurrentAccount": "The current logged-in account cannot be operated on",
           "cannotEditAccount": "You do not have permission to edit this account",
           "cannotDeleteSelf": "The current logged-in user cannot delete themselves",
@@ -571,15 +594,18 @@
           "disableBeforeDelete": "Disable this account before deleting it.",
           "batchDeleteBlocked": "The selected accounts include enabled accounts. Disable the following accounts before deleting them.",
           "abnormal": "Mark abnormal",
-          "abnormalConsequences": "Mark this account as abnormal without blocking login or revoking its active sessions.",
-          "enableConsequences": "Enable the selected account. Old sessions and credentials stay revoked; the account must sign in again.",
+          "abnormalConsequences": "Marking this account as abnormal will not prevent sign-in or sign anyone out.",
+          "enableConsequences": "Devices signed out when the account was disabled must sign in again after it is enabled.",
           "disableConsequences": "Disabling the selected accounts revokes their sessions on every device. If this includes your own account, your current session will end. Disable the following accounts? They can be re-enabled by editing them.",
           "deleteConsequences": "Delete the following accounts? This cannot be undone.",
           "recheck": "The server rechecks every target, authority and disabled state when you confirm. A changed or expired five-minute preview requires a new preview; invalid batches never partially delete.",
           "reload": "Review again",
-          "failed": "The operation was not confirmed as complete. Some sessions may already be revoked; review current state before retrying.",
-          "partialSave": "Earlier profile, organization or role changes may already be saved. These requests are not one atomic operation.",
-          "success": "Operation completed"
+          "failed": "Could not complete the action. Check the account status and try again.",
+          "partialSave": "Some changes were saved.",
+          "success": "Operation completed",
+          "previewFailed": "Could not load the account list. Please try again.",
+          "saveFailed": "Could not save the changes. Please try again.",
+          "deleteUnknown": "We couldn’t confirm the deletion. Check the account list first."
         }
       },
       "role": {
@@ -647,7 +673,7 @@
           }
         },
         "messages": {
-          "missingRoleId": "The current role data is missing roleId. Please verify the list API response.",
+          "missingRoleId": "Could not load this role. Refresh the list and try again.",
           "superRoleCannotEdit": "The super role cannot be edited",
           "systemRoleCannotDelete": "System roles cannot be deleted",
           "confirmDelete": "Are you sure you want to delete role \"{name}\"? This action cannot be undone!",
@@ -670,9 +696,9 @@
           "complete": "Your account-query scope is all data: this is the complete list of affected accounts.",
           "partial": "Only accounts in your account-query scope are shown. Visible counts are NOT the total impact; identities and counts outside your scope are not disclosed.",
           "recheck": "The server rechecks authority, roles and all bindings when you confirm. If anything changes or the five-minute preview expires, review a new preview before confirming.",
-          "reload": "Review new preview",
-          "previewFailed": "Could not load deletion impact. No deletion was requested.",
-          "notCompleted": "Deletion was not confirmed as complete. Review the current impact before retrying."
+          "reload": "Review the list again",
+          "previewFailed": "Could not load the roles to delete. Please try again.",
+          "notCompleted": "We could not confirm the deletion. Check the role list before trying again."
         },
         "permissions": {
           "title": "Role permissions",
@@ -696,8 +722,7 @@
           }
         },
         "members": {
-          "title": "Visible role members",
-          "count": "Visible members: {count}",
+          "title": "Members you can view ({count})",
           "account": "Account"
         }
       },
@@ -761,19 +786,18 @@
           "tooltips": {
             "path": "Top-level menu: absolute path starting with / (for example /dashboard)\nSecond level and below: relative path (for example console or user)",
             "component": "Top-level parent menu: use /index/index\nSpecific page: use the component path (for example /system/account)\nDirectory menu: leave blank",
-            "icon": "Select a supported project icon. The ri: icon code will be filled automatically.",
+            "icon": "Choose an icon.",
             "roles": "Used only in frontend permission mode: configure role marks (for example R_SUPER, R_ADMIN)\nBackend permission mode does not require this.",
             "activePath": "Used for hidden detail pages to highlight the parent menu path.\nFor example, the user detail page highlights the User Management menu.",
-            "menuAuthMark": "Identifier for backend permission checks. Format: module:function:action\nFor example: system:user:query"
+            "menuAuthMark": "Enter a permission code, for example system:user:query."
           },
           "validation": {
             "nameRequired": "Please enter menu name",
             "nameLength": "Length must be between 2 and 20 characters",
-            "pathRequired": "Please enter route path",
+            "pathRequired": "Enter a menu path.",
             "labelRequired": "Please enter permission mark",
             "authNameRequired": "Please enter permission name",
-            "authLabelRequired": "Please enter permission mark",
-            "submitFailed": "Form validation failed. Please check your input."
+            "authLabelRequired": "Please enter permission mark"
           }
         },
         "search": {
@@ -810,7 +834,7 @@
           "link": "External Link"
         },
         "messages": {
-          "missingMenuId": "The current menu data is missing id. Please verify the list API response.",
+          "missingMenuId": "Could not load this menu. Refresh the list and try again.",
           "fetchFailed": "Failed to fetch menu list",
           "authCount": "{count} permission marks",
           "createSuccess": "Created successfully",
@@ -818,7 +842,7 @@
           "confirmDeleteMenu": "Delete menu “{name}”? This cannot be undone.",
           "confirmDeletePermission": "Delete permission “{name}”? This cannot be undone.",
           "deleteSuccess": "Deleted successfully",
-          "deleteFailed": "Delete failed"
+          "deleteFailed": "Could not confirm the deletion. Refresh the list to check."
         }
       },
       "accountCenter": {
@@ -971,7 +995,6 @@
               "currentPasswordPlaceholder": "Enter your current password",
               "verifyCurrentEmailCode": "Send Code",
               "verifySuccess": "Current identity verified",
-              "proofExpired": "Current identity verification expired. Please verify again.",
               "currentEmailCodeRequired": "Please enter the current email code",
               "totpCodeRequired": "Please enter the TOTP code",
               "currentPasswordRequired": "Please enter your current password",
@@ -1058,7 +1081,7 @@
               "enableTitle": "Enable Email MFA",
               "disableTitle": "Disable Email MFA",
               "tip": "Once enabled, you must enter a 6-digit code sent to your email when signing in",
-              "hint": "Once enabled, sign-ins and sensitive actions require an extra email code. Make sure this email can receive messages normally.",
+              "hint": "When signing in with a password, you can use an email code for the second step.",
               "enableTip": "Once enabled, you must enter a 6-digit code sent to your email when signing in.",
               "disableTip": "Before disabling Email MFA, verify this action with an email code.",
               "code": "Email Code",
@@ -1088,7 +1111,7 @@
               "codeRequired": "Please enter the code",
               "codeFormat": "Please enter a {digits}-digit code",
               "recoveryCodesTitle": "Save your recovery codes",
-              "recoveryCodesTip": "These recovery codes are shown only once. Each can complete one login verification, or replace a lost authenticator together with your current password. They cannot directly disable the authenticator. Store them safely now.",
+              "recoveryCodesTip": "Save these codes before closing this window. You cannot view them again. Each code works once, either to sign in or, with your current password, to replace a lost authenticator. You cannot use a code to turn off the authenticator.",
               "recoveryCodesListTitle": "Recovery codes",
               "recoveryCodesCopied": "Recovery codes copied",
               "recoveryCodesConfirm": "I've saved the recovery codes",
@@ -1181,12 +1204,27 @@
           "avatarUploadSuccess": "Avatar uploaded successfully",
           "avatarUploadFailed": "Avatar upload failed",
           "onlyImageAllowed": "Only image files can be uploaded!",
-          "imageSizeLimit": "Image size cannot exceed 2MB!",
+          "imageSizeLimit": "The cropped image must be smaller than 2 MB.",
           "profileSaveSuccess": "Profile saved successfully",
-          "passwordUpdateSuccess": "Password updated successfully"
+          "passwordUpdateSuccess": "Password updated successfully",
+          "loadFailed": "Could not load your profile. Refresh the page."
         }
       },
       "fileManage": {
+        "detail": "File details",
+        "visibility": "Visibility",
+        "public": "Public",
+        "private": "Private",
+        "DELETING": "Deleting",
+        "DELETE_FAILED": "Delete failed — retry",
+        "publish": "Make public",
+        "unpublish": "Make private",
+        "failedBatch": "Not deleted: {names}",
+        "editAvatar": "Change avatar",
+        "choose": "Choose image",
+        "clear": "Clear",
+        "crop": "Crop and save",
+        "retryAvatar": "Retry",
         "actions": {
           "uploadFile": "Upload File",
           "download": "Download",
@@ -1237,8 +1275,17 @@
           "deleteSuccess": "Deleted successfully",
           "selectFileFirst": "Please select a file",
           "uploadSuccess": "Uploaded successfully",
-          "uploadFailed": "Upload failed"
-        }
+          "uploadFailed": "Upload failed",
+          "retryUpload": "We couldn’t confirm whether the upload succeeded. Please try again.",
+          "deleteReason": "{name}: {reason}",
+          "deleteDenied": "You don’t have permission to delete this file.",
+          "missing": "File not found.",
+          "busy": "The file is being processed or has changed. Refresh and try again.",
+          "incompleteDeletion": "The file may not have been fully deleted. Ask an administrator to check.",
+          "deleteUnknown": "Could not delete this file. Refresh the list first."
+        },
+        "direct": "Upload directly to S3",
+        "retryComplete": "Retry"
       },
       "log": {
         "common": {
@@ -1489,70 +1536,67 @@
           "edit": "Edit organization"
         },
         "messages": {
-          "required": "Enter an organization name and code",
           "saveSuccess": "Saved successfully",
           "confirmDelete": "Delete organization “{name}”? This cannot be undone.",
           "deleteTitle": "Confirm deletion",
-          "deleteSuccess": "Deleted successfully"
+          "deleteSuccess": "Deleted successfully",
+          "nameRequired": "Enter the organization name.",
+          "codeRequired": "Enter the organization code."
         }
       }
     },
     "config": {
       "fileConfig": {
+        "details": "Storage details",
         "actions": {
           "addConfig": "Add Config",
-          "setMaster": "Set as Master",
+          "setMaster": "Set as default storage",
           "test": "Test"
         },
         "form": {
           "titles": {
-            "create": "Create File Config",
-            "edit": "Edit File Config"
+            "create": "Add storage configuration",
+            "edit": "Edit storage configuration"
           },
           "fields": {
             "name": "Config Name",
             "storage": "Storage Type",
             "remark": "Remark",
-            "domain": "Domain",
             "basePath": "Base Path",
-            "host": "Host",
+            "host": "Server",
             "port": "Port",
             "username": "Username",
             "password": "Password",
-            "ftpMode": "Mode",
-            "endpoint": "Endpoint",
+            "ftpMode": "Transfer mode",
+            "endpoint": "Service address",
             "bucket": "Bucket",
-            "accessKey": "Access Key",
-            "accessSecret": "Access Secret",
-            "objectPrefix": "Object Prefix",
-            "sessionToken": "Session Token",
+            "accessKey": "Access key ID",
+            "accessSecret": "Secret access key",
+            "objectPrefix": "Storage folder",
+            "sessionToken": "Session token",
             "region": "Region",
-            "enablePathStyleAccess": "Path Style",
-            "enablePublicAccess": "Public Access",
-            "configJson": "Config JSON"
+            "enablePathStyleAccess": "Path-style addressing",
+            "hostKey": "Host public key",
+            "clearSessionToken": "Clear saved session token"
           },
           "placeholders": {
             "name": "Please enter config name",
             "storage": "Please select storage type",
             "remark": "Please enter remark",
-            "dbDomain": "Use relative path /api/file/db/... when empty",
-            "localBasePath": "For example /tmp/uploads",
-            "localDomain": "For example http://127.0.0.1:8080",
+            "localBasePath": "For example, uploads or team/files",
             "hostExample": "For example 127.0.0.1",
             "username": "Please enter username",
             "password": "Please enter password",
-            "ftpMode": "Please select mode",
+            "ftpMode": "Select a transfer mode",
             "remoteBasePath": "For example /uploads",
-            "optionalDomain": "Optional, for example http://127.0.0.1:8080",
-            "endpoint": "For example oss-cn-beijing.aliyuncs.com",
-            "bucket": "Please enter Bucket",
-            "accessKey": "Please enter Access Key",
-            "accessSecret": "Please enter Access Secret",
+            "endpoint": "For example, https://s3.example.com",
+            "bucket": "Enter the bucket name",
+            "accessKey": "Enter the access key ID",
+            "accessSecret": "Enter the secret access key",
             "objectPrefix": "Optional, for example corp-a or app/uploads",
             "sessionToken": "Optional, fill in when using STS temporary credentials",
-            "s3Domain": "Use the default domain automatically when empty",
-            "region": "Auto-detect when empty",
-            "configJson": "Please enter JSON, for example {\"domain\":\"http://127.0.0.1:8080\"}"
+            "region": "Leave blank to select a region automatically",
+            "hostKey": "ssh-ed25519 AAAA…"
           },
           "options": {
             "ftpMode": {
@@ -1561,33 +1605,28 @@
             }
           },
           "tooltips": {
-            "storage": "Select the file storage type. If some storage capabilities are unavailable in the current environment or required runtime dependencies are missing, they will be hidden.",
-            "dbDomain": "Optional. Used to compose the access URL for database storage. When empty, the system download API is typically used.",
-            "localBasePath": "Files will be written to the server's local disk directory. Make sure the service process has read and write permissions.",
-            "localDomain": "Used to compose the file access URL. When empty, a relative path or the system default address is typically returned.",
+            "storage": "Choose an available storage type. Files start private and can be published individually in file details.",
+            "localBasePath": "Enter a folder such as uploads, without a leading slash.",
             "ftpHost": "FTP server address or domain.",
             "ftpPort": "FTP port, usually 21 by default.",
             "ftpUsername": "FTP login username.",
             "ftpPassword": "FTP login password.",
             "ftpMode": "FTP transfer mode, Active or Passive.",
-            "ftpBasePath": "FTP remote root directory. Files will continue to be stored in subdirectories under this path.",
-            "remoteDomain": "Optional. Used to compose the file access URL. When empty, a relative path /api/file/{configId}/get/{path} is returned.",
+            "ftpBasePath": "Start the folder path with /, for example /uploads.",
             "sftpHost": "SFTP server address or domain.",
             "sftpPort": "SFTP port, usually 22 by default.",
             "sftpUsername": "SFTP login username.",
             "sftpPassword": "SFTP login password.",
-            "sftpBasePath": "SFTP remote root directory. Files will continue to be stored in subdirectories under this path.",
-            "endpoint": "Object storage service endpoint, such as the access domain provided by OSS, MinIO, or COS.",
-            "bucket": "Bucket name. Objects will be uploaded to this bucket.",
-            "accessKey": "Access key ID. Used together with Access Secret.",
-            "accessSecret": "Access key secret. Used together with Access Key.",
-            "objectPrefix": "Optional. Used as a common prefix for all object keys, for example corp-a/uploads.",
-            "sessionToken": "Optional. Fill in only when using STS temporary credentials. Leave empty for long-term AK/SK scenarios.",
-            "s3Domain": "Optional. Used to override the default access address, such as a CDN domain or custom domain.",
-            "region": "Optional. The region where the object storage is located, such as cn-beijing or ap-guangzhou. When empty, the backend will try to infer it from the endpoint.",
-            "enablePathStyleAccess": "When enabled, uses endpoint/bucket/key. When disabled, typically uses bucket.endpoint/key. This is often required for MinIO and similar services.",
-            "enablePublicAccess": "When enabled, returns a public access URL. When disabled, returns a signed access URL.",
-            "configJson": "A structured form is not provided for the current storage type. Please enter the full JSON config directly."
+            "sftpBasePath": "Start the folder path with /, for example /uploads.",
+            "endpoint": "Enter the endpoint of the S3-compatible service.",
+            "bucket": "Enter the bucket name.",
+            "accessKey": "The access key ID from your provider.",
+            "accessSecret": "The secret access key from your provider.",
+            "objectPrefix": "Files will be stored in this folder.",
+            "sessionToken": "For temporary STS credentials only. When editing the same endpoint, leave blank to keep the token or select Clear to remove it.",
+            "region": "Leave blank to select a region automatically.",
+            "enablePathStyleAccess": "Use the address format required by your provider.",
+            "hostKey": "Ask the server administrator for the verified host public key. Never enter a private key."
           }
         },
         "search": {
@@ -1609,7 +1648,7 @@
         "columns": {
           "name": "Config Name",
           "storage": "Storage Type",
-          "master": "Master",
+          "master": "Default storage",
           "enabled": "Status",
           "remark": "Remark",
           "createTime": "Created At",
@@ -1624,44 +1663,41 @@
           "s3": "S3 Object Storage"
         },
         "messages": {
-          "missingConfigId": "The current config is missing id. Please verify the list API response.",
+          "missingConfigId": "Could not load this storage configuration. Refresh the list and try again.",
           "enterName": "Please enter config name",
           "selectStorage": "Please select a storage type",
           "enterBasePath": "Please enter the base path",
-          "enterDomain": "Please enter the domain",
-          "invalidDomain": "Invalid domain format",
-          "enterHost": "Please enter Host",
+          "enterHost": "Enter the server address.",
           "enterPort": "Please enter port",
           "enterValidPort": "Please enter a valid port",
-          "enterUsername": "Please enter username",
-          "enterPassword": "Please enter password",
-          "enterEndpoint": "Please enter Endpoint",
-          "enterBucket": "Please enter Bucket",
-          "enterAccessKey": "Please enter Access Key",
-          "enterAccessSecret": "Please enter Access Secret",
+          "enterEndpoint": "Enter the service address.",
+          "enterBucket": "Enter the bucket name.",
           "completeUsernameAndPassword": "Please complete username and password",
           "selectTransferMode": "Please select the transfer mode",
-          "completeEndpointAndBucket": "Please complete Endpoint and Bucket",
-          "completeAccessKeyAndSecret": "Please complete Access Key and Access Secret",
-          "invalidConfigJson": "Invalid config JSON format",
+          "completeEndpointAndBucket": "Enter the service address and bucket name.",
+          "completeAccessKeyAndSecret": "Enter both keys.",
           "createSuccess": "Created successfully",
           "updateSuccess": "Updated successfully",
           "unsupportedStorageLabel": "Note",
           "unsupportedStorageTitle": "Some storage capabilities are unavailable in the current environment",
-          "unsupportedStorageDescription": "The following storage types are unavailable in the current environment or missing required runtime dependencies. You can still fill in the configuration, but the actual service will be unavailable: {storages}",
-          "confirmDisableMaster": "This config is the master config. Disabling it may cause file upload failures or data loss. Continue?",
-          "disableMasterTitle": "Disable Master Config",
+          "unsupportedStorageDescription": "Unavailable storage types: {storages}",
+          "confirmDisableMaster": "Disabling clears the default and pauses uploads until another default is selected. Existing files stay in place. Continue?",
+          "disableMasterTitle": "Disable default storage",
           "enabledSuccess": "Enabled",
           "disabledSuccess": "Disabled",
-          "confirmSetDisabledMaster": "This config is disabled and may cause upload failures or data loss. Continue switching?",
-          "confirmSetMaster": "Are you sure you want to set \"{name}\" as the master config?",
-          "setMasterTitle": "Set Master Config",
-          "setMasterSuccess": "Master config switched successfully",
+          "confirmSetMaster": "Set “{name}” as the default storage?",
+          "setMasterTitle": "Set default storage",
+          "setMasterSuccess": "Default storage changed.",
+          "databaseContent": "Files use space in the database and its backups.",
           "testSuccess": "Test succeeded",
           "acknowledged": "Got it",
           "confirmDelete": "Are you sure you want to delete config \"{name}\"? This action cannot be undone.",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully"
+          "deleteSuccess": "Deleted successfully",
+          "unavailableDetail": "This storage type is unavailable.",
+          "keepCredentials": "Leave credentials blank to keep them. Re-enter them when changing server or host key. Clear a session token explicitly.",
+          "enterHostKey": "Enter the verified host public key",
+          "changed": "The settings have changed. Refresh the list."
         }
       },
       "mailAccount": {
@@ -1702,7 +1738,7 @@
             "channel": "Please select a channel",
             "username": "Login account, usually the email address",
             "passwordCreate": "Please enter the password or auth code",
-            "passwordEdit": "Leave blank to keep the current password / auth code",
+            "passwordEdit": "Leave blank to keep the saved password or app password.",
             "fromAddress": "Optional, defaults to the login account",
             "fromName": "Optional, the sender name recipients see",
             "host": "Leave blank to auto-detect by email domain",
@@ -1717,7 +1753,7 @@
             }
           },
           "tooltips": {
-            "group": "A mailbox belongs to a single group. Groups are a filter of the sending pool; disabling a group removes its mailboxes from the pool.",
+            "group": "If you disable this group, its accounts will stop sending mail.",
             "channel": "The channel is the sending protocol (e.g. SMTP / SMTPS) and is also a filter of the sending pool.",
             "host": "SMTP server host. Leave blank to auto-detect common provider settings by email domain.",
             "port": "SMTP port. Leave blank to auto-select based on SSL (e.g. 465 / 587).",
@@ -1815,7 +1851,7 @@
           "saveSuccess": "Active channels updated"
         },
         "messages": {
-          "missingId": "This mailbox is missing an id; please check the list response",
+          "missingId": "Could not load this sender account. Refresh the list and try again.",
           "enterName": "Please enter a mailbox name",
           "selectGroup": "Please select a group",
           "selectChannel": "Please select a channel",
@@ -1829,7 +1865,7 @@
           "testPromptPlaceholder": "Enter the destination mailbox to receive the test email",
           "testEmailInvalid": "Please enter a valid email address",
           "testSending": "Sending test email…",
-          "testSuccess": "Test email sent. Please check the destination mailbox to verify availability.",
+          "testSuccess": "Test email sent. Please check your inbox.",
           "confirmRecover": "Are you sure you want to recover mailbox \"{name}\"? This resets failure counters and resumes sending.",
           "recoverTitle": "Recover Confirmation",
           "recoverSuccess": "Recovered",
@@ -1871,8 +1907,8 @@
             "remark": "Please enter a remark"
           },
           "tooltips": {
-            "type": "The sending type maps to a specific sending scenario. Templates are rendered by sending type. Sending type cannot be changed once created.",
-            "sendType": "The sending type maps to a specific sending scenario. Templates are rendered by sending type. Sending type cannot be changed once created.",
+            "type": "The purpose determines when this email is sent. It can’t be changed later.",
+            "sendType": "The purpose determines when this email is sent. It can’t be changed later.",
             "enabled": "At most one template is enabled per sending type; enabling this one disables the others in the same group.",
             "content": "The body is HTML source using variable placeholders; the backend substitutes real values and HTML-escapes them when sending."
           },
@@ -2013,12 +2049,12 @@
           }
         },
         "messages": {
-          "missingId": "This template is missing an id; please check the list response",
+          "missingId": "Could not load this mail template. Refresh the list and try again.",
           "enterName": "Please enter a template name",
           "selectType": "Please select a template type",
           "selectSendType": "Please select a sending type",
           "selectLanguage": "Please select a language",
-          "enterSubject": "Please enter the email subject",
+          "enterSubject": "Enter a subject.",
           "enterContent": "Please enter the email body",
           "createSuccess": "Added successfully",
           "updateSuccess": "Updated successfully",

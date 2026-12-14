@@ -81,7 +81,7 @@
   import { fetchSendLoginCode, fetchLoginByCode } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { HttpError } from '@/utils/http/error'
-  import { logger } from '@/utils/sys/logger'
+  import { logger, logText } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
 
   defineOptions({ name: 'CodeLoginVerify' })
@@ -127,7 +127,7 @@
         trigger: 'blur'
       }
     ],
-    code: [{ required: true, message: t('login.placeholder.code'), trigger: 'blur' }]
+    code: [{ required: true, pattern: /^\d{6}$/, message: t('login.sixDigits'), trigger: 'blur' }]
   }))
 
   const startCountdown = () => {
@@ -151,13 +151,13 @@
       await fetchSendLoginCode({ type: 'email', target: formData.target })
       ElMessage.info(
         locale.value === 'en'
-          ? 'If this email is eligible, a code will be sent. This does not confirm delivery.'
-          : '如果该邮箱具备登录资格，系统将尝试发送验证码。此提示不代表邮件已送达。'
+          ? 'If you can sign in with this email address, check your inbox for a code.'
+          : '如果这个邮箱可以用于登录，请查收验证码。'
       )
       startCountdown()
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[CodeLoginVerify] send code failed:', error)
+        logger.error('codeSend', error)
       }
     } finally {
       sendingCode.value = false
@@ -180,7 +180,7 @@
       const { token } = response
 
       if (!token) {
-        throw new Error('Login failed - no token received')
+        throw new Error(logText('sessionResponseUnknown'))
       }
 
       await completeLogin({
@@ -193,7 +193,7 @@
       })
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[CodeLoginVerify] login failed:', error)
+        logger.error('codeLogin', error)
       }
     } finally {
       loading.value = false

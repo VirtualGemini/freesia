@@ -52,11 +52,9 @@ export const systemRoutes: AppRouteRecord = {
       meta: {
         title: '文件管理',
         keepAlive: true,
-        roles: ['R_SUPER'],
         authList: [
           { title: '查询', authMark: 'system:file:query' },
-          { title: '新增', authMark: 'system:file:create' },
-          { title: '编辑', authMark: 'system:file:update' },
+          { title: '公开与转私有', authMark: 'system:file:publish' },
           { title: '删除', authMark: 'system:file:delete' },
           { title: '下载', authMark: 'system:file:download' },
           { title: '上传', authMark: 'system:file:upload' }

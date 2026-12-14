@@ -274,9 +274,9 @@
     type DisplayExample,
     type EditorTemplate
   } from './metadata'
-  import { TemplateInputError, invalid, problemKey, validateTemplate } from './template-content'
+  import { TemplateInputError, invalid, validateTemplate } from './template-content'
   import { isRecord } from './drafts'
-  import { useTabDrafts } from './use-tab-drafts'
+  import { editorIssue, useTabDrafts } from './use-tab-drafts'
   import { HttpError } from '@/utils/http/error'
   import { formatDisplayTime } from '@/utils/time'
 
@@ -506,6 +506,7 @@
     subject: [
       {
         required: true,
+        whitespace: true,
         message: t('pages.config.mailTemplate.messages.enterSubject'),
         trigger: 'blur'
       }
@@ -759,7 +760,7 @@
       if (formSnapshot() === draftBaseline) drafts.remove(dialogMode.value, formSourceId.value)
       else drafts.write(dialogMode.value, formSourceId.value, { ...formModel, baseSubject })
     } catch {
-      ElMessage.error(t(problemKey(new TemplateInputError('draft'))))
+      reportLocal(new TemplateInputError('draft'))
     }
   }
   watch(formModel, writeFormDraft, { deep: true })
@@ -801,7 +802,7 @@
     }
   }
   function reportLocal(error: unknown) {
-    if (error instanceof TemplateInputError) ElMessage.error(t(problemKey(error)))
+    if (!(error instanceof HttpError)) ElMessage.error(t(editorIssue(error)))
   }
   async function openForm(mode: DialogMode, id = '', resumeDraftEditor = false) {
     if (mode !== 'create' && !canQuery.value) return

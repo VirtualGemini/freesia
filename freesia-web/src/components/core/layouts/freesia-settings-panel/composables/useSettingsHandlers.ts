@@ -1,3 +1,4 @@
+import { applyThemeColor } from '@/hooks/core/useTheme'
 import { useSettingStore } from '@/store/modules/setting'
 import { storeToRefs } from 'pinia'
 import type { ContainerWidthEnum } from '@/enums/appEnum'
@@ -141,8 +142,7 @@ export function useSettingsHandlers() {
   const colorHandlers = {
     // 选择主题色
     selectColor: (theme: string) => {
-      settingStore.setElementTheme(theme)
-      settingStore.reload()
+      if (applyThemeColor(theme, 'selection')) settingStore.reload()
     }
   }
 

@@ -202,7 +202,13 @@
   async function save() {
     if (saving.value) return
     if (!form.code.trim() || !form.name.trim()) {
-      ElMessage.warning(t('pages.system.organization.messages.required'))
+      ElMessage.warning(
+        t(
+          !form.name.trim()
+            ? 'pages.system.organization.messages.nameRequired'
+            : 'pages.system.organization.messages.codeRequired'
+        )
+      )
       return
     }
     saving.value = true

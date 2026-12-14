@@ -20,6 +20,7 @@
   import ProfileTab from './components/tabs/ProfileTab.vue'
   import AccountSecurityTab from './components/tabs/AccountSecurityTab.vue'
   import { useI18n } from 'vue-i18n'
+  import { ElMessage } from 'element-plus'
 
   defineOptions({ name: 'AccountCenter' })
 
@@ -30,7 +31,6 @@
   const accountStore = useAccountStore()
   const detail = shallowRef<Api.Profile.Detail>()
   const loading = ref(false)
-  const loadError = ref('')
   let generation = 0
 
   const load = async () => {
@@ -38,7 +38,6 @@
     const session = captureSession()
     const accountId = accountStore.activeUserId
     detail.value = undefined
-    loadError.value = ''
     if (!session || !accountId) {
       loading.value = false
       return
@@ -55,9 +54,9 @@
         return
       detail.value = current
       accountStore.setProfileInfo(current)
-    } catch (error) {
+    } catch {
       if (request === generation && isSameSession(session)) {
-        loadError.value = error instanceof Error ? error.message : t('httpMsg.requestFailed')
+        ElMessage.error(t('pages.system.accountCenter.messages.loadFailed'))
       }
     } finally {
       if (request === generation) loading.value = false
@@ -168,7 +167,7 @@
     { immediate: true }
   )
 
-  const onProfileSaved = (saved: Api.Profile.Update) => {
+  const onProfileSaved = (saved: Api.Profile.Update | { avatar: string }) => {
     if (!detail.value) return
     detail.value = { ...detail.value, ...saved }
     accountStore.setProfileInfo(detail.value)
@@ -190,7 +189,6 @@
 <template>
   <div class="freesia-account-center-page freesia-full-height">
     <ElCard class="freesia-table-card freesia-account-center-card">
-      <ElAlert v-if="loadError" :title="loadError" type="error" :closable="false" />
       <div
         v-loading="loading"
         ref="accountCenterTabsShellRef"
@@ -224,6 +222,7 @@
               :key="detail.accountId"
               :detail="detail"
               @saved="onProfileSaved"
+              @avatar="onProfileSaved({ avatar: $event })"
             />
           </ElTabPane>
           <ElTabPane :label="t('pages.system.accountCenter.tabs.security')" name="security">

@@ -279,7 +279,7 @@
       try {
         await Promise.all(imageUrls.map((url) => this.preloadImage(url)))
       } catch (error) {
-        logger.error('Image preloading failed:', error)
+        logger.error('preload', error)
       }
     }
 

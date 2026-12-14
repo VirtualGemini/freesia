@@ -6,6 +6,8 @@
   import { fetchSendMfaEmailCode, fetchChangePersonalPassword } from '@/api/security'
   import { useAccountStore } from '@/store/modules/user'
   import { useSecurityDialog } from './useSecurityDialog'
+  import { logger } from '@/utils/sys/logger'
+  import { changeFeedback, sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
 
   type MfaType = 'email' | 'totp'
@@ -71,7 +73,8 @@
     currentPassword: [
       {
         required: true,
-        message: t('pages.system.accountCenter.password.validation.currentPasswordRequired'),
+        whitespace: true,
+        message: t('security.passwordRequired'),
         trigger: 'blur'
       }
     ],
@@ -107,16 +110,16 @@
     emailCode: [
       {
         required: hasMfa.value && mfaType.value === 'email',
-        message: t(
-          'pages.system.accountCenter.security.passwordReset.validation.emailCodeRequired'
-        ),
+        pattern: sixDigits,
+        message: t('security.codeFormat'),
         trigger: 'blur'
       }
     ],
     totpCode: [
       {
         required: hasMfa.value && mfaType.value === 'totp',
-        message: t('pages.system.accountCenter.security.passwordReset.validation.totpCodeRequired'),
+        pattern: sixDigits,
+        message: t('security.totpFormat'),
         trigger: 'blur'
       }
     ]
@@ -210,9 +213,13 @@
           : undefined
       })
       if (!lifetime.current(owner)) return
-      ElMessage.success(t('pages.system.accountCenter.messages.passwordUpdateSuccess'))
-      if (!['NOT_REQUIRED', 'SMTP_ACCEPTED'].includes(result.notification))
-        ElMessage.warning(t('security.noticeFailed'))
+      const feedback = changeFeedback(
+        'password',
+        result.notification,
+        'pages.system.accountCenter.messages.passwordUpdateSuccess'
+      )
+      if (feedback.type === 'warning') logger.error('noticeFailed', feedback.reason)
+      ElMessage[feedback.type](t(feedback.key))
       emit('update:visible', false)
       if (result.requiresLogin) await account.logOut({ remote: false })
       else emit('success')
@@ -295,7 +302,7 @@
             :placeholder="
               t('pages.system.accountCenter.security.passwordReset.mfa.totpPlaceholder')
             "
-            maxlength="6"
+            inputmode="numeric"
           />
         </ElFormItem>
 
@@ -310,7 +317,7 @@
               :placeholder="
                 t('pages.system.accountCenter.security.passwordReset.mfa.emailPlaceholder')
               "
-              maxlength="6"
+              inputmode="numeric"
             />
             <ElButton
               class="mfa-code-button"

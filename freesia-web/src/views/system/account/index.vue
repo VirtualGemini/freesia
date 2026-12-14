@@ -101,7 +101,8 @@
   import AccountDetailDrawer from './modules/account-detail-drawer.vue'
   import AccountEditDrawer from './modules/account-edit-drawer.vue'
   import AccountLifecycleDialog from './modules/account-lifecycle-dialog.vue'
-  import { ElTag, ElImage } from 'element-plus'
+  import AccountAvatar from '@/components/core/media/AccountAvatar.vue'
+  import { ElTag } from 'element-plus'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
@@ -191,7 +192,7 @@
         { type: 'index', minWidth: 96, label: t('table.column.index') },
         {
           prop: 'organizationName',
-          label: '组织',
+          label: t('pages.system.account.columns.organization'),
           minWidth: 160,
           formatter: (row: AccountListItem) => row.organizationName || '-'
         },
@@ -201,11 +202,10 @@
           minWidth: 400,
           formatter: (row: AccountListItem) =>
             h('div', { class: 'user flex-c' }, [
-              h(ElImage, {
+              h(AccountAvatar, {
                 class: 'size-9.5 rounded-md',
-                src: row.avatar,
-                previewSrcList: row.avatar ? [row.avatar] : [],
-                previewTeleported: true
+                path: row.avatar,
+                label: row.nickname || row.username
               }),
               h('div', { class: 'ml-2' }, [
                 h('p', { class: 'user-name' }, row.username),
@@ -313,7 +313,7 @@
       detailVisible.value = true
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[Account] 获取账号详情异常:', error)
+        logger.error('accountDetail', error)
       }
     }
   }
@@ -324,7 +324,7 @@
       editVisible.value = true
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[Account] 获取账号详情异常:', error)
+        logger.error('accountDetail', error)
       }
     }
   }
@@ -355,7 +355,9 @@
       lifecycleVisible.value = true
     } catch (failure) {
       ElMessage.error(
-        failure instanceof Error ? failure.message : t('pages.system.account.lifecycle.failed')
+        failure instanceof HttpError
+          ? failure.message
+          : t('pages.system.account.lifecycle.previewFailed')
       )
     } finally {
       preparingLifecycle.value = false
@@ -394,7 +396,7 @@
       refreshData()
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[Account] 提交账号信息异常:', error)
+        logger.error('accountSave', error)
       }
     } finally {
       savingAccount.value = false

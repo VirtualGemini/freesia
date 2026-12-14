@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ElAlert, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+  import { ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
   import {
     fetchAccountDeletionPreview,
     fetchAccountStatusPreview,
@@ -15,6 +15,7 @@
   } from '@/api/system-manage'
   import { getConfirmationTableLayout } from '@/utils/ui/confirmation-layout'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
 
   const visible = defineModel<boolean>({ required: true })
   const props = defineProps<{
@@ -30,7 +31,6 @@
   const ready = ref(false)
   const loading = ref(false)
   const submitting = ref(false)
-  const error = ref('')
   const displayAccounts = computed(() =>
     preview.value?.blockedAccounts.length
       ? preview.value.blockedAccounts
@@ -69,7 +69,6 @@
   function initialize() {
     generation++
     loading.value = false
-    error.value = ''
     const initial = props.initialPreview
     if (!initial) {
       preview.value = undefined
@@ -99,7 +98,6 @@
       'div',
       { 'aria-busy': loading.value || submitting.value, onVnodeUnmounted: onClosed },
       [
-        error.value ? h(ElAlert, { title: error.value, type: 'error', closable: false }) : null,
         h('p', message.value),
         props.batch
           ? h(
@@ -126,7 +124,6 @@
     if (loading.value || submitting.value) return
     const current = ++generation
     ready.value = false
-    error.value = ''
     loading.value = true
     try {
       const ids = props.accounts.map((account) => account.accountId)
@@ -137,8 +134,11 @@
       if (current === generation && visible.value) applyPreview(result)
     } catch (failure) {
       if (current === generation) {
-        error.value =
-          failure instanceof Error ? failure.message : t('pages.system.account.lifecycle.failed')
+        ElMessage.error(
+          failure instanceof HttpError && !failure.isNetworkError && !failure.abnormal
+            ? failure.message
+            : t('pages.system.account.lifecycle.previewFailed')
+        )
       }
     } finally {
       if (current === generation) loading.value = false
@@ -207,7 +207,9 @@
     } catch (failure) {
       if (failure !== 'cancel' && failure !== 'close') {
         ElMessage.error(
-          failure instanceof Error ? failure.message : t('pages.system.account.lifecycle.failed')
+          failure instanceof HttpError
+            ? failure.message
+            : t('pages.system.account.lifecycle.failed')
         )
       }
     } finally {
@@ -220,7 +222,6 @@
     const reviewedGeneration = generation
     const ids = props.accounts.map((account) => account.accountId)
     submitting.value = true
-    error.value = ''
     try {
       let completed: boolean
       if (props.action === 'delete') {
@@ -242,23 +243,23 @@
         return false
       }
       ready.value = false
-      error.value =
-        failure instanceof Error ? failure.message : t('pages.system.account.lifecycle.failed')
-      if (props.action === 'delete') {
-        try {
-          const result = await fetchAccountDeletionPreview(ids)
-          if (
-            current === confirmationGeneration &&
-            reviewedGeneration === generation &&
-            visible.value
-          ) {
-            preview.value = result
-            if (result.blockedAccounts.length) error.value = ''
-          }
-          // Refreshed information is display-only; execution always needs explicit review again.
-        } catch {
-          // Keep the previous display snapshot and original failure; never retry a write.
-        }
+      // Keep the original list until the operator explicitly requests a new preview.
+      if (
+        failure instanceof HttpError &&
+        !failure.isNetworkError &&
+        !failure.abnormal &&
+        failure.httpStatus !== 408 &&
+        failure.httpStatus !== 504
+      ) {
+        ElMessage.error(failure.message)
+      } else {
+        ElMessage.error(
+          t(
+            props.action === 'delete'
+              ? 'pages.system.account.lifecycle.deleteUnknown'
+              : 'httpMsg.actionUnknown'
+          )
+        )
       }
       return false
     } finally {

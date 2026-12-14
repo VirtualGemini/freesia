@@ -24,6 +24,7 @@
   import { Editor, Toolbar } from '@wangeditor/editor-for-vue'
   import { useUserStore } from '@/store/modules/user'
   import EmojiText from '@/utils/ui/emojo'
+  import { $t } from '@/locales'
   import { IDomEditor, IToolbarConfig, IEditorConfig } from '@wangeditor/editor'
   import request from '@/utils/http'
 
@@ -126,11 +127,11 @@
           Authorization: userStore.accessToken
         },
         onSuccess() {
-          ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
+          ElMessage.success(`${$t('common.imageUploaded')} ${EmojiText[200]}`)
         },
-        onError(file: File, err: any, res: any) {
-          logger.error('图片上传失败:', err, res)
-          ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
+        onError() {
+          logger.error('imageUpload')
+          ElMessage.error(`${$t('common.imageUploadFailed')} ${EmojiText[500]}`)
         }
       }
     }
@@ -148,6 +149,7 @@
 
         const response = await request.post<{ url: string; alt: string; href: string }>({
           url: props.uploadConfig?.server,
+          showErrorMessage: false,
           data: formData,
           headers: {
             'Content-Type': 'multipart/form-data',
@@ -158,14 +160,14 @@
         const { url, alt, href } = response
 
         if (!url) {
-          throw new Error('上传失败，请检查服务端配置')
+          throw new Error($t('common.imageUploadFailed'))
         }
 
         insertFn(url, alt, href)
-        ElMessage.success(`图片上传成功 ${EmojiText[200]}`)
+        ElMessage.success(`${$t('common.imageUploaded')} ${EmojiText[200]}`)
       } catch (error) {
-        logger.error('图片上传失败:', error)
-        ElMessage.error(`图片上传失败 ${EmojiText[500]}`)
+        logger.error('imageUpload', error instanceof Error ? error.name : undefined)
+        ElMessage.error(`${$t('common.imageUploadFailed')} ${EmojiText[500]}`)
       }
     }
   }
@@ -176,7 +178,7 @@
 
     // 监听全屏事件
     editor.on('fullScreen', () => {
-      logger.debug('编辑器进入全屏模式')
+      logger.debug('editorFull')
     })
 
     // 确保在编辑器创建后应用自定义图标
@@ -221,7 +223,7 @@
         retryCount++
         setTimeout(tryApplyIcons, retryDelay)
       } else {
-        logger.warn('工具栏渲染超时，无法应用自定义图标 - 编辑器实例:', editor.id)
+        logger.warn('editorToolbar', editor.id)
       }
     }
 

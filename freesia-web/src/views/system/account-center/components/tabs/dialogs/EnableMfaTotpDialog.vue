@@ -12,6 +12,7 @@
     fetchCancelSecurityProof
   } from '@/api/security'
   import { useAccountStore } from '@/store/modules/user'
+  import { sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
   import { useSecurityDialog } from './useSecurityDialog'
   import { HttpError } from '@/utils/http/error'
@@ -60,9 +61,11 @@
     return rows.join('\n')
   })
   const expectedDigits = 6
+  const attempted = ref(false)
   const lifetime = useSecurityDialog(
     () => props.visible,
     () => {
+      attempted.value = false
       form.code = ''
       form.currentPassword = ''
       form.previousCode = ''
@@ -97,13 +100,12 @@
   }
   const verifyIdentity = async () => {
     if (submitting.value) return
+    attempted.value = true
     if (
       (props.mode !== 'rebind' && !form.currentPassword.trim()) ||
-      ((props.mode !== 'enable' || props.emailMfaEnabled) && !/^\d{6}$/.test(form.previousCode))
-    ) {
-      ElMessage.warning(t('security.required'))
+      ((props.mode !== 'enable' || props.emailMfaEnabled) && !sixDigits.test(form.previousCode))
+    )
       return
-    }
     const owner = lifetime.capture()
     submitting.value = true
     try {
@@ -125,6 +127,7 @@
         })
         if (!lifetime.current(owner)) return
         provision.value = result
+        attempted.value = false
         activeStep.value = 'setup'
       }
       form.currentPassword = ''
@@ -141,7 +144,9 @@
     }
   }
   const submit = async () => {
-    if (submitting.value || !provision.value || !/^\d{6}$/.test(form.code)) return
+    if (submitting.value || !provision.value) return
+    attempted.value = true
+    if (!sixDigits.test(form.code)) return
     const owner = lifetime.capture()
     submitting.value = true
     try {
@@ -204,10 +209,20 @@
   >
     <div v-loading="loading" class="space-y-4">
       <p class="text-sm text-g-600">{{
-        t(mode === 'regenerate' ? 'security.regenerated' : 'security.relogin')
+        t(
+          mode === 'regenerate'
+            ? 'security.regenerated'
+            : mode === 'rebind'
+              ? 'security.replace'
+              : 'security.relogin'
+        )
       }}</p>
       <ElForm v-if="activeStep === 'identity'" label-position="top">
-        <ElFormItem v-if="mode !== 'rebind'" :label="t('security.password')">
+        <ElFormItem
+          v-if="mode !== 'rebind'"
+          :label="t('security.password')"
+          :error="attempted && !form.currentPassword.trim() ? t('security.passwordRequired') : ''"
+        >
           <ElInput
             v-model="form.currentPassword"
             type="password"
@@ -217,10 +232,15 @@
         </ElFormItem>
         <ElFormItem
           v-if="mode !== 'enable' || emailMfaEnabled"
+          :error="
+            attempted && !sixDigits.test(form.previousCode)
+              ? t(mode === 'enable' ? 'security.codeFormat' : 'security.totpFormat')
+              : ''
+          "
           :label="t(mode === 'enable' ? 'security.email' : 'security.currentFactor')"
         >
           <div class="flex gap-2 w-full">
-            <ElInput v-model="form.previousCode" maxlength="6" autocomplete="one-time-code" />
+            <ElInput v-model="form.previousCode" inputmode="numeric" autocomplete="one-time-code" />
             <ElButton v-if="mode === 'enable'" :disabled="sending" @click="sendCode">{{
               t('security.send')
             }}</ElButton>
@@ -260,7 +280,11 @@
       </div>
 
       <ElForm v-if="activeStep === 'setup'" :model="form" label-position="top">
-        <ElFormItem :label="t('pages.system.accountCenter.security.mfa.totp.code')" prop="code">
+        <ElFormItem
+          :label="t('pages.system.accountCenter.security.mfa.totp.code')"
+          prop="code"
+          :error="attempted && !sixDigits.test(form.code) ? t('security.totpFormat') : ''"
+        >
           <ElInput
             v-model="form.code"
             :placeholder="
@@ -268,7 +292,7 @@
                 digits: expectedDigits
               })
             "
-            :maxlength="expectedDigits"
+            inputmode="numeric"
           />
         </ElFormItem>
       </ElForm>

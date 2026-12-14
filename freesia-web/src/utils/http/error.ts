@@ -21,9 +21,10 @@
  * @module utils/http/error
  */
 import { AxiosError } from 'axios'
+import { errorEnvelope, unknownResult } from './response'
 import { ApiStatus } from './status'
 import { $t } from '@/locales'
-import { logger } from '@/utils/sys/logger'
+import { logger, reportFields } from '@/utils/sys/logger'
 
 // 错误响应接口
 export interface ErrorResponse {
@@ -41,22 +42,18 @@ export interface ErrorLogData {
   code: number
   httpStatus?: number
   traceId?: string
-  /** 错误消息 */
-  message: string
-  /** 错误附加数据 */
-  data?: unknown
   /** 错误发生时间戳 */
   timestamp: string
   /** 请求 URL */
   url?: string
   /** 请求方法 */
   method?: string
-  /** 错误堆栈信息 */
-  stack?: string
 }
 
 // 自定义 HttpError 类
 export class HttpError extends Error {
+  public readonly cancelled: boolean
+  public readonly abnormal: boolean
   public readonly code: number
   public readonly httpStatus?: number
   public readonly traceId?: string
@@ -71,6 +68,8 @@ export class HttpError extends Error {
     message: string,
     code: number,
     options?: {
+      cancelled?: boolean
+      abnormal?: boolean
       data?: unknown
       url?: string
       method?: string
@@ -81,6 +80,8 @@ export class HttpError extends Error {
   ) {
     super(message)
     this.name = 'HttpError'
+    this.cancelled = options?.cancelled ?? false
+    this.abnormal = options?.abnormal ?? false
     this.code = code
     this.httpStatus = options?.httpStatus
     this.traceId = options?.traceId
@@ -92,77 +93,79 @@ export class HttpError extends Error {
   }
 
   public toLogData(): ErrorLogData {
-    return {
+    return reportFields({
       code: this.code,
       httpStatus: this.httpStatus,
       traceId: this.traceId,
-      message: this.message,
-      data: this.data,
       timestamp: this.timestamp,
-      url: this.url,
-      method: this.method,
-      stack: this.stack
-    }
-  }
-}
-
-/**
- * 获取错误消息
- * @param status 错误状态码
- * @returns 错误消息
- */
-const getErrorMessage = (status: number): string => {
-  const errorMap: Record<number, string> = {
-    [ApiStatus.unauthorized]: 'httpMsg.unauthorized',
-    [ApiStatus.forbidden]: 'httpMsg.forbidden',
-    [ApiStatus.notFound]: 'httpMsg.notFound',
-    [ApiStatus.methodNotAllowed]: 'httpMsg.methodNotAllowed',
-    [ApiStatus.requestTimeout]: 'httpMsg.requestTimeout',
-    [ApiStatus.internalServerError]: 'httpMsg.internalServerError',
-    [ApiStatus.badGateway]: 'httpMsg.badGateway',
-    [ApiStatus.serviceUnavailable]: 'httpMsg.serviceUnavailable',
-    [ApiStatus.gatewayTimeout]: 'httpMsg.gatewayTimeout'
-  }
-
-  return $t(errorMap[status] || 'httpMsg.internalServerError')
-}
-
-/**
- * 处理错误
- * @param error 错误对象
- * @returns 错误对象
- */
-export function handleError(error: AxiosError<ErrorResponse>): never {
-  // 处理取消的请求
-  if (error.code === 'ERR_CANCELED') {
-    logger.warn('[HTTP] Request cancelled:', error.message)
-    throw new HttpError($t('httpMsg.requestCancelled'), ApiStatus.error)
-  }
-
-  const statusCode = error.response?.status
-  const errorMessage = error.response?.data?.msg || error.message
-  const requestConfig = error.config
-
-  // 处理网络错误
-  if (!error.response) {
-    throw new HttpError($t('httpMsg.networkError'), ApiStatus.error, {
-      url: requestConfig?.url,
-      method: requestConfig?.method?.toUpperCase(),
-      isNetworkError: true
+      url: this.url?.split(/[?#]/, 1)[0],
+      method: this.method
     })
   }
+}
 
-  // 处理 HTTP 状态码错误
+/** Do not expose a proxy status text or raw response, even for callers with their own UI. */
+export function responseError(
+  value: unknown,
+  status: number,
+  traceId: string | undefined,
+  method: string | undefined,
+  url: string | undefined
+): HttpError {
+  method = method?.toUpperCase()
+  if (!traceId || !/^[A-Za-z0-9_-]{8,64}$/.test(traceId)) traceId = undefined
+  const business = errorEnvelope(value, status, traceId)
+  const fallback: Record<number, string> = {
+    400: 'checkInput',
+    401: 'unauthorized',
+    403: 'forbidden',
+    404: 'notFound',
+    405: 'contactAdmin',
+    406: 'contactAdmin',
+    409: 'conflict',
+    413: 'tooLarge',
+    415: 'contactAdmin',
+    429: 'tooFrequent',
+    500: 'serviceUnavailable',
+    501: 'contactAdmin',
+    502: 'serviceUnavailable',
+    503: 'serviceUnavailable'
+  }
+  const code = business?.code ?? status
+  // Do not turn a lost write response into a confirmed failure. Field validation and
+  // recognized business codes are localized by the application, not the proxy.
+  const reason =
+    (!business && status >= 500 ? undefined : fallback[status]) ?? unknownResult(method, url)
   const message =
-    error.response?.data?.msg ||
-    (statusCode ? getErrorMessage(statusCode) : errorMessage || $t('httpMsg.requestFailed'))
-  throw new HttpError(message, error.response?.data?.code ?? statusCode ?? ApiStatus.error, {
-    data: error.response.data,
-    httpStatus: statusCode,
-    traceId: error.response.headers['x-trace-id'],
-    url: requestConfig?.url,
-    method: requestConfig?.method?.toUpperCase()
+    business && (code !== status || code === 400) ? business.msg : $t(`httpMsg.${reason}`)
+  return new HttpError(message, code, {
+    httpStatus: status,
+    traceId,
+    url,
+    method,
+    abnormal: !business
   })
+}
+
+export function handleError(error: AxiosError<ErrorResponse>): never {
+  const method = error.config?.method?.toUpperCase()
+  const url = error.config?.url
+  if (error.response) {
+    const { data, status, headers } = error.response
+    throw responseError(data, status, headers['x-trace-id'], method, url)
+  }
+  const cancelled = error.code === 'ERR_CANCELED'
+  const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT'
+  throw new HttpError(
+    $t(`httpMsg.${unknownResult(method, url)}`),
+    timedOut ? 408 : ApiStatus.error,
+    {
+      method,
+      url,
+      cancelled,
+      isNetworkError: !cancelled
+    }
+  )
 }
 
 /**
@@ -178,24 +181,32 @@ function isServerLevelError(error: HttpError): boolean {
   )
 }
 
+const logged = new WeakSet<HttpError>()
+
 /**
  * 显示错误消息
  *
  * 错误经此函数提示用户后即视为「已处理」，按性质分级记录：
  * - 服务端 / 网络 / 超时类是真故障 → logger.error（生产可见、可上报）
- * - 4xx / 业务校验类属合理范围 → logger.warn（仅 DEV 留痕，生产静默）
+ * - 普通 4xx / 业务校验 → logger.warn；授权范围检查被拒时保留排查所需的请求编号
  *
  * @param error 错误对象
  * @param showMessage 是否显示错误消息
  */
 export function showError(error: HttpError, showMessage: boolean = true): void {
-  if (showMessage) {
-    ElMessage.error(error.message)
+  if (showMessage && !error.cancelled) ElMessage.error(error.message)
+  if (logged.has(error)) return
+  logged.add(error)
+  if (error.cancelled) {
+    logger.warn('httpCancelled', error.toLogData())
+    return
   }
-  if (isServerLevelError(error)) {
-    logger.error('[HTTP]', error.toLogData())
+  if (error.abnormal) logger.error('invalidResponse', error.toLogData())
+  else if (error.code === 10011) logger.error('roleScopeDenied', error.toLogData())
+  else if (isServerLevelError(error) || [405, 406, 415].includes(error.code)) {
+    logger.error('httpFailed', error.toLogData())
   } else {
-    logger.warn('[HTTP]', error.toLogData())
+    logger.warn('httpFailed', error.toLogData())
   }
 }
 

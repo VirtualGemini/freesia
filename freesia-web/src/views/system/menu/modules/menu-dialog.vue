@@ -464,12 +464,7 @@
   const handleSubmit = async (): Promise<void> => {
     if (!formRef.value) return
 
-    try {
-      await formRef.value.validate()
-      emit('submit', { ...form })
-    } catch {
-      ElMessage.error(t('pages.system.menu.dialog.validation.submitFailed'))
-    }
+    if (await formRef.value.validate().catch(() => false)) emit('submit', { ...form })
   }
 
   /**

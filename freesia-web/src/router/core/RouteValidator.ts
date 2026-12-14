@@ -8,7 +8,7 @@
 
 import type { AppRouteRecord } from '@/types/router'
 import { RoutesAlias } from '../routesAlias'
-import { logger } from '@/utils/sys/logger'
+import { logger, logText } from '@/utils/sys/logger'
 
 export interface ValidationResult {
   valid: boolean
@@ -117,7 +117,7 @@ export class RouteValidator {
         name: String(route.name ?? ''),
         path: fullPath || route.path || '',
         title: String(route.meta?.title ?? route.name ?? ''),
-        reason: '缺少 component 且非外链/iframe/目录菜单，无法注册为可访问路由'
+        reason: logText('routeNoComponent')
       })
     })
 
@@ -145,7 +145,7 @@ export class RouteValidator {
         if (route.name) {
           const routeName = String(route.name)
           if (routeNameMap.has(routeName)) {
-            warnings.push(`路由名称重复: "${routeName}" (${fullPath})`)
+            warnings.push(`${logText('routeDuplicate')}: "${routeName}" (${fullPath})`)
           } else {
             routeNameMap.set(routeName, fullPath)
           }
@@ -157,7 +157,9 @@ export class RouteValidator {
           if (componentPath !== RoutesAlias.Layout) {
             const componentKey = `${parentPath}:${componentPath}`
             if (componentPathMap.has(componentKey)) {
-              warnings.push(`组件路径重复: "${componentPath}" (${fullPath})`)
+              warnings.push(
+                `${logText('routeComponentDuplicate')}: "${componentPath}" (${fullPath})`
+              )
             } else {
               componentPathMap.set(componentKey, fullPath)
             }
@@ -186,7 +188,7 @@ export class RouteValidator {
     routes.forEach((route) => {
       const hasExternalLink = !!route.meta?.link?.trim()
       const hasChildren = Array.isArray(route.children) && route.children.length > 0
-      const routePath = route.path || '[未定义路径]'
+      const routePath = route.path || logText('routePathMissing')
       const isIframe = route.meta?.isIframe
       const hasRedirect = typeof route.redirect === 'string' && route.redirect.startsWith('/')
 
@@ -202,13 +204,13 @@ export class RouteValidator {
 
       // 一级菜单：必须指定 Layout，除非是外链或 iframe
       if (parentPath === '' && !hasExternalLink && !isIframe && !hasRedirect) {
-        errors.push(`一级菜单(${routePath}) 缺少 component，必须指向 ${RoutesAlias.Layout}`)
+        errors.push(`${logText('routeTopComponent')}: ${routePath} — ${RoutesAlias.Layout}`)
         return
       }
 
       // 非一级菜单：如果既不是外链、iframe，也没有子路由，则必须配置 component
       if (!hasExternalLink && !isIframe && !hasChildren && !hasRedirect) {
-        errors.push(`路由(${routePath}) 缺少 component 配置`)
+        errors.push(`${logText('routeMissing')}: ${routePath}`)
       }
 
       // 递归检查子路由
@@ -241,7 +243,7 @@ export class RouteValidator {
    * 输出 Layout 组件配置错误日志
    */
   private logLayoutError(route: AppRouteRecord, level: number): void {
-    const routeName = String(route.name || route.path || '未知路由')
+    const routeName = String(route.name || route.path || logText('routeUnknown'))
     const routeKey = `${routeName}_${route.path}`
 
     // 避免重复提示
@@ -251,13 +253,13 @@ export class RouteValidator {
     const menuTitle = route.meta?.title || routeName
     const routePath = route.path || '/'
 
-    logger.error(
-      `[路由配置错误] 菜单 "${menuTitle}" (name: ${routeName}, path: ${routePath}) 配置错误\n` +
-        `  问题: ${level}级菜单不能使用 ${RoutesAlias.Layout} 作为 component\n` +
-        `  说明: 只有一级菜单才能使用 ${RoutesAlias.Layout}，二级及以下菜单应该指向具体的组件路径\n` +
-        `  当前配置: component: '${RoutesAlias.Layout}'\n` +
-        `  应该改为: component: '/your/component/path' 或留空 ''（如果是目录菜单）`
-    )
+    logger.error('routeLayout', {
+      menuTitle,
+      routeName,
+      routePath,
+      level,
+      component: RoutesAlias.Layout
+    })
   }
 
   /**

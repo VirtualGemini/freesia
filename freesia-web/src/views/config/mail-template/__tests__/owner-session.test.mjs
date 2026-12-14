@@ -66,12 +66,15 @@ Object.defineProperty(globalThis, 'fetch', {
 const response = (data) => ({
   ok: true,
   headers: { get: () => null },
-  json: async () => ({ code: 200, data })
+  json: async () => ({ code: 200, msg: 'OK', data })
 })
 const external = {
   '@/locales': { __esModule: true, default: { global: { locale: 'zh' } }, $t: (key) => key },
   '@/utils/storage/storage-config': { StorageConfig: { LOGOUT_SIGNAL_KEY: fenceKey } },
+  'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
+  '@/utils/sys/logger': { logger: { error() {} } },
   './error': {
+    showError() {},
     HttpError: class extends Error {
       constructor(message, code, options) {
         super(message)

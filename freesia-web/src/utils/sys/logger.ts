@@ -1,7 +1,7 @@
 /**
  * 统一日志模块
  *
- * 收敛全项目 console 输出，提供分级日志与环境策略。
+ * 控制台使用当前界面语言；上报只使用英文诊断和允许的字段。
  *
  * ## 环境策略
  *
@@ -17,11 +17,24 @@
  * @module utils/sys/logger
  */
 
+import en from '@/locales/langs/console.en.json'
+import zh from '@/locales/langs/console.zh.json'
+
+export type LogKey = keyof typeof zh
+// Storage and locale discovery can log before vue-i18n is ready. Do not import the app here.
+let translate = (key: LogKey): string => zh[key]
+export function setLogTranslator(translator: typeof translate): void {
+  translate = translator
+}
+export function logText(key: LogKey): string {
+  return translate(key)
+}
+
 type LogLevel = 'debug' | 'info' | 'warn' | 'error'
-type LogFn = (...args: unknown[]) => void
+type LogFn = (key: LogKey, ...args: unknown[]) => void
 type Reporter = (level: LogLevel, args: unknown[]) => void
 
-const isDev = import.meta.env.DEV
+const isDev = import.meta.env?.DEV
 
 let reporter: Reporter | null = null
 
@@ -33,16 +46,38 @@ export function setLogReporter(fn: Reporter | null): void {
   reporter = fn
 }
 
-function write(level: LogLevel, args: unknown[]): void {
+// Error messages, route warnings and object dumps can contain translated text or private
+// data. Only forward numeric diagnostics and fields explicitly prepared for reporting.
+const reportable = new WeakSet<object>()
+export function reportFields<T extends Record<string, string | number | boolean | undefined>>(
+  fields: T
+): T {
+  reportable.add(Object.freeze(fields))
+  return fields
+}
+
+function forReport(value: unknown): boolean {
+  return (
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    (typeof value === 'object' && value !== null && reportable.has(value))
+  )
+}
+
+function write(level: LogLevel, prefix: string[], key: LogKey, args: unknown[]): void {
   if (isDev) {
-    console[level](...args)
+    console[level](...prefix, logText(key), ...args)
   } else if (level === 'error') {
-    console.error(...args)
+    console.error(...prefix, logText(key), ...args)
   }
 
-  // 生产环境把 warn / error 交给上报器（如已注册）
-  if (!isDev && (level === 'warn' || level === 'error')) {
-    reporter?.(level, args)
+  // Console text follows the live locale. Persisted diagnostics always use English.
+  if (!isDev && reporter && (level === 'warn' || level === 'error')) {
+    reporter(level, [
+      ...prefix.filter((scope) => /^[a-zA-Z0-9_.:[\] -]+$/.test(scope)),
+      en[key],
+      ...args.filter(forReport)
+    ])
   }
 }
 
@@ -60,10 +95,10 @@ export interface Logger {
 export function createLogger(scope?: string): Logger {
   const prefix = scope ? [scope] : []
   return {
-    debug: (...args) => write('debug', [...prefix, ...args]),
-    info: (...args) => write('info', [...prefix, ...args]),
-    warn: (...args) => write('warn', [...prefix, ...args]),
-    error: (...args) => write('error', [...prefix, ...args])
+    debug: (key, ...args) => write('debug', prefix, key, args),
+    info: (key, ...args) => write('info', prefix, key, args),
+    warn: (key, ...args) => write('warn', prefix, key, args),
+    error: (key, ...args) => write('error', prefix, key, args)
   }
 }
 

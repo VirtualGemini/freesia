@@ -207,9 +207,9 @@
   import { useCommon } from '@/hooks/core/useCommon'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import FreesiaUserMenu from './widget/FreesiaUserMenu.vue'
-  import { saveAccountLanguage, saveAccountTimeZone } from '@/api/profile'
+  import { fetchPersonalProfile, saveAccountLanguage, saveAccountTimeZone } from '@/api/profile'
   import { browserSessionId, captureSession, isSameSession } from '@/utils/http/browser-session'
-  import { HttpError, showError } from '@/utils/http/error'
+  import { HttpError } from '@/utils/http/error'
   import { ElMessage } from 'element-plus'
   import { deviceTimeZone, formatDisplayTime, timeZoneOptions } from '@/utils/time'
 
@@ -219,17 +219,19 @@
   const isWindows = navigator.userAgent.includes('Windows')
 
   const router = useRouter()
-  const { locale } = useI18n()
+  const { locale, t } = useI18n()
   const { t: profileT } = useI18n({
     useScope: 'local',
     messages: {
       zh: {
         timeZone: { label: '显示时区', device: '跟随当前设备（{zone}）' },
-        preferenceFailed: '偏好未保存，请重试。'
+        languageFailed: '显示语言未保存，请重试。',
+        zoneFailed: '时区未保存，请重试。'
       },
       en: {
         timeZone: { label: 'Display time zone', device: 'Follow this device ({zone})' },
-        preferenceFailed: 'Preference was not saved. Please try again.'
+        languageFailed: 'Could not save the display language. Try again.',
+        zoneFailed: 'Could not save the time zone. Try again.'
       }
     }
   })
@@ -294,21 +296,43 @@
     const request = ++timeZoneRequest
     savingTimeZone.value = true
     try {
-      const saved = await saveAccountTimeZone(zone)
+      const saved = await savePreference(
+        () => saveAccountTimeZone(zone),
+        (profile) => profile.timeZone === zone
+      )
       if (!mounted || request !== timeZoneRequest || !isSameSession(session)) return
-      if (!saved) throw new Error(profileT('preferenceFailed'))
-      userStore.setTimeZone(zone)
-    } catch (error) {
-      if (mounted && request === timeZoneRequest && isSameSession(session)) {
-        reportPreferenceFailure(error)
+      if (!saved) {
+        ElMessage.error(saved === undefined ? t('httpMsg.saveUnknown') : profileT('zoneFailed'))
+        return
       }
+      userStore.setTimeZone(zone)
     } finally {
       if (request === timeZoneRequest) savingTimeZone.value = false
     }
   }
-  const reportPreferenceFailure = (error: unknown) => {
-    if (error instanceof HttpError) showError(error)
-    else ElMessage.error(error instanceof Error ? error.message : profileT('preferenceFailed'))
+  async function savePreference(
+    save: () => Promise<boolean>,
+    matches: (profile: Api.Profile.Detail) => boolean
+  ) {
+    const original = captureSession()
+    try {
+      return await save()
+    } catch (error) {
+      if (
+        error instanceof HttpError &&
+        !error.abnormal &&
+        error.httpStatus &&
+        error.httpStatus < 500 &&
+        error.httpStatus !== 408
+      )
+        return false
+      // A lost response is not a failed write. Check the same account without replaying it.
+      if (!original || !isSameSession(original)) return undefined
+      const profile = await fetchPersonalProfile().catch(() => undefined)
+      return profile && isSameSession(original) && profile.accountId === userStore.activeUserId
+        ? matches(profile)
+        : undefined
+    }
   }
 
   // 菜单类型判断
@@ -383,15 +407,17 @@
     const request = ++languageRequest
     savingLanguage.value = true
     try {
-      const saved = await saveAccountLanguage(lang)
+      const saved = await savePreference(
+        () => saveAccountLanguage(lang),
+        (profile) => profile.language === lang
+      )
       if (!mounted || request !== languageRequest || !isSameSession(session)) return
-      if (!saved) throw new Error(profileT('preferenceFailed'))
+      if (!saved) {
+        ElMessage.error(saved === undefined ? t('httpMsg.saveUnknown') : profileT('languageFailed'))
+        return
+      }
       locale.value = lang
       userStore.setLanguage(lang)
-    } catch (error) {
-      if (mounted && request === languageRequest && isSameSession(session)) {
-        reportPreferenceFailure(error)
-      }
     } finally {
       if (request === languageRequest) savingLanguage.value = false
     }

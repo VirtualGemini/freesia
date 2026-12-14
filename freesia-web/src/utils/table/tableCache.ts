@@ -84,13 +84,6 @@ export class TableCache<T> {
     this.enableLog = enableLog
   }
 
-  // 内部日志工具
-  private log(message: string, ...args: any[]) {
-    if (this.enableLog) {
-      logger.debug(`[TableCache] ${message}`, ...args)
-    }
-  }
-
   // 生成稳定的缓存键
   private generateKey(params: unknown): string {
     return hash(params)
@@ -146,7 +139,7 @@ export class TableCache<T> {
 
     if (lruKey) {
       this.cache.delete(lruKey)
-      this.log(`LRU 清理缓存: ${lruKey}`)
+      if (this.enableLog) logger.debug('tableEvicted', lruKey)
     }
   }
 

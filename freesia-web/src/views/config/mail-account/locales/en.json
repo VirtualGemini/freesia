@@ -9,54 +9,75 @@
   },
   "mail": {
     "account": {
-      "fromHint": "Sender address (may differ from the SMTP username)",
+      "fromHint": "The sender address can differ from the login name.",
       "hostHint": "Known providers can be prefilled. For other domains enter the server address manually.",
       "hostPlaceholder": "Enter the SMTP server address",
       "portHint": "Enter a port number from 1 to 65535.",
       "tls": "TLS on connect",
       "starttls": "Require STARTTLS",
-      "tlsHint": "Exactly one TLS mode is required. Changing either setting updates the other. Plaintext fallback is not supported.",
+      "tlsHint": "Choose the encryption method required by your email provider.",
       "replyTo": "Reply-To address",
       "priority": "Priority",
       "priorityHint": "Enter an integer from 0 to 9999. Lower numbers are tried first; ties use creation order.",
       "failCount": "Consecutive failures",
-      "nextRetry": "Avoid until",
-      "testOutcome": "{acceptance}; {result}. Record update: {record}; test result audit: {audit}.",
-      "testUnconfirmed": "No reliable test result was received. Check the mail records. The test was not resent."
+      "nextRetry": "Next retry",
+      "testSent": "Test email sent. Check your inbox.",
+      "testSentRecord": "The test email was sent, but Mail Records may not be up to date. Check your inbox—there’s no need to resend it.",
+      "testNotSent": "The test email wasn’t sent. Please try again later.",
+      "testRejected": "The test email wasn’t sent. Check the recipient’s address and your email settings.",
+      "testQueued": "The test email is waiting to be sent. Please don’t send it again.",
+      "testPartial": "The test email was sent to some recipients only. Check who received it before sending again.",
+      "testUnconfirmed": "We couldn’t tell whether the test email was sent. Check your inbox before trying again.",
+      "testRecord": "{message} Mail Records may not be up to date.",
+      "testActivity": "{message} This test may be missing from your activity history.",
+      "testHistory": "{message} This test may be missing from both Mail Records and your activity history.",
+      "loginChanged": "Your sign-in settings changed. Enter the password or app password again."
     },
-    "health": { "NORMAL": "Normal", "AVOIDED": "Temporarily avoided", "TRIAL": "Recovery trial" },
-    "confirmed": "Confirmed",
-    "unconfirmed": "Unconfirmed",
-    "acceptance": { "ACCEPTED": "Request accepted", "NOT_ACCEPTED": "Request not accepted" },
+    "health": {
+      "NORMAL": "Normal",
+      "AVOIDED": "Sending paused",
+      "TRIAL": "Testing whether sending can resume"
+    },
+    "confirmed": "Updated",
+    "unconfirmed": "May be out of date",
+    "acceptance": {
+      "ACCEPTED": "Accepted",
+      "NOT_ACCEPTED": "Declined"
+    },
     "result": {
-      "SMTP_ACCEPTED": "Accepted by SMTP",
-      "NOT_ACCEPTED_TEMPORARY": "Not accepted by SMTP (temporary)",
-      "NOT_ACCEPTED_PERMANENT": "Not accepted by SMTP (permanent)",
-      "PARTIALLY_ACCEPTED": "Partially accepted by SMTP",
-      "ACCEPTANCE_UNKNOWN": "SMTP acceptance unknown",
-      "NOT_ATTEMPTED": "Not attempted",
-      "EXECUTION_UNCONFIRMED": "Execution unconfirmed",
-      "INTERRUPTED": "Execution interrupted",
-      "QUEUED": "Queued, no send result yet"
+      "SMTP_ACCEPTED": "Sent",
+      "NOT_ACCEPTED_TEMPORARY": "Couldn’t send at this time",
+      "NOT_ACCEPTED_PERMANENT": "Not sent. Check the details before trying again.",
+      "PARTIALLY_ACCEPTED": "Sent to some recipients only",
+      "ACCEPTANCE_UNKNOWN": "It’s unclear whether the email was sent",
+      "NOT_ATTEMPTED": "Sending didn’t start",
+      "EXECUTION_UNCONFIRMED": "Sending progress unavailable",
+      "INTERRUPTED": "Sending interrupted",
+      "QUEUED": "Waiting to send"
     },
-    "role": { "TO": "To", "CC": "Cc", "BCC": "Bcc" },
+    "role": {
+      "TO": "To",
+      "CC": "Cc",
+      "BCC": "Bcc"
+    },
     "targetResult": {
-      "SMTP_ACCEPTED": "Accepted by SMTP",
-      "NOT_ACCEPTED": "Not accepted by SMTP",
-      "RCPT_GRANTED": "Recipient permitted (not message acceptance)",
-      "RCPT_REJECTED": "Recipient rejected",
-      "NOT_ATTEMPTED": "Not attempted",
-      "ACCEPTANCE_UNKNOWN": "Acceptance unknown"
+      "SMTP_ACCEPTED": "Sent",
+      "NOT_ACCEPTED": "Not sent",
+      "RCPT_GRANTED": "Address accepted. It’s unclear whether the email was sent.",
+      "RCPT_REJECTED": "Address rejected",
+      "NOT_ATTEMPTED": "Sending didn’t start",
+      "ACCEPTANCE_UNKNOWN": "It’s unclear whether the email was sent"
     },
     "reason": {
-      "ACCEPTED": "Accepted by SMTP",
-      "ACCOUNT_TEMPORARY": "Temporary sender account failure",
-      "ACCOUNT_PERMANENT": "Permanent sender account failure",
-      "ADDRESS_TEMPORARY": "Temporary recipient rejection",
-      "ADDRESS_PERMANENT": "Permanent recipient rejection",
-      "MESSAGE_REJECTED": "Message rejected",
-      "TRANSPORT_UNKNOWN": "Transport result unknown",
-      "RESOURCE_FAILURE": "Resource unavailable"
+      "ACCEPTED": "Email sent",
+      "ACCOUNT_TEMPORARY": "The sender account is temporarily unavailable",
+      "ACCOUNT_PERMANENT": "The sender account can’t send mail. Check its settings.",
+      "ADDRESS_TEMPORARY": "This address can’t receive email right now",
+      "ADDRESS_PERMANENT": "This address can’t receive email. Check the address.",
+      "MESSAGE_REJECTED": "Email rejected",
+      "TRANSPORT_UNKNOWN": "It’s unclear whether the email was sent",
+      "RESOURCE_FAILURE": "The email service is unavailable",
+      "NOT_STARTED": "Sending didn’t start"
     },
     "purpose": {
       "LOGIN_CODE": "Email code sign-in",
@@ -73,7 +94,7 @@
       "ACCOUNT_TEST": "Account test"
     },
     "record": {
-      "id": "Message ID",
+      "id": "Email ID",
       "timeRange": "Created between",
       "purpose": "Purpose",
       "language": "Mail language",
@@ -82,16 +103,18 @@
       "finishedAt": "Finished",
       "account": "Sender account",
       "accountId": "Sender account ID",
-      "accountHint": "Select an account on this page or enter its UUID",
-      "acceptance": "Request acceptance",
-      "result": "Execution result",
-      "recordConfirmed": "Record update",
+      "accountHint": "Select a sender on this page or enter its account ID.",
+      "acceptance": "Send request",
+      "result": "Sending result",
+      "recordConfirmed": "Mail history",
       "attemptCount": "Attempts",
       "targets": "Recipients",
       "attempts": "Send attempts",
-      "reason": "Result category",
+      "reason": "Details",
       "detail": "Mail record details",
-      "noAttempts": "No send attempts recorded"
+      "noAttempts": "No send attempts recorded",
+      "chinese": "Simplified Chinese",
+      "english": "English"
     }
   }
 }

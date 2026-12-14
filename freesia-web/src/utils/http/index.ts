@@ -4,7 +4,14 @@
  */
 import axios, { type AxiosRequestConfig } from 'axios'
 import { useUserStore } from '@/store/modules/user'
-import { HttpError, handleError, showError, showSuccess, type ErrorResponse } from './error'
+import {
+  HttpError,
+  handleError,
+  responseError,
+  showError,
+  showSuccess,
+  type ErrorResponse
+} from './error'
 import { ApiStatus } from './status'
 import { $t } from '@/locales'
 import type { BaseResponse } from '@/types'
@@ -50,14 +57,39 @@ async function send<T>(config: ExtendedAxiosRequestConfig, snapshot: SessionSnap
     'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
     'Accept-Language': userStore.language || 'zh'
   }
+  if (config.responseType === 'blob') {
+    // Keep binary reads inside the same account fence and 10002-only refresh policy as JSON.
+    try {
+      const response = await axiosInstance.request<T>({ ...config, headers })
+      return { code: ApiStatus.success, msg: 'OK', data: response.data }
+    } catch (error) {
+      if (
+        axios.isAxiosError(error) &&
+        error.response?.data instanceof Blob &&
+        error.response.data.size <= 65536
+      ) {
+        try {
+          error.response.data = JSON.parse(await error.response.data.text())
+        } catch {
+          /* Keep the original HTTP status when a proxy did not send a JSON envelope. */
+        }
+      }
+      throw error
+    }
+  }
   const response = await axiosInstance.request<BaseResponse<T>>({ ...config, headers })
-  if (response.data.code !== ApiStatus.success) {
-    throw new HttpError(response.data.msg || $t('httpMsg.requestFailed'), response.data.code, {
-      httpStatus: response.status,
-      traceId: response.headers['x-trace-id'],
-      url: config.url,
-      method: config.method
-    })
+  if (
+    response.data?.code !== ApiStatus.success ||
+    response.data.msg !== 'OK' ||
+    !('data' in response.data)
+  ) {
+    throw responseError(
+      response.data,
+      response.status,
+      response.headers['x-trace-id'],
+      config.method,
+      config.url
+    )
   }
   return response.data
 }

@@ -7,6 +7,7 @@
  */
 
 import { h } from 'vue'
+import { $t } from '@/locales'
 import { logger } from '@/utils/sys/logger'
 
 export class ComponentLoader {
@@ -33,10 +34,8 @@ export class ComponentLoader {
     const module = this.modules[fullPath] || this.modules[fullPathWithIndex]
 
     if (!module) {
-      logger.error(
-        `[ComponentLoader] 未找到组件: ${componentPath}，尝试过的路径: ${fullPath} 和 ${fullPathWithIndex}`
-      )
-      return this.createErrorComponent(componentPath)
+      logger.error('routeComponent', componentPath, fullPath, fullPathWithIndex)
+      return this.createErrorComponent()
     }
 
     return module
@@ -71,11 +70,11 @@ export class ComponentLoader {
   /**
    * 创建错误提示组件
    */
-  private createErrorComponent(componentPath: string): () => Promise<any> {
+  private createErrorComponent(): () => Promise<any> {
     return () =>
       Promise.resolve({
         render() {
-          return h('div', { class: 'route-error' }, `组件未找到: ${componentPath}`)
+          return h('div', { class: 'route-error' }, $t('httpMsg.pageUnavailable'))
         }
       })
   }

@@ -3,6 +3,7 @@
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { fetchSendEmailQualificationCode, fetchQualifySecurityEmail } from '@/api/security'
+  import { sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
   import { useSecurityDialog } from './useSecurityDialog'
   const props = defineProps<{ visible: boolean; email?: string | null }>()
@@ -19,9 +20,11 @@
       if (!saving.value) emit('update:visible', v)
     }
   })
+  const attempted = ref(false)
   const lifetime = useSecurityDialog(
     () => props.visible,
     () => {
+      attempted.value = false
       code.value = ''
       sending.value = false
       saving.value = false
@@ -47,7 +50,9 @@
     }
   }
   const submit = async () => {
-    if (saving.value || !/^\d{6}$/.test(code.value)) return
+    if (saving.value) return
+    attempted.value = true
+    if (!sixDigits.test(code.value)) return
     const owner = lifetime.capture()
     saving.value = true
     try {
@@ -72,10 +77,13 @@
     :close-on-press-escape="!saving"
   >
     <p class="mb-4 text-sm text-g-600">{{ t('security.qualifyHint') }} {{ email }}</p>
-    <ElForm label-position="top">
-      <ElFormItem :label="t('security.email')">
+    <ElForm label-position="top" @submit.prevent="submit">
+      <ElFormItem
+        :error="attempted && !sixDigits.test(code) ? t('security.codeFormat') : ''"
+        :label="t('security.email')"
+      >
         <div class="flex gap-2 w-full">
-          <ElInput v-model="code" maxlength="6" autocomplete="one-time-code" />
+          <ElInput v-model="code" inputmode="numeric" autocomplete="one-time-code" />
           <ElButton :disabled="sending || cooldown > 0" @click="send">{{
             cooldown ? `${cooldown}s` : t('security.send')
           }}</ElButton>

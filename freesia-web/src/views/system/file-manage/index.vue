@@ -1,6 +1,7 @@
 <template>
   <div class="freesia-full-height">
     <FreesiaSearchBar
+      v-if="canQuery"
       v-show="showSearchBar"
       v-model="searchForm"
       :items="searchItems"
@@ -47,9 +48,10 @@
     <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
       <FreesiaTableHeader
         v-model:columns="columnChecks"
-        v-model:showSearchBar="showSearchBar"
+        :show-search-bar="canQuery ? showSearchBar : undefined"
+        @update:show-search-bar="showSearchBar = $event"
         :loading="loading"
-        @refresh="refreshData"
+        @refresh="canQuery && refreshData()"
       >
         <template #left>
           <ElSpace wrap>
@@ -57,7 +59,7 @@
               {{ t('pages.system.fileManage.actions.uploadFile') }}
             </ElButton>
             <ElButton
-              v-if="canAccess('system:file:delete')"
+              v-if="canQuery && canAccess('system:file:delete')"
               class="freesia-batch-delete"
               type="danger"
               plain
@@ -72,6 +74,8 @@
       </FreesiaTableHeader>
 
       <FreesiaTable
+        v-if="canQuery"
+        row-key="id"
         ref="freesiaTableRef"
         :loading="loading"
         :data="data"
@@ -84,18 +88,82 @@
     </ElCard>
 
     <ElDialog
+      :model-value="!!detail"
+      :title="t('pages.system.fileManage.detail')"
+      width="min(540px, calc(100vw - 24px))"
+      @close="closeDetail"
+    >
+      <template v-if="detail">
+        <ElDescriptions :column="1" border class="file-detail">
+          <ElDescriptionsItem :label="t('pages.system.fileManage.columns.name')">{{
+            detail.name
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="t('pages.system.fileManage.columns.type')">{{
+            detail.type
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="t('pages.system.fileManage.columns.size')">{{
+            formatFileSize(detail.size)
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="t('pages.system.fileManage.columns.createTime')">{{
+            formatDisplayTime(detail.uploadTime)
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem :label="t('pages.system.fileManage.visibility')">{{
+            t(
+              `pages.system.fileManage.${detail.state === 'READY' ? detail.visibility : detail.state}`
+            )
+          }}</ElDescriptionsItem>
+          <ElDescriptionsItem
+            v-if="detail.visibility === 'public' && detail.state === 'READY'"
+            :label="t('pages.system.fileManage.columns.url')"
+            ><a :href="detail.url" target="_blank" rel="noopener noreferrer">{{
+              detail.url
+            }}</a></ElDescriptionsItem
+          >
+        </ElDescriptions>
+        <img v-if="preview" :src="preview" class="mt-4 max-h-60 max-w-full" :alt="detail.name" />
+      </template>
+      <template #footer>
+        <ElSpace v-if="detail?.state === 'READY'" wrap>
+          <ElButton v-if="canAccess('system:file:download')" @click="handleDownload(detail)">{{
+            t('pages.system.fileManage.actions.download')
+          }}</ElButton>
+          <ElButton
+            v-if="canAccess('system:file:publish')"
+            type="primary"
+            :disabled="publishing"
+            :aria-busy="publishing"
+            @click="toggleVisibility(detail)"
+            >{{
+              t(
+                `pages.system.fileManage.${detail.visibility === 'private' ? 'publish' : 'unpublish'}`
+              )
+            }}</ElButton
+          >
+        </ElSpace>
+      </template>
+    </ElDialog>
+
+    <ElDialog
       v-model="uploadDialogVisible"
       :title="t('pages.system.fileManage.dialog.title')"
-      width="520px"
+      width="min(520px, calc(100vw - 24px))"
       align-center
+      :close-on-press-escape="!uploadLoading"
+      :close-on-click-modal="!uploadLoading"
+      :show-close="!uploadLoading"
       @close="handleUploadDialogClose"
     >
+      <ElCheckbox v-if="allowDirect" v-model="direct" :disabled="uploadLoading || !!pending">
+        {{ t('pages.system.fileManage.direct') }}
+      </ElCheckbox>
       <ElUpload
         ref="uploadRef"
         drag
         action="#"
         :auto-upload="false"
         :on-change="handleFileChange"
+        :on-remove="clearSelection"
+        :disabled="uploadLoading"
         :limit="1"
       >
         <ElIcon class="el-icon--upload"><Upload /></ElIcon>
@@ -106,13 +174,21 @@
       </ElUpload>
 
       <template #footer>
-        <ElButton @click="handleUploadDialogClose">{{ t('common.cancel') }}</ElButton>
+        <ElButton :disabled="uploadLoading" @click="handleUploadDialogClose">{{
+          t('common.cancel')
+        }}</ElButton>
         <ElButton
           type="primary"
           :disabled="uploadLoading"
           :aria-busy="uploadLoading"
           @click="handleUploadSubmit"
-          >{{ t('pages.system.fileManage.actions.upload') }}</ElButton
+          >{{
+            t(
+              pending && !uploadLoading
+                ? 'pages.system.fileManage.retryComplete'
+                : 'pages.system.fileManage.actions.upload'
+            )
+          }}</ElButton
         >
       </template>
     </ElDialog>
@@ -121,11 +197,15 @@
 
 <script setup lang="ts">
   import { ElButton, ElMessage, ElMessageBox, ElTag, ElUpload, ElIcon } from 'element-plus'
-  import { Upload } from '@element-plus/icons-vue'
-  import { useRoute } from 'vue-router'
+  import { Download, Upload } from '@element-plus/icons-vue'
+  import { useMediaQuery } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useTable } from '@/hooks/core/useTable'
+  import { mittBus } from '@/utils/sys'
   import { useAuth } from '@/hooks/core/useAuth'
+  import { HttpError } from '@/utils/http/error'
+  import { logger } from '@/utils/sys/logger'
+  import { browserSessionId } from '@/utils/http/browser-session'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import {
     type FileRecord,
@@ -133,17 +213,65 @@
     fetchFileDeleteById,
     fetchFileDeleteBatch,
     fetchFileUpload,
-    fetchFilePresignGetUrl,
-    fetchFileDownloadBlob,
+    directUploadAvailable,
+    requestDirectUpload,
+    completeDirectUpload,
+    requestSignedDownload,
+    fetchFileGet,
+    changeVisibility,
+    fetchFileDownload,
     fetchFileTypes
   } from '@/api/file'
 
-  import { formatDisplayTime } from '@/utils/time'
+  import { downloadFile, triggerAnchorDownload } from './download'
+  import { formatDisplayTime, pickerInstant } from '@/utils/time'
 
   defineOptions({ name: 'FileManage' })
 
+  const isMobile = useMediaQuery('(max-width: 640px)')
+  const detail = ref<FileRecord>()
+  const preview = ref('')
+  const publishing = ref(false)
+  let generation = 0
+  function closeDetail() {
+    generation++
+    if (preview.value) URL.revokeObjectURL(preview.value)
+    preview.value = ''
+    detail.value = undefined
+  }
+  async function openDetail(id: string) {
+    closeDetail()
+    const current = generation
+    const row = await fetchFileGet(id)
+    if (generation !== current) return
+    detail.value = row
+    if (
+      row.state === 'READY' &&
+      canAccess('system:file:download') &&
+      ['image/png', 'image/jpeg', 'image/gif'].includes(row.type)
+    ) {
+      const result = await fetchFileDownload(id, true).catch(() => undefined)
+      if (result && generation === current) preview.value = URL.createObjectURL(result.blob)
+    }
+  }
+  async function toggleVisibility(row: FileRecord) {
+    if (publishing.value) return
+    const next = row.visibility === 'private' ? 'public' : 'private'
+    publishing.value = true
+    try {
+      const version = viewVersion
+      await changeVisibility(row.id, next)
+      if (version !== viewVersion) return
+      if (detail.value?.id === row.id) detail.value.visibility = next
+      void refreshData()
+    } finally {
+      publishing.value = false
+    }
+  }
+  function notifyDeleted(id: string) {
+    mittBus.emit('fileDeleted', id)
+  }
   const { hasAuth } = useAuth()
-  const route = useRoute()
   const { t } = useI18n()
 
   type FileSizeUnit = 'B' | 'KB' | 'MB' | 'GB'
@@ -213,7 +341,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.fileManage.search.placeholders.startTime',
         endPlaceholder: 'pages.system.fileManage.search.placeholders.endTime',
         rangeSeparator: 'pages.system.fileManage.search.rangeSeparator'
@@ -221,24 +349,23 @@
     }
   ])
 
-  const routeAuthMarks = computed(() => {
-    const authList = Array.isArray(route.meta.authList) ? route.meta.authList : []
-    return authList
-      .map((item) =>
-        item && typeof item === 'object'
-          ? String((item as Record<string, unknown>).authMark || '')
-          : ''
-      )
-      .filter(Boolean)
+  const canAccess = hasAuth
+  const canQuery = computed(() => hasAuth('system:file:query'))
+  const active = ref(false)
+  const owner = computed(() => (active.value ? browserSessionId.value : ''))
+  let viewVersion = 0
+  onMounted(() => {
+    active.value = true
   })
-
-  const hasFileAuthBinding = computed(() =>
-    routeAuthMarks.value.some((auth) => auth.startsWith('system:file:'))
-  )
-
-  const canAccess = (auth: string) => {
-    return hasFileAuthBinding.value ? hasAuth(auth) : true
-  }
+  onActivated(() => {
+    active.value = true
+  })
+  onDeactivated(() => {
+    active.value = false
+  })
+  onBeforeUnmount(() => {
+    active.value = false
+  })
 
   const {
     columns,
@@ -251,9 +378,14 @@
     resetSearchParams,
     handleSizeChange,
     handleCurrentChange,
-    refreshData
+    refreshData,
+    refreshRemove,
+    refreshCreate,
+    cancelRequest,
+    clearData
   } = useTable({
     core: {
+      immediate: false,
       apiFn: fetchFileList,
       apiParams: {
         page: 1,
@@ -268,7 +400,9 @@
         {
           type: 'index',
           label: t('table.column.index'),
-          minWidth: 96
+          get minWidth() {
+            return isMobile.value ? 68 : 96
+          }
         },
         {
           prop: 'name',
@@ -295,28 +429,13 @@
           formatter: (row: FileRecord) => formatFileSize(row.size)
         },
         {
-          prop: 'url',
-          label: 'pages.system.fileManage.columns.url',
-          minWidth: 280,
-          showOverflowTooltip: true,
+          prop: 'visibility',
+          label: 'pages.system.fileManage.visibility',
+          minWidth: 130,
           formatter: (row: FileRecord) =>
-            row.url
-              ? h(
-                  'a',
-                  {
-                    href: row.url,
-                    target: '_blank',
-                    class: 'text-primary hover:underline truncate block max-w-full'
-                  },
-                  row.url
-                )
-              : '-'
-        },
-        {
-          prop: 'path',
-          label: 'pages.system.fileManage.columns.path',
-          minWidth: 260,
-          showOverflowTooltip: true
+            h(ElTag, { type: row.visibility === 'public' ? 'warning' : 'info' }, () =>
+              t(`pages.system.fileManage.${row.state === 'READY' ? row.visibility : row.state}`)
+            )
         },
         {
           prop: 'uploadTime',
@@ -328,8 +447,10 @@
         {
           prop: 'operation',
           label: 'pages.system.fileManage.columns.operation',
-          width: 132,
-          fixed: 'right',
+          width: 164,
+          get fixed() {
+            return isMobile.value ? false : ('right' as const)
+          },
           align: 'left',
           formatter: (row: FileRecord) => renderOperationButtons(row)
         }
@@ -359,13 +480,17 @@
       'div',
       { class: 'flex items-center justify-start' },
       [
-        canAccess('system:file:download')
-          ? h(FreesiaButtonTable, {
-              type: 'view',
-              label: t('pages.system.fileManage.actions.download'),
-              icon: 'ri:download-2-line',
-              onClick: () => handleDownload(row)
-            })
+        h(FreesiaButtonTable, { type: 'view', onClick: () => openDetail(row.id) }),
+        canAccess('system:file:download') && row.state === 'READY'
+          ? h(
+              FreesiaButtonTable,
+              {
+                type: 'view',
+                label: t('pages.system.fileManage.actions.download'),
+                onClick: () => handleDownload(row)
+              },
+              () => h(ElIcon, null, () => h(Download))
+            )
           : null,
         canAccess('system:file:delete')
           ? h(FreesiaButtonTable, {
@@ -379,33 +504,17 @@
 
   async function handleDownload(row: FileRecord) {
     try {
-      if (row.url) {
-        try {
-          const presignedUrl = await fetchFilePresignGetUrl(row.configId, row.url, 3600)
-          triggerAnchorDownload(presignedUrl, row.name)
-          return
-        } catch {
-          // Fall back to the streaming download endpoint when signed URLs are unavailable.
-        }
+      const version = viewVersion
+      if (row.storage === 20) {
+        const { url } = await requestSignedDownload(row.id)
+        if (version === viewVersion) triggerAnchorDownload(url, row.name)
+        return
       }
-
-      const blob = await fetchFileDownloadBlob(row.id)
-      const objectUrl = URL.createObjectURL(blob)
-      triggerAnchorDownload(objectUrl, row.name)
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+      const { blob } = await fetchFileDownload(row.id)
+      if (version === viewVersion) downloadFile(blob, row.name)
     } catch {
-      ElMessage.error(t('pages.system.fileManage.messages.downloadUrlFailed'))
+      // The authenticated request already reported the localized download error.
     }
-  }
-
-  function triggerAnchorDownload(url: string, fileName: string) {
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName
-    a.target = '_blank'
-    document.body.appendChild(a)
-    a.click()
-    document.body.removeChild(a)
   }
 
   function parseFileSizeValue(value: string | undefined) {
@@ -429,6 +538,7 @@
   }
 
   async function handleDelete(row: FileRecord) {
+    const version = viewVersion
     await ElMessageBox.confirm(
       t('pages.system.fileManage.messages.confirmDelete', { name: row.name }),
       t('pages.system.fileManage.messages.deleteTitle'),
@@ -438,9 +548,19 @@
         type: 'warning'
       }
     )
-    await fetchFileDeleteById(row.id)
+    if (version !== viewVersion) return
+    try {
+      await fetchFileDeleteById(row.id)
+    } catch {
+      // An external delete may have failed after the object was made unreadable.
+      if (version === viewVersion) void refreshData()
+      return
+    }
+    notifyDeleted(row.id)
+    if (version !== viewVersion) return
+    void loadFileTypes()
     ElMessage.success(t('pages.system.fileManage.messages.deleteSuccess'))
-    refreshData()
+    void refreshRemove()
   }
 
   function handleSelectionChange(selection: FileRecord[]) {
@@ -448,12 +568,14 @@
   }
 
   async function handleBatchDelete() {
+    const version = viewVersion
+    const rows = [...selectedRows.value]
     if (selectedRows.value.length === 0) {
       ElMessage.warning(t('common.batchDeleteEmpty'))
       return
     }
     await ElMessageBox.confirm(
-      t('common.batchDeleteConfirm', { count: selectedRows.value.length }),
+      t('common.batchDeleteConfirm', { count: rows.length }),
       t('common.batchDeleteTitle'),
       {
         confirmButtonText: t('common.confirm'),
@@ -461,11 +583,36 @@
         type: 'warning'
       }
     )
-    await fetchFileDeleteBatch(selectedRows.value.map((row) => row.id))
-    ElMessage.success(t('common.batchDeleteSuccess'))
+    if (version !== viewVersion) return
+    const results = await fetchFileDeleteBatch(rows.map((row) => row.id))
+    for (const result of results) if (result.deleted) notifyDeleted(result.id)
+    if (version !== viewVersion) return
+    const failed = results.filter((result) => !result.deleted)
+    if (failed.length) {
+      const reasons: Record<number, string> = {
+        403: 'deleteDenied',
+        404: 'missing',
+        13002: 'missing',
+        13007: 'incompleteDeletion',
+        13009: 'busy'
+      }
+      const names = failed
+        .map(({ id, code }) => {
+          logger.error('batchFileFailed', code)
+          const row = rows.find((item) => item.id === id)
+          const reason = t(`pages.system.fileManage.messages.${reasons[code] ?? 'deleteUnknown'}`)
+          if (!row) return reason
+          const sameName = rows.some((item) => item.id !== row.id && item.name === row.name)
+          const name = sameName ? `${row.name} (${formatDisplayTime(row.uploadTime)})` : row.name
+          return t('pages.system.fileManage.messages.deleteReason', { name, reason })
+        })
+        .join(' ')
+      ElMessage.warning(t('pages.system.fileManage.failedBatch', { names }))
+    } else ElMessage.success(t('common.batchDeleteSuccess'))
+    void loadFileTypes()
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
-    refreshData()
+    void refreshRemove()
   }
 
   function handleSearch(params: Record<string, any>) {
@@ -492,16 +639,15 @@
       type: searchParams.type,
       sizeMinBytes,
       sizeMaxBytes,
-      uploadTimeStart: searchParams.uploadTimeRange?.[0],
-      uploadTimeEnd: searchParams.uploadTimeRange?.[1]
+      uploadTimeStart: pickerInstant(searchParams.uploadTimeRange?.[0]),
+      uploadTimeEnd: pickerInstant(searchParams.uploadTimeRange?.[1])
     })
     getData(undefined, { operationLogQuery: true })
   }
 
   function handleReset() {
     searchForm.value = createDefaultSearchForm()
-    resetSearchParams()
-    getData()
+    void resetSearchParams()
   }
 
   // Upload dialog
@@ -510,49 +656,188 @@
   const uploadRef = ref<InstanceType<typeof ElUpload>>()
   const currentFile = ref<File | null>(null)
 
-  function openUploadDialog() {
+  const direct = ref(false)
+  const allowDirect = ref(false)
+  const pending = ref<string>()
+  let uploadVersion = 0
+  let transfer: AbortController | undefined
+
+  async function openUploadDialog() {
+    const version = ++uploadVersion
     uploadDialogVisible.value = true
+    const available = await directUploadAvailable().catch(() => false)
+    if (version === uploadVersion) allowDirect.value = available
+  }
+
+  function clearSelection() {
+    currentFile.value = null
+    pending.value = undefined
   }
 
   function handleUploadDialogClose() {
+    uploadVersion++
+    transfer?.abort()
+    transfer = undefined
+    uploadLoading.value = false
     uploadDialogVisible.value = false
-    currentFile.value = null
+    direct.value = allowDirect.value = false
+    clearSelection()
     uploadRef.value?.clearFiles()
   }
 
-  function handleFileChange(uploadFile: any) {
-    currentFile.value = uploadFile.raw as File
+  function handleFileChange(uploadFile: import('element-plus').UploadFile) {
+    clearSelection()
+    currentFile.value = uploadFile.raw ?? null
+  }
+
+  async function sendDirect(file: File, version: number) {
+    // PUT expiry does not invalidate a completed registration whose response was lost.
+    // Only the server can tell whether this ticket still needs a new upload.
+    if (!pending.value) {
+      logger.debug('uploadPrepare')
+      const ticket = await requestDirectUpload(file)
+      if (version !== uploadVersion) return false
+      logger.debug('uploadSend')
+      transfer = new AbortController()
+      // Never attach Freesia cookies or Authorization to the storage service or follow redirects.
+      const result = await fetch(ticket.url, {
+        method: 'PUT',
+        body: file,
+        credentials: 'omit',
+        redirect: 'error',
+        referrerPolicy: 'no-referrer',
+        headers: { 'If-None-Match': '*' },
+        signal: transfer.signal
+      }).catch(() => undefined)
+      if (version !== uploadVersion) return false
+      if (!result?.ok) {
+        logger.error(
+          Date.parse(ticket.expiresAt) <= Date.now() ? 'uploadExpired' : 'uploadSendFailed',
+          result?.status
+        )
+        ElMessage.error(t('pages.system.fileManage.messages.uploadFailed'))
+        return false
+      }
+      pending.value = ticket.id
+    }
+    logger.debug('uploadFinish')
+    const record = await completeDirectUpload(pending.value)
+    if (version !== uploadVersion) return false
+    if (!record?.id) {
+      reportCompletionFailure()
+      return false
+    }
+    return true
+  }
+
+  function reportCompletionFailure(failure?: HttpError) {
+    const status = failure?.httpStatus ?? 0
+    // Only a confirmed rejection invalidates the ticket. A timeout, an unreadable reply or a
+    // temporary storage outage can still be resolved by completing the same upload again.
+    const rejected =
+      failure &&
+      !failure.abnormal &&
+      ((status >= 400 && status < 500 && status !== 408) || [13004, 13007].includes(failure.code))
+    if (!rejected) {
+      logger.error('uploadFinishFailed', failure?.toLogData())
+      ElMessage.error(t('pages.system.fileManage.messages.retryUpload'))
+      return
+    }
+    pending.value = undefined
+    const details = failure.toLogData()
+    if (failure.code === 13016) logger.error('uploadExpired', details)
+    else if (failure.code === 13017) logger.error('uploadIncomplete', details)
+    else logger.error('uploadFinishRejected', details)
+    if (status === 403) ElMessage.error(t('httpMsg.forbidden'))
+    else if ([401, 413, 429].includes(status)) ElMessage.error(failure.message)
+    else ElMessage.error(t('pages.system.fileManage.messages.uploadFailed'))
   }
 
   async function handleUploadSubmit() {
     if (uploadLoading.value) return
-    if (!currentFile.value) {
+    const file = currentFile.value
+    if (!file) {
       ElMessage.warning(t('pages.system.fileManage.messages.selectFileFirst'))
       return
     }
+    const version = uploadVersion
     uploadLoading.value = true
     try {
-      await fetchFileUpload(currentFile.value, 'file')
+      if (direct.value) {
+        if (!(await sendDirect(file, version))) return
+      } else await fetchFileUpload(file)
+      if (version !== uploadVersion) return
       ElMessage.success(t('pages.system.fileManage.messages.uploadSuccess'))
       handleUploadDialogClose()
-      refreshData()
-    } catch {
-      ElMessage.error(t('pages.system.fileManage.messages.uploadFailed'))
+      if (canQuery.value) {
+        void refreshCreate()
+        void loadFileTypes()
+      }
+    } catch (error) {
+      if (version !== uploadVersion) return
+      const failure = error instanceof HttpError ? error : undefined
+      if (pending.value) {
+        reportCompletionFailure(failure)
+        return
+      }
+      const status = failure?.httpStatus ?? 0
+      const rejected =
+        !!failure && !failure.abnormal && status >= 400 && status < 500 && status !== 408
+      if (direct.value) {
+        logger.error(transfer ? 'uploadSendFailed' : 'uploadPrepareFailed', failure?.toLogData())
+        if (rejected && status === 403) ElMessage.error(t('httpMsg.forbidden'))
+        else if (rejected && [400, 401, 413, 429].includes(status)) ElMessage.error(failure.message)
+        else ElMessage.error(t('pages.system.fileManage.messages.uploadFailed'))
+      } else if (
+        failure &&
+        (rejected ||
+          [13004, 13007, 13008].includes(failure.code) ||
+          failure.isNetworkError ||
+          failure.abnormal ||
+          status === 408 ||
+          status === 504)
+      )
+        ElMessage.error(failure.message)
+      else ElMessage.error(t('pages.system.fileManage.messages.uploadFailed'))
     } finally {
-      uploadLoading.value = false
+      if (version === uploadVersion) {
+        uploadLoading.value = false
+        transfer = undefined
+      }
     }
   }
 
   async function loadFileTypes() {
-    fileTypeOptions.value = await fetchFileTypes()
+    const version = viewVersion
+    const types = await fetchFileTypes()
+    if (version === viewVersion) fileTypeOptions.value = types
   }
 
-  onMounted(async () => {
-    await loadFileTypes()
-  })
+  // The cached table must see files created by other consumers, including the avatar editor.
+  watch(
+    [owner, canQuery],
+    () => {
+      viewVersion++
+      cancelRequest()
+      clearData()
+      closeDetail()
+      handleUploadDialogClose()
+      selectedRows.value = []
+      fileTypeOptions.value = []
+      if (owner.value && canQuery.value) {
+        void refreshData()
+        void loadFileTypes()
+      }
+    },
+    { flush: 'sync' }
+  )
 </script>
 
 <style scoped>
+  .file-detail :deep(.el-descriptions__content) {
+    overflow-wrap: anywhere;
+  }
+
   :global(.file-type-select-dropdown .el-scrollbar__wrap) {
     max-height: 240px;
   }

@@ -6,7 +6,7 @@ import AppConfig from '@/config'
 import { SystemThemeEnum, MenuTypeEnum } from '@/enums/appEnum'
 import { mittBus } from '@/utils/sys'
 import { StorageConfig } from '@/utils'
-import { useTheme } from '@/hooks/core/useTheme'
+import { applyThemeColor, useTheme } from '@/hooks/core/useTheme'
 import { useCeremony } from '@/hooks/core/useCeremony'
 import { useSettingsState } from './useSettingsState'
 import { useSettingsHandlers } from './useSettingsHandlers'
@@ -59,8 +59,7 @@ export function useSettingsPanel() {
     // 初始化系统颜色
     const initSystemColor = () => {
       if (!AppConfig.systemMainColor.includes(systemThemeColor.value)) {
-        settingStore.setElementTheme(AppConfig.systemMainColor[0])
-        settingStore.reload()
+        if (applyThemeColor(AppConfig.systemMainColor[0], 'saved')) settingStore.reload()
       }
     }
 

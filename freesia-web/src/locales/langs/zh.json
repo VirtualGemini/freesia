@@ -1,24 +1,32 @@
 {
   "httpMsg": {
-    "sessionChanged": "浏览器登录会话已变化，本次操作未重放。请确认后重试。",
-    "sessionLogoutPending": "正在退出登录，请稍候或重试退出。",
-    "sessionCoordinationUnavailable": "浏览器不支持安全会话协调。请使用支持 Web Locks 的浏览器及 HTTPS（开发环境可使用 localhost）。",
-    "sessionSameOriginRequired": "浏览器认证要求通过同源 /api 代理访问。",
-    "sessionResponseUnknown": "无法确认会话响应，未自动重试。请重新登录或主动重试恢复。",
-    "sessionLoginUncertain": "无法确认上次登录结果，请重新登录或重试退出。",
-    "unauthorized": "未授权访问，请重新登录",
-    "forbidden": "禁止访问该资源",
-    "notFound": "请求的资源不存在",
-    "methodNotAllowed": "请求方法不允许",
-    "requestTimeout": "请求超时，请稍后重试",
-    "internalServerError": "服务器内部错误，请稍后重试",
-    "badGateway": "网关错误，请稍后重试",
-    "serviceUnavailable": "服务暂时不可用，请稍后重试",
-    "gatewayTimeout": "网关超时，请稍后重试",
+    "unauthorized": "请重新登录。",
+    "forbidden": "权限不足，请联系管理员。",
+    "notFound": "内容不存在，请刷新列表。",
+    "methodNotAllowed": "暂时无法完成操作，请联系管理员。",
+    "requestTimeout": "加载失败，请检查网络后重试。",
+    "internalServerError": "服务暂时不可用，请稍后再试。",
+    "badGateway": "服务暂时不可用，请稍后再试。",
+    "serviceUnavailable": "服务暂时不可用，请稍后再试。",
+    "gatewayTimeout": "加载失败，请检查网络后重试。",
     "requestCancelled": "请求已取消",
-    "networkError": "网络连接异常，请检查网络连接",
-    "requestFailed": "请求失败",
-    "requestConfigError": "请求配置错误"
+    "networkError": "加载失败，请检查网络后重试。",
+    "requestFailed": "操作失败，请稍后再试。",
+    "requestConfigError": "暂时无法完成操作，请联系管理员。",
+    "contactAdmin": "暂时无法完成操作，请联系管理员。",
+    "refreshPage": "请刷新页面后再试。",
+    "signInAgain": "请重新登录后再试。",
+    "pleaseWait": "请稍后再试。",
+    "pageUnavailable": "页面暂时无法打开，请联系管理员。",
+    "checkInput": "填写内容可能有误，请检查。",
+    "tooFrequent": "操作过于频繁，请稍后再试。",
+    "loginBusy": "暂时无法登录，请稍后再试。",
+    "saveUnknown": "暂时无法确认是否已保存，请先查看最新结果。",
+    "deleteUnknown": "暂时无法确认是否已删除，请先查看列表。",
+    "actionUnknown": "暂时无法确认操作是否成功，请先查看最新结果。",
+    "codeUnknown": "暂时无法确认验证码是否已发出，请先查看邮箱。",
+    "conflict": "当前无法完成操作，请刷新页面后重试。",
+    "tooLarge": "提交的内容太大，请减小后再试。"
   },
   "topBar": {
     "search": {
@@ -39,6 +47,13 @@
     }
   },
   "common": {
+    "exportSuccess": "成功导出 {count} 条数据",
+    "exportFailed": "导出失败，请稍后重试。",
+    "exportEmpty": "没有可导出的数据。",
+    "exportMaxRows": "一次最多可导出 {count} 行，请减少行数后重试。",
+    "imageUploaded": "图片上传成功",
+    "imageUploadFailed": "图片上传失败",
+    "storageReadFailed": "无法读取此浏览器中保存的设置，请重新登录。",
     "tips": "提示",
     "cancel": "取消",
     "previous": "上一步",
@@ -73,7 +88,11 @@
       "no": "否",
       "builtin": "内置",
       "custom": "自定义"
-    }
+    },
+    "updated": "已更新至 {version}。",
+    "updateTitle": "系统升级公告",
+    "colorInvalid": "请选择有效的颜色。",
+    "colorApplyFailed": "无法应用所选颜色。"
   },
   "search": {
     "placeholder": "搜索页面",
@@ -141,7 +160,7 @@
     "actions": {
       "resetConfig": "重置配置",
       "copyConfig": "复制配置",
-      "copySuccess": "配置已复制到剪贴板，可粘贴到 src/config/setting.ts 文件中",
+      "copySuccess": "配置已复制。",
       "copyFailed": "复制失败，请重试",
       "resetFailed": "重置失败，请刷新页面后重试"
     }
@@ -220,13 +239,15 @@
       "subTitleWithTarget": "验证码将发送至 {target}，请查收并输入以完成登录",
       "totpSubTitle": "请输入认证器 App 当前生成的 {digits} 位动态口令以完成登录",
       "totpPlaceholder": "请输入 {digits} 位动态口令",
-      "missingChallenge": "登录会话已失效，请重新登录",
+      "missingChallenge": "登录已失效，请重新登录。",
       "backToLogin": "返回登录"
     },
     "success": {
       "title": "登录成功",
       "message": "欢迎回来"
-    }
+    },
+    "sixDigits": "请输入 6 位数字验证码。",
+    "authenticatorDigits": "请输入验证器显示的 6 位数字。"
   },
   "forgetPassword": {
     "title": "忘记密码？",
@@ -287,7 +308,7 @@
   },
   "exceptionPage": {
     "403": "抱歉，您无权访问该页面",
-    "404": "抱歉，您访问的页面不存在",
+    "404": "找不到这个页面。",
     "500": "抱歉，服务器出错了",
     "gohome": "返回首页"
   },
@@ -363,7 +384,8 @@
           "activeStatus": "活跃状态",
           "createTime": "创建时间",
           "updateTime": "编辑时间",
-          "operation": "操作"
+          "operation": "操作",
+          "organization": "组织"
         },
         "detailCard": {
           "title": "账号详情",
@@ -459,15 +481,15 @@
           "security": {
             "password": {
               "title": "登录密码",
-              "desc": "设置新的登录密码。保存后立即替换原密码，并撤销此账号所有设备的登录。",
-              "placeholder": "请输入非空白的新密码",
+              "desc": "重置后，原密码立即失效，该账号会在所有设备上退出登录。",
+              "placeholder": "请输入新密码",
               "action": "重置密码",
-              "failed": "无法确认重置结果，已保留输入。请先核实新密码是否可用再决定是否重试；响应丢失不代表已经回滚。"
+              "failed": "暂时无法确认密码是否已重置，请先与账号使用者核实。"
             },
             "email": {
               "title": "安全邮箱",
-              "desc": "已验证的安全邮箱。本人完成验证后方可换绑，管理员不能代为修改。",
-              "placeholder": "请输入安全邮箱，留空并保存可清除",
+              "desc": "只有账号本人可以更换安全邮箱。",
+              "placeholder": "未绑定安全邮箱",
               "save": "保存",
               "clear": "清除",
               "clearConfirm": "清除安全邮箱后将同时关闭邮箱二次验证，确定继续吗？",
@@ -475,17 +497,17 @@
             },
             "emailMfa": {
               "title": "邮箱二次验证",
-              "desc": "可与 TOTP 同时启用，密码登录时任选一种已启用因素。管理员只能关闭，不能代替本人开启。"
+              "desc": "邮箱和验证器可以同时开启。用密码登录时，任选一种验证即可。管理员只能关闭邮箱验证，不能代为开启。"
             },
             "totp": {
               "title": "TOTP 二次验证",
-              "desc": "管理员只能关闭该账号的 TOTP 动态口令，无法代为开启。",
+              "desc": "管理员可以关闭验证器，但只有账号本人可以重新开启。",
               "disableConfirm": "确定关闭该账号的 TOTP 二次验证吗？",
               "disableConfirmTitle": "关闭 TOTP 二次验证"
             },
             "loginMethods": {
               "title": "登录方式",
-              "desc": "显示该账号当前可用的登录方式。邮箱验证码登录资格由本人在个人中心验证安全邮箱后取得。"
+              "desc": "如需用邮箱验证码登录，请让账号本人在个人中心验证安全邮箱。"
             }
           },
           "thirdParty": {
@@ -506,8 +528,9 @@
             "loginMethodsUpdated": "登录方式已更新",
             "channelUpdated": "渠道状态已更新",
             "unbound": "已解绑",
-            "permissionDenied": "没有保存这些变更所需的权限，请刷新后重试。",
-            "passwordRequired": "请输入非空白密码"
+            "passwordRequired": "请输入新密码",
+            "passwordBlank": "密码不能全是空格。",
+            "roleDenied": "你没有修改角色的权限。请撤销这项修改后再保存。"
           },
           "notConnected": "此项能力尚未接通，当前不可操作。"
         },
@@ -528,7 +551,7 @@
           },
           "validation": {
             "usernameRequired": "请输入账号",
-            "usernameLength": "长度在 2 到 50 个字符",
+            "usernameLength": "用户名长度为 3 到 50 个字符",
             "passwordRequired": "请输入密码",
             "passwordLength": "密码长度应在 6 到 32 个字符之间",
             "remarkLength": "备注不能超过 255 个字符",
@@ -546,7 +569,7 @@
           "noRoles": "暂无角色"
         },
         "messages": {
-          "missingAccountId": "当前账号数据缺少 accountId，请确认列表接口返回内容",
+          "missingAccountId": "无法读取这条账号信息，请刷新列表后重试。",
           "cannotOperateCurrentAccount": "不可操作当前登录账号",
           "cannotEditAccount": "无权限修改该账号",
           "cannotDeleteSelf": "当前登录用户不能删除自己",
@@ -571,15 +594,18 @@
           "disableBeforeDelete": "请先停用该账号后再进行删除操作。",
           "batchDeleteBlocked": "被选中删除的账号列表中存在启用的账号，请停用后以下账号后再进行删除操作。",
           "abnormal": "标记异常",
-          "abnormalConsequences": "将该账号标记为异常，不阻断登录或自动撤销当前会话。",
-          "enableConsequences": "启用选中的账号。旧会话和凭证不会恢复，账号必须重新登录。",
+          "abnormalConsequences": "标记为异常后，该账号仍能登录，已登录的设备也不会退出。",
+          "enableConsequences": "重新启用后，之前因停用而退出的设备需要重新登录。",
           "disableConsequences": "停用选中账号会撤销其所有设备会话。若包含当前账号，本次会话也将结束。确认停用以下账号吗？停用后可通过编辑恢复",
           "deleteConsequences": "确定要删除以下账号吗？删除后无法恢复",
           "recheck": "确认时服务端重新检查每个目标、操作权限和停用状态。对象变化或五分钟预览过期须重新预览；任一目标非法整批不删。",
           "reload": "重新核对",
-          "failed": "未确认操作完成，部分会话可能已被撤销；请核对当前状态后重试。",
-          "partialSave": "此前的资料、组织或角色变更可能已保存；这些请求不是一次原子操作。",
-          "success": "操作完成"
+          "failed": "操作失败，请核对账号状态后重试。",
+          "partialSave": "部分修改已保存。",
+          "success": "操作完成",
+          "previewFailed": "无法加载账号名单，请重试。",
+          "saveFailed": "保存失败，请重试。",
+          "deleteUnknown": "暂时无法确认是否已删除，请先查看账号列表。"
         }
       },
       "role": {
@@ -647,7 +673,7 @@
           }
         },
         "messages": {
-          "missingRoleId": "当前角色数据缺少 roleId，请确认列表接口返回内容",
+          "missingRoleId": "无法读取这条角色信息，请刷新列表后重试。",
           "superRoleCannotEdit": "最高权限角色不可编辑",
           "systemRoleCannotDelete": "系统角色不可删除",
           "confirmDelete": "确定删除角色'{name}'吗？此操作不可恢复！",
@@ -670,9 +696,9 @@
           "complete": "你的账号查询范围为全部数据：当前名单是全部受影响账号。",
           "partial": "仅显示账号查询范围内的账号，可见数量不代表全部影响；范围外账号的身份和数量不会披露。",
           "recheck": "确认时服务端重新核对权限、角色和全部绑定。对象或影响变化、或五分钟预览过期时，须重新预览后确认。",
-          "reload": "重新预览影响",
-          "previewFailed": "删除影响加载失败，未发起删除。",
-          "notCompleted": "未确认删除完成，请重新核对当前影响后再试。"
+          "reload": "重新核对名单",
+          "previewFailed": "无法加载要删除的角色，请重试。",
+          "notCompleted": "无法确认是否已删除，请先查看角色列表。"
         },
         "permissions": {
           "title": "角色权限",
@@ -696,8 +722,7 @@
           }
         },
         "members": {
-          "title": "可见角色成员",
-          "count": "可见成员：{count}",
+          "title": "你可查看的成员（{count}）",
           "account": "账号"
         }
       },
@@ -760,20 +785,19 @@
           },
           "tooltips": {
             "path": "一级菜单：以 / 开头的绝对路径（如 /dashboard）\n二级及以下：相对路径（如 console、user）",
-            "menuAuthMark": "用于后端权限校验的标识，格式：模块:功能:操作\n例如：system:user:query",
+            "menuAuthMark": "请输入权限标识，例如 system:user:query。",
             "component": "一级父级菜单：填写 /index/index\n具体页面：填写组件路径（如 /system/account）\n目录菜单：留空",
-            "icon": "可选择项目内支持的图标，选择后会自动写入 ri: 图标代码",
+            "icon": "请选择图标。",
             "roles": "仅用于前端权限模式：配置角色标识（如 R_SUPER、R_ADMIN）\n后端权限模式：无需配置",
             "activePath": "用于详情页等隐藏菜单，指定高亮显示的父级菜单路径\n例如：用户详情页高亮显示'用户管理'菜单"
           },
           "validation": {
             "nameRequired": "请输入菜单名称",
             "nameLength": "长度在 2 到 20 个字符",
-            "pathRequired": "请输入路由地址",
+            "pathRequired": "请输入菜单路径。",
             "labelRequired": "请输入权限标识",
             "authNameRequired": "请输入权限名称",
-            "authLabelRequired": "请输入权限标识",
-            "submitFailed": "表单校验失败，请检查输入"
+            "authLabelRequired": "请输入权限标识"
           }
         },
         "search": {
@@ -810,7 +834,7 @@
           "link": "外链"
         },
         "messages": {
-          "missingMenuId": "当前菜单数据缺少 id，请确认列表接口返回内容",
+          "missingMenuId": "无法读取这条菜单信息，请刷新列表后重试。",
           "fetchFailed": "获取菜单失败",
           "authCount": "{count} 个权限标识",
           "createSuccess": "新增成功",
@@ -818,7 +842,7 @@
           "confirmDeleteMenu": "确定删除菜单“{name}”吗？删除后无法恢复",
           "confirmDeletePermission": "确认删除权限“{name}”吗？删除后无法恢复",
           "deleteSuccess": "删除成功",
-          "deleteFailed": "删除失败"
+          "deleteFailed": "未能删除，请刷新列表后核对。"
         }
       },
       "accountCenter": {
@@ -971,7 +995,6 @@
               "currentPasswordPlaceholder": "请输入当前登录密码",
               "verifyCurrentEmailCode": "发送验证码",
               "verifySuccess": "当前身份验证通过",
-              "proofExpired": "当前身份验证已失效，请重新验证",
               "currentEmailCodeRequired": "请输入当前邮箱验证码",
               "totpCodeRequired": "请输入 TOTP 动态口令",
               "currentPasswordRequired": "请输入当前密码",
@@ -1058,7 +1081,7 @@
               "enableTitle": "开启邮箱 MFA",
               "disableTitle": "关闭邮箱 MFA",
               "tip": "开启后，登录时还需输入邮箱收到的 6 位验证码",
-              "hint": "开启后，登录和敏感操作会额外校验邮箱验证码，请确保当前邮箱可正常接收邮件。",
+              "hint": "用密码登录时，你可以选择邮箱验证码完成第二步验证。",
               "enableTip": "开启后，登录时还需输入邮箱收到的 6 位验证码。",
               "disableTip": "关闭邮箱 MFA 前，需要先通过邮箱验证码确认是你本人操作。",
               "code": "邮箱验证码",
@@ -1088,7 +1111,7 @@
               "codeRequired": "请输入动态口令",
               "codeFormat": "请输入 {digits} 位数字口令",
               "recoveryCodesTitle": "请保存恢复码",
-              "recoveryCodesTip": "以下恢复码仅展示一次。每枚可用于一次登录二次验证，或在验证器丢失时配合当前密码换绑；不能用于直接关闭验证器。请立即保存。",
+              "recoveryCodesTip": "请保存这些恢复码，关闭后无法再次查看。每个码只能用一次，可以在登录时验证身份，也可以配合当前密码更换丢失的验证器，但不能直接关闭验证器。",
               "recoveryCodesListTitle": "恢复码列表",
               "recoveryCodesCopied": "恢复码已复制",
               "recoveryCodesConfirm": "我已保存恢复码",
@@ -1181,12 +1204,27 @@
           "avatarUploadSuccess": "头像上传成功",
           "avatarUploadFailed": "头像上传失败",
           "onlyImageAllowed": "只能上传图片文件!",
-          "imageSizeLimit": "图片大小不能超过 2MB!",
+          "imageSizeLimit": "裁剪后的头像须小于 2 MB。",
           "profileSaveSuccess": "资料保存成功",
-          "passwordUpdateSuccess": "密码修改成功"
+          "passwordUpdateSuccess": "密码修改成功",
+          "loadFailed": "无法加载个人资料，请刷新页面。"
         }
       },
       "fileManage": {
+        "detail": "文件详情",
+        "visibility": "可见性",
+        "public": "公开",
+        "private": "私有",
+        "DELETING": "正在删除",
+        "DELETE_FAILED": "删除失败，可重试",
+        "publish": "设为公开",
+        "unpublish": "转为私有",
+        "failedBatch": "以下文件未删除：{names}",
+        "editAvatar": "更换头像",
+        "choose": "选择图片",
+        "clear": "清除",
+        "crop": "裁剪并保存",
+        "retryAvatar": "重试",
         "actions": {
           "uploadFile": "上传文件",
           "download": "下载",
@@ -1237,8 +1275,17 @@
           "deleteSuccess": "删除成功",
           "selectFileFirst": "请选择文件",
           "uploadSuccess": "上传成功",
-          "uploadFailed": "上传失败"
-        }
+          "uploadFailed": "上传失败",
+          "retryUpload": "暂时无法确认是否上传成功，请重试。",
+          "deleteReason": "{name}：{reason}",
+          "deleteDenied": "你没有删除此文件的权限。",
+          "missing": "找不到此文件。",
+          "busy": "文件正在处理或已发生变化，请刷新后再试。",
+          "incompleteDeletion": "文件可能未完全删除，请联系管理员核实。",
+          "deleteUnknown": "未能删除，请先刷新列表。"
+        },
+        "direct": "直接上传到 S3",
+        "retryComplete": "重试"
       },
       "log": {
         "common": {
@@ -1489,70 +1536,67 @@
           "edit": "编辑组织"
         },
         "messages": {
-          "required": "请输入组织名称和编码",
           "saveSuccess": "保存成功",
           "confirmDelete": "确定删除组织“{name}”吗？删除后无法恢复",
           "deleteTitle": "删除确认",
-          "deleteSuccess": "删除成功"
+          "deleteSuccess": "删除成功",
+          "nameRequired": "请输入组织名称。",
+          "codeRequired": "请输入组织编码。"
         }
       }
     },
     "config": {
       "fileConfig": {
+        "details": "存储配置详情",
         "actions": {
           "addConfig": "新增配置",
-          "setMaster": "设为主配置",
+          "setMaster": "设为默认存储",
           "test": "测试"
         },
         "form": {
           "titles": {
-            "create": "新增文件配置",
-            "edit": "编辑文件配置"
+            "create": "新增存储配置",
+            "edit": "编辑存储配置"
           },
           "fields": {
             "name": "配置名称",
             "storage": "存储类型",
             "remark": "备注",
-            "domain": "访问域名",
             "basePath": "基础目录",
-            "host": "Host",
-            "port": "Port",
-            "username": "Username",
-            "password": "Password",
-            "ftpMode": "Mode",
-            "endpoint": "Endpoint",
-            "bucket": "Bucket",
-            "accessKey": "Access Key",
-            "accessSecret": "Access Secret",
-            "objectPrefix": "对象前缀",
-            "sessionToken": "Session Token",
-            "region": "Region",
-            "enablePathStyleAccess": "Path Style",
-            "enablePublicAccess": "公开访问",
-            "configJson": "配置 JSON"
+            "host": "服务器地址",
+            "port": "端口",
+            "username": "用户名",
+            "password": "密码",
+            "ftpMode": "传输模式",
+            "endpoint": "服务地址",
+            "bucket": "存储桶",
+            "accessKey": "访问密钥 ID",
+            "accessSecret": "访问密钥密码",
+            "objectPrefix": "存放目录",
+            "sessionToken": "临时令牌",
+            "region": "地域",
+            "enablePathStyleAccess": "路径式地址",
+            "hostKey": "主机公钥",
+            "clearSessionToken": "清除已保存的会话令牌"
           },
           "placeholders": {
             "name": "请输入配置名称",
             "storage": "请选择存储类型",
             "remark": "请输入备注信息",
-            "dbDomain": "为空时使用相对路径 /api/file/db/...",
-            "localBasePath": "例如 /tmp/uploads",
-            "localDomain": "例如 http://127.0.0.1:8080",
+            "localBasePath": "例如 uploads 或 team/files",
             "hostExample": "例如 127.0.0.1",
             "username": "请输入用户名",
             "password": "请输入密码",
-            "ftpMode": "请选择模式",
+            "ftpMode": "请选择传输模式",
             "remoteBasePath": "例如 /uploads",
-            "optionalDomain": "选填，例如 http://127.0.0.1:8080",
-            "endpoint": "例如 oss-cn-beijing.aliyuncs.com",
-            "bucket": "请输入 Bucket",
-            "accessKey": "请输入 Access Key",
-            "accessSecret": "请输入 Access Secret",
+            "endpoint": "例如 https://s3.example.com",
+            "bucket": "请输入存储桶名称",
+            "accessKey": "请输入访问密钥 ID",
+            "accessSecret": "请输入访问密钥密码",
             "objectPrefix": "可选，例如 corp-a 或 app/uploads",
             "sessionToken": "可选，使用 STS 临时凭证时填写",
-            "s3Domain": "为空时自动拼接默认域名",
-            "region": "为空时自动推断",
-            "configJson": "请输入 JSON，例如 {\"domain\":\"http://127.0.0.1:8080\"}"
+            "region": "留空时自动选择地域",
+            "hostKey": "ssh-ed25519 AAAA…"
           },
           "options": {
             "ftpMode": {
@@ -1561,33 +1605,28 @@
             }
           },
           "tooltips": {
-            "storage": "选择文件存储类型。若当前环境未启用某些存储能力或缺少运行依赖，它们会被隐藏。",
-            "dbDomain": "可选。数据库存储时用于拼接访问地址，不填时通常走系统默认下载接口。",
-            "localBasePath": "文件会写入服务器本地磁盘目录，请确保服务进程有读写权限。",
-            "localDomain": "用于拼接文件访问地址，不填时通常返回相对路径或使用系统默认地址。",
+            "storage": "选择当前环境支持的存储类型。文件默认私有，可在文件详情中逐个公开。",
+            "localBasePath": "请填子目录，例如 uploads，不要以 / 开头。",
             "ftpHost": "FTP 服务器地址或域名。",
             "ftpPort": "FTP 端口，默认一般是 21。",
             "ftpUsername": "FTP 登录用户名。",
             "ftpPassword": "FTP 登录密码。",
             "ftpMode": "FTP 传输模式，Active 或 Passive。",
-            "ftpBasePath": "FTP 远端根目录，文件会按该目录继续分层存放。",
-            "remoteDomain": "可选，用于拼接文件访问地址；不填时返回相对路径 /api/file/{configId}/get/{path}。",
+            "ftpBasePath": "目录请以 / 开头，例如 /uploads。",
             "sftpHost": "SFTP 服务器地址或域名。",
             "sftpPort": "SFTP 端口，默认一般是 22。",
             "sftpUsername": "SFTP 登录用户名。",
             "sftpPassword": "SFTP 登录密码。",
-            "sftpBasePath": "SFTP 远端根目录，文件会按该目录继续分层存放。",
-            "endpoint": "对象存储服务地址，例如 OSS、MinIO、COS 提供的访问域名。",
-            "bucket": "存储桶名称，对象会上传到这个 bucket。",
-            "accessKey": "访问密钥 ID，和 Access Secret 成对使用。",
-            "accessSecret": "访问密钥密码，和 Access Key 成对使用。",
-            "objectPrefix": "可选。会作为所有对象 key 的统一前缀，例如 corp-a/uploads。",
-            "sessionToken": "可选。仅在使用 STS 临时凭证时填写，长期 AK/SK 场景留空。",
-            "s3Domain": "可选。用于覆盖默认访问地址，例如 CDN 域名或自定义域名。",
-            "region": "可选。对象存储所在地域，如 cn-beijing、ap-guangzhou；不填时后端会尝试从 endpoint 推断。",
-            "enablePathStyleAccess": "开启后使用 endpoint/bucket/key 形式；关闭时通常使用 bucket.endpoint/key 形式。MinIO 等场景常需开启。",
-            "enablePublicAccess": "开启后返回公开访问地址；关闭后会生成带签名的访问地址。",
-            "configJson": "当前存储类型未提供结构化表单，请直接输入完整 JSON 配置。"
+            "sftpBasePath": "目录请以 / 开头，例如 /uploads。",
+            "endpoint": "填写 S3 兼容服务的端点地址。",
+            "bucket": "请填写存储桶名称（Bucket）。",
+            "accessKey": "服务商提供的访问密钥 ID（Access Key ID）。",
+            "accessSecret": "服务商提供的访问密钥密码（Secret Access Key）。",
+            "objectPrefix": "文件统一放在此目录下。",
+            "sessionToken": "仅使用 STS 临时凭证时填写。编辑同一端点时留空保留原令牌，勾选清除才会移除。",
+            "region": "留空时自动选择地域。",
+            "enablePathStyleAccess": "按存储服务商要求选择地址格式（Path Style）。",
+            "hostKey": "请向服务器管理员核对并索取完整的主机公钥。不要填写私钥。"
           }
         },
         "search": {
@@ -1609,7 +1648,7 @@
         "columns": {
           "name": "配置名称",
           "storage": "存储类型",
-          "master": "主配置",
+          "master": "默认存储",
           "enabled": "状态",
           "remark": "备注",
           "createTime": "创建时间",
@@ -1624,44 +1663,41 @@
           "s3": "S3 对象存储"
         },
         "messages": {
-          "missingConfigId": "当前配置缺少 id，请确认列表接口返回内容",
+          "missingConfigId": "无法读取这条存储配置信息，请刷新列表后重试。",
           "enterName": "请输入配置名称",
           "selectStorage": "请选择存储类型",
           "enterBasePath": "请输入基础目录",
-          "enterDomain": "请输入访问域名",
-          "invalidDomain": "访问域名格式不正确",
-          "enterHost": "请输入 Host",
+          "enterHost": "请输入服务器地址。",
           "enterPort": "请输入端口",
           "enterValidPort": "请输入有效端口",
-          "enterUsername": "请输入用户名",
-          "enterPassword": "请输入密码",
-          "enterEndpoint": "请输入 Endpoint",
-          "enterBucket": "请输入 Bucket",
-          "enterAccessKey": "请输入 Access Key",
-          "enterAccessSecret": "请输入 Access Secret",
+          "enterEndpoint": "请输入服务地址。",
+          "enterBucket": "请输入存储桶名称。",
           "completeUsernameAndPassword": "请补全用户名和密码",
           "selectTransferMode": "请选择传输模式",
-          "completeEndpointAndBucket": "请补全 Endpoint 和 Bucket",
-          "completeAccessKeyAndSecret": "请补全 Access Key 和 Access Secret",
-          "invalidConfigJson": "配置 JSON 格式不正确",
+          "completeEndpointAndBucket": "请填写服务地址和存储桶名称。",
+          "completeAccessKeyAndSecret": "请同时填写两项密钥。",
           "createSuccess": "新增成功",
           "updateSuccess": "更新成功",
           "unsupportedStorageLabel": "注意",
           "unsupportedStorageTitle": "当前环境未启用部分存储能力",
-          "unsupportedStorageDescription": "以下存储类型当前环境未启用或缺少运行依赖，相关配置仍可填写，但实际服务不可用：{storages}",
-          "confirmDisableMaster": "当前配置为主配置，禁用会导致上传文件失败或丢失，确认要禁用吗？",
-          "disableMasterTitle": "禁用主配置",
+          "unsupportedStorageDescription": "当前环境未提供以下存储：{storages}",
+          "confirmDisableMaster": "停用后将清除默认存储，选择新默认存储前无法上传。已有文件不会移动。继续吗？",
+          "disableMasterTitle": "停用默认存储",
           "enabledSuccess": "已启用",
           "disabledSuccess": "已禁用",
-          "confirmSetDisabledMaster": "当前配置已被禁用，可能会导致文件上传失败或丢失，确认要更换吗？",
-          "confirmSetMaster": "确定将'{name}'设为主配置吗？",
-          "setMasterTitle": "设置主配置",
-          "setMasterSuccess": "已切换主配置",
+          "confirmSetMaster": "确定将“{name}”设为默认存储吗？",
+          "setMasterTitle": "设置默认存储",
+          "setMasterSuccess": "已切换默认存储",
+          "databaseContent": "文件会占用数据库和备份空间。",
           "testSuccess": "测试成功",
           "acknowledged": "我知道了",
           "confirmDelete": "确定删除配置'{name}'吗？删除后无法恢复。",
           "deleteTitle": "删除确认",
-          "deleteSuccess": "删除成功"
+          "deleteSuccess": "删除成功",
+          "unavailableDetail": "暂不支持这种存储方式。",
+          "keepCredentials": "留空保留已保存的凭据；更换服务器或主机公钥时须重新填写凭据。会话令牌仅在明确选择时清除。",
+          "enterHostKey": "请输入已核对的主机公钥",
+          "changed": "配置已更改，请刷新列表。"
         }
       },
       "mailAccount": {
@@ -1702,7 +1738,7 @@
             "channel": "请选择发件渠道",
             "username": "请输入登录账号，通常为邮箱地址",
             "passwordCreate": "请输入密码或授权码",
-            "passwordEdit": "留空表示保留原密码/授权码",
+            "passwordEdit": "留空沿用原密码或授权码。",
             "fromAddress": "选填，默认与登录账号一致",
             "fromName": "选填，收件人看到的发件人名称",
             "host": "留空将按邮箱域名自动识别",
@@ -1717,7 +1753,7 @@
             }
           },
           "tooltips": {
-            "group": "邮箱仅属于一个分组，分组是发件池的过滤维度，停用分组会使其下邮箱移出可用池。",
+            "group": "停用分组后，该组下账号将不再发信。",
             "channel": "发件渠道即发件协议（如 SMTP / SMTPS），同样是发件池的过滤维度。",
             "host": "SMTP 服务器地址。留空时系统会根据邮箱域名自动识别常见服务商配置。",
             "port": "SMTP 端口。留空时按是否启用 SSL 自动选择（如 465 / 587）。",
@@ -1815,7 +1851,7 @@
           "saveSuccess": "已更新生效渠道"
         },
         "messages": {
-          "missingId": "当前邮箱缺少 id，请确认列表接口返回内容",
+          "missingId": "无法读取这条发件账号信息，请刷新列表后重试。",
           "enterName": "请输入邮箱名称",
           "selectGroup": "请选择所属分组",
           "selectChannel": "请选择发件渠道",
@@ -1829,7 +1865,7 @@
           "testPromptPlaceholder": "请输入接收测试邮件的目标邮箱",
           "testEmailInvalid": "请输入正确的邮箱地址",
           "testSending": "正在发送测试邮件…",
-          "testSuccess": "测试邮件已发送，请前往目标邮箱查收以验证是否可用",
+          "testSuccess": "测试邮件已发送，请查收。",
           "confirmRecover": "确定恢复邮箱'{name}'吗？恢复后将重置失败计数并重新参与发件。",
           "recoverTitle": "恢复确认",
           "recoverSuccess": "已恢复",
@@ -1871,8 +1907,8 @@
             "remark": "请输入备注信息"
           },
           "tooltips": {
-            "type": "发件类型对应具体发件场景，发件时按发件类型渲染模板。发件类型一经创建不可修改。",
-            "sendType": "发件类型对应具体发件场景，发件时按发件类型渲染模板。发件类型一经创建不可修改。",
+            "type": "用途决定何时发送这封邮件，创建后不能修改。",
+            "sendType": "用途决定何时发送这封邮件，创建后不能修改。",
             "enabled": "同一发件类型至多一条启用；启用本条会自动停用同组其它模板。",
             "content": "邮件正文为 HTML 源码，使用变量占位符，发送时由后端替换为真实值并做 HTML 转义。"
           },
@@ -2013,12 +2049,12 @@
           }
         },
         "messages": {
-          "missingId": "当前模板缺少 id，请确认列表接口返回内容",
+          "missingId": "无法读取这条邮件模板信息，请刷新列表后重试。",
           "enterName": "请输入模板名称",
           "selectType": "请选择模板类型",
           "selectSendType": "请选择发件类型",
           "selectLanguage": "请选择语言",
-          "enterSubject": "请输入邮件主题",
+          "enterSubject": "请填写邮件主题。",
           "enterContent": "请输入邮件正文",
           "createSuccess": "新增成功",
           "updateSuccess": "更新成功",

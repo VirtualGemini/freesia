@@ -79,7 +79,7 @@
       // 如果是普通数组，直接返回
       return Array.isArray(props.config.options) ? props.config.options : []
     } catch (error) {
-      logger.warn('Error processing options for config:', props.config.key, error)
+      logger.warn('settingOptions', props.config.key, error)
       return []
     }
   })
@@ -88,7 +88,7 @@
     try {
       emit('change', value)
     } catch (error) {
-      logger.error('Error handling change for config:', props.config.key, error)
+      logger.error('settingChange', props.config.key, error)
     }
   }
 </script>

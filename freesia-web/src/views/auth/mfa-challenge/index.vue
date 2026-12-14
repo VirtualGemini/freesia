@@ -35,7 +35,7 @@
                     class="custom-height flex-1"
                     v-model.trim="formData.code"
                     :placeholder="codePlaceholder"
-                    :maxlength="factor === 'recovery' ? 9 : 6"
+                    :maxlength="factor === 'recovery' ? 9 : undefined"
                   />
                   <ElButton
                     v-if="factor === 'email'"
@@ -81,7 +81,7 @@
   import { fetchSendMfaChallengeCode, fetchVerifyMfaChallenge } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
   import { HttpError } from '@/utils/http/error'
-  import { logger } from '@/utils/sys/logger'
+  import { logger, logText } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
   import { pendingMfa } from '../shared/pendingMfa'
   import { subscribeBrowserSession } from '@/utils/http/browser-session'
@@ -118,8 +118,8 @@
   const subTitleText = computed(() => {
     if (factor.value === 'recovery')
       return locale.value === 'en'
-        ? 'Enter one unused recovery code. TOTP stays enabled.'
-        : '输入一枚未使用的恢复码，TOTP 将继续保持开启。'
+        ? 'Enter an unused recovery code. You can still use your authenticator next time.'
+        : '请输入一个未用过的恢复码。下次登录仍可使用原来的验证器。'
     if (isTotp.value) {
       return t('login.mfaChallenge.totpSubTitle', { digits: totpDigits })
     }
@@ -145,7 +145,16 @@
   })
 
   const rules = computed<FormRules>(() => ({
-    code: [{ required: true, message: t('login.placeholder.code'), trigger: 'blur' }]
+    code: [
+      factor.value === 'recovery'
+        ? { required: true, message: t('login.placeholder.code'), trigger: 'blur' }
+        : {
+            required: true,
+            pattern: /^\d{6}$/,
+            message: t(factor.value === 'totp' ? 'login.authenticatorDigits' : 'login.sixDigits'),
+            trigger: 'blur'
+          }
+    ]
   }))
 
   const startCountdown = () => {
@@ -178,7 +187,7 @@
       startCountdown()
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[MfaChallenge] send code failed:', error)
+        logger.error('mfaSend', error)
       }
     } finally {
       sendingCode.value = false
@@ -200,7 +209,7 @@
       })
 
       if (!token) {
-        throw new Error('MFA verification failed - no token received')
+        throw new Error(logText('sessionResponseUnknown'))
       }
 
       await completeLogin({
@@ -213,7 +222,7 @@
       })
     } catch (error) {
       if (!(error instanceof HttpError)) {
-        logger.error('[MfaChallenge] verify failed:', error)
+        logger.error('mfaVerify', error)
       }
     } finally {
       loading.value = false

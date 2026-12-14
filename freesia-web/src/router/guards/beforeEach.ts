@@ -49,7 +49,7 @@ import { useCommon } from '@/hooks/core/useCommon'
 import { useWorktabStore } from '@/store/modules/worktab'
 import { captureSession, isSameSession, SessionChangedError } from '@/utils/http/browser-session'
 import { isHttpError } from '@/utils/http/error'
-import { logger } from '@/utils/sys/logger'
+import { logger, logText } from '@/utils/sys/logger'
 import { RouteRegistry, MenuProcessor, IframeRouteManager, RoutePermissionValidator } from '../core'
 import type { AppRouteRecord } from '@/types/router'
 import { consumeAuthRouteAccess } from '@/views/auth/shared/routeAccess'
@@ -115,7 +115,7 @@ export function setupBeforeEachGuard(router: Router): void {
       try {
         await handleRouteGuard(to, from, next, router)
       } catch (error) {
-        logger.error('[RouteGuard] 路由守卫处理失败:', error)
+        logger.error('routeGuard', error)
         closeLoading()
         next({ name: 'Exception500' })
       }
@@ -178,6 +178,15 @@ async function handleRouteGuard(
 
   // 1. 检查登录状态
   if (!handleLoginStatus(to, userStore, next)) {
+    return
+  }
+
+  // An address-bar download has no access header. Reuse the restored session, without
+  // requiring a file-list menu grant or copying any login information into a URL.
+  if (to.path === '/' && to.query.download !== undefined) {
+    const { downloadLinkedFile } = await import('@/views/system/file-manage/download')
+    await downloadLinkedFile(to.query.download)
+    next({ path: '/', replace: true })
     return
   }
 
@@ -351,7 +360,7 @@ async function handleDynamicRoutes(
 
     // 3. 验证菜单数据
     if (!menuProcessor.validateMenuList(menuList)) {
-      throw new Error('获取菜单列表失败，请重新登录')
+      throw new Error(logText('menuLoad'))
     }
 
     // 4. 注册动态路由并同步导航状态
@@ -386,7 +395,7 @@ async function handleDynamicRoutes(
       closeLoading()
 
       // 输出警告信息
-      logger.warn(`[RouteGuard] 用户无权限访问路径: ${to.path}，已跳转到首页`)
+      logger.warn('routeDenied', to.path)
 
       // 直接跳转到首页
       next({
@@ -410,7 +419,7 @@ async function handleDynamicRoutes(
     if (isUnauthorizedError(error)) {
       // 重置状态，允许重新登录后再次初始化
       routeInitInProgress = false
-      logger.warn('[RouteGuard] 路由初始化遇到 401，等待重新登录')
+      logger.warn('routeLogin')
       next(false)
       return
     }
@@ -421,9 +430,9 @@ async function handleDynamicRoutes(
 
     // 真实失败，输出详细错误信息，便于排查
     if (isHttpError(error)) {
-      logger.error(`[RouteGuard] 动态路由注册失败，错误码: ${error.code}，消息: ${error.message}`)
+      logger.error('routeRegister', error.toLogData())
     } else {
-      logger.error('[RouteGuard] 动态路由注册失败:', error)
+      logger.error('routeRegister', error)
     }
 
     // 跳转到 500 页面，使用 replace 避免产生历史记录

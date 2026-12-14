@@ -73,8 +73,8 @@ export default async ({ mode }: { mode: string }) => {
       minify: isTypecheck ? false : 'terser',
       terserOptions: {
         compress: {
-          // 生产环境去除 console
-          drop_console: true,
+          // 与 logger 的生产策略一致：保留错误，去掉调试输出。
+          drop_console: ['log', 'debug', 'info', 'warn'],
           // 生产环境去除 debugger
           drop_debugger: true
         }

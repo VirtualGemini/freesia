@@ -145,7 +145,7 @@
         })
       }
     } catch (error) {
-      logger.error('复制配置失败:', error)
+      logger.error('settingCopy', error)
       ElMessage.error(t('setting.actions.copyFailed'))
     }
   }
@@ -232,7 +232,7 @@
 
       location.reload()
     } catch (error) {
-      logger.error('重置配置失败:', error)
+      logger.error('settingReset', error)
       ElMessage.error(t('setting.actions.resetFailed'))
     }
   }

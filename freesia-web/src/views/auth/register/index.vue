@@ -234,7 +234,7 @@
     } catch (error) {
       // HttpError 已由 HTTP 层统一提示与记录；此处仅兜底记录非预期的代码异常
       if (!(error instanceof HttpError)) {
-        logger.error('[Register] 注册流程异常:', error)
+        logger.error('register', error)
       }
     } finally {
       loading.value = false

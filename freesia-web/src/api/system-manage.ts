@@ -1,10 +1,17 @@
 import request from '@/utils/http'
+import { $t } from '@/locales'
 import { AppRouteRecord } from '@/types/router'
 
-function requireId(id: string, resourceName: string) {
+const missingId = {
+  account: 'pages.system.account.messages.missingAccountId',
+  role: 'pages.system.role.messages.missingRoleId',
+  menu: 'pages.system.menu.messages.missingMenuId'
+} as const
+
+function requireId(id: string, resource: keyof typeof missingId) {
   const normalizedId = id?.trim()
   if (!normalizedId) {
-    throw new Error(`${resourceName}ID 不能为空`)
+    throw new Error($t(missingId[resource]))
   }
   return normalizedId
 }
@@ -25,7 +32,7 @@ export function fetchCreateAccount(data: Api.SystemManage.AccountSaveCommand) {
 }
 
 export function fetchUpdateAccount(accountId: string, data: Api.SystemManage.AccountSaveCommand) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}`,
     data
@@ -37,15 +44,16 @@ export function fetchUpdateAccountProfile(
   data: Api.SystemManage.AccountProfileUpdateCommand
 ) {
   return request.put<boolean>({
-    url: `/api/account/${requireId(accountId, '账号')}`,
-    data
+    url: `/api/account/${requireId(accountId, 'account')}`,
+    data,
+    showErrorMessage: false
   })
 }
 
 export function fetchAssignableAccountRoles(accountId: string) {
   return request.get<Api.SystemManage.RoleOption[]>({
     url: '/api/role/options',
-    params: { accountId: requireId(accountId, '账号') }
+    params: { accountId: requireId(accountId, 'account') }
   })
 }
 
@@ -54,20 +62,22 @@ export function fetchUpdateAccountRoles(
   data: { addRoleIds: string[]; removeRoleIds: string[] }
 ) {
   return request.put<boolean>({
-    url: `/api/account/${requireId(accountId, '账号')}/roles`,
-    data
+    url: `/api/account/${requireId(accountId, 'account')}/roles`,
+    data,
+    showErrorMessage: false
   })
 }
 
 export function fetchTransferAccountOrganization(accountId: string, organizationId: string | null) {
   return request.put<boolean>({
-    url: `/api/account/${requireId(accountId, '账号')}/organization`,
-    data: { organizationId }
+    url: `/api/account/${requireId(accountId, 'account')}/organization`,
+    data: { organizationId },
+    showErrorMessage: false
   })
 }
 
 export function fetchDeleteAccount(accountId: string, confirmationToken: string) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.del<boolean>({
     url: `/api/account/${normalizedAccountId}`,
     data: { confirmationToken },
@@ -104,7 +114,7 @@ export function fetchAccountDeletionPreview(accountIds: string[]) {
 
 export function fetchChangeAccountStatus(accountId: string, status: 1 | 2 | 3) {
   return request.put<boolean>({
-    url: `/api/account/${requireId(accountId, '账号')}/status`,
+    url: `/api/account/${requireId(accountId, 'account')}/status`,
     data: { status: String(status) },
     showErrorMessage: false
   })
@@ -134,7 +144,7 @@ export function fetchBatchDisableAccount(accountIds: string[]) {
 }
 
 export function fetchGetAccountDetailCard(accountId: string) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.get<Api.SystemManage.AccountDetailCard>({
     url: `/api/account/${normalizedAccountId}/detail-card`
   })
@@ -147,7 +157,7 @@ export function fetchAdminUpdateProfile(
   accountId: string,
   data: Api.SystemManage.AdminProfileUpdateCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/profile`,
     data
@@ -159,10 +169,11 @@ export function fetchAdminResetPassword(
   accountId: string,
   data: Api.SystemManage.AdminPasswordResetCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/password`,
-    data
+    data,
+    showErrorMessage: false
   })
 }
 
@@ -171,7 +182,7 @@ export function fetchAdminSetSecurityEmail(
   accountId: string,
   data: Api.SystemManage.AdminSecurityEmailCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/email`,
     data
@@ -183,7 +194,7 @@ export function fetchAdminUpdateMfaEmail(
   accountId: string,
   data: Api.SystemManage.AdminMfaEmailCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/mfa/email`,
     data
@@ -195,10 +206,11 @@ export function fetchAdminDisableTotp(
   accountId: string,
   data: { reason: string; identityVerified: boolean }
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/mfa/totp/disable`,
-    data
+    data,
+    showErrorMessage: false
   })
 }
 
@@ -207,7 +219,7 @@ export function fetchAdminUpdateLoginMethods(
   accountId: string,
   data: Api.SystemManage.AdminLoginMethodsCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/login-methods`,
     data
@@ -220,7 +232,7 @@ export function fetchAdminToggleOauthChannel(
   channel: string,
   data: Api.SystemManage.AdminOauthChannelCommand
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/third-party/${channel}/disabled`,
     data
@@ -229,7 +241,7 @@ export function fetchAdminToggleOauthChannel(
 
 // 解绑第三方登录渠道（占位，绑定能力未实现）
 export function fetchAdminUnbindOauth(accountId: string, channel: string) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.del<boolean>({
     url: `/api/account/${normalizedAccountId}/third-party/${channel}`
   })
@@ -251,7 +263,7 @@ export function fetchCreateRole(data: Api.SystemManage.RoleSaveCommand) {
 }
 
 export function fetchUpdateRole(roleId: string, data: Api.SystemManage.RoleSaveCommand) {
-  const normalizedRoleId = requireId(roleId, '角色')
+  const normalizedRoleId = requireId(roleId, 'role')
   return request.put<boolean>({
     url: `/api/role/${normalizedRoleId}`,
     data
@@ -259,7 +271,7 @@ export function fetchUpdateRole(roleId: string, data: Api.SystemManage.RoleSaveC
 }
 
 export function fetchDeleteRole(roleId: string, confirmationToken: string) {
-  const normalizedRoleId = requireId(roleId, '角色')
+  const normalizedRoleId = requireId(roleId, 'role')
   return request.del<boolean>({
     url: `/api/role/${normalizedRoleId}`,
     data: { confirmationToken },
@@ -305,7 +317,7 @@ export function fetchRoleBoundAccounts(roleIds: string[]) {
 
 // 获取角色菜单权限
 export function fetchGetRoleMenuPermissions(roleId: string) {
-  const normalizedRoleId = requireId(roleId, '角色')
+  const normalizedRoleId = requireId(roleId, 'role')
   return request.get<string[]>({
     url: `/api/role/${normalizedRoleId}/menu-permissions`
   })
@@ -316,7 +328,7 @@ export function fetchUpdateRoleMenuPermissions(
   roleId: string,
   data: Api.SystemManage.RoleMenuPermissionUpdateCommand
 ) {
-  const normalizedRoleId = requireId(roleId, '角色')
+  const normalizedRoleId = requireId(roleId, 'role')
   return request.put<boolean>({
     url: `/api/role/${normalizedRoleId}/menu-permissions`,
     data
@@ -346,7 +358,7 @@ export function fetchCreateMenu(data: Api.SystemManage.MenuSaveCommand) {
 }
 
 export function fetchUpdateMenu(menuId: string, data: Api.SystemManage.MenuSaveCommand) {
-  const normalizedMenuId = requireId(menuId, '菜单')
+  const normalizedMenuId = requireId(menuId, 'menu')
   return request.put<boolean>({
     url: `/api/v3/system/menus/${normalizedMenuId}`,
     data
@@ -354,7 +366,7 @@ export function fetchUpdateMenu(menuId: string, data: Api.SystemManage.MenuSaveC
 }
 
 export function fetchDeleteMenu(menuId: string) {
-  const normalizedMenuId = requireId(menuId, '菜单')
+  const normalizedMenuId = requireId(menuId, 'menu')
   return request.del<boolean>({
     url: `/api/v3/system/menus/${normalizedMenuId}`
   })
@@ -364,9 +376,10 @@ export function fetchAdminDisableEmailMfa(
   accountId: string,
   data: { reason: string; identityVerified: boolean }
 ) {
-  const normalizedAccountId = requireId(accountId, '账号')
+  const normalizedAccountId = requireId(accountId, 'account')
   return request.put<boolean>({
     url: `/api/account/${normalizedAccountId}/security/mfa/email/disable`,
-    data
+    data,
+    showErrorMessage: false
   })
 }

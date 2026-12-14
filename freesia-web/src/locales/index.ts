@@ -33,7 +33,9 @@ import enMail from '@/views/config/mail-account/locales/en.json'
 import enTemplate from '@/views/config/mail-template/locales/en.json'
 import zhMail from '@/views/config/mail-account/locales/zh.json'
 import zhTemplate from '@/views/config/mail-template/locales/zh.json'
-import { logger } from '@/utils/sys/logger'
+import { logger, setLogTranslator } from '@/utils/sys/logger'
+import enConsole from './langs/console.en.json'
+import zhConsole from './langs/console.zh.json'
 
 /**
  * 存储键管理器实例
@@ -46,6 +48,7 @@ const storageKeyManager = new StorageKeyManager()
 const messages = {
   [LanguageEnum.EN]: {
     ...enMessages,
+    console: enConsole satisfies Record<keyof typeof zhConsole, string>,
     mail: enMail.mail,
     pages: {
       ...enMessages.pages,
@@ -58,6 +61,7 @@ const messages = {
   },
   [LanguageEnum.ZH]: {
     ...zhMessages,
+    console: zhConsole satisfies Record<keyof typeof zhConsole, string>,
     mail: zhMail.mail,
     pages: {
       ...zhMessages.pages,
@@ -96,7 +100,7 @@ const getDefaultLanguage = (): LanguageEnum => {
       }
     }
   } catch (error) {
-    logger.warn('[i18n] 从版本化存储获取语言设置失败:', error)
+    logger.warn('localeRead', error)
   }
 
   // 尝试从系统存储中获取语言设置
@@ -109,11 +113,11 @@ const getDefaultLanguage = (): LanguageEnum => {
       }
     }
   } catch (error) {
-    logger.warn('[i18n] 从系统存储获取语言设置失败:', error)
+    logger.warn('localeLegacy', error)
   }
 
   // 返回默认语言
-  logger.debug('[i18n] 使用默认语言:', LanguageEnum.ZH)
+  logger.debug('localeDefault', LanguageEnum.ZH)
   return LanguageEnum.ZH
 }
 
@@ -145,6 +149,7 @@ interface Translation {
  * 可在任何地方使用，无需导入 useI18n
  */
 export const $t = i18n.global.t as Translation
+setLogTranslator((key) => $t(`console.${key}`))
 
 /**
  * 判断是否存在对应的国际化 key

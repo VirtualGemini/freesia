@@ -42,6 +42,12 @@ export type TemplateProblem =
   | 'category'
   | 'draft'
   | 'layout'
+  | 'unknown'
+  | 'depth'
+  | 'duplicateStyle'
+  | 'subjectControl'
+  | 'subjectSize'
+  | 'bodySize'
 export class TemplateInputError extends Error {
   readonly category: TemplateProblem
   constructor(category: TemplateProblem) {
@@ -53,7 +59,7 @@ export function invalid(category: TemplateProblem): never {
   throw new TemplateInputError(category)
 }
 export const problemKey = (error: unknown) =>
-  `pages.config.mailTemplate.validation.${error instanceof TemplateInputError ? error.category : 'markup'}`
+  `pages.config.mailTemplate.validation.${error instanceof TemplateInputError ? error.category : 'unknown'}`
 export function escapeHtml(s: string) {
   return s
     .replaceAll('&', '&amp;')
@@ -80,10 +86,10 @@ export function declarations(input: string) {
       .trim()
       .replace(/[\t\r\n\f ]+/g, ' ')
     const plain = value.replace(/ *!important$/i, '')
+    if (Object.hasOwn(result, key)) invalid('duplicateStyle')
     if (
       split < 1 ||
       !cssProperties.has(key) ||
-      Object.hasOwn(result, key) ||
       !(
         /^[a-z\d #%,.'"-]+$/i.test(plain) ||
         /^rgba?\( *[\d.%]+ *(?:, *[\d.%]+ *){2,3}\)$/i.test(plain)
@@ -132,7 +138,8 @@ export function originalAttributes(el: Element) {
   return { ...sources.get(el) }
 }
 export function readMailHtml(html: string): Document {
-  if (typeof html !== 'string' || !html.trim() || html.length > 512 * 1024) invalid('body')
+  if (typeof html !== 'string' || !html.trim()) invalid('body')
+  if (html.length > 512 * 1024) invalid('bodySize')
   if (html.includes('\0')) invalid('markup')
   // Tokenize only mail's static HTML sublanguage. No regex replacement on live HTML: unknown or
   // ambiguous syntax fails closed; even accepted href/src/style never reach the native parser.
@@ -266,7 +273,7 @@ function displayStyle(input: string) {
     .join(';')
 }
 function serialize(el: Node, display: boolean, text: (s: string) => string, depth = 0): string {
-  if (depth > 128) invalid('markup')
+  if (depth > 128) invalid('depth')
   if (el.nodeType === 3) return escapeHtml(text(el.textContent || ''))
   if (el.nodeType !== 1) return ''
   const element = el as Element
@@ -355,13 +362,9 @@ export function validateTemplate(input: {
 }) {
   if (!['zh', 'en'].includes(input.language)) invalid('category')
   const permitted = allowedVariables(input.sendType)
-  if (
-    typeof input.subject !== 'string' ||
-    !input.subject.trim() ||
-    control.test(input.subject) ||
-    [...input.subject].length > 500
-  )
-    invalid('subject')
+  if (typeof input.subject !== 'string' || !input.subject.trim()) invalid('subject')
+  if (control.test(input.subject)) invalid('subjectControl')
+  if ([...input.subject].length > 500) invalid('subjectSize')
   textVariables(input.subject, permitted, (k) => k)
   const { readable, keys } = validateBody(input.content, permitted)
   if (!readable) invalid('body')
@@ -374,7 +377,7 @@ export function validateBody(html: string, permitted: string[]) {
   const keys = new Set<string>()
   let readable = false
   function walk(node: Node, visible: boolean, witness: boolean, depth: number) {
-    if (depth > 128) invalid('markup')
+    if (depth > 128) invalid('depth')
     if (node.nodeType === 3) {
       const value = node.textContent || ''
       textVariables(value, permitted, (k) => {

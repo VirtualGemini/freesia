@@ -34,9 +34,31 @@ import { useSettingStore } from '@/store/modules/setting'
 import { SystemThemeEnum } from '@/enums/appEnum'
 import AppConfig from '@/config'
 import { SystemThemeTypes } from '@/types/store'
-import { getDarkColor, getLightColor, setElementThemeColor } from '@/utils/ui'
+import { getDarkColor, getLightColor, isValidHexColor } from '@/utils/ui'
+import { logger } from '@/utils/sys/logger'
+import { $t } from '@/locales'
 import { usePreferredDark } from '@vueuse/core'
 import { watch } from 'vue'
+
+// A damaged saved preference is not an input error. Try the existing default before notifying.
+export function applyThemeColor(color: string, source: 'saved' | 'selection'): boolean {
+  if (!isValidHexColor(color)) {
+    logger.error('invalidHex')
+    if (source === 'selection') {
+      ElMessage.warning($t('common.colorInvalid'))
+      return false
+    }
+    color = AppConfig.systemMainColor[0]
+  }
+  try {
+    useSettingStore().setElementTheme(`#${color.trim().replace(/^#/, '')}`)
+    return true
+  } catch (error) {
+    logger.error('themeColorApply', error instanceof Error ? error.name : undefined)
+    ElMessage.warning($t('common.colorApplyFailed'))
+    return false
+  }
+}
 
 export function useTheme() {
   const settingStore = useSettingStore()
@@ -148,7 +170,7 @@ export function initializeTheme() {
     }
 
     // 设置主题颜色
-    setElementThemeColor(settingStore.systemThemeColor)
+    applyThemeColor(settingStore.systemThemeColor, 'saved')
 
     // 设置圆角
     document.documentElement.style.setProperty('--custom-radius', `${settingStore.customRadius}rem`)

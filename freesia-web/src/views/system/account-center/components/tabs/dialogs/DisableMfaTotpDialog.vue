@@ -4,6 +4,7 @@
   import { useI18n } from 'vue-i18n'
   import { fetchDisableMfaTotp } from '@/api/security'
   import { useAccountStore } from '@/store/modules/user'
+  import { sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
   import { useSecurityDialog } from './useSecurityDialog'
   const props = defineProps<{ visible: boolean }>()
@@ -18,9 +19,11 @@
       if (!submitting.value) emit('update:visible', v)
     }
   })
+  const attempted = ref(false)
   const lifetime = useSecurityDialog(
     () => props.visible,
     () => {
+      attempted.value = false
       form.currentPassword = ''
       form.code = ''
       submitting.value = false
@@ -29,10 +32,8 @@
   )
   const submit = async () => {
     if (submitting.value) return
-    if (!form.currentPassword.trim() || !/^\d{6}$/.test(form.code)) {
-      ElMessage.warning(t('security.required'))
-      return
-    }
+    attempted.value = true
+    if (!form.currentPassword.trim() || !sixDigits.test(form.code)) return
     const owner = lifetime.capture()
     submitting.value = true
     try {
@@ -63,7 +64,10 @@
   >
     <p class="text-sm text-g-700 mb-4">{{ t('security.relogin') }}</p>
     <ElForm label-position="top">
-      <ElFormItem :label="t('security.password')">
+      <ElFormItem
+        :label="t('security.password')"
+        :error="attempted && !form.currentPassword.trim() ? t('security.passwordRequired') : ''"
+      >
         <ElInput
           v-model="form.currentPassword"
           type="password"
@@ -71,8 +75,10 @@
           autocomplete="current-password"
         />
       </ElFormItem>
-      <ElFormItem :label="t('security.totp')"
-        ><ElInput v-model="form.code" maxlength="6" autocomplete="one-time-code"
+      <ElFormItem
+        :label="t('security.totp')"
+        :error="attempted && !sixDigits.test(form.code) ? t('security.totpFormat') : ''"
+        ><ElInput v-model="form.code" inputmode="numeric" autocomplete="one-time-code"
       /></ElFormItem>
     </ElForm>
     <template #footer>

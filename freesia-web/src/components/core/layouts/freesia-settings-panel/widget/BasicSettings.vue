@@ -94,7 +94,7 @@
     if (typeof handler === 'function') {
       handler(value)
     } else {
-      logger.warn(`Handler "${handlerName}" not found in basicHandlers`)
+      logger.warn('settingHandler', handlerName)
     }
   }
 </script>

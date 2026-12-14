@@ -89,17 +89,17 @@
 
     // 播放事件监听器
     playerInstance.value.on('play', () => {
-      logger.debug('Video is playing')
+      logger.debug('videoPlay')
     })
 
     // 暂停事件监听器
     playerInstance.value.on('pause', () => {
-      logger.debug('Video is paused')
+      logger.debug('videoPause')
     })
 
     // 错误事件监听器
     playerInstance.value.on('error', (error) => {
-      logger.error('Error occurred:', error)
+      logger.error('videoError', error)
     })
   })
 

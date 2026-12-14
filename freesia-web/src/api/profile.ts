@@ -1,4 +1,5 @@
 import request from '@/utils/http'
+import { logText } from '@/utils/sys/logger'
 
 export function fetchPersonalProfile() {
   return request.get<Api.Profile.Detail>({
@@ -30,4 +31,23 @@ export function saveAccountLanguage(language: 'zh' | 'en') {
     data: { language },
     showErrorMessage: false
   })
+}
+
+export function avatarAvailable() {
+  return request.get<boolean>({ url: '/api/account/avatar/available', showErrorMessage: false })
+}
+
+export function saveAvatar(image: Blob) {
+  return request.post<string>({
+    url: '/api/account/avatar',
+    data: image,
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 60000
+  })
+}
+
+export function readAvatar(path: string, signal: AbortSignal) {
+  if (!/^\/api\/account\/avatar\/[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(path))
+    throw new Error(logText('invalidAvatarPath'))
+  return request.get<Blob>({ url: path, responseType: 'blob', signal, showErrorMessage: false })
 }

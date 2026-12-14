@@ -10,18 +10,26 @@
         @onImageLoadComplete="handleImageLoadComplete"
         @onImageLoadError="handleImageLoadError"
         @onClearAll="handleClearAll"
+        @onChooseImg="emit('chosen')"
         v-bind="cutterProps"
         class="img-cutter"
       >
         <template #choose>
-          <ElButton type="primary" plain v-ripple>选择图片</ElButton>
+          <ElButton type="primary" plain :disabled="saving" v-ripple>{{ chooseLabel }}</ElButton>
         </template>
         <template #cancel>
-          <ElButton type="danger" plain v-ripple>清除</ElButton>
+          <ElButton type="danger" plain :disabled="saving" v-ripple>{{ clearLabel }}</ElButton>
         </template>
         <template #confirm>
-          <!-- <ElButton type="primary" style="margin-left: 10px">确定</ElButton> -->
-          <div></div>
+          <ElButton
+            v-if="confirmLabel"
+            type="primary"
+            :disabled="saving || !temImgPath"
+            :aria-busy="saving"
+            class="ml-2"
+            >{{ confirmLabel }}</ElButton
+          >
+          <div v-else></div>
         </template>
       </ImgCutter>
     </div>
@@ -54,6 +62,10 @@
     // 基础配置
     /** 是否模态框 */
     isModal?: boolean
+    confirmLabel?: string
+    clearLabel?: string
+    chooseLabel?: string
+    saving?: boolean
     /** 是否显示工具栏 */
     tool?: boolean
     /** 工具栏背景色 */
@@ -115,14 +127,16 @@
 
   interface CutterResult {
     fileName: string
-    file: File
-    blob: Blob
+    file?: File
+    blob?: Blob
     dataURL: string
   }
 
   const props = withDefaults(defineProps<CutterProps>(), {
     // 基础配置默认值
     isModal: false,
+    clearLabel: '清除',
+    chooseLabel: '选择图片',
     tool: true,
     toolBgc: '#fff',
     title: '',
@@ -157,7 +171,15 @@
     previewMode: true
   })
 
-  const emit = defineEmits(['update:imgUrl', 'error', 'imageLoadComplete', 'imageLoadError'])
+  const emit = defineEmits<{
+    'update:imgUrl': [value: string]
+    cropped: [value: Blob]
+    cleared: []
+    chosen: []
+    error: [error: unknown]
+    imageLoadComplete: [result: unknown]
+    imageLoadError: [error: unknown]
+  }>()
 
   const temImgPath = ref('')
   const imgCutterModal = ref()
@@ -192,7 +214,7 @@
         })
       } catch (error) {
         emit('error', error)
-        logger.error('图片加载失败:', error)
+        logger.error('imageLoad', error)
       }
     }
   }
@@ -216,6 +238,33 @@
     }
   )
 
+  // 改动 canvas 尺寸会清空两层位图。等新尺寸生效后，按相同位移重绘原图和选区。
+  watch(
+    () => [props.boxWidth, props.boxHeight] as const,
+    ([width, height], [oldWidth, oldHeight]) => {
+      const cutter = imgCutterModal.value
+      if (!cutter) return
+      const { drawImg, toolBox } = cutter
+      if (!drawImg.img) {
+        // 首次选图前，组件用半个画布的宽高标记尚未初始化的选区。
+        if (toolBox.width === oldWidth / 2 && toolBox.height === oldHeight / 2) {
+          toolBox.width = width / 2
+          toolBox.height = height / 2
+        }
+        return
+      }
+      const x = Math.max(0, Math.min(width - toolBox.width, toolBox.x + (width - oldWidth) / 2))
+      const y = Math.max(0, Math.min(height - toolBox.height, toolBox.y + (height - oldHeight) / 2))
+      drawImg.x += x - toolBox.x
+      drawImg.y += y - toolBox.y
+      toolBox.x = x
+      toolBox.y = y
+      cutter.printImg()
+      cutter.drawControlBox(toolBox.width, toolBox.height, x, y)
+    },
+    { flush: 'post' }
+  )
+
   // 实时预览
   function cutterPrintImg(result: { dataURL: string }) {
     temImgPath.value = result.dataURL
@@ -224,6 +273,14 @@
   // 裁剪完成
   function cutDownImg(result: CutterResult) {
     emit('update:imgUrl', result.dataURL)
+    if (props.confirmLabel) {
+      const blob = result.blob ?? result.file
+      if (blob) emit('cropped', blob)
+      else if (result.dataURL.startsWith('data:image/png;base64,')) {
+        const bytes = Uint8Array.from(atob(result.dataURL.split(',')[1]), (ch) => ch.charCodeAt(0))
+        emit('cropped', new Blob([bytes], { type: 'image/png' }))
+      }
+    }
   }
 
   // 图片加载完成
@@ -240,11 +297,12 @@
   // 清除所有
   function handleClearAll() {
     temImgPath.value = ''
+    emit('cleared')
   }
 
   // 下载图片
   function downloadImg() {
-    logger.debug('下载图片')
+    logger.debug('imageDownload')
     const a = document.createElement('a')
     a.href = temImgPath.value
     a.download = 'image.png'

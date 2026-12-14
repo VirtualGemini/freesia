@@ -64,7 +64,16 @@ test('a notice accepts static links and escaped code, while code templates requi
     })
   )
   for (const subject of ['a\nb', 'a\tb', '\u2028b'])
-    assert.throws(() => validateTemplate({ ...input, subject }), { message: 'subject' })
+    assert.throws(() => validateTemplate({ ...input, subject }), { message: 'subjectControl' })
+  for (const [field, value, message] of [
+    ['subject', '  ', 'subject'],
+    ['subject', 'a'.repeat(501), 'subjectSize'],
+    ['content', 'a'.repeat(512 * 1024 + 1), 'bodySize'],
+    ['content', '<p>  </p>', 'body'],
+    ['content', '<p style="color:red;color:blue">x</p>', 'duplicateStyle'],
+    ['content', '<div>'.repeat(130) + 'text' + '</div>'.repeat(130), 'depth']
+  ])
+    assert.throws(() => validateTemplate({ ...input, [field]: value }), { message })
   for (const content of [
     '{{code}}',
     '{{ username.name }}',

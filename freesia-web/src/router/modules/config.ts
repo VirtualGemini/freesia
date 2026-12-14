@@ -14,13 +14,15 @@ export const configRoutes: AppRouteRecord = {
       name: 'FileConfig',
       component: '/config/file-config',
       meta: {
-        title: '文件配置',
+        title: '存储配置',
         keepAlive: true,
-        roles: ['R_SUPER'],
         authList: [
           { title: '查询', authMark: 'system:file-config:query' },
           { title: '新增', authMark: 'system:file-config:create' },
           { title: '编辑', authMark: 'system:file-config:update' },
+          { title: '启停', authMark: 'system:file-config:enable' },
+          { title: '切换默认存储', authMark: 'system:file-config:master' },
+          { title: '测试存储', authMark: 'system:file-config:test' },
           { title: '删除', authMark: 'system:file-config:delete' }
         ]
       }

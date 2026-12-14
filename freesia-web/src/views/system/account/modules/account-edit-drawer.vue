@@ -14,24 +14,13 @@
   >
     <template v-if="localDetail">
       <div class="account-edit-page">
-        <ElAlert v-if="saveError" :title="saveError" type="error" :closable="false" show-icon />
         <section class="edit-hero">
           <div class="hero-identity">
-            <ElUpload
-              :http-request="handleAvatarUpload"
-              :show-file-list="false"
-              :before-upload="beforeAvatarUpload"
-              disabled
-              accept="image/*"
-              class="hero-avatar-upload"
-            >
-              <div class="hero-avatar-trigger">
-                <ElImage :src="heroAvatar" fit="cover" class="hero-avatar" />
-                <div class="hero-avatar-overlay">
-                  <FreesiaSvgIcon icon="ri:edit-line" class="hero-avatar-icon" />
-                </div>
-              </div>
-            </ElUpload>
+            <AccountAvatar
+              class="hero-avatar"
+              :path="localDetail.header.avatar"
+              :label="localDetail.header.nickname || localDetail.header.username"
+            />
             <div class="hero-copy">
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ localDetail.header.username }}</h1>
@@ -522,13 +511,6 @@
     >
       <p class="mb-3">{{ localDetail?.header.username }} · {{ accountId }}</p>
       <ElAlert :title="recoveryText.description" type="warning" :closable="false" class="mb-4" />
-      <ElAlert
-        v-if="recoveryError"
-        :title="recoveryError"
-        type="error"
-        :closable="false"
-        class="mb-4"
-      />
       <ElForm label-position="top">
         <ElFormItem :label="recoveryText.reason"
           ><ElInput
@@ -557,14 +539,16 @@
 </template>
 
 <script setup lang="ts">
+  import AccountAvatar from '@/components/core/media/AccountAvatar.vue'
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { ElMessage } from 'element-plus'
-  import type { FormInstance, FormRules, UploadRawFile } from 'element-plus'
+  import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
+  import { logger } from '@/utils/sys/logger'
   import { useHorizontalDragScroll } from '@/hooks'
-  import { fetchFileUpload } from '@/api/file'
   import {
     fetchAdminDisableTotp,
     fetchAdminResetPassword,
@@ -599,7 +583,6 @@
   const tabTransitionReady = ref(false)
   // 保存期间只阻止重复提交，不给按钮插入图标或改变宽度。
   const pending = ref('')
-  const saveError = ref('')
   const statusUncertain = ref(false)
   // 保存成功或状态请求结果不明后置为 true；仅在抽屉关闭时通知列表刷新一次，
   // 避免每次保存都触发列表 loading 导致表格抖动。
@@ -658,8 +641,7 @@
     address: '',
     signature: '',
     introduction: '',
-    tags: [] as string[],
-    avatar: ''
+    tags: [] as string[]
   })
 
   const accountForm = reactive({
@@ -794,15 +776,13 @@
         trigger: 'blur'
       },
       {
-        min: 2,
+        min: 3,
         max: 50,
         message: t('pages.system.account.dialog.validation.usernameLength'),
         trigger: 'blur'
       }
     ]
   }))
-
-  const heroAvatar = computed(() => profileForm.avatar || localDetail.value?.header.avatar || '')
 
   const accountStatusTag = computed(() => {
     const map: Record<
@@ -847,7 +827,6 @@
     profileForm.signature = detail.profile.signature || ''
     profileForm.introduction = detail.profile.introduction || ''
     profileForm.tags = [...(detail.profile.tags || [])]
-    profileForm.avatar = detail.header.avatar || ''
 
     accountForm.username = detail.account.username || ''
     accountForm.roleIds = (detail.account.roles || []).map((role) => role.roleId)
@@ -902,7 +881,6 @@
       if (visible) {
         activeTab.value = 'profile'
         dirty.value = false
-        saveError.value = ''
         localDetail.value = props.detail
         syncFromDetail()
         void loadRoleList()
@@ -942,34 +920,9 @@
     { immediate: true }
   )
 
-  const beforeAvatarUpload = (file: UploadRawFile) => {
-    const isImage = file.type?.startsWith('image/')
-    const isLt2M = (file.size || 0) / 1024 / 1024 < 2
-    if (!isImage) {
-      ElMessage.error(t('pages.system.accountCenter.messages.onlyImageAllowed'))
-      return false
-    }
-    if (!isLt2M) {
-      ElMessage.error(t('pages.system.accountCenter.messages.imageSizeLimit'))
-      return false
-    }
-    return true
-  }
-
-  const handleAvatarUpload = async (options: { file: File }) => {
-    try {
-      const avatarUrl = await fetchFileUpload(options.file, 'avatar')
-      profileForm.avatar = avatarUrl
-      ElMessage.success(t('pages.system.accountCenter.messages.avatarUploadSuccess'))
-    } catch {
-      ElMessage.error(t('pages.system.accountCenter.messages.avatarUploadFailed'))
-    }
-  }
-
   const saveAccount = async () => {
     if (pending.value || !localDetail.value) return
     pending.value = 'account'
-    saveError.value = ''
     let savedOtherChanges = false
     try {
       const targetId = accountId.value
@@ -1000,14 +953,18 @@
       const removeRoleIds = originalRoleIds.value.filter(
         (id) => manageableRoleIds.value.includes(id) && !accountForm.roleIds.includes(id)
       )
-      if (
-        (basicChanged && !hasAuth('system:account:update')) ||
-        (organizationChanged && !hasAuth('system:account:transfer')) ||
-        (statusChanged && !hasAuth(`system:account:${statusAction}`)) ||
-        ((addRoleIds.length > 0 || removeRoleIds.length > 0) &&
-          !hasAuth('system:account:assign-role'))
-      ) {
-        ElMessage.error(t('pages.system.account.editDrawer.messages.permissionDenied'))
+      if ((addRoleIds.length || removeRoleIds.length) && !hasAuth('system:account:assign-role')) {
+        ElMessage.error(t('pages.system.account.editDrawer.messages.roleDenied'))
+        return
+      }
+      const missingPermission = [
+        basicChanged && 'system:account:update',
+        organizationChanged && 'system:account:transfer',
+        statusChanged && `system:account:${statusAction}`
+      ].find((permission) => permission && !hasAuth(permission))
+      if (missingPermission) {
+        logger.error('accountSaveDenied', missingPermission)
+        ElMessage.error(t('httpMsg.forbidden'))
         return
       }
       if (basicChanged) {
@@ -1072,36 +1029,59 @@
     } catch (failure) {
       // Keep the draft on failure; uncertain status is explicitly reapplied on retry.
       const message =
-        failure instanceof Error ? failure.message : t('pages.system.account.lifecycle.failed')
-      saveError.value = [
-        message,
-        t('pages.system.account.lifecycle.failed'),
-        ...(savedOtherChanges ? [t('pages.system.account.lifecycle.partialSave')] : [])
-      ].join(' ')
+        failure instanceof HttpError
+          ? failure.message
+          : t('pages.system.account.lifecycle.saveFailed')
+      ElMessage.error(
+        savedOtherChanges
+          ? `${t('pages.system.account.lifecycle.partialSave')} ${message}`
+          : message
+      )
     } finally {
       pending.value = ''
     }
+  }
+
+  function securityFailure(error: unknown, unconfirmed: string) {
+    // A rejection can explain what to correct. A timeout does not prove the change failed.
+    if (
+      error instanceof HttpError &&
+      error.httpStatus !== undefined &&
+      error.httpStatus >= 400 &&
+      error.httpStatus < 500 &&
+      error.httpStatus !== 408
+    ) {
+      return error.message
+    }
+    return unconfirmed
   }
 
   const resetPassword = async () => {
     if (pending.value || !canResetPassword.value) return
     const value = passwordValue.value
     if (!value.trim()) {
-      ElMessage.error(t('pages.system.account.editDrawer.messages.passwordRequired'))
+      ElMessage.error(
+        t(
+          value
+            ? 'pages.system.account.editDrawer.messages.passwordBlank'
+            : 'pages.system.account.editDrawer.messages.passwordRequired'
+        )
+      )
       return
     }
     const target = accountId.value
     pending.value = 'password'
-    saveError.value = ''
     try {
       await fetchAdminResetPassword(target, { newPassword: value })
       if (accountId.value === target && passwordValue.value === value) passwordValue.value = ''
       ElMessage.success(t('pages.system.account.editDrawer.messages.passwordReset'))
       // Keep this mounted drawer and all other unsaved fields intact.
       dirty.value = true
-    } catch {
+    } catch (error) {
       if (accountId.value === target) {
-        saveError.value = t('pages.system.account.editDrawer.security.password.failed')
+        ElMessage.error(
+          securityFailure(error, t('pages.system.account.editDrawer.security.password.failed'))
+        )
       }
       // A lost response is not evidence of rollback; do not replay automatically.
       dirty.value = true
@@ -1113,42 +1093,46 @@
   const recoveryKind = ref<'totp' | 'email' | null>(null)
   const recoveryReason = ref('')
   const identityVerified = ref(false)
-  const recoveryError = ref('')
   const recoveryText = computed(() =>
     locale.value === 'en'
       ? {
-          title: 'Recover a security factor',
+          title: 'Turn off a verification method',
           description:
-            'This action signs the target account out on every device. Other factors and the security email identity are preserved.',
+            recoveryKind.value === 'totp'
+              ? 'This removes the authenticator and its recovery codes and signs the account out on all devices. The security email stays linked.'
+              : 'This signs the account out on all devices. The security email stays linked and the authenticator is unchanged.',
           reason: 'Reason',
           identity: 'I have verified the account owner’s identity',
-          confirm: 'Confirm recovery',
+          confirm: 'Turn off',
           cancel: 'Cancel',
           enabled: 'Enabled',
           disabled: 'Disabled',
-          resetTotp: 'Reset TOTP',
-          disableEmail: 'Disable email MFA',
-          failed: 'Recovery could not be confirmed. Refresh the target state before retrying.'
+          resetTotp: 'Turn off authenticator',
+          disableEmail: 'Turn off email verification',
+          failed:
+            'We could not confirm the change. Refresh the page and check the account’s security settings.'
         }
       : {
-          title: '恢复安全因素',
-          description: '此操作会让目标账号的所有设备退出登录，保留其他因素和安全邮箱身份。',
+          title: '关闭验证方式',
+          description:
+            recoveryKind.value === 'totp'
+              ? '关闭后，原验证器和恢复码将失效，该账号会在所有设备上退出登录。已绑定的安全邮箱不变。'
+              : '关闭后，该账号会在所有设备上退出登录。已绑定的安全邮箱和验证器不变。',
           reason: '操作原因',
           identity: '我已核实账号本人身份',
-          confirm: '确认恢复',
+          confirm: '确认关闭',
           cancel: '取消',
           enabled: '已启用',
           disabled: '未启用',
-          resetTotp: '重置 TOTP',
+          resetTotp: '关闭验证器',
           disableEmail: '关闭邮箱二次验证',
-          failed: '未能确认操作结果，请先刷新目标状态再决定是否重试。'
+          failed: '暂时无法确认是否已关闭。请刷新页面，查看该账号的安全设置。'
         }
   )
   function openRecovery(kind: 'totp' | 'email') {
     recoveryKind.value = kind
     recoveryReason.value = ''
     identityVerified.value = false
-    recoveryError.value = ''
   }
   watch(
     () => props.visible,
@@ -1174,7 +1158,6 @@
     const kind = recoveryKind.value
     const target = accountId.value
     pending.value = 'factor-recovery'
-    recoveryError.value = ''
     try {
       const declaration = { reason: recoveryReason.value, identityVerified: identityVerified.value }
       if (kind === 'totp') await fetchAdminDisableTotp(target, declaration)
@@ -1183,8 +1166,10 @@
       recoveryKind.value = null
       dirty.value = true
       await reload()
-    } catch {
-      recoveryError.value = recoveryText.value.failed
+    } catch (error) {
+      if (target === accountId.value && recoveryKind.value === kind) {
+        ElMessage.error(securityFailure(error, recoveryText.value.failed))
+      }
     } finally {
       pending.value = ''
     }
@@ -1232,46 +1217,10 @@
     align-items: center;
   }
 
-  .hero-avatar-upload :deep(.el-upload) {
-    display: block;
-  }
-
-  .hero-avatar-trigger {
-    position: relative;
-    width: 80px;
-    height: 80px;
-    overflow: hidden;
-    cursor: pointer;
-    border-radius: 50%;
-  }
-
   .hero-avatar {
     width: 80px;
     height: 80px;
     border-radius: 50%;
-  }
-
-  .hero-avatar-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgb(0 0 0 / 0%);
-    opacity: 0;
-    transition:
-      background-color 0.18s ease,
-      opacity 0.18s ease;
-  }
-
-  .hero-avatar-trigger:hover .hero-avatar-overlay {
-    background: rgb(0 0 0 / 35%);
-    opacity: 1;
-  }
-
-  .hero-avatar-icon {
-    font-size: 22px;
-    color: #fff;
   }
 
   .hero-copy {

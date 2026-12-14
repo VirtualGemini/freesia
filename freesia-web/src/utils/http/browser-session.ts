@@ -5,7 +5,8 @@
  */
 import { computed, shallowRef } from 'vue'
 import i18n, { $t } from '@/locales'
-import { HttpError } from './error'
+import { HttpError, responseError, showError } from './error'
+import { logger, type LogKey } from '@/utils/sys/logger'
 import { StorageConfig } from '@/utils/storage/storage-config'
 
 type FenceStatus = 'active' | 'logging-in' | 'login-uncertain' | 'logging-out' | 'logged-out'
@@ -57,9 +58,16 @@ export const browserSessionId = computed(() => {
     : ''
 })
 
+// Keep diagnostics out of error.message: callers also use it in forms and dialogs.
+function sessionError(reason: LogKey, code: number, message: string, httpStatus?: number) {
+  logger.error(reason)
+  return new HttpError($t(message), code, { httpStatus })
+}
+
 export class SessionChangedError extends HttpError {
   constructor() {
-    super($t('httpMsg.sessionChanged'), 409)
+    super($t('httpMsg.refreshPage'), 409)
+    logger.error('sessionChanged')
   }
 }
 
@@ -235,10 +243,13 @@ export function isSameSession(snapshot: SessionSnapshot): boolean {
 export function assertSessionNotLoggingOut() {
   const status = synchronizeFence().status
   if (status === 'logging-out') {
-    throw new HttpError($t('httpMsg.sessionLogoutPending'), 409)
+    throw sessionError('sessionLogoutPending', 409, 'httpMsg.pleaseWait')
   }
-  if (status === 'logging-in' || status === 'login-uncertain') {
-    throw new HttpError($t('httpMsg.sessionLoginUncertain'), 409)
+  if (status === 'logging-in') {
+    throw sessionError('sessionLoginPending', 409, 'httpMsg.pleaseWait')
+  }
+  if (status === 'login-uncertain') {
+    throw sessionError('sessionLoginUncertain', 409, 'httpMsg.signInAgain')
   }
 }
 
@@ -250,7 +261,7 @@ function assertFence(epoch: string) {
 async function withSessionLock<T>(action: () => Promise<T>): Promise<T> {
   initializeBrowserSession()
   if (!navigator.locks?.request) {
-    throw new HttpError($t('httpMsg.sessionCoordinationUnavailable'), 400)
+    throw sessionError('sessionCoordinationUnavailable', 400, 'httpMsg.contactAdmin')
   }
   return navigator.locks.request(LOCK_NAME, { mode: 'exclusive' }, action)
 }
@@ -277,7 +288,7 @@ async function postSession<T>(
 ): Promise<T> {
   const base = new URL(import.meta.env.VITE_API_URL || '/', window.location.origin)
   if (base.origin !== window.location.origin) {
-    throw new HttpError($t('httpMsg.sessionSameOriginRequired'), 400)
+    throw sessionError('sessionSameOriginRequired', 400, 'httpMsg.contactAdmin')
   }
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 15000)
@@ -298,28 +309,33 @@ async function postSession<T>(
       ...(data === undefined ? {} : { body: JSON.stringify(data) })
     })
     const payload: unknown = await response.json().catch(() => null)
-    if (!response.ok || !isRecord(payload) || payload.code !== 200) {
-      throw new HttpError(
-        isRecord(payload) && typeof payload.msg === 'string'
-          ? payload.msg
-          : $t('httpMsg.requestFailed'),
-        isRecord(payload) && typeof payload.code === 'number' ? payload.code : response.status,
-        {
-          httpStatus: response.status,
-          traceId: response.headers.get('x-trace-id') || undefined,
-          url: path,
-          method: 'POST'
-        }
+    if (
+      !response.ok ||
+      !isRecord(payload) ||
+      payload.code !== 200 ||
+      payload.msg !== 'OK' ||
+      !('data' in payload)
+    ) {
+      const failure = responseError(
+        payload,
+        response.status,
+        response.headers.get('x-trace-id') || undefined,
+        'POST',
+        path
       )
+      showError(failure, false)
+      throw failure
     }
     return payload.data as T
   } catch (error) {
     if (error instanceof HttpError) throw error
-    throw new HttpError($t('httpMsg.networkError'), 400, {
+    const failure = new HttpError($t('httpMsg.loginBusy'), 400, {
       isNetworkError: true,
       url: path,
       method: 'POST'
     })
+    showError(failure, false)
+    throw failure
   } finally {
     clearTimeout(timer)
   }
@@ -327,7 +343,7 @@ async function postSession<T>(
 
 function requireCredentials(value: unknown): Api.Auth.SessionCredentials {
   if (!isCredentials(value)) {
-    throw new HttpError($t('httpMsg.sessionResponseUnknown'), 502, { httpStatus: 200 })
+    throw sessionError('sessionResponseUnknown', 502, 'httpMsg.signInAgain', 200)
   }
   return value
 }
@@ -342,7 +358,7 @@ export async function loginBrowserSession(
 ): Promise<Api.Auth.LoginResponse> {
   const epoch = synchronizeFence().epoch
   if (readFence().status === 'logging-out') {
-    throw new HttpError($t('httpMsg.sessionLogoutPending'), 409)
+    throw sessionError('sessionLogoutPending', 409, 'httpMsg.pleaseWait')
   }
   return withSessionLock(async () => {
     if (synchronizeFence().epoch !== epoch) throw new SessionChangedError()
@@ -356,7 +372,7 @@ export async function loginBrowserSession(
     try {
       const response = await postSession<Api.Auth.LoginResponse>(path, data)
       if (synchronizeFence().epoch !== pending.epoch) throw new SessionChangedError()
-      if (response.mfaChallenge) {
+      if (response?.mfaChallenge) {
         writeFence({ ...previous, epoch: pending.epoch })
         return response
       }
@@ -398,7 +414,7 @@ export function refreshBrowserSession(failed?: SessionSnapshot): Promise<Session
   const fence = synchronizeFence()
   if (failed && !isSameSession(failed)) return Promise.reject(new SessionChangedError())
   if (failed && failed.uncertainty !== fence.uncertainty) {
-    return Promise.reject(new HttpError($t('httpMsg.sessionResponseUnknown'), 409))
+    return Promise.reject(sessionError('sessionRefreshUncertain', 409, 'httpMsg.signInAgain'))
   }
   if (fence.status === 'logged-out') return Promise.resolve(null)
   assertSessionNotLoggingOut()
@@ -409,7 +425,7 @@ export function refreshBrowserSession(failed?: SessionSnapshot): Promise<Session
   const promise = withSessionLock(async () => {
     assertFence(epoch)
     if (readFence().uncertainty !== uncertainty) {
-      throw new HttpError($t('httpMsg.sessionResponseUnknown'), 409)
+      throw sessionError('sessionRefreshUncertain', 409, 'httpMsg.signInAgain')
     }
     if (failed) {
       await readPeerSnapshot(epoch)
@@ -505,7 +521,9 @@ export function clearBrowserSession() {
 export function logoutBrowserSession(): Promise<boolean> {
   if (logoutFlight) return logoutFlight
   if (!navigator.locks?.request) {
-    return Promise.reject(new HttpError($t('httpMsg.sessionCoordinationUnavailable'), 400))
+    return Promise.reject(
+      sessionError('sessionCoordinationUnavailable', 400, 'httpMsg.contactAdmin')
+    )
   }
   const previous = synchronizeFence()
   const selectedAccess =

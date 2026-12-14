@@ -41,6 +41,7 @@
  * @module utils/ui/colors
  */
 import { useSettingStore } from '@/store/modules/setting'
+import { logger, logText } from '@/utils/sys/logger'
 
 /**
  * 颜色转换结果接口
@@ -66,7 +67,8 @@ export function getCssVar(name: string): string {
  * @param hex hex颜色值
  * @returns 是否为有效的hex颜色
  */
-function isValidHexColor(hex: string): boolean {
+export function isValidHexColor(hex: unknown): hex is string {
+  if (typeof hex !== 'string') return false
   const cleanHex = hex.trim().replace(/^#/, '')
   return /^[0-9A-Fa-f]{3}$|^[0-9A-Fa-f]{6}$/.test(cleanHex)
 }
@@ -91,7 +93,7 @@ function isValidRgbValue(r: number, g: number, b: number): boolean {
  */
 export function hexToRgba(hex: string, opacity: number): RgbaResult {
   if (!isValidHexColor(hex)) {
-    throw new Error('Invalid hex color format')
+    throw new Error(logText('invalidHex'))
   }
 
   // 移除可能存在的 # 前缀并转换为大写
@@ -124,11 +126,11 @@ export function hexToRgba(hex: string, opacity: number): RgbaResult {
  */
 export function hexToRgb(hexColor: string): number[] {
   if (!isValidHexColor(hexColor)) {
-    ElMessage.warning('输入错误的hex颜色值')
-    throw new Error('Invalid hex color format')
+    logger.error('invalidHex')
+    throw new Error(logText('invalidHex'))
   }
 
-  const cleanHex = hexColor.replace(/^#/, '')
+  const cleanHex = hexColor.trim().replace(/^#/, '')
   let hex = cleanHex
 
   // 处理缩写形式
@@ -141,7 +143,7 @@ export function hexToRgb(hexColor: string): number[] {
 
   const hexPairs = hex.match(/../g)
   if (!hexPairs) {
-    throw new Error('Invalid hex color format')
+    throw new Error(logText('invalidHex'))
   }
 
   return hexPairs.map((hexPair) => parseInt(hexPair, 16))
@@ -156,8 +158,8 @@ export function hexToRgb(hexColor: string): number[] {
  */
 export function rgbToHex(r: number, g: number, b: number): string {
   if (!isValidRgbValue(r, g, b)) {
-    ElMessage.warning('输入错误的RGB颜色值')
-    throw new Error('Invalid RGB color values')
+    logger.error('invalidRgb')
+    throw new Error(logText('invalidRgb'))
   }
 
   const toHex = (value: number) => {
@@ -198,8 +200,8 @@ export function colourBlend(color1: string, color2: string, ratio: number): stri
  */
 export function getLightColor(color: string, level: number, isDark: boolean = false): string {
   if (!isValidHexColor(color)) {
-    ElMessage.warning('输入错误的hex颜色值')
-    throw new Error('Invalid hex color format')
+    logger.error('invalidHex')
+    throw new Error(logText('invalidHex'))
   }
 
   if (isDark) {
@@ -220,8 +222,8 @@ export function getLightColor(color: string, level: number, isDark: boolean = fa
  */
 export function getDarkColor(color: string, level: number): string {
   if (!isValidHexColor(color)) {
-    ElMessage.warning('输入错误的hex颜色值')
-    throw new Error('Invalid hex color format')
+    logger.error('invalidHex')
+    throw new Error(logText('invalidHex'))
   }
 
   const rgb = hexToRgb(color)
@@ -261,7 +263,6 @@ export function setElementThemeColor(color: string): void {
   const mixColor = '#ffffff'
   const elStyle = document.documentElement.style
 
-  elStyle.setProperty('--el-color-primary', color)
   handleElementThemeColor(color, useSettingStore().isDark)
 
   // 生成更淡一点的颜色
