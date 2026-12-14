@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.organization.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.organization.dto.OrganizationInput;
 import com.freesia.system.iam.internal.organization.entity.OrganizationRow;
@@ -40,7 +41,7 @@ public class CreateOrganization {
             row.setName(input.name().trim());
             row.setRemark(input.remark());
             row.setSort(input.sort());
-            writes.insertSelective(row);
+            ManagementActions.uniqueField(IamErrorCode.ORGANIZATION_CODE_TAKEN, () -> writes.insertSelective(row));
             return row.getId();
         });
     }

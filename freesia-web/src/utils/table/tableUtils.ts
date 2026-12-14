@@ -124,12 +124,7 @@ export const defaultResponseAdapter = <T>(response: unknown): ApiResponse<T> => 
   }
 
   if (typeof response !== 'object') {
-    logger.warn(
-      '[tableUtils] 无法识别的响应格式，支持的格式包括: 数组、包含' +
-        recordFields.join('/') +
-        '字段的对象、嵌套data对象。当前格式:',
-      response
-    )
+    logger.warn('tableFormat', recordFields, typeof response)
     return { records: [], total: 0 }
   }
 
@@ -157,9 +152,8 @@ export const defaultResponseAdapter = <T>(response: unknown): ApiResponse<T> => 
   }
 
   if (!recordFields.some((field) => field in res) && records.length === 0) {
-    logger.warn('[tableUtils] 无法识别的响应格式')
-    logger.warn('支持的字段包括: ' + recordFields.join('、'), response)
-    logger.warn('扩展字段请到 utils/table/tableConfig 文件配置')
+    logger.warn('tableFormat', recordFields)
+    logger.warn('tableFields')
   }
 
   const result: ApiResponse<T> = { records, total }
@@ -270,16 +264,10 @@ export const createErrorHandler = (
   onError?: (error: TableError) => void,
   enableLog: boolean = false
 ) => {
-  const tableLogger = {
-    error: (message: string, ...args: any[]) => {
-      if (enableLog) logger.error(`[useTable] ${message}`, ...args)
-    }
-  }
-
   return (err: unknown, context: string): TableError => {
     const tableError: TableError = {
       code: 'UNKNOWN_ERROR',
-      message: '未知错误',
+      message: context,
       details: err
     }
 
@@ -290,7 +278,7 @@ export const createErrorHandler = (
       tableError.message = err
     }
 
-    tableLogger.error(`${context}:`, err)
+    if (enableLog) logger.error('tableFailed', tableError.code)
     onError?.(tableError)
     return tableError
   }

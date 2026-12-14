@@ -41,13 +41,14 @@ com.freesia.system/
 │   └── internal/
 │       ├── account/{controller,dto,entity,mapper,query}
 │       ├── auth/{controller,dto,filter,service}
-│       ├── authorization/{controller,query}
+│       ├── authorization/{controller,dto,query,service}
 │       ├── availability/{controller,service}
 │       ├── bootstrap/{mapper,service}
 │       ├── config/
 │       ├── menu/{controller,dto,query}
 │       ├── origin/{config,service}
 │       ├── password/{config,service}
+│       ├── profile/{controller,dto,mapper,query,service}
 │       ├── role/{controller,dto,query}
 │       └── session/{config,dto,query,service}
 ├── audit/
@@ -59,7 +60,7 @@ com.freesia.system/
 ├── dashboard/
 │   ├── api/
 │   └── internal/product/{controller,dto}
-├── file/{api,internal}
+├── file/{api,internal/{config,management,metadata,storage}}
 └── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
 
@@ -76,7 +77,13 @@ com.freesia.system/
 
 认证请求与密码失败计数归 `auth`，Access／Refresh 生命周期、会话策略归 `session`，账号查询归 `account`，角色归 `role`，菜单导航归 `menu`，权限判定归 `authorization`；密码哈希、来源 IP／离线归属地和可用性分别归 `password`、`origin`、`availability`。审计按登录、操作等能力拆开，不能把所有审计写入和监听器混在 `login`。
 
-只为已有职责建包，不创建空目录、空 Service、占位 Mapper 或转发层。HTTP 直接调用所属 Query／用例即可，不添加仅转发调用的 Service。尚未实现的 file 保持模块边界。notification 的发件配置、凭据、发送、传输、模板和记录分别由对应能力负责。跨模块使用 `notification :: api` 的 `MailSender`；全范围检查由 IAM 实现 framework 技术契约，提交不明审计只通过 `audit :: api` 的关联凭据核实。不得通过查询记录重放投递。
+只为已有职责建包，不创建空目录、空 Service、占位 Mapper 或转发层。HTTP 直接调用所属 Query／用例即可，不添加仅转发调用的 Service。notification 的发件配置、凭据、发送、传输、模板和记录分别由对应能力负责。跨模块使用 `notification :: api` 的 `MailSender`；全范围检查由 IAM 实现 framework 技术契约，提交不明审计只通过 `audit :: api` 的关联凭据核实。不得通过查询记录重放投递。
+
+`file` 管理存储配置、不可变位置、对象状态、内容和文件登记。IAM 实现 `file :: api` 的 `FileAuthority`，逐功能核验数据范围；个人资料通过 `AvatarFiles` 保存并读取头像，绑定只由 IAM 在登记事务内完成。每次独立上传生成新记录，组织取登记时快照，不能用上传人当前组织重算。存储传输放在短事务之外，只有完整登记成功才能读取；登记失败清理未登记对象，提交不明时先通过 `audit :: api` 核实，不自动重放或删除可能已提交的内容。
+
+共享配置按操作分别要求 M 和 ALL D；普通文件查询、上传、下载、发布和删除分别核对各自 M／D。服务端生成对象键，不接受客户端指定的物理位置。配置版本固定本地目录、PostgreSQL 内容或 FTP／SFTP／S3 的位置；远端认证材料单独按配置和端点加密维护，不随位置复制。传输按实际字节限流并有界缓冲，手动执行存储测试时必须写入、读回核对和清理。设置默认目标时，预检只检查本地目录、数据库配置、FTP／SFTP 连接或 S3 桶的可访问性。远端预检通过不能保证有写入和删除权限。默认私有，只有逐文件显式公开才允许匿名读取。网站下载地址在转为私有和重新公开时不变；浏览器直接打开私有文件地址时，先由同源前端恢复登录，再按下载权限和范围读取。地址中不放登录凭据。删除先禁止读取，失败保留可重试记录。
+
+S3 直传 `POST /api/file/direct` 只签发独占暂存键；`POST /api/file/direct/complete?id=…` 复核本人、目标、有效期、大小和当前权限后，从暂存对象按 ETag 条件复制至独立正式键。同一申请只允许一次登记和成功上传审计，并发请求只能清理自己的副本。`POST /api/file/signed-download?id=…` 按当前下载权限签发短期地址，不将签名当作永久定位，不记录查询串。匿名链接的公开状态与已签发地址的有效期分别处理。
 
 同一模块内的不同能力可直接使用所需内部类型，保持依赖方向清晰；优先 package-private，确需跨包调用或框架要求时才使用 `public`。Java 的 `public` 不解除 Spring Modulith 的 `internal` 限制。禁止全局职责包、强制接口＋`Impl` 配对以及没有真实变化点的 Repository／Manager／Facade。调整包名时同步 import、Mapper 扫描与实际装配，执行 `mvn clean test`，避免旧字节码掩盖漏迁；`ModuleStructureTest` 同时约束能力优先布局、HTTP／查询／持久化职责归属和既有模块依赖。
 
@@ -96,10 +103,10 @@ com.freesia.system/
 - 对外支持 `zh`（简体中文）和 `en`。HTTP 按 `Accept-Language` 的偏好顺序及权重协商；`zh-CN`、`zh-TW` 等中文标签统一选择现有简体资源，`en-US` 等选择英文资源，不暗示支持繁体等额外译本。缺失或没有支持语言时默认 `zh`，不以 URL `lang`、Cookie、服务器区域或 IP 推断语言。
 - 请求使用 Spring 自带的语言上下文，不增加第二套 ThreadLocal、静态 Spring 容器或静态 `MessageUtils`。邮件、导出和后台任务显式接收语言／`Locale`，不从残留请求线程推断收件语言；locale 不改变普通 API 的 UTC 时间、数值类型或字段名。
 - `ErrorCode` 明确提供业务码、稳定翻译 key、HTTP 状态及英文诊断兜底。key 使用 `<module>.error.<name>`，例如 `iam.error.invalid-credentials`；不能从 Java 类名／枚举名派生，也不能把中文作为身份。common 保持 JDK-only，只定义契约与携带资源，不引用 Spring。
-- 业务抛出错误码＋参数，在 HTTP 响应出口翻译 `msg`；`ApiException.getMessage()` 保持不随请求变化的诊断文本。保留 `code/msg/data`、成功码 200 和既有 `OK`；前端继续展示服务端错误 `msg`，不要求前端再次翻译错误 key。日志／审计以稳定码、动作和必要脱敏参数表达，不保存依赖操作者语言的业务语义。
+- 业务抛出错误码＋参数，在 HTTP 响应出口翻译 `msg`；`ApiException.getMessage()` 保持不随请求变化的诊断文本。保留 `code/msg/data`、成功码 200 和既有 `OK`；前端仅展示符合接口约定且已面向用户翻译的业务原因；异常回复和通用故障按操作给出本地化提示，不照搬原始 `msg`，也不要求前端再次翻译业务错误 key。日志／审计以稳定码、动作和必要脱敏参数表达，不保存依赖操作者语言的业务语义。
 - 通用错误资源归 common：`i18n/common/messages.properties`（简体默认）与 `messages_en.properties`；共享系统资源为 system 的 `i18n/messages*`，业务资源为所属模块的 `i18n/<module>/messages*`。业务 key 使用 `iam/file/notification/audit/dashboard` 命名空间，不堆进 common；非错误 key 使用 `.validation.`、`.message.`、`.export.` 分类。
 - 通过 `spring.messages.basename` 显式注册实际资源路径，多个路径用列表或逗号分隔；每个 basename 必须有默认文件，英文与默认 key 完整对应。starter 自动在应用 basenames 后加入 common 资源，共用一个可注入的 MessageSource；应用路径顺序决定优先级，业务模块之间不得重复定义同一个 key。
-- `spring.messages.encoding=UTF-8`，禁止宿主语言回退和返回原始 key（`fallback-to-system-locale=false`、`use-code-as-default-message=false`，默认装配也强制这两项）。按资源顺序解析并使用资源自身的默认译本，仍缺失时使用错误码诊断兜底；不把缺 key 静默视为翻译完整。
+- `spring.messages.encoding=UTF-8`，禁止宿主语言回退和返回原始 key（`fallback-to-system-locale=false`、`use-code-as-default-message=false`，默认装配也强制这两项）。按资源顺序解析并使用资源自身的默认译本，仍缺失时记录错误码及缺失的 key，对外使用相应状态的通用业务提示，不返回内部诊断。后端自有运行日志按进程显示语言输出（中文含繁中使用简中，其余英文）；前端控制台跟随用户语言，上报诊断使用英文。不得记录密码、验证码、邮件正文、签名链接或原始请求和响应。
 - Bean Validation 使用同一个 MessageSource，约束写 `message="{iam.validation.username-required}"`，不在生产注解硬编码文案。错误文案使用 `MessageFormat` 的 `{0}` 参数，带参数的句子中单引号写为 `''`，不能把占位符意外引成字面量；校验资源使用约束属性如 `{min}`、`{max}`、`{value}`。禁止拼接完整句子，参数不得包含密码／Token；未解析校验 key 和绑定内部详情返回本地化通用 400，返回值校验／未知故障返回通用 500。Servlet `/error` 分派同样返回本地化 JSON 信封，不输出 Boot 默认错误对象、HTML 或内部错误详情。
 - `MessageCatalogTest` 作为资源契约检查，验证默认／英文文件配对、key 唯一性与命名、非空文案、占位参数和通用错误覆盖；新增业务错误也须验证其 key 存在。公开 HTTP 测试覆盖语言权重／地区标签、缺失翻译、校验／鉴权／框架错误、状态码与 Trace，不能仅断言私有翻译工具。
 - 账号语言偏好由 IAM 存 PostgreSQL，framework 不为解析每个请求查询账号。可编辑邮件模板属于 notification 业务内容：调用方传入收件语言，同用途同语言自定义模板不可用时使用同语言内置模板，不与系统消息资源合并；语言选择不能隐式创建跨 Module 依赖。
@@ -151,7 +158,7 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 - 登录成功审计同步提交后才激活并返回凭证；失败补偿仅撤销本次新会话，不启用 Sa-Token 默认会话数量挤出。主动退出先撤当前 IAM 会话与 Refresh 映射，即使 Sa-Token 清理暂不可用也不能恢复权限；已过期 Access 仅能在绝对截止前用于撤销，不能执行业务。退出审计失败的重试上下文在 Valkey 最多保留 24 小时，只含摘要寻址及必要快照，不恢复凭证；重试审计按 sessionId 去重，不承诺永久队列投递。common 只携带最小审计数据；同步事件由 audit 持久化，不形成 IAM→audit→其他业务环。后续管理成功审计必须加入业务事务，失败审计在原事务回滚后独立记录。
 - Valkey 是启动硬依赖；运行中故障进程存活但未就绪，相关请求 503，恢复后探针与请求自动恢复。不回退内存；`liveness` 不包含外部依赖，`readiness` 检查数据库和 Valkey。
 - 登录、限流和审计使用同一个字面量 IP 解析器：默认直连，只有 `freesia.web.trusted-proxies` 明确配置的代理才解析转发链，禁止 DNS。离线双栈归属地沿用已确认的历史 xdb，仅供排查；保留来源、校验值和第三方声明，不保证数据时效或实际位置，不把库许可等同所有输入数据的权利证明。Searchers 独占、有界，无结果缓存；缺失／未命中／饱和返回未知并保留 IP。
-- 登录页滑块只是交互，不请求后端票据，不显示无效“记住密码”。未接通的注册、找回与文件上传不返回假成功；演示工作台和既有前端架构继续保留。
+- 登录页滑块只是交互，不请求后端票据，不显示无效“记住密码”。未接通的注册与找回不返回假成功；演示工作台和既有前端架构继续保留。
 
 ## 6. 前端
 
@@ -159,9 +166,9 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 
 产品信息集中在 `freesia-web/src/config/product.ts`；名称、标志和链接从该处读取，未配置的外部链接隐藏。静态 HTML 标题与 favicon 同步维护。组件和样式使用 Freesia 前缀，持久化键使用 Freesia Admin 命名空间。响应使用 `code/msg/data`，页码与游标分页分别为 `Api.Common.PaginatedResponse` / `Api.Common.CursorResponse`。
 
-业务页面涵盖认证、账号、角色、菜单、文件、邮件、设置、审计和工作台。通用主题、布局、图表、表单、媒体组件、hooks、指令和工具放入相应公共目录。各能力内同步前后端契约。构建、Lint、格式和提交工具位于前端包内，不纳入个人配置与失效脚本。
+业务页面涵盖认证、账号、角色、菜单、文件、邮件、设置、审计和工作台。通用主题、布局、图表、表单、媒体组件、hooks、指令和工具放入相应公共目录。各能力内同步前后端契约。构建、Lint、格式和提交工具位于前端包内，不纳入个人配置与失效脚本。设置面板复制的是默认配置代码，维护者可在 `freesia-web/src/config/setting.ts` 中核对 `SETTING_DEFAULT_CONFIG`；复制操作不会写入源码。
 
-请求错误分别保留 HTTP 状态、业务码、服务端 `msg` 和 Trace ID。会话和动态菜单注册使用后端认证与权限，公共页面使用静态路由。前端分发产物包含对应 LICENSE 为 `LICENSE.txt`。
+请求错误分别保留 HTTP 状态、业务码、面向用户的提示和 Trace ID。会话和动态菜单注册使用后端认证与权限，公共页面使用静态路由。前端分发产物包含对应 LICENSE 为 `LICENSE.txt`。
 
 TypeScript 开启 strict；新代码避免 any，边界未知值使用 unknown 后校验。遵循 Prettier/ESLint/Stylelint 规则，使用类型化 props/emits，异步操作表达 loading/错误/空状态。前端权限只控制体验，后端判定为准。
 
@@ -182,6 +189,8 @@ DuckDB/ClickHouse 当前仅在 BOM 锁版本，不进入默认依赖、连接池
 仓库统一通过任务分支和 PR 开发，维护者可使用 Merge commit、Squash 或 Rebase 手动合并，详见 [PR_SPEC.zh-CN.md](./PR_SPEC.zh-CN.md)。agent 完成实现、验证及获准发布的 PR 后交维护者；不直接提交/push main、不合并或自动合并。用户当前“不提交”“不 push”等限制优先。
 
 后端在 `freesia-admin/` 执行 `mvn test`，涉及 SQL/事务使用真实 PostgreSQL 测试；模块改动包含结构验证，公开边界复杂时增加模块集成测试。打包使用 `mvn package`，启动入口为 `freesia-server/target/freesia-admin.jar`，开发运行命令见根 README。前端在 `freesia-web/` 执行 `pnpm lint` 和 `pnpm build`，界面变化验证布局及关键交互。不为简单可逆改动增加复刻实现的测试。
+
+远端存储协议测试独立于 `make check`。在仓库根目录执行 `python3 freesia-admin/freesia-system/src/test/fixtures/storage/run.py`。除后端测试环境和 Docker 外，需在当前 Python 环境安装 `pyftpdlib==2.2.0`，并在 `PATH` 提供 `ssh-keygen` 和 `minio` 服务端命令。脚本只在本机回环地址开放临时端口，为 FTP、OpenSSH SFTP 和私有 MinIO 生成一次性身份及临时数据，运行 `RemoteStorageIT` 后回收服务和临时目录。不使用已部署的存储账号或存储桶。
 
 测试必须能捕获实际风险：事务回滚、权限边界、分页、分区裁剪或跨模块协作。构建产物、依赖、日志、凭据和临时参考归档不提交。根文档中英文同步；明确区分已实现、目标和待验证。
 

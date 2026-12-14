@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.AuthenticatedSessionSource;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.audit.api.OperationReceipts;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
@@ -28,6 +29,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Runs local configuration operations, never SMTP, inside the authoritative access boundary. */
 @Component
 public final class MailManagement {
+    private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
     private final ApplicationEventPublisher events;
@@ -36,7 +38,9 @@ public final class MailManagement {
     private final OperationReceipts receipts;
 
     public MailManagement(AuthenticatedSessionSource sessions, GlobalResourceAccess access,
-                          ApplicationEventPublisher events, OperationReceipts receipts, PlatformTransactionManager transactions) {
+                          ApplicationEventPublisher events, OperationReceipts receipts, PlatformTransactionManager transactions,
+                          RuntimeLogMessages logs) {
+        this.logs = logs;
         this.sessions = sessions;
         this.access = access;
         this.events = events;
@@ -104,15 +108,21 @@ public final class MailManagement {
                 // never by replaying a command (in particular, a template enable or batch deletion).
                 try { if (receipts.confirms(command, permission, "OK")) return saved.get(); }
                 catch (RuntimeException unavailable) { /* no positive evidence */ }
-                throw new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED);
+                throw new ApiException(permission.endsWith(":delete") ? MailErrorCode.DELETE_UNCONFIRMED
+                        : MailErrorCode.SAVE_UNCONFIRMED);
             }
-            RuntimeException rejected = failure instanceof DuplicateKeyException ? new ApiException(MailErrorCode.DUPLICATE_RESOURCE) :
+            RuntimeException rejected = failure instanceof DuplicateKeyException ? new ApiException(switch (type) {
+                case "MAIL_GROUP" -> MailErrorCode.GROUP_TAKEN;
+                case "MAIL_ACCOUNT" -> MailErrorCode.ACCOUNT_TAKEN;
+                default -> MailErrorCode.DUPLICATE_RESOURCE;
+            }) :
                     failure instanceof DataAccessException || failure instanceof TransactionException ? new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE) : failure;
             try {
                 String code = rejected instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
                 events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
-                LoggerFactory.getLogger(MailManagement.class).warn("Failure audit unavailable for {}", permission);
+                LoggerFactory.getLogger(MailManagement.class).warn(
+                        logs.resolve("notification.message.log.audit-failed", permission));
             }
             throw rejected;
         }

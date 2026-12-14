@@ -58,7 +58,7 @@ class MailGroupController {
     @DeleteMapping("/delete-batch") R<Boolean> deleteBatch(@RequestHeader("Authorization") String token,@RequestParam List<UUID> ids){
         var batch=ids(ids);return R.ok(access.write(access.actor(token),PERM+"delete","MAIL_GROUP",batch.size()==1?batch.getFirst().toString():null,MDC.get("traceId"),()->{
             for(var id:batch){ if(groups.get(id).accountCount()>0)throw new ApiException(MailErrorCode.GROUP_REFERENCED); }
-            for(var id:batch){ if(writes.delete(id)!=1)throw notFound(); }return true;
+            for(var id:batch){ if(writes.delete(id)!=1)throw groupMissing(); }return true;
         }));
     }
 }

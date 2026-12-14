@@ -74,14 +74,9 @@
     />
     <ElDialog
       v-model="membersVisible"
-      :title="t('pages.system.role.members.title')"
+      :title="t('pages.system.role.members.title', { count: visibleMembers.length })"
       width="min(600px, 94vw)"
     >
-      <ElAlert
-        :title="t('pages.system.role.members.count', { count: visibleMembers.length })"
-        type="info"
-        :closable="false"
-      />
       <ElTable :data="visibleMembers">
         <ElTableColumn prop="username" :label="t('pages.system.role.members.account')" />
       </ElTable>
@@ -109,6 +104,7 @@
   import { ElTag } from 'element-plus'
   import request from '@/utils/http'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
 
   defineOptions({ name: 'Role' })
 
@@ -414,7 +410,9 @@
       deleteVisible.value = true
     } catch (failure) {
       ElMessage.error(
-        failure instanceof Error ? failure.message : t('pages.system.role.deletion.previewFailed')
+        failure instanceof HttpError
+          ? failure.message
+          : t('pages.system.role.deletion.previewFailed')
       )
     } finally {
       preparingDeletion.value = false

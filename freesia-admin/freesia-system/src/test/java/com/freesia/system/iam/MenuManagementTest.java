@@ -429,11 +429,11 @@ class MenuManagementTest {
 
     @Test
     void legacyRootButtonsCanStillChangeTheirLabelsSortingAndStatusWithoutBeingReparented() throws Exception {
-        String id = option("name", "FileRead");
+        String id = option("name", "OperationRead");
         var result = call("PUT", "/api/v3/system/menus/" + id, token,
                 "{\"title\":\"Existing root permission\",\"sort\":0}");
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
-        var node = named(data(call("GET", "/api/v3/system/menus", token, null)), "FileRead");
+        var node = named(data(call("GET", "/api/v3/system/menus", token, null)), "OperationRead");
         assertThat(node.path("parentId").isNull()).isTrue();
         assertThat(node.path("meta").path("title").asString()).isEqualTo("Existing root permission");
         assertThat(node.path("meta").path("sort").asInt()).isZero();

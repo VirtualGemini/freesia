@@ -77,7 +77,7 @@
               autocomplete="new-password"
               :placeholder="
                 t(
-                  dialogMode === 'create' || !detail?.passwordSet
+                  dialogMode === 'create' || !detail?.passwordSet || loginChanged
                     ? 'pages.config.mailAccount.form.placeholders.passwordCreate'
                     : 'pages.config.mailAccount.form.placeholders.passwordEdit'
                 )
@@ -147,11 +147,14 @@
       <ElRow :gutter="16">
         <ElCol v-for="field in tlsFields" :key="field" :span="formHalfSpan">
           <ElFormItem>
-            <template #label
-              ><LabelTooltip
-                :label="t(`mail.account.${field}`)"
+            <template #label>
+              <LabelTooltip
+                v-if="field === 'tls'"
+                :label="t('mail.account.tls')"
                 :tooltip="t('mail.account.tlsHint')"
-            /></template>
+              />
+              <span v-else>{{ t('mail.account.starttls') }}</span>
+            </template>
             <ElSelect
               :model-value="field === 'tls' ? formModel.sslEnabled : opposite(formModel.sslEnabled)"
               @update:model-value="setTls(field, $event)"
@@ -343,6 +346,18 @@
     }
   })
 
+  // Match SaveMailAccount: changing the sender's display details is not a login change.
+  const loginChanged = computed(() => {
+    const original = props.detail
+    return (
+      props.dialogMode === 'edit' &&
+      !!original &&
+      (formModel.host.trim().toLowerCase() !== original.host.toLowerCase() ||
+        formModel.port !== original.port ||
+        formModel.sslEnabled !== original.sslEnabled ||
+        formModel.username.trim() !== original.username)
+    )
+  })
   const formRules = computed<FormRules<typeof formModel>>(() => ({
     name: [
       {
@@ -369,8 +384,10 @@
     ],
     password: [
       {
-        required: props.dialogMode === 'create',
-        message: t('pages.config.mailAccount.messages.enterPassword'),
+        required: props.dialogMode === 'create' || loginChanged.value,
+        message: loginChanged.value
+          ? t('mail.account.loginChanged')
+          : t('pages.config.mailAccount.messages.enterPassword'),
         trigger: 'blur'
       }
     ],

@@ -330,7 +330,7 @@
       )
       return inputPassword === decryptedPassword
     } catch (error) {
-      logger.error('密码解密失败:', error)
+      logger.error('lockPassword', error)
       return false
     }
   }
@@ -360,7 +360,7 @@
         visible.value = false
         formData.password = ''
       } else {
-        logger.error('表单验证失败:', fields)
+        logger.error('lockValidation', Object.keys(fields ?? {}))
       }
     })
   }
@@ -380,7 +380,7 @@
             visible.value = false
             showDevToolsWarning.value = false
           } catch (error) {
-            logger.error('更新store失败:', error)
+            logger.error('lockStore', error)
           }
         } else {
           // 触发抖动动画
@@ -395,7 +395,7 @@
           unlockForm.password = ''
         }
       } else {
-        logger.error('表单验证失败:', fields)
+        logger.error('lockValidation', Object.keys(fields ?? {}))
       }
     })
   }

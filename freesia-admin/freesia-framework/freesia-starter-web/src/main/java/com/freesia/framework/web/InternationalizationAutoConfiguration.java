@@ -5,6 +5,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.autoconfigure.context.MessageSourceProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.MessageSource;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.support.AbstractApplicationContext;
 import org.springframework.context.support.ResourceBundleMessageSource;
@@ -19,6 +20,12 @@ import java.util.Properties;
 @AutoConfiguration(before = MessageSourceAutoConfiguration.class)
 @EnableConfigurationProperties(MessageSourceProperties.class)
 public class InternationalizationAutoConfiguration {
+    @Bean
+    @ConditionalOnMissingBean
+    RuntimeLogMessages runtimeLogMessages(MessageSource messages) {
+        return new RuntimeLogMessages(messages);
+    }
+
     @Bean(name = AbstractApplicationContext.MESSAGE_SOURCE_BEAN_NAME)
     @ConditionalOnMissingBean(name = AbstractApplicationContext.MESSAGE_SOURCE_BEAN_NAME)
     ResourceBundleMessageSource messageSource(MessageSourceProperties properties) throws IOException {

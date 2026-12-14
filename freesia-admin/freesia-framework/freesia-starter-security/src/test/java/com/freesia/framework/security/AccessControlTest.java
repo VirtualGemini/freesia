@@ -93,7 +93,7 @@ class AccessControlTest {
             assertThat(unauthorized.statusCode()).isEqualTo(401);
             assertThat(unauthorized.body()).isEqualTo("{\"code\":401,\"msg\":\"Not signed in or the session has expired\",\"data\":null}");
             assertThat(forbidden.statusCode()).isEqualTo(403);
-            assertThat(forbidden.body()).isEqualTo("{\"code\":403,\"msg\":\"Access denied\",\"data\":null}");
+            assertThat(forbidden.body()).isEqualTo("{\"code\":403,\"msg\":\"Insufficient permissions. Please contact your administrator.\",\"data\":null}");
             assertThat(forbidden.headers().firstValue("X-Trace-Id")).isPresent();
         }
 

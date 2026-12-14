@@ -54,3 +54,10 @@ export function formatDisplayTime(
     timeZone: displayTimeZone()
   }).format(instant)
 }
+
+/** Date-picker epoch milliseconds to an API instant, without treating local wall time as UTC. */
+export function pickerInstant(value?: string | number): string | undefined {
+  if (value == null || value === '') return undefined
+  const date = new Date(Number(value))
+  return Number.isFinite(date.valueOf()) ? date.toISOString() : undefined
+}

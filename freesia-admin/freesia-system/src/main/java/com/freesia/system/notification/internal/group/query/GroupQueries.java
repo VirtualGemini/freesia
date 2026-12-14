@@ -19,7 +19,7 @@ public class GroupQueries {
             FROM freesia.mail_group g WHERE NOT g.deleted
             """;
     public GroupQueries(JdbcClient jdbc) { this.jdbc=jdbc; }
-    public Group get(UUID id){return jdbc.sql(SELECT+" AND g.id=:id").param("id",id).query(Group.class).optional().orElseThrow(MailFields::notFound);}
+    public Group get(UUID id){return jdbc.sql(SELECT+" AND g.id=:id").param("id",id).query(Group.class).optional().orElseThrow(MailFields::groupMissing);}
     public List<Group> list(){return jdbc.sql(SELECT+" ORDER BY g.sort,g.id").query(Group.class).list();}
     public MailPage<Group> page(int page,int size){
         long offset=MailPage.offset(page,size),total=jdbc.sql("SELECT count(*) FROM freesia.mail_group WHERE NOT deleted").query(Long.class).single();

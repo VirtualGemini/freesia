@@ -8,7 +8,7 @@
     :close-on-click-modal="false"
     @update:model-value="close"
   >
-    <ElAlert :title="t('description')" type="info" :closable="false" class="mb-5" />
+    <p v-if="!provision && !recovery.length" class="mb-5">{{ t('description') }}</p>
     <ElForm v-if="!provision && !recovery.length" label-position="top" @submit.prevent="begin">
       <ElFormItem :label="t('username')"
         ><ElInput v-model="account" autocomplete="username"
@@ -32,12 +32,10 @@
         <ElFormItem :label="t('secret')"
           ><ElInput :model-value="provision.secret" readonly
         /></ElFormItem>
-        <ElFormItem :label="t('newCode')"
-          ><ElInput v-model="newCode" inputmode="numeric" maxlength="6" autocomplete="off"
+        <ElFormItem :label="t('newCode')" :error="attempted && !codeValid ? t('format') : ''"
+          ><ElInput v-model="newCode" inputmode="numeric" autocomplete="off"
         /></ElFormItem>
-        <ElButton type="primary" :disabled="busy || newCode.length !== 6" @click="confirm">{{
-          t('confirm')
-        }}</ElButton>
+        <ElButton type="primary" :disabled="busy" @click="confirm">{{ t('confirm') }}</ElButton>
       </ElForm>
     </div>
     <div v-else>
@@ -62,16 +60,15 @@
     messages: {
       zh: {
         title: '验证器丢失后换绑',
-        description:
-          '使用当前密码和一枚未使用的恢复码验证身份，再绑定新验证器。此过程不会登录后台。',
+        description: '输入当前密码和一个未用过的恢复码，验证后可更换验证器。',
         username: '账号',
         password: '当前密码',
         recovery: '恢复码',
-        next: '验证并准备新验证器',
+        next: '继续',
         secret: '手工输入密钥',
         newCode: '新验证器动态码',
-        signOutWarning:
-          '确认换绑后，所有设备将退出登录，旧验证器和旧恢复码立即失效。请保存随后生成的新恢复码。',
+        format: '请输入验证器显示的 6 位数字。',
+        signOutWarning: '更换后，所有设备都要重新登录。',
         confirm: '确认换绑',
         once: '换绑成功，所有设备已退出。请保存这 12 枚新恢复码，关闭后不会再次显示；旧恢复码已失效。',
         saved: '已保存，返回登录'
@@ -79,15 +76,15 @@
       en: {
         title: 'Replace a lost authenticator',
         description:
-          'Verify your current password and one unused recovery code, then bind a new authenticator. This process does not sign you in.',
+          'Enter your current password and an unused recovery code to replace your authenticator.',
         username: 'Account',
         password: 'Current password',
         recovery: 'Recovery code',
-        next: 'Verify and prepare authenticator',
+        next: 'Continue',
         secret: 'Manual setup key',
         newCode: 'New authenticator code',
-        signOutWarning:
-          'Confirming this replacement signs out all devices and immediately invalidates your previous authenticator and recovery codes. Save the new recovery codes shown next.',
+        format: 'Enter the six digits shown in your authenticator app.',
+        signOutWarning: 'All devices will need to sign in again.',
         confirm: 'Confirm replacement',
         once: 'Authenticator replaced and all devices signed out. Save these 12 new recovery codes; they will not be shown again. Previous codes are invalid.',
         saved: 'Saved; return to login'
@@ -97,6 +94,7 @@
   const account = ref('')
   const password = ref('')
   const code = ref('')
+  const attempted = ref(false)
   const newCode = ref('')
   const busy = ref(false)
   const provision = ref<Api.SecurityV2.Provision | null>(null)
@@ -108,6 +106,7 @@
     provision.value = null
     password.value = ''
     code.value = ''
+    attempted.value = false
     newCode.value = ''
     recovery.value = []
     busy.value = false
@@ -154,8 +153,11 @@
       if (current === generation) busy.value = false
     }
   }
+  const codeValid = computed(() => /^\d{6}$/.test(newCode.value))
   async function confirm() {
     if (busy.value || !provision.value) return
+    attempted.value = true
+    if (!codeValid.value) return
     busy.value = true
     const current = generation
     try {

@@ -1,5 +1,6 @@
 package com.freesia.system;
 
+import com.freesia.system.file.api.ReconcileFileOperationsCommand;
 import com.freesia.system.iam.api.BootstrapAdministratorCommand;
 import com.freesia.system.iam.api.RotateTotpKeysCommand;
 import org.springframework.boot.SpringApplication;
@@ -13,6 +14,10 @@ import org.springframework.modulith.Modulithic;
 @Modulithic(systemName = "Freesia Admin")
 public class SystemTestApplication {
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("reconcile-file-operations")) {
+            ReconcileFileOperationsCommand.run(SystemTestApplication.class, args);
+            return;
+        }
         if (args.length > 0 && args[0].equals("rotate-totp-keys")) {
             RotateTotpKeysCommand.run(SystemTestApplication.class, args);
             return;

@@ -81,7 +81,7 @@
   }
   const onMfaEmailSwitchClick = () => {
     if (!status.value?.emailVerifiedAt) {
-      ElMessage.warning(t('security.unavailable'))
+      ElMessage.warning(t(status.value?.email ? 'security.qualifyHint' : 'security.unavailable'))
       return
     }
     mfaTargetEnabled.value = !emailMfaOn.value
@@ -159,7 +159,13 @@
           <div class="setting-main">
             <h2 class="setting-title">{{ t('security.emailLogin') }}</h2>
             <p class="setting-desc">{{
-              t(status.emailLoginEligible ? 'security.qualified' : 'security.qualifyHint')
+              t(
+                !status.email
+                  ? 'security.unavailable'
+                  : status.emailLoginEligible
+                    ? 'security.qualified'
+                    : 'security.qualifyHint'
+              )
             }}</p>
           </div>
           <div class="setting-action">

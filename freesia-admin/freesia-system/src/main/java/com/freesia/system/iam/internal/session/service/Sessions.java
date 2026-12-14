@@ -2,8 +2,10 @@ package com.freesia.system.iam.internal.session.service;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.framework.security.AuthenticatedSessionSource;
@@ -119,12 +121,14 @@ public class Sessions implements AuthenticatedSessionSource {
             redis.call('srem',ARGV[1]..'account-sessions:'..redis.call('hget',ended,'account'),sid)
             return result
             """, String.class);
+    private final RuntimeLogMessages logs;
     private final StringRedisTemplate valkey;
     private final AccountQueries accounts;
     private final SessionPolicyQueries policy;
     private final TransactionTemplate transaction;
     public Sessions(StringRedisTemplate valkey, AccountQueries accounts, SessionPolicyQueries policy,
-                    PlatformTransactionManager transactions) {
+                    PlatformTransactionManager transactions, RuntimeLogMessages logs) {
+        this.logs = logs;
         this.valkey = valkey;
         this.accounts = accounts;
         this.policy = policy;
@@ -233,6 +237,16 @@ public class Sessions implements AuthenticatedSessionSource {
     public UUID authenticate(String token) { return current(token).accountId(); }
     @Override public UUID authenticate(String token, boolean allowExpiredAccess) { return current(token, allowExpiredAccess).accountId(); }
 
+    /** An operation that has already performed external I/O must never return the pre-execution replay signal. */
+    public void recheckAfterTransfer(String token, UUID actor) {
+        try {
+            if (!actor.equals(authenticate(token))) throw invalid();
+        } catch (ApiException failure) {
+            if (failure.errorCode() == IamErrorCode.ACCESS_EXPIRED) throw new ApiException(CommonErrorCode.UNAUTHORIZED);
+            throw failure;
+        }
+    }
+
     public void revoke(String sid, String access) {
         valkey.execute(REVOKE, List.of(key(sid)), PREFIX, sid);
         cleanup(access);
@@ -288,10 +302,10 @@ public class Sessions implements AuthenticatedSessionSource {
     private static String logoutRetry(String credential) {
         return PREFIX + "logout:retry:" + (validToken(credential) ? digest(credential) : "absent");
     }
-    private static void cleanup(String access) {
+    private void cleanup(String access) {
         try { StpUtil.logoutByTokenValue(access); }
         catch (RuntimeException unavailable) {
-            org.slf4j.LoggerFactory.getLogger(Sessions.class).warn("Access cleanup unavailable; IAM session gate remains authoritative");
+            org.slf4j.LoggerFactory.getLogger(Sessions.class).warn(logs.resolve("iam.message.log.access-cleanup"));
         }
     }
     private static String key(String sid) { return PREFIX + "session:" + sid; }

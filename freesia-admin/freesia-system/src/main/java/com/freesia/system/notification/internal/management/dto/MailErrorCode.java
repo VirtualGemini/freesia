@@ -15,13 +15,26 @@ public enum MailErrorCode implements ErrorCode {
     PERSISTENCE_UNCONFIRMED(12010, 503, "notification.error.persistence-unconfirmed", "Mail record or audit persistence was not confirmed"),
     DUPLICATE_RESOURCE(12011, 409, "notification.error.duplicate-resource", "An active resource with this name already exists"),
     TEMPLATE_CONTENT_UNSAFE(12012, 400, "notification.error.template-content-unsafe", "Active or unsafe template content is not allowed: {0}"),
-    ENDPOINT_CREDENTIAL_REQUIRED(12013, 400, "notification.error.endpoint-credential-required", "Enter a new SMTP credential when changing the authentication destination");
+    ENDPOINT_CREDENTIAL_REQUIRED(12013, 400, "notification.error.endpoint-credential-required", "Enter a new SMTP credential when changing the authentication destination"),
+
+    // More specific explanations retain the existing API code and HTTP status.
+    GROUP_MISSING(NOT_FOUND, "notification.error.group-missing"),
+    TEMPLATE_MISSING(NOT_FOUND, "notification.error.template-missing"),
+    RECORD_MISSING(NOT_FOUND, "notification.error.record-missing"),
+    GROUP_TAKEN(DUPLICATE_RESOURCE, "notification.error.group-taken"),
+    ACCOUNT_TAKEN(DUPLICATE_RESOURCE, "notification.error.account-taken"),
+    TEMPLATE_TAKEN(DUPLICATE_RESOURCE, "notification.error.template-taken"),
+    DELETE_UNCONFIRMED(PERSISTENCE_UNCONFIRMED, "notification.error.delete-unconfirmed"),
+    SAVE_UNCONFIRMED(PERSISTENCE_UNCONFIRMED, "notification.error.save-unconfirmed");
 
     private final int code;
     private final int status;
     private final String key;
     private final String diagnostic;
 
+    MailErrorCode(MailErrorCode original, String key) {
+        this(original.code(), original.httpStatus(), key, original.message());
+    }
     MailErrorCode(int code, int status, String key, String diagnostic) {
         this.code = code; this.status = status; this.key = key; this.diagnostic = diagnostic;
     }

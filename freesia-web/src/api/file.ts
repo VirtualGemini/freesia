@@ -1,18 +1,13 @@
 import request from '@/utils/http'
-import { useAccountStore } from '@/store/modules/user'
-
-export interface FileUploadResult {
-  path: string
-  url: string
-  name: string
-  size: number
-}
 
 export interface FileRecord {
   id: string
   configId: string
   name: string
-  path: string
+  storage: number
+  organizationId: string | null
+  visibility: 'private' | 'public'
+  state: 'READY' | 'DELETING' | 'DELETE_FAILED'
   url: string
   type: string
   size: number
@@ -24,7 +19,6 @@ export interface FileQuery {
   page: number
   size: number
   name?: string
-  path?: string
   type?: string
   sizeMinBytes?: number
   sizeMaxBytes?: number
@@ -44,10 +38,20 @@ export interface FileConfig {
   id: string
   name: string
   storage: number
-  config: Record<string, any>
+  config: {
+    basePath?: string
+    host?: string
+    hostKey?: string
+    port?: number
+    mode?: string
+    endpoint?: string
+    bucket?: string
+    region?: string
+    enablePathStyleAccess?: boolean
+  }
   master: boolean
   enabled: number
-  remark: string
+  remark: string | null
   createTime: string
   updateTime: string
 }
@@ -78,28 +82,47 @@ export interface FileConfigSaveCommand {
   storage: number
   config: string
   remark?: string
-  master?: boolean
 }
 
-export interface FilePresignedUrlRespVO {
-  configId: string
-  uploadUrl: string
-  path: string
-}
-
-export function fetchFileUpload(file: File, directory?: string) {
-  const formData = new FormData()
-  formData.append('file', file)
-  if (directory) {
-    formData.append('directory', directory)
-  }
-  return request.post<string>({
-    url: '/api/file/upload',
-    data: formData,
-    headers: {
-      'Content-Type': 'multipart/form-data'
-    }
+export function fetchFileUpload(file: File) {
+  // Send the File itself: neither servlet multipart spooling nor a full-file array is required.
+  return request.post<FileRecord>({
+    url: `/api/file/upload?name=${encodeURIComponent(file.name)}`,
+    showErrorMessage: false,
+    data: file,
+    timeout: 0,
+    headers: { 'Content-Type': 'application/octet-stream' }
   })
+}
+
+export function directUploadAvailable() {
+  return request.get<boolean>({ url: '/api/file/direct/available', showErrorMessage: false })
+}
+
+export function requestDirectUpload(file: File) {
+  return request.post<{ id: string; url: string; expiresAt: string }>({
+    url: '/api/file/direct',
+    showErrorMessage: false,
+    data: { name: file.name, size: file.size }
+  })
+}
+
+export function completeDirectUpload(id: string) {
+  return request.post<FileRecord>({
+    showErrorMessage: false,
+    url: `/api/file/direct/complete?id=${encodeURIComponent(id)}`,
+    timeout: 0
+  })
+}
+
+export function requestSignedDownload(id: string) {
+  return request.post<{ url: string; expiresAt: string }>({
+    url: `/api/file/signed-download?id=${encodeURIComponent(id)}`
+  })
+}
+
+export function changeVisibility(id: string, visibility: FileRecord['visibility']) {
+  return request.put<boolean>({ url: '/api/file/visibility', data: { id, visibility } })
 }
 
 export function fetchFileList(params: FileQuery) {
@@ -124,31 +147,10 @@ export function fetchFileDeleteById(id: string) {
 }
 
 export function fetchFileDeleteBatch(ids: string[]) {
-  return request.del<boolean>({
+  return request.del<{ id: string; deleted: boolean; code: number }[]>({
     url: '/api/file/delete-batch',
     params: { ids },
     paramsSerializer: { indexes: null }
-  })
-}
-
-export function fetchFilePresignPutUrl(name: string, directory?: string) {
-  return request.get<FilePresignedUrlRespVO>({
-    url: '/api/file/presigned-url',
-    params: { name, directory }
-  })
-}
-
-export function fetchFilePresignGetUrl(configId: string, url: string, expirationSeconds?: number) {
-  return request.get<string>({
-    url: '/api/file/presigned-get-url',
-    params: { configId, url, expirationSeconds }
-  })
-}
-
-export function fetchFileCreate(data: { configId: string; path: string; url?: string }) {
-  return request.post<string>({
-    url: '/api/file/create',
-    data
   })
 }
 
@@ -158,24 +160,20 @@ export function fetchFileTypes() {
   })
 }
 
-export async function fetchFileDownloadBlob(id: string) {
-  const userStore = useAccountStore()
-  const { VITE_API_URL, VITE_WITH_CREDENTIALS } = import.meta.env
-  const response = await fetch(`${VITE_API_URL}/api/file/download?id=${encodeURIComponent(id)}`, {
-    method: 'GET',
-    headers: {
-      Authorization: userStore.accessToken || '',
-      'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      'Accept-Language': userStore.language || 'zh'
-    },
-    credentials: VITE_WITH_CREDENTIALS === 'true' ? 'include' : 'same-origin'
+export async function fetchFileDownload(id: string, preview = false) {
+  let disposition = ''
+  const blob = await request.get<Blob>({
+    url: '/api/file/download',
+    params: { id, preview },
+    responseType: 'blob',
+    timeout: 0,
+    transformResponse(data, headers) {
+      // Keep error blobs intact for the shared HTTP/session handler.
+      disposition = String(headers['content-disposition'] || '')
+      return data
+    }
   })
-
-  if (!response.ok) {
-    throw new Error(`download failed: ${response.status}`)
-  }
-
-  return response.blob()
+  return { blob, disposition }
 }
 
 export function fetchFileConfigList(params: FileConfigQuery) {
@@ -234,9 +232,8 @@ export function fetchFileConfigUpdateEnabled(id: string, enabled: number) {
 }
 
 export function fetchFileConfigTest(id: string) {
-  return request.get<string>({
-    url: '/api/file-config/test',
-    params: { id }
+  return request.post<boolean>({
+    url: `/api/file-config/test?id=${encodeURIComponent(id)}`
   })
 }
 

@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import type { MailExecutionResult, MailResult } from '@/api/mailRecord'
+import type { HttpError } from '@/utils/http/error'
 import { formatDisplayTime } from '@/utils/time'
 
 // FreesiaSearchBar serializes plain values. Epoch milliseconds avoid interpreting local
@@ -12,11 +13,7 @@ export const mailTimeRange = {
   endPlaceholder: 'pages.config.mailAccount.search.placeholders.endTime',
   rangeSeparator: 'pages.config.mailAccount.search.rangeSeparator'
 }
-export function instant(value?: string | number): string | undefined {
-  if (value == null || value === '') return undefined
-  const date = new Date(Number(value))
-  return Number.isFinite(date.valueOf()) ? date.toISOString() : undefined
-}
+export { pickerInstant as instant } from '@/utils/time'
 
 export function resultTone(result: MailExecutionResult) {
   if (result === 'SMTP_ACCEPTED') return 'success'
@@ -40,13 +37,48 @@ export function useMailLabels() {
   }
   const confirmation = (confirmed: boolean | null) =>
     t(confirmed === true ? 'mail.confirmed' : 'mail.unconfirmed')
+  // The send itself and the two history updates finish independently. Only mention a
+  // missing update; never turn a known send into a failure or an invitation to resend.
   function testResult(facts: MailResult) {
-    return t('mail.account.testOutcome', {
-      acceptance: label('acceptance', facts.acceptance),
-      result: label('result', facts.result),
-      record: confirmation(facts.recordConfirmed),
-      audit: confirmation(facts.auditConfirmed)
-    })
+    const record = facts.recordConfirmed === true
+    const audit = facts.auditConfirmed === true
+    if (facts.result === 'SMTP_ACCEPTED') {
+      if (facts.acceptance === 'ACCEPTED' && record && audit) {
+        return { success: true, message: t('pages.config.mailAccount.messages.testSuccess') }
+      }
+      if (!record && audit) return { success: false, message: t('mail.account.testSentRecord') }
+    }
+    let message: string
+    if (facts.result === 'SMTP_ACCEPTED') message = t('mail.account.testSent')
+    else if (facts.result === 'NOT_ACCEPTED_PERMANENT') message = t('mail.account.testRejected')
+    else if (
+      facts.result === 'NOT_ACCEPTED_TEMPORARY' ||
+      facts.result === 'NOT_ATTEMPTED' ||
+      (facts.result === 'INTERRUPTED' && facts.attemptCount === 0)
+    ) {
+      message = t('mail.account.testNotSent')
+    } else if (facts.result === 'QUEUED') message = t('mail.account.testQueued')
+    else if (facts.result === 'PARTIALLY_ACCEPTED') message = t('mail.account.testPartial')
+    else message = t('mail.account.testUnconfirmed')
+
+    if (!record || !audit) {
+      const notice = !record && !audit ? 'testHistory' : !record ? 'testRecord' : 'testActivity'
+      message = t('mail.account.' + notice, { message })
+    }
+    return { success: false, message }
   }
-  return { time, label, confirmation, testResult }
+  function testFailure(failure: HttpError) {
+    // Only for the test endpoint: 12010 stops delivery before it starts. A failed
+    // update after sending is returned in MailResult, not as an HTTP error.
+    if (failure.code === 12010) {
+      return { type: 'error' as const, message: t('mail.account.testNotSent') }
+    }
+    const rejected = [12004, 12005, 12009].includes(failure.code)
+    const status = failure.httpStatus ?? 0
+    if (!rejected && (failure.isNetworkError || status === 408 || status >= 500)) {
+      return { type: 'warning' as const, message: t('mail.account.testUnconfirmed') }
+    }
+    return { type: 'error' as const, message: failure.message }
+  }
+  return { time, label, confirmation, testResult, testFailure }
 }

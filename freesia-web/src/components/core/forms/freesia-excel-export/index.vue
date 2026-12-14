@@ -14,6 +14,7 @@
 
 <script setup lang="ts">
   import { logger } from '@/utils/sys/logger'
+  import { $t } from '@/locales'
   import * as XLSX from 'xlsx'
   import FileSaver from 'file-saver'
   import { ref, computed, nextTick } from 'vue'
@@ -129,18 +130,22 @@
   /** 验证导出数据 */
   const validateData = (data: ExportData[]): void => {
     if (!Array.isArray(data)) {
-      throw new ExportError('数据必须是数组格式', 'INVALID_DATA_TYPE')
+      throw new ExportError($t('common.exportFailed'), 'INVALID_DATA_TYPE')
     }
 
     if (data.length === 0) {
-      throw new ExportError('没有可导出的数据', 'NO_DATA')
+      throw new ExportError($t('common.exportEmpty'), 'NO_DATA')
     }
 
     if (data.length > props.maxRows) {
-      throw new ExportError(`数据行数超过限制（${props.maxRows}行）`, 'EXCEED_MAX_ROWS', {
-        currentRows: data.length,
-        maxRows: props.maxRows
-      })
+      throw new ExportError(
+        $t('common.exportMaxRows', { count: props.maxRows }),
+        'EXCEED_MAX_ROWS',
+        {
+          currentRows: data.length,
+          maxRows: props.maxRows
+        }
+      )
     }
   }
 
@@ -304,7 +309,7 @@
 
       return Promise.resolve()
     } catch (error) {
-      throw new ExportError(`Excel 导出失败: ${(error as Error).message}`, 'EXPORT_FAILED', error)
+      throw new ExportError($t('common.exportFailed'), 'EXPORT_FAILED', error)
     }
   }
 
@@ -330,7 +335,7 @@
       // 显示成功消息
       if (props.showSuccessMessage) {
         ElMessage.success({
-          message: `成功导出 ${props.data.length} 条数据`,
+          message: $t('common.exportSuccess', { count: props.data.length }),
           duration: 3000
         })
       }
@@ -338,7 +343,7 @@
       const exportError =
         error instanceof ExportError
           ? error
-          : new ExportError(`导出失败: ${(error as Error).message}`, 'UNKNOWN_ERROR', error)
+          : new ExportError($t('common.exportFailed'), 'UNKNOWN_ERROR', error)
 
       // 触发错误事件
       emit('export-error', exportError)
@@ -351,7 +356,11 @@
         })
       }
 
-      logger.error('Excel 导出错误:', exportError)
+      logger.error(
+        'excel',
+        exportError.code,
+        exportError.details instanceof Error ? exportError.details.name : undefined
+      )
     } finally {
       isExporting.value = false
       emit('export-progress', 0)

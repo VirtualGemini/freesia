@@ -198,8 +198,8 @@ export const useSettingStore = defineStore(
      * @param theme 主题颜色
      */
     const setElementTheme = (theme: string) => {
-      systemThemeColor.value = theme
       setElementThemeColor(theme)
+      systemThemeColor.value = theme
     }
 
     /**

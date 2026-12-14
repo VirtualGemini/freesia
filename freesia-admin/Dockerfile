@@ -7,8 +7,9 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -DskipTests clean package
 
 FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S freesia && adduser -S -D -H -G freesia freesia \
-    && mkdir -p /var/lib/freesia/mail-owner && chown freesia:freesia /var/lib/freesia/mail-owner \
-    && chmod 0700 /var/lib/freesia/mail-owner
+    && mkdir -p /var/lib/freesia/mail-owner /var/lib/freesia/files \
+    && chown freesia:freesia /var/lib/freesia/mail-owner /var/lib/freesia/files \
+    && chmod 0700 /var/lib/freesia/mail-owner /var/lib/freesia/files
 WORKDIR /app
 COPY --from=build --chown=freesia:freesia /workspace/freesia-server/target/freesia-admin.jar ./freesia-admin.jar
 USER freesia

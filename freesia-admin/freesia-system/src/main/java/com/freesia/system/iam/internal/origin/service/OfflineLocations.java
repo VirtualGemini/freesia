@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.origin.service;
 
 import com.freesia.common.audit.ClientOrigin.Location;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.origin.config.LocationProperties;
 import jakarta.annotation.PreDestroy;
 import org.lionsoul.ip2region.xdb.Searcher;
@@ -21,9 +22,11 @@ import java.util.concurrent.ArrayBlockingQueue;
 @Component
 @EnableConfigurationProperties(LocationProperties.class)
 class OfflineLocations {
+    private final RuntimeLogMessages logs;
     private final Family ipv4;
     private final Family ipv6;
-    OfflineLocations(LocationProperties resources) {
+    OfflineLocations(LocationProperties resources, RuntimeLogMessages logs) {
+        this.logs = logs;
         ipv4 = load(resources.ipv4(), Version.IPv4);
         ipv6 = load(resources.ipv6(), Version.IPv6);
     }
@@ -34,7 +37,7 @@ class OfflineLocations {
             return family == null ? Location.unknown() : family.lookup(address);
         } catch (RuntimeException invalid) { return Location.unknown(); }
     }
-    private static Family load(Resource resource, Version version) {
+    private Family load(Resource resource, Version version) {
         if (resource == null || !resource.exists()) return null;
         Path extracted = null;
         var searchers = new ArrayList<Searcher>();
@@ -66,7 +69,8 @@ class OfflineLocations {
         } catch (Exception unavailable) {
             for (Searcher searcher : searchers) try { searcher.close(); } catch (IOException ignored) {}
             if (extracted != null) try { Files.deleteIfExists(extracted); } catch (IOException ignored) {}
-            org.slf4j.LoggerFactory.getLogger(OfflineLocations.class).warn("Offline {} location data unavailable", version.name);
+            org.slf4j.LoggerFactory.getLogger(OfflineLocations.class).warn(
+                    logs.resolve("iam.message.log.location-unavailable", version.name));
             return null;
         }
     }

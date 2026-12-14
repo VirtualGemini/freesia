@@ -119,7 +119,7 @@ function processBlock(block: HTMLElement) {
     addCopyButton(block)
     markBlockAsProcessed(block)
   } catch (error) {
-    logger.warn('处理代码块时出错:', error)
+    logger.warn('highlight', error)
   }
 }
 

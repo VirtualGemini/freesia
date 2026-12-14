@@ -2,12 +2,14 @@ package com.freesia.system.iam.internal.authorization.service;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DuplicateKeyException;
 import com.freesia.framework.security.GlobalResourceAccess;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -22,15 +24,23 @@ import java.util.function.Supplier;
 /** One transaction orders IAM management changes with permission revocation and successful audit. */
 @Component
 public class ManagementActions {
+    private final RuntimeLogMessages logs;
     private final GlobalResourceAccess access;
     private final PermissionQueries permissions;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
 
     public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, ApplicationEventPublisher events,
-                             PlatformTransactionManager transactions) {
+                             PlatformTransactionManager transactions, RuntimeLogMessages logs) {
+        this.logs = logs;
         this.access = access; this.permissions = permissions; this.events = events;
         transaction = new TransactionTemplate(transactions);
+    }
+
+    /** Only wrap the single row write with the unique field, not its role bindings or audit. */
+    public static int uniqueField(IamErrorCode conflict, java.util.function.IntSupplier write) {
+        try { return write.getAsInt(); }
+        catch (DuplicateKeyException duplicate) { throw new ApiException(conflict); }
     }
 
     public <T> T run(UUID actor, String permission, String type, String target, String trace, Supplier<T> work) {
@@ -65,7 +75,8 @@ public class ManagementActions {
                             error instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR",
                             trace, Instant.now()));
                 } catch (RuntimeException unavailable) {
-                    LoggerFactory.getLogger(ManagementActions.class).error("Failed management audit unavailable for {}", permission);
+                    LoggerFactory.getLogger(ManagementActions.class).error(
+                            logs.resolve("iam.message.log.management-audit-failed", permission));
                 }
             }
             throw error;

@@ -9,6 +9,9 @@ import java.util.UUID;
 
 @Mapper
 public interface ProfileWrites {
+    @Update("UPDATE freesia.sys_profile SET avatar_file_id=#{file} WHERE account_id=#{account}")
+    int bindAvatar(UUID account, UUID file);
+
     @Update("""
             <script>
             UPDATE freesia.sys_profile

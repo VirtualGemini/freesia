@@ -32,6 +32,7 @@
  * @module utils/storage/storage
  */
 import { router } from '@/router'
+import { $t } from '@/locales'
 import { useUserStore } from '@/store/modules/user'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { logger } from '@/utils/sys/logger'
@@ -88,7 +89,7 @@ class StorageCompatibilityManager {
       const systemStorage = this.getSystemStorage()
       return systemStorage || {}
     } catch (error) {
-      logger.warn('[Storage] 解析旧格式存储数据失败:', error)
+      logger.warn('storageLegacy', error)
       return {}
     }
   }
@@ -101,7 +102,7 @@ class StorageCompatibilityManager {
       type: 'error',
       offset: 40,
       duration: 5000,
-      message: '系统检测到本地数据异常，请重新登录系统恢复使用！'
+      message: $t('common.storageReadFailed')
     })
   }
 
@@ -116,9 +117,9 @@ class StorageCompatibilityManager {
           .forEach((key) => localStorage.removeItem(key))
         useUserStore().logOut()
         router.push({ name: 'Login' })
-        logger.info('[Storage] 已执行系统登出')
+        logger.info('storageLogout')
       } catch (error) {
-        logger.error('[Storage] 系统登出失败:', error)
+        logger.error('storageLogoutFailed', error)
       }
     }, StorageConfig.LOGOUT_DELAY)
   }
@@ -154,7 +155,7 @@ class StorageCompatibilityManager {
       if (Object.keys(legacyData).length === 0) {
         // 只有在需要验证登录状态时才执行登出操作
         if (requireAuth) {
-          logger.warn('[Storage] 未发现任何存储数据，需要重新登录')
+          logger.warn('storageEmpty')
           this.performSystemLogout()
           return false
         }
@@ -163,10 +164,10 @@ class StorageCompatibilityManager {
         return true
       }
 
-      logger.debug('[Storage] 发现旧版本存储数据')
+      logger.debug('storageOld')
       return true
     } catch (error) {
-      logger.error('[Storage] 存储数据验证失败:', error)
+      logger.error('storageInvalid', error)
       // 只有在需要验证登录状态时才处理错误
       if (requireAuth) {
         this.handleStorageError()
@@ -209,10 +210,10 @@ class StorageCompatibilityManager {
         return true
       }
 
-      logger.warn('[Storage] 存储兼容性检查失败')
+      logger.warn('storageCheck')
       return false
     } catch (error) {
-      logger.error('[Storage] 兼容性检查异常:', error)
+      logger.error('storageException', error)
       return false
     }
   }

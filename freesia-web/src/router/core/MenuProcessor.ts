@@ -13,7 +13,7 @@ import { fetchGetMenuList } from '@/api/system-manage'
 import { asyncRoutes } from '../routes/asyncRoutes'
 import { RoutesAlias } from '../routesAlias'
 import { formatMenuTitle } from '@/utils'
-import { logger } from '@/utils/sys/logger'
+import { logger, logText } from '@/utils/sys/logger'
 
 export class MenuProcessor {
   /**
@@ -198,7 +198,7 @@ export class MenuProcessor {
     menuList.forEach((route) => {
       if (!route.children?.length) return
 
-      const parentName = String(route.name || route.path || '未知路由')
+      const parentName = String(route.name || route.path || logText('routeUnknown'))
 
       route.children.forEach((child) => {
         const childPath = child.path || ''
@@ -237,17 +237,18 @@ export class MenuProcessor {
     parentName: string,
     level: number
   ): void {
-    const routeName = String(route.name || path || '未知路由')
+    const routeName = String(route.name || path || logText('routeUnknown'))
     const menuTitle = route.meta?.title || routeName
     const suggestedPath = path.split('/').pop() || path.slice(1)
 
-    logger.error(
-      `[路由配置错误] 菜单 "${formatMenuTitle(menuTitle)}" (name: ${routeName}, path: ${path}) 配置错误\n` +
-        `  位置: ${parentName} > ${routeName}\n` +
-        `  问题: ${level + 1}级菜单的 path 不能以 / 开头\n` +
-        `  当前配置: path: '${path}'\n` +
-        `  应该改为: path: '${suggestedPath}'`
-    )
+    logger.error('routeNested', {
+      title: formatMenuTitle(menuTitle),
+      parentName,
+      routeName,
+      level: level + 1,
+      path,
+      suggestedPath
+    })
   }
 
   /**

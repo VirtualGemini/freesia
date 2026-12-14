@@ -47,8 +47,10 @@ public class AssignAccountRoles {
             if(role.type()==0)throw new ApiException(CommonErrorCode.FORBIDDEN);
             boolean relative=Set.of("ORG","SUB_ORG","ORG_AND_SUB").contains(role.dataScope());
             if(relative&&organization==null)throw new ApiException(IamErrorCode.ORGANIZATION_REQUIRED);
-            if(!roles.canAssign(authorization.rights(actor),role,target,organization)) {
-                throw new ApiException(IamErrorCode.GRANT_EXCEEDED);
+            var denied = roles.deniedAssignment(authorization.rights(actor), role, target, organization);
+            if (denied.isPresent()) {
+                if (remove.contains(id)) throw roles.scopeDenied("role:remove", denied.get(), IamErrorCode.ROLE_SCOPE_DENIED);
+                throw roles.scopeDenied("role:assign", denied.get(), IamErrorCode.GRANT_EXCEEDED);
             }
             if(add.contains(id)&&!role.enabled())throw new ApiException(CommonErrorCode.CONFLICT);
         }

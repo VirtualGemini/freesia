@@ -14,12 +14,10 @@
         <section class="detail-hero">
           <div class="hero-identity">
             <div class="hero-media">
-              <ElImage
-                :src="detail.header.avatar"
-                fit="cover"
+              <FreesiaAccountAvatar
                 class="hero-avatar"
-                :preview-src-list="detail.header.avatar ? [detail.header.avatar] : []"
-                preview-teleported
+                :path="detail.header.avatar"
+                :label="detail.header.nickname || detail.header.username"
               />
             </div>
             <div class="hero-copy">
@@ -203,6 +201,7 @@
 </template>
 
 <script setup lang="ts">
+  import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'

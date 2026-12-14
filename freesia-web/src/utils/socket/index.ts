@@ -1,4 +1,4 @@
-import { logger } from '@/utils/sys/logger'
+import { logger, logText } from '@/utils/sys/logger'
 interface WebSocketOptions {
   url?: string
   messageHandler: (event: MessageEvent) => void
@@ -75,13 +75,13 @@ export default class WebSocketClient {
   private connect(resetReconnectAttempts: boolean = false): void {
     // 如果正在连接中，不重复连接
     if (this.isConnecting) {
-      logger.debug('正在建立WebSocket连接中...')
+      logger.debug('socketPending')
       return
     }
 
     // 如果已连接，不重复连接
     if (this.ws?.readyState === WebSocket.OPEN) {
-      logger.warn('WebSocket连接已存在')
+      logger.warn('socketExists')
       this.flushMessageQueue() // 确保队列中的消息被发送
       return
     }
@@ -99,7 +99,7 @@ export default class WebSocketClient {
       // 设置连接超时检测
       this.clearTimer('connectionTimer')
       this.connectionTimer = setTimeout(() => {
-        logger.error(`WebSocket连接超时 (${this.connectionTimeout}ms)：${this.url}`)
+        logger.error('socketTimeout', this.connectionTimeout)
         this.handleConnectionTimeout()
       }, this.connectionTimeout)
 
@@ -108,7 +108,7 @@ export default class WebSocketClient {
       this.ws.onclose = (event) => this.handleClose(event)
       this.ws.onerror = (event) => this.handleError(event)
     } catch (error) {
-      logger.error('WebSocket初始化失败:', error)
+      logger.error('socketInit', error)
       this.isConnecting = false
       this.reconnect()
     }
@@ -117,7 +117,7 @@ export default class WebSocketClient {
   // 处理连接超时
   private handleConnectionTimeout(): void {
     if (this.ws?.readyState !== WebSocket.OPEN) {
-      logger.error('WebSocket连接超时，强制关闭连接')
+      logger.error('socketForceClose')
       this.ws?.close(1000, 'Connection timeout')
       this.isConnecting = false
       this.reconnect()
@@ -144,13 +144,13 @@ export default class WebSocketClient {
   send(data: string | ArrayBufferLike | Blob | ArrayBufferView, immediate: boolean = false): void {
     // 如果要求立即发送且未连接，则直接报错
     if (immediate && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) {
-      logger.error('WebSocket未连接，无法立即发送消息')
+      logger.error('socketNotOpen')
       return
     }
 
     // 如果未连接且不要求立即发送，则加入消息队列
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
-      logger.debug('WebSocket未连接，消息已加入队列等待发送')
+      logger.debug('socketQueued')
       this.messageQueue.push(data)
       // 如果未在重连中，则尝试重连
       if (!this.isConnecting && !this.stopReconnect) {
@@ -162,7 +162,7 @@ export default class WebSocketClient {
     try {
       this.ws.send(data)
     } catch (error) {
-      logger.error('WebSocket发送消息失败:', error)
+      logger.error('socketSend', error)
       // 发送失败时将消息加入队列，等待重连后重试
       this.messageQueue.push(data)
       this.reconnect()
@@ -172,14 +172,14 @@ export default class WebSocketClient {
   // 发送队列中的消息
   private flushMessageQueue(): void {
     if (this.messageQueue.length > 0 && this.ws?.readyState === WebSocket.OPEN) {
-      logger.debug(`发送队列中的${this.messageQueue.length}条消息`)
+      logger.debug('socketFlush', this.messageQueue.length)
       while (this.messageQueue.length > 0) {
         const data = this.messageQueue.shift()
         if (data) {
           try {
             this.ws?.send(data)
           } catch (error) {
-            logger.error('发送队列消息失败:', error)
+            logger.error('socketQueueFailed', error)
             // 如果发送失败，将消息放回队列头部
             if (data) this.messageQueue.unshift(data)
             break
@@ -191,7 +191,7 @@ export default class WebSocketClient {
 
   // 处理连接打开
   private handleOpen(event: Event): void {
-    logger.debug('WebSocket连接成功', event)
+    logger.debug('socketConnected', event.type)
     this.clearTimer('connectionTimer') // 清除连接超时定时器
     this.isConnected = true
     this.isConnecting = false
@@ -205,16 +205,14 @@ export default class WebSocketClient {
 
   // 处理收到的消息
   private handleMessage(event: MessageEvent): void {
-    logger.debug('收到WebSocket消息:', event)
+    logger.debug('socketMessage', event.type)
     this.resetHeartbeat()
     this.messageHandler(event)
   }
 
   // 处理连接关闭
   private handleClose(event: CloseEvent): void {
-    logger.debug(
-      `WebSocket断开: 代码=${event.code}, 原因=${event.reason}, 干净关闭=${event.wasClean}`
-    )
+    logger.debug('socketClose', event.code, event.wasClean)
 
     // 1000 是正常关闭代码
     const isNormalClose = event.code === 1000
@@ -231,11 +229,10 @@ export default class WebSocketClient {
 
   // 处理错误 - 增加详细错误信息
   private handleError(event: Event): void {
-    logger.error('WebSocket连接错误:')
-    logger.error('错误事件:', event)
     logger.error(
-      '当前连接状态:',
-      this.ws?.readyState ? this.getReadyStateText(this.ws.readyState) : '未初始化'
+      'socketError',
+      event.type,
+      this.ws ? this.getReadyStateText(this.ws.readyState) : logText('socketUninitialized')
     )
 
     this.isConnected = false
@@ -270,15 +267,15 @@ export default class WebSocketClient {
   private getReadyStateText(state: number): string {
     switch (state) {
       case WebSocket.CONNECTING:
-        return 'CONNECTING (0) - 正在连接'
+        return `CONNECTING (0) - ${logText('socketConnecting')}`
       case WebSocket.OPEN:
-        return 'OPEN (1) - 已连接'
+        return `OPEN (1) - ${logText('socketOpen')}`
       case WebSocket.CLOSING:
-        return 'CLOSING (2) - 正在关闭'
+        return `CLOSING (2) - ${logText('socketClosing')}`
       case WebSocket.CLOSED:
-        return 'CLOSED (3) - 已关闭'
+        return `CLOSED (3) - ${logText('socketClosed')}`
       default:
-        return `未知状态 (${state})`
+        return `${logText('socketUnknown')} (${state})`
     }
   }
 
@@ -291,11 +288,11 @@ export default class WebSocketClient {
       this.isConnected = this.ws?.readyState === WebSocket.OPEN
 
       if (!this.isConnected) {
-        logger.warn('WebSocket心跳检测失败，尝试重连')
+        logger.warn('socketHeartbeat')
         this.reconnect()
 
         this.timeoutTimer = setTimeout(() => {
-          logger.warn('WebSocket重连超时')
+          logger.warn('socketRetryTimeout')
           this.close()
         }, this.reconnectTimeout)
       }
@@ -315,7 +312,7 @@ export default class WebSocketClient {
 
     this.pingTimer = setInterval(() => {
       if (this.ws?.readyState !== WebSocket.OPEN) {
-        logger.warn('WebSocket未连接，停止发送ping')
+        logger.warn('socketPingStopped')
         this.clearTimer('pingTimer')
         this.reconnect()
         return
@@ -323,9 +320,9 @@ export default class WebSocketClient {
 
       try {
         this.ws.send('ping')
-        logger.debug('发送ping消息')
+        logger.debug('socketPing')
       } catch (error) {
-        logger.error('发送ping消息失败:', error)
+        logger.error('socketPingFailed', error)
         this.clearTimer('pingTimer')
         this.reconnect()
       }
@@ -340,7 +337,7 @@ export default class WebSocketClient {
 
     // 检查是否超过最大重连次数
     if (this.reconnectAttempts >= this.maxReconnectAttempts) {
-      logger.error(`已达到最大重连次数(${this.maxReconnectAttempts})，停止重连`)
+      logger.error('socketStop', this.maxReconnectAttempts)
       this.close(true)
       return
     }
@@ -350,13 +347,11 @@ export default class WebSocketClient {
     this.closeCurrentSocketForReconnect()
 
     const delay = this.calculateReconnectDelay()
-    logger.debug(
-      `将在${delay / 1000}秒后尝试重新连接（第${this.reconnectAttempts}/${this.maxReconnectAttempts}次）`
-    )
+    logger.debug('socketDelay', delay / 1000, this.reconnectAttempts, this.maxReconnectAttempts)
 
     this.clearTimer('reconnectTimer')
     this.reconnectTimer = setTimeout(() => {
-      logger.debug(`尝试重新连接WebSocket（第${this.reconnectAttempts}次）`)
+      logger.debug('socketRetry', this.reconnectAttempts)
       this.connect(false)
     }, delay)
   }

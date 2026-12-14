@@ -90,6 +90,7 @@
   import { useTable } from '@/hooks/core/useTable'
   import { useAccountStore } from '@/store/modules/user'
   import { isHttpError } from '@/utils/http/error'
+  import { logger } from '@/utils/sys/logger'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import MailAccountFormDialog from './components/MailAccountFormDialog.vue'
   import MailGroupDialog from './components/MailGroupDialog.vue'
@@ -120,7 +121,7 @@
   }
   const { hasAuth } = useAuth()
   const { t, locale } = useI18n()
-  const { time, label, testResult } = useMailLabels()
+  const { time, label, testResult, testFailure } = useMailLabels()
   const user = useAccountStore()
   const active = ref(false)
   const owner = computed(() => (active.value ? user.info.accountId : undefined))
@@ -451,26 +452,14 @@
       })
       const facts = await fetchMailAccountTest(row.id, stripAddressSpaces(value), language)
       if (!canAct('test', current)) return
-      ElMessage({
-        message: testResult(facts),
-        duration: 9000,
-        showClose: true,
-        type:
-          facts.acceptance === 'ACCEPTED' &&
-          facts.result === 'SMTP_ACCEPTED' &&
-          facts.recordConfirmed === true &&
-          facts.auditConfirmed === true
-            ? 'success'
-            : 'warning'
-      })
+      if (facts.recordConfirmed !== true) logger.error('mailTestRecordUnconfirmed')
+      if (facts.auditConfirmed !== true) logger.error('mailTestAuditUnconfirmed')
+      const { success, message } = testResult(facts)
+      if (success) ElMessage.success(message)
+      else ElMessage.warning(message)
     } catch (failure) {
-      if (
-        canAct('test', current) &&
-        isHttpError(failure) &&
-        (failure.isNetworkError || (failure.httpStatus ?? 0) >= 500)
-      ) {
-        ElMessage.warning(t('mail.account.testUnconfirmed'))
-      }
+      if (!canAct('test', current) || !isHttpError(failure)) return
+      ElMessage(testFailure(failure))
     } finally {
       sending?.close()
       testPending = false

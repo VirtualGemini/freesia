@@ -83,7 +83,7 @@
     const targetPath = routeName || link
 
     if (!targetPath) {
-      logger.warn('导航配置无效：缺少路由名称或链接')
+      logger.warn('navInvalid')
       return
     }
 

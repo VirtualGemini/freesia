@@ -1,4 +1,5 @@
 import request from '@/utils/http'
+import { logText } from '@/utils/sys/logger'
 
 export function fetchPersonalProfile() {
   return request.get<Api.Profile.Detail>({
@@ -30,4 +31,29 @@ export function saveAccountLanguage(language: 'zh' | 'en') {
     data: { language },
     showErrorMessage: false
   })
+}
+
+export function avatarAvailable() {
+  return request.get<boolean>({ url: '/api/account/avatar/available', showErrorMessage: false })
+}
+
+export function saveAvatar(image: Blob) {
+  return request.post<string>({
+    url: '/api/account/avatar',
+    data: image,
+    headers: { 'Content-Type': 'application/octet-stream' },
+    timeout: 60000
+  })
+}
+
+const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+const avatarPath = new RegExp(`^/api/account/avatar/${uuid}/${uuid}$`)
+
+export function isAvatarPath(path: unknown): path is string {
+  return typeof path === 'string' && avatarPath.test(path)
+}
+
+export function readAvatar(path: string, signal: AbortSignal) {
+  if (!isAvatarPath(path)) throw new Error(logText('invalidAvatarPath'))
+  return request.get<Blob>({ url: path, responseType: 'blob', signal, showErrorMessage: false })
 }

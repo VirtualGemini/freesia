@@ -29,3 +29,30 @@ test('refresh resumes only the same owner, session, and source; late writes afte
   before.write('edit', 'a', { name: 'late' })
   assert.equal(data.size, 0)
 })
+
+test('a failed draft read cannot be mistaken for an empty slot or destroy the unread copy', () => {
+  const data = new Map()
+  let blocked = false
+  const drafts = tabDrafts(
+    {
+      getItem(key) {
+        if (blocked) throw new Error('storage read unavailable')
+        return data.get(key) ?? null
+      },
+      setItem: (key, value) => data.set(key, value),
+      removeItem: (key) => data.delete(key)
+    },
+    () => ({ account: 'a', session: 'one' })
+  )
+  drafts.write('editor', 'first', { text: 'original' })
+  blocked = true
+  assert.throws(() => drafts.read('editor', 'first'), { category: 'draft' })
+  blocked = false
+  drafts.write('editor', 'first', { text: 'autosaved' })
+  drafts.remove('editor', 'first')
+  drafts.write('editor', 'second', { text: 'other' })
+  assert.deepEqual(drafts.read('editor', 'first'), { text: 'original' })
+  assert.deepEqual(drafts.read('editor', 'second'), { text: 'other' })
+  drafts.remove('editor', 'first')
+  assert.equal(drafts.read('editor', 'first'), null)
+})

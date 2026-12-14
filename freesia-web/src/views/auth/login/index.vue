@@ -119,7 +119,7 @@
   import { useUserStore } from '@/store/modules/user'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
-  import { logger } from '@/utils/sys/logger'
+  import { logger, logText } from '@/utils/sys/logger'
   import { fetchLogin, fetchGetAccessConfig } from '@/api/auth'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
@@ -227,7 +227,7 @@
 
       // 验证token
       if (!token) {
-        throw new Error('Login failed - no token received')
+        throw new Error(logText('sessionResponseUnknown'))
       }
 
       await completeLogin({
@@ -241,7 +241,7 @@
     } catch (error) {
       // HttpError 已由 HTTP 层统一提示与记录；此处仅兜底记录非预期的代码异常
       if (!(error instanceof HttpError)) {
-        logger.error('[Login] Unexpected error:', error)
+        logger.error('loginUnexpected', error)
       }
     } finally {
       loading.value = false

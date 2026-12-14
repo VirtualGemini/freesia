@@ -16,6 +16,7 @@
 
       <ElTable
         v-loading="loading"
+        :empty-text="loading ? '' : undefined"
         :data="organizations"
         row-key="id"
         height="calc(100vh - 292px)"
@@ -144,7 +145,7 @@
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = ref<Organization[]>([])
-  const loading = ref(false)
+  const loading = ref(true)
   const saving = ref(false)
   const visible = ref(false)
   const editing = ref<string>()
@@ -202,7 +203,13 @@
   async function save() {
     if (saving.value) return
     if (!form.code.trim() || !form.name.trim()) {
-      ElMessage.warning(t('pages.system.organization.messages.required'))
+      ElMessage.warning(
+        t(
+          !form.name.trim()
+            ? 'pages.system.organization.messages.nameRequired'
+            : 'pages.system.organization.messages.codeRequired'
+        )
+      )
       return
     }
     saving.value = true

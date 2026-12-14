@@ -71,6 +71,7 @@
     fetchGetManagedMenus,
     fetchUpdateMenu
   } from '@/api/system-manage'
+  import { HttpError } from '@/utils/http/error'
   import { ElTag, ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
@@ -687,7 +688,7 @@
       ElMessage.success(t('pages.system.menu.messages.deleteSuccess'))
       getMenuList()
     } catch (error) {
-      if (error !== 'cancel') {
+      if (error !== 'cancel' && error !== 'close' && !(error instanceof HttpError)) {
         ElMessage.error(t('pages.system.menu.messages.deleteFailed'))
       }
     }
@@ -715,7 +716,7 @@
       ElMessage.success(t('pages.system.menu.messages.deleteSuccess'))
       getMenuList()
     } catch (error) {
-      if (error !== 'cancel') {
+      if (error !== 'cancel' && error !== 'close' && !(error instanceof HttpError)) {
         ElMessage.error(t('pages.system.menu.messages.deleteFailed'))
       }
     }

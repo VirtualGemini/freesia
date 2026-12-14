@@ -9,6 +9,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Min;
 import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -50,7 +53,8 @@ class WebConventionsTest {
     }
 
     @Test
-    void businessErrorsKeepTheirCodeUseTheirHttpStatusAndFollowTheRequestLanguage() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void businessErrorsFollowTheRequestButDiagnosticsOnlyFollowTheHost(CapturedOutput output) throws Exception {
         var chinese = get("/quota", "zh");
         var english = get("/quota", "en");
         var unsupported = get("/quota", "fr");
@@ -61,6 +65,12 @@ class WebConventionsTest {
         assertThat(english.body()).isEqualTo("{\"code\":13001,\"msg\":\"Quota exhausted: 5/5\",\"data\":null}");
         assertThat(unsupported.body()).isEqualTo(chinese.body());
         assertThat(unspecified.body()).isEqualTo(chinese.body());
+
+        String expected = Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals("zh")
+                ? "GET /quota 请求被拒绝：13001 sample.error.quota-exceeded"
+                : "GET /quota rejected: 13001 sample.error.quota-exceeded";
+        assertThat(output.getAll().lines().filter(line -> line.contains("GET /quota ")).toList())
+                .hasSize(4).allSatisfy(line -> assertThat(line).contains(expected));
     }
 
     @Test
@@ -77,27 +87,25 @@ class WebConventionsTest {
 
     @Test
     void frameworkErrorsAreLocalizedFromTheBuiltInBundle() throws Exception {
-        assertThat(get("/forbidden", "en").body()).isEqualTo("{\"code\":403,\"msg\":\"Access denied\",\"data\":null}");
-        assertThat(get("/forbidden", "fr").body()).contains("没有访问权限");
+        assertThat(get("/forbidden", "en").body()).isEqualTo("{\"code\":403,\"msg\":\"Insufficient permissions. Please contact your administrator.\",\"data\":null}");
+        assertThat(get("/forbidden", "fr").body()).contains("权限不足，请联系管理员。");
     }
 
     @Test
     void frameworkAndApplicationTextsShareTheInjectedMessageSourceWithExplicitLocales() {
-        assertThat(messageSource.getMessage("common.error.forbidden", null, Locale.ENGLISH)).isEqualTo("Access denied");
-        assertThat(messageSource.getMessage("common.error.forbidden", null, Locale.CHINESE)).isEqualTo("没有访问权限");
+        assertThat(messageSource.getMessage("common.error.forbidden", null, Locale.ENGLISH)).isEqualTo("Insufficient permissions. Please contact your administrator.");
+        assertThat(messageSource.getMessage("common.error.forbidden", null, Locale.CHINESE)).isEqualTo("权限不足，请联系管理员。");
         assertThat(messageSource.getMessage("sample.error.quota-exceeded", new Object[] {5, 5}, Locale.ENGLISH))
                 .isEqualTo("Quota exhausted: 5/5");
     }
 
     @Test
-    void missingBusinessTranslationsUseTheDiagnosticFallbackWithoutChangingTheErrorIdentity() throws Exception {
+    void missingBusinessTranslationsKeepTheCodeButNeverExposeDiagnostics() throws Exception {
         var chinese = get("/untranslated", "zh");
         var english = get("/untranslated", "en");
-        String expected = "{\"code\":13002,\"msg\":\"Quota service unavailable: 7\",\"data\":null}";
-
         assertThat(chinese.statusCode()).isEqualTo(503);
-        assertThat(chinese.body()).isEqualTo(expected);
-        assertThat(english.body()).isEqualTo(expected);
+        assertThat(chinese.body()).isEqualTo("{\"code\":13002,\"msg\":\"服务暂时不可用，请稍后再试。\",\"data\":null}");
+        assertThat(english.body()).isEqualTo("{\"code\":13002,\"msg\":\"The service is unavailable. Please try again later.\",\"data\":null}");
     }
 
     @Test
@@ -109,14 +117,17 @@ class WebConventionsTest {
     }
 
     @Test
-    void unknownPathsAndUnexpectedFailuresUseTheSameEnvelopeWithoutLeakingDetails() throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void unknownPathsAndUnexpectedFailuresUseTheSameEnvelopeWithoutLeakingDetails(CapturedOutput output) throws Exception {
         var missing = get("/nowhere", "en");
         var broken = get("/boom", "en");
+        assertThat(output.getAll()).contains("GET /boom", "IllegalStateException", "TestApplication.boom")
+                .doesNotContain("jdbc:postgresql://secret-host/db");
 
         assertThat(missing.statusCode()).isEqualTo(404);
-        assertThat(missing.body()).isEqualTo("{\"code\":404,\"msg\":\"Resource not found\",\"data\":null}");
+        assertThat(missing.body()).isEqualTo("{\"code\":404,\"msg\":\"This content could not be found. Refresh the list.\",\"data\":null}");
         assertThat(broken.statusCode()).isEqualTo(500);
-        assertThat(broken.body()).isEqualTo("{\"code\":500,\"msg\":\"Internal server error\",\"data\":null}");
+        assertThat(broken.body()).isEqualTo("{\"code\":500,\"msg\":\"The service is unavailable. Please try again later.\",\"data\":null}");
     }
 
     @Test
@@ -126,9 +137,9 @@ class WebConventionsTest {
                 .header("Accept-Language", "en").header("Accept", "text/html").build(), HttpResponse.BodyHandlers.ofString());
 
         assertThat(chinese.statusCode()).isEqualTo(503);
-        assertThat(chinese.body()).isEqualTo("{\"code\":503,\"msg\":\"服务暂不可用\",\"data\":null}");
+        assertThat(chinese.body()).isEqualTo("{\"code\":503,\"msg\":\"服务暂时不可用，请稍后再试。\",\"data\":null}");
         assertThat(english.statusCode()).isEqualTo(503);
-        assertThat(english.body()).isEqualTo("{\"code\":503,\"msg\":\"Service unavailable\",\"data\":null}");
+        assertThat(english.body()).isEqualTo("{\"code\":503,\"msg\":\"The service is unavailable. Please try again later.\",\"data\":null}");
         assertThat(english.headers().firstValue("X-Trace-Id")).isPresent();
     }
 
@@ -141,9 +152,9 @@ class WebConventionsTest {
                 .header("Accept-Language", "zh").header("Accept", "application/xml").build(), HttpResponse.BodyHandlers.ofString());
 
         assertThat(unsupported.statusCode()).isEqualTo(415);
-        assertThat(unsupported.body()).isEqualTo("{\"code\":415,\"msg\":\"不支持的请求内容类型\",\"data\":null}");
+        assertThat(unsupported.body()).isEqualTo("{\"code\":415,\"msg\":\"暂时无法完成操作，请联系管理员。\",\"data\":null}");
         assertThat(unacceptable.statusCode()).isEqualTo(406);
-        assertThat(unacceptable.body()).isEqualTo("{\"code\":406,\"msg\":\"不支持的响应内容类型\",\"data\":null}");
+        assertThat(unacceptable.body()).isEqualTo("{\"code\":406,\"msg\":\"暂时无法完成操作，请联系管理员。\",\"data\":null}");
     }
 
     @Test
@@ -175,7 +186,7 @@ class WebConventionsTest {
         assertThat(get("/quantity?value=0", "en").body())
                 .isEqualTo("{\"code\":400,\"msg\":\"Quantity must be at least 1\",\"data\":null}");
         assertThat(get("/quantity?value=private-input", "zh").body())
-                .isEqualTo("{\"code\":400,\"msg\":\"请求参数错误\",\"data\":null}");
+                .isEqualTo("{\"code\":400,\"msg\":\"填写内容可能有误，请检查。\",\"data\":null}");
     }
 
     @Test
@@ -186,11 +197,11 @@ class WebConventionsTest {
         var binding = get("/form?quantity=private-input", "zh");
 
         assertThat(missing.statusCode()).isEqualTo(400);
-        assertThat(missing.body()).isEqualTo("{\"code\":400,\"msg\":\"Bad request\",\"data\":null}");
+        assertThat(missing.body()).isEqualTo("{\"code\":400,\"msg\":\"Please check the information you entered.\",\"data\":null}");
         assertThat(binding.statusCode()).isEqualTo(400);
-        assertThat(binding.body()).isEqualTo("{\"code\":400,\"msg\":\"请求参数错误\",\"data\":null}");
+        assertThat(binding.body()).isEqualTo("{\"code\":400,\"msg\":\"填写内容可能有误，请检查。\",\"data\":null}");
         assertThat(get("/invalid-result", "en").body())
-                .isEqualTo("{\"code\":500,\"msg\":\"Internal server error\",\"data\":null}");
+                .isEqualTo("{\"code\":500,\"msg\":\"The service is unavailable. Please try again later.\",\"data\":null}");
     }
 
     @Test

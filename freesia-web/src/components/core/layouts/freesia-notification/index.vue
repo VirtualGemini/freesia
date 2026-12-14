@@ -380,17 +380,17 @@
   const useBusinessLogic = () => {
     const handleNoticeAll = () => {
       // 处理查看全部通知
-      logger.debug('查看全部通知')
+      logger.debug('notifications')
     }
 
     const handleMsgAll = () => {
       // 处理查看全部消息
-      logger.debug('查看全部消息')
+      logger.debug('messages')
     }
 
     const handlePendingAll = () => {
       // 处理查看全部待办
-      logger.debug('查看全部待办')
+      logger.debug('tasks')
     }
 
     return {

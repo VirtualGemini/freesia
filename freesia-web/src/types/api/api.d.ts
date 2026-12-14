@@ -260,7 +260,8 @@ declare namespace Api {
     interface AccountListItem {
       accountId: string
       protectedAccount: boolean
-      avatar: string
+      nickname?: string | null
+      avatar: string | null
       status: string
       activeStatus: string | null
       username: string
@@ -274,7 +275,7 @@ declare namespace Api {
 
     interface AccountDetailCard {
       header: {
-        avatar: string
+        avatar: string | null
         username: string
         nickname?: string
         realName?: string

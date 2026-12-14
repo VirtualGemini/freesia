@@ -41,7 +41,7 @@ public class RoleQueries {
         if(target==null&&recipient!=null&&!range.all()&&!range.organizationIds().contains(recipient))return List.of();
         return management.assignable(actor).stream().filter(role->recipient!=null
                         ||!java.util.Set.of("ORG","SUB_ORG","ORG_AND_SUB").contains(role.dataScope()))
-                .filter(role->management.canAssign(rights,role,target,recipient))
+                .filter(role->management.deniedAssignment(rights,role,target,recipient).isEmpty())
                 .map(role->new RoleOption(role.roleId(),role.roleCode(),role.roleName())).toList();
     }
 }

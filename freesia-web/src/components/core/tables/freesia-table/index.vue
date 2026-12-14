@@ -52,7 +52,7 @@
       <template v-if="$slots.default" #default><slot /></template>
 
       <template #empty>
-        <div v-if="loading"></div>
+        <div v-if="!active || loading"></div>
         <ElEmpty v-else :description="resolvedEmptyText" :image-size="120" />
       </template>
     </ElTable>
@@ -87,6 +87,7 @@
     watch,
     onMounted,
     onActivated,
+    onDeactivated,
     onBeforeUnmount
   } from 'vue'
   import type { ElTable, TableProps } from 'element-plus'
@@ -168,6 +169,8 @@
   })
   const instance = getCurrentInstance()
   const attrs = useAttrs()
+  // 页面挂载时才发起查询，缓存页退出时又会先清空列表。这两段过渡都没有空查询结果。
+  const active = ref(false)
   const showLoading = ref(false)
   const { start: startLoading, stop: stopLoading } = useTimeoutFn(
     () => {
@@ -177,7 +180,7 @@
     { immediate: false }
   )
   watch(
-    () => props.loading,
+    () => active.value && props.loading,
     (loading) => {
       stopLoading()
       if (loading) startLoading()
@@ -450,13 +453,19 @@
   )
 
   onMounted(() => {
+    active.value = true
     scheduleTableLayout()
   })
 
   onActivated(() => {
+    active.value = true
     findTableHeader()
     paginationHeight.value = paginationRef.value?.offsetHeight ?? 0
     scheduleTableLayout()
+  })
+
+  onDeactivated(() => {
+    active.value = false
   })
 
   onBeforeUnmount(() => {

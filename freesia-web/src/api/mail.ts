@@ -129,6 +129,7 @@ export function fetchMailAccountUpdateEnabled(id: string, enabled: MailFlag) {
 export function fetchMailAccountTest(id: string, toEmail: string, language: MailLanguage) {
   return request.post<MailResult>({
     url: '/api/mail-account/test',
+    showErrorMessage: false,
     data: { id, toEmail, language },
     timeout: 60000
   })

@@ -33,14 +33,14 @@ import java.util.Locale;
 public class WebAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
-    ErrorMessages errorMessages(MessageSource messageSource) {
-        return new ErrorMessages(messageSource);
+    ErrorMessages errorMessages(MessageSource messageSource, RuntimeLogMessages logs) {
+        return new ErrorMessages(messageSource, logs);
     }
 
     @Bean
     @ConditionalOnMissingBean
-    GlobalExceptionHandler globalExceptionHandler(ErrorMessages errorMessages) {
-        return new GlobalExceptionHandler(errorMessages);
+    GlobalExceptionHandler globalExceptionHandler(ErrorMessages errorMessages, RuntimeLogMessages logs) {
+        return new GlobalExceptionHandler(errorMessages, logs);
     }
 
     @Bean

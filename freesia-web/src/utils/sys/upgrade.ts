@@ -33,6 +33,7 @@
  *
  * @module utils/sys/upgrade
  */
+import { $t } from '@/locales'
 import { ElNotification } from 'element-plus'
 import { useUserStore } from '@/store/modules/user'
 import { StorageConfig } from '@/utils/storage/storage-config'
@@ -121,7 +122,7 @@ class VersionManager {
    * 构建升级通知消息
    */
   private buildUpgradeMessage(): string {
-    return `系统已升级到 ${StorageConfig.CURRENT_VERSION} 版本`
+    return $t('common.updated', { version: StorageConfig.CURRENT_VERSION })
   }
 
   /**
@@ -129,11 +130,10 @@ class VersionManager {
    */
   private showUpgradeNotification(message: string): void {
     ElNotification({
-      title: '系统升级公告',
+      title: $t('common.updateTitle'),
       message,
       duration: 0,
-      type: 'success',
-      dangerouslyUseHTMLString: true
+      type: 'success'
     })
   }
 
@@ -144,13 +144,13 @@ class VersionManager {
     // 清理旧的单一存储结构
     if (oldSysKey) {
       localStorage.removeItem(oldSysKey)
-      logger.info(`[Upgrade] 已清理旧存储: ${oldSysKey}`)
+      logger.info('upgradeClean', oldSysKey)
     }
 
     // 清理旧版本的分离存储
     oldVersionKeys.forEach((key) => {
       localStorage.removeItem(key)
-      logger.info(`[Upgrade] 已清理旧存储: ${key}`)
+      logger.info('upgradeClean', key)
     })
   }
 
@@ -160,9 +160,9 @@ class VersionManager {
   private performLogout(): void {
     try {
       useUserStore().logOut()
-      logger.info('[Upgrade] 已执行升级后登出')
+      logger.info('upgradeLogout')
     } catch (error) {
-      logger.error('[Upgrade] 升级后登出失败:', error)
+      logger.error('upgradeLogoutFailed', error)
     }
   }
 
@@ -187,9 +187,9 @@ class VersionManager {
         this.performLogout()
       }
 
-      logger.info(`[Upgrade] 升级完成: ${storedVersion} → ${StorageConfig.CURRENT_VERSION}`)
+      logger.info('upgradeDone', storedVersion, '→', StorageConfig.CURRENT_VERSION)
     } catch (error) {
-      logger.error('[Upgrade] 系统升级处理失败:', error)
+      logger.error('upgradeFailed', error)
     }
   }
 
@@ -199,7 +199,7 @@ class VersionManager {
   async processUpgrade(): Promise<void> {
     // 跳过特定版本
     if (this.shouldSkipUpgrade()) {
-      logger.debug('[Upgrade] 跳过版本升级检查')
+      logger.debug('upgradeSkip')
       return
     }
 
@@ -222,7 +222,7 @@ class VersionManager {
     const legacyStorage = this.findLegacyStorage()
     if (!legacyStorage.oldSysKey && legacyStorage.oldVersionKeys.length === 0) {
       this.setStoredVersion(StorageConfig.CURRENT_VERSION)
-      logger.info('[Upgrade] 无旧数据，已更新版本号')
+      logger.info('upgradeNew')
       return
     }
 

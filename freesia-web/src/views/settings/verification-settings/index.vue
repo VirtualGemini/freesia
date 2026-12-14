@@ -115,7 +115,7 @@
         description: '保存后立即按新规则判断，已有失败记录不会因修改规则而清空。',
         scenes: { password: '密码登录', 'login-mfa': '二次验证', 'email-code': '邮箱验证码' },
         maxAttempts: '错误上限',
-        window: '统计窗口',
+        window: '统计时长',
         pause: '暂停时长',
         seconds: '秒',
         times: '次',
@@ -123,12 +123,13 @@
         saved: '已保存',
         invalid: '请填写有效的正整数',
         loadFailed: '设置加载失败，请重新进入此页',
-        pairDescription: '按账号与可信来源 IP 的组合累计失败；暂停不影响其他来源及已有会话。',
-        emailDescription: '同一枚验证码达到错误上限后作废；有效期为 5 分钟，重发间隔为 60 秒。',
-        ipTitle: '来源 IP 请求总量',
-        ipDescription: '可选。开启后，同一来源跨账号的密码登录请求合并计数。',
-        ipEnabled: '限制来源 IP 请求总量',
-        requestLimit: '窗口内请求上限'
+        pairDescription:
+          '在设定时间内，同一账号从同一网络地址输错达到上限，会暂时无法从该地址验证。已登录的设备不受影响。',
+        emailDescription: '验证码 5 分钟内有效，60 秒后可重新获取。',
+        ipTitle: '同一网络地址的密码登录次数限制',
+        ipDescription: '来自同一地址的不同账号合并计数。',
+        ipEnabled: '限制次数',
+        requestLimit: '这段时间内最多尝试次数'
       },
       en: {
         title: 'Verification settings',
@@ -139,7 +140,7 @@
           'email-code': 'Email verification codes'
         },
         maxAttempts: 'Error limit',
-        window: 'Counting window',
+        window: 'Counting period',
         pause: 'Pause duration',
         seconds: 'seconds',
         times: 'attempts',
@@ -148,14 +149,12 @@
         invalid: 'Enter valid positive integers',
         loadFailed: 'Could not load settings; reopen this page',
         pairDescription:
-          'Failures are counted per account and trusted source IP. Other sources and existing sessions remain available.',
-        emailDescription:
-          'Each code expires at its error limit; codes last 5 minutes with a 60-second resend interval.',
-        ipTitle: 'Source IP request limit',
-        ipDescription:
-          'Optional. Password requests from the same source are counted across accounts.',
-        ipEnabled: 'Limit source IP requests',
-        requestLimit: 'Requests per window'
+          'Too many failed attempts for the same account and network address temporarily block verification from that address. Signed-in devices are unaffected.',
+        emailDescription: 'Codes expire in 5 minutes. Request another after 60 seconds.',
+        ipTitle: 'Password sign-in limit per IP address',
+        ipDescription: 'Attempts from the same address count together across accounts.',
+        ipEnabled: 'Limit attempts',
+        requestLimit: 'Maximum attempts in this period'
       }
     }
   })

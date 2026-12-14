@@ -4,6 +4,7 @@ import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.availability.service.ValkeyAvailability;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
@@ -23,6 +24,7 @@ import java.util.UUID;
 /** Old password-challenge/email-code flows adapted to the current single session issuer. */
 @Component
 public class FactorLogin {
+    private final RuntimeLogMessages logs;
     private final LoginCompletion completion;
     private final SecurityProofs proofs;
     private final SecurityQueries queries;
@@ -33,7 +35,8 @@ public class FactorLogin {
     private final ValkeyAvailability availability;
     public FactorLogin(LoginCompletion completion, SecurityProofs proofs, SecurityQueries queries, Factors factors,
                        PersonalSecurity security, VerificationFailures failures, ApplicationEventPublisher events,
-                       ValkeyAvailability availability) {
+                       ValkeyAvailability availability, RuntimeLogMessages logs) {
+        this.logs = logs;
         this.completion=completion; this.proofs=proofs; this.queries=queries; this.factors=factors;
         this.security=security; this.failures=failures; this.events=events;
         this.availability=availability;
@@ -110,7 +113,8 @@ public class FactorLogin {
             String outcome=invalid.errorCode() instanceof Enum<?> error ? error.name() : "VERIFICATION_FAILED";
             try { events.publishEvent(new LoginAudit(owner,null,null,"LOGIN",method,stage,false,outcome,origin,Instant.now())); }
             catch (RuntimeException audit) {
-                org.slf4j.LoggerFactory.getLogger(FactorLogin.class).error("Failed factor login audit could not be persisted");
+                org.slf4j.LoggerFactory.getLogger(FactorLogin.class).error(
+                        logs.resolve("iam.message.log.factor-audit-failed"));
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
         }

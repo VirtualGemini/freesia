@@ -11,6 +11,8 @@ export function tabDrafts(
 ) {
   const owner = { ...current() }
   let open = true
+  // A draft we could not read must not be overwritten or removed by an autosave.
+  const unread = new Set<string>()
   const live = () => {
     const now = current()
     return (
@@ -30,19 +32,24 @@ export function tabDrafts(
     },
     read(source: Source, id: string): unknown {
       if (!live()) return null
-      const raw = storage.getItem(key(source, id))
-      if (raw === null) return null
+      const slot = key(source, id)
       try {
-        return JSON.parse(raw)
+        const raw = storage.getItem(slot)
+        const value = raw === null ? null : JSON.parse(raw)
+        unread.delete(slot)
+        return value
       } catch {
+        unread.add(slot)
         return invalid('draft')
       }
     },
     write(source: Source, id: string, value: unknown) {
-      if (live()) storage.setItem(key(source, id), JSON.stringify(value))
+      const slot = key(source, id)
+      if (live() && !unread.has(slot)) storage.setItem(slot, JSON.stringify(value))
     },
     remove(source: Source, id: string) {
-      if (live()) storage.removeItem(key(source, id))
+      const slot = key(source, id)
+      if (live() && !unread.has(slot)) storage.removeItem(slot)
     }
   }
 }

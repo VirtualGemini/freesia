@@ -13,7 +13,7 @@
       @reset="handleReset"
     />
 
-    <Transition :name="transitionDirection" mode="out-in">
+    <Transition :name="`mail-editor-slide-${transitionDirection}`" mode="out-in">
       <ElCard
         v-if="activeTab === 'list'"
         key="list"
@@ -274,9 +274,9 @@
     type DisplayExample,
     type EditorTemplate
   } from './metadata'
-  import { TemplateInputError, invalid, problemKey, validateTemplate } from './template-content'
+  import { TemplateInputError, invalid, validateTemplate } from './template-content'
   import { isRecord } from './drafts'
-  import { useTabDrafts } from './use-tab-drafts'
+  import { editorIssue, useTabDrafts } from './use-tab-drafts'
   import { HttpError } from '@/utils/http/error'
   import { formatDisplayTime } from '@/utils/time'
 
@@ -445,7 +445,7 @@
   // ── 编辑器模式：URL query + sessionStorage 共同保持当前标签页内的编辑状态 ──
   const EDITOR_QUERY_KEY = 'editorId'
   const activeTab = ref<'list' | 'editor'>('list')
-  const transitionDirection = ref<'slide-left' | 'slide-right'>('slide-left')
+  const transitionDirection = ref<'left' | 'right'>('left')
   const editingTemplate = ref<EditorTemplate | null>(null)
   const editorMountKey = ref('')
   const editorDraftId = ref('')
@@ -506,6 +506,7 @@
     subject: [
       {
         required: true,
+        whitespace: true,
         message: t('pages.config.mailTemplate.messages.enterSubject'),
         trigger: 'blur'
       }
@@ -759,7 +760,7 @@
       if (formSnapshot() === draftBaseline) drafts.remove(dialogMode.value, formSourceId.value)
       else drafts.write(dialogMode.value, formSourceId.value, { ...formModel, baseSubject })
     } catch {
-      ElMessage.error(t(problemKey(new TemplateInputError('draft'))))
+      reportLocal(new TemplateInputError('draft'))
     }
   }
   watch(formModel, writeFormDraft, { deep: true })
@@ -801,7 +802,7 @@
     }
   }
   function reportLocal(error: unknown) {
-    if (error instanceof TemplateInputError) ElMessage.error(t(problemKey(error)))
+    if (!(error instanceof HttpError)) ElMessage.error(t(editorIssue(error)))
   }
   async function openForm(mode: DialogMode, id = '', resumeDraftEditor = false) {
     if (mode !== 'create' && !canQuery.value) return
@@ -945,7 +946,7 @@
       if (!drafts.live()) return
       editorMountKey.value = `saved:${templateId}`
       editingTemplate.value = detail
-      transitionDirection.value = 'slide-left'
+      transitionDirection.value = 'left'
       activeTab.value = 'editor'
       persistEditorSession(templateId)
       if (syncQuery) syncEditorQuery(templateId)
@@ -1000,7 +1001,7 @@
     editorDraftId.value = mode === 'copy' ? id : categoryKey()
     editorMountKey.value = `${mode}:${editorDraftId.value}`
     editingTemplate.value = target
-    transitionDirection.value = 'slide-left'
+    transitionDirection.value = 'left'
     activeTab.value = 'editor'
   }
   const handleSubmit = () => submitForm(false)
@@ -1072,7 +1073,7 @@
   async function onEditorBack() {
     if (!(await confirmExitEditor())) return
     mailEditorRef.value?.clearEditorState()
-    transitionDirection.value = 'slide-right'
+    transitionDirection.value = 'right'
     activeTab.value = 'list'
     editingTemplate.value = null
     clearEditorQuery()
@@ -1313,30 +1314,30 @@
   }
 
   /* 列表 ↔ 编辑器过渡动画 */
-  .slide-left-enter-active,
-  .slide-left-leave-active,
-  .slide-right-enter-active,
-  .slide-right-leave-active {
+  .mail-editor-slide-left-enter-active,
+  .mail-editor-slide-left-leave-active,
+  .mail-editor-slide-right-enter-active,
+  .mail-editor-slide-right-leave-active {
     transition: all 0.22s cubic-bezier(0.25, 0.1, 0.25, 1);
     will-change: transform, opacity;
   }
 
-  .slide-left-enter-from {
+  .mail-editor-slide-left-enter-from {
     opacity: 0;
     transform: translate3d(24px, 0, 0);
   }
 
-  .slide-left-leave-to {
+  .mail-editor-slide-left-leave-to {
     opacity: 0;
     transform: translate3d(-24px, 0, 0);
   }
 
-  .slide-right-enter-from {
+  .mail-editor-slide-right-enter-from {
     opacity: 0;
     transform: translate3d(-24px, 0, 0);
   }
 
-  .slide-right-leave-to {
+  .mail-editor-slide-right-leave-to {
     opacity: 0;
     transform: translate3d(24px, 0, 0);
   }

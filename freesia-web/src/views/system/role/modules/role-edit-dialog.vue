@@ -234,7 +234,7 @@
         grantMenuIds: [...form.grantMenuIds]
       })
     } catch (error) {
-      logger.debug('[role-dialog] validation failed:', error)
+      logger.debug('roleValidation', error instanceof Error ? error.name : undefined)
     }
   }
 </script>

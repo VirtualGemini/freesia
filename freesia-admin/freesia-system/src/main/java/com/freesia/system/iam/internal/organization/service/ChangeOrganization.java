@@ -43,9 +43,9 @@ public class ChangeOrganization {
                         """).param("id", id).param("parent", parent).query(Boolean.class).single();
                 if (cycle) throw new ApiException(IamErrorCode.ORGANIZATION_CYCLE);
                 if(!previous.equals(parent))authorization.organization(actor,"system:organization:update",parent);
-                return writes.changeDetails(id,new OrganizationInput(parent,input.code(),input.name(),input.remark(),input.sort()))==1;
+                return ManagementActions.uniqueField(IamErrorCode.ORGANIZATION_CODE_TAKEN, () -> writes.changeDetails(id,new OrganizationInput(parent,input.code(),input.name(),input.remark(),input.sort())))==1;
             }
-            return writes.changeDetails(id, input) == 1;
+            return ManagementActions.uniqueField(IamErrorCode.ORGANIZATION_CODE_TAKEN, () -> writes.changeDetails(id, input)) == 1;
         });
     }
 

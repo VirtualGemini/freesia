@@ -65,10 +65,9 @@ public class SaveRole {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
             var rights = authorization.rights(actor);
-            if (!roles.grantAllowed(rights,input.menuIds(),input.grantMenuIds(),input.dataScope(),
-                    input.customOrganizationIds(),null,false)) {
-                throw new ApiException(IamErrorCode.GRANT_EXCEEDED);
-            }
+            var denied = roles.deniedGrant(rights, input.menuIds(), input.grantMenuIds(), input.dataScope(),
+                    input.customOrganizationIds(), null, false);
+            if (denied.isPresent()) throw roles.scopeDenied(permission, denied.get(), IamErrorCode.GRANT_EXCEEDED);
             authorization.scope(input.dataScope(), input.customOrganizationIds(), rights.organizationId());
             if (Set.of("ORG","SUB_ORG","ORG_AND_SUB").contains(input.dataScope()) && id != null
                     && jdbc.sql("""
@@ -81,9 +80,9 @@ public class SaveRole {
             if (roleId == null) {
                 var row = new RoleRow(); row.setRoleCode(input.roleCode()); row.setRoleName(input.roleName().trim());
                 row.setDescription(input.description() == null ? "" : input.description()); row.setEnabled(input.enabled());
-                row.setDataScope(input.dataScope()); writes.insertSelective(row); roleId = row.getId();
+                row.setDataScope(input.dataScope()); ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.insertSelective(row)); roleId = row.getId();
             } else {
-                writes.changeDetails(roleId, input); writes.clearUse(roleId); writes.clearGrant(roleId); writes.clearOrganizations(roleId);
+                ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.changeDetails(id, input)); writes.clearUse(roleId); writes.clearGrant(roleId); writes.clearOrganizations(roleId);
             }
             for (UUID menu : new HashSet<>(input.menuIds())) writes.addUse(roleId, menu);
             for (UUID menu : new HashSet<>(input.grantMenuIds())) writes.addGrant(roleId, menu);

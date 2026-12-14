@@ -40,14 +40,15 @@ public class AccountManagementQueries {
         params.put("size",limit); params.put("offset",(page-1)*limit);
         var rows=jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
-                p.nickname,p.email,p.phone,o.name organization_name,
+                p.nickname,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 EXISTS(SELECT 1 FROM freesia.sys_bootstrap b WHERE b.account_id=a.id) OR
                 EXISTS(SELECT 1 FROM freesia.sys_account_role ar JOIN freesia.sys_role r ON r.id=ar.role_id
                        WHERE ar.account_id=a.id AND r.role_code='R_SUPER') protected_account
                 """+condition+" ORDER BY a.created_at DESC,a.id DESC LIMIT :size OFFSET :offset")
                 .params(params).query((rs,row) -> {
                     return new ManagedAccount(rs.getObject("id",UUID.class),rs.getString("username"),rs.getString("remark"),
-                            rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),rs.getString("email"),null,
+                            rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),rs.getString("email"),rs.getString("nickname"),
+                            AccountQueries.avatar(rs.getObject("id", UUID.class), rs.getObject("avatar_file_id", UUID.class)),
                             rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",null,rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),rs.getBoolean("protected_account"));
                 }).list();
         return new PageResult<>(rows,page,limit,total);
@@ -60,7 +61,7 @@ public class AccountManagementQueries {
                 """).param("id",id).query((rs,n)->new AccountDetailCard.AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
         return jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
-                p.nickname,p.email,p.phone,o.name organization_name,
+                p.nickname,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 sec.security_email,sec.email_verified_at,sec.email_login_verified_at,
                 COALESCE(sec.email_mfa,false) email_mfa,sec.binding_id
                 FROM freesia.sys_account a
@@ -69,7 +70,8 @@ public class AccountManagementQueries {
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id WHERE a.id=:id AND NOT a.deleted
                 """).param("id",id).query((rs,n)->{
                     var snapshot=new AccountDetailCard.Snapshot(id,rs.getString("username"),rs.getString("nickname"),rs.getString("remark"),
-                            rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),null,rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",null,
+                            rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),
+                            AccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",null,
                             rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),roles,
                             roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),false);
                     var profile=new AccountDetailCard.Profile(rs.getString("nickname"),rs.getString("email"),rs.getString("phone"),List.of());

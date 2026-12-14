@@ -5,10 +5,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -42,6 +45,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -340,7 +344,9 @@ class PersonalSecurityMailHttpTest {
         } finally { SSLContext.setDefault(old); }
     }
 
-    @Test void acceptedCodeWithUnconfirmedRecordHasADistinctOutcomeAndKeepsItsInterval() throws Exception {
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void acceptedCodeWithUnconfirmedRecordSucceedsAndKeepsItsInterval(CapturedOutput output) throws Exception {
         data(call("POST", "/api/account", owner,
                 Map.of("username", "mail-record-uncertain", "password", "password", "roleIds", List.of())));
         String actor = login("mail-record-uncertain", "password"), proof = identity(actor, "password");
@@ -360,10 +366,20 @@ class PersonalSecurityMailHttpTest {
                         paused = true;
                         release.countDown(); // SMTP can return 250; the real database cannot acknowledge its record.
                         var response = sending.get(25, java.util.concurrent.TimeUnit.SECONDS);
-                        assertThat(response.statusCode()).isEqualTo(503);
-                        var error = json.readTree(response.body());
-                        assertThat(error.path("code").asInt()).isEqualTo(10112);
-                        assertThat(error.path("msg").asString()).contains("SMTP accepted", "record", "Do not resend");
+                        var result = data(response);
+                        var envelope = json.readTree(response.body());
+                        assertThat(envelope.path("code").asInt()).isEqualTo(200);
+                        assertThat(envelope.path("msg").asString()).isEqualTo("OK");
+                        assertThat(result.path("result").asString()).isEqualTo("SMTP_ACCEPTED");
+                        assertThat(result.path("recordConfirmed").isBoolean()).isTrue();
+                        assertThat(result.path("recordConfirmed").asBoolean()).isFalse();
+                        assertThat(result.path("attemptCount").asInt()).isOne();
+                        String prefix = Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals("zh")
+                                ? "邮件发送：" : "Mail delivery: ";
+                        String warning = prefix + "messageId=" + result.path("id").asString()
+                                + " acceptance=ACCEPTED result=SMTP_ACCEPTED recordConfirmed=false auditConfirmed=null";
+                        assertThat(output.getAll().lines().filter(line -> line.contains(warning)).toList())
+                                .singleElement().asString().contains("WARN").doesNotContain("record-uncertain@example.test");
                         peer.await();
                         assertThat(peer.submissions).isOne();
                     } finally {

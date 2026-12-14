@@ -69,10 +69,10 @@ export class StorageKeyManager {
       const existingData = localStorage.getItem(fromKey)
       if (existingData) {
         localStorage.setItem(toKey, existingData)
-        logger.info(`[Storage] 已迁移数据: ${fromKey} → ${toKey}`)
+        logger.info('migrate', fromKey, '→', toKey)
       }
     } catch (error) {
-      logger.warn(`[Storage] 数据迁移失败: ${fromKey}`, error)
+      logger.warn('migrateFailed', fromKey, error)
     }
   }
 

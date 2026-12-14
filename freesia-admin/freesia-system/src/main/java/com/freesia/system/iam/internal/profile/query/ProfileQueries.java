@@ -24,6 +24,12 @@ public class ProfileQueries {
         this.security = security;
     }
 
+    public boolean hasAvatar(UUID account, UUID file) {
+        return jdbc.sql("""
+                SELECT EXISTS(SELECT 1 FROM freesia.sys_profile WHERE account_id=:account AND avatar_file_id=:file)
+                """).param("account", account).param("file", file).query(Boolean.class).single();
+    }
+
     public PersonalProfile detail(UUID accountId) {
         var info = accounts.current(accountId);
         var state = security.state(accountId);

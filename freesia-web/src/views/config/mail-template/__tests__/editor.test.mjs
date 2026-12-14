@@ -25,7 +25,7 @@ for (const k of [
 ])
   Object.defineProperty(globalThis, k, { configurable: true, value: k === 'window' ? win : win[k] })
 const { computed, createApp, h, nextTick, onBeforeUnmount, reactive, ref } = require('vue')
-const { parse, compileScript } = require('@vue/compiler-sfc')
+const { parse, compileScript, compileStyle } = require('@vue/compiler-sfc')
 const ts = require('typescript')
 const { tabDrafts } = require('../drafts.ts')
 const stubs = {}
@@ -43,6 +43,7 @@ const identity = reactive({ account: 'test', session: 'tab', pending: false })
 const owner = () => ({ ...identity })
 const mockApi = {}
 const external = {
+  '@/utils/sys/logger': { logger: { error() {} } },
   'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
   'element-plus': {
     ...require('element-plus'),
@@ -187,6 +188,46 @@ const click = (root, key) => {
   el.click()
 }
 
+test('the template editor styles leave the route transition unchanged', async () => {
+  mockApi.fetchMailTemplateMetadata = async () => metadata
+  const url = new URL('../MailTemplatePage.vue', import.meta.url)
+  const { descriptor } = parse(readFileSync(url, 'utf8'), { filename: url.pathname })
+  const scope = 'data-v-test-mail-template'
+  const globalStyle = document.createElement('style')
+  const transitions = new URL(
+    '../../../../assets/styles/core/router-transition.scss',
+    import.meta.url
+  )
+  globalStyle.textContent = require('sass').compile(transitions.pathname).css
+  const style = document.createElement('style')
+  const compiled = compileStyle({
+    filename: url.pathname,
+    source: descriptor.styles[0].content,
+    scoped: true,
+    id: scope,
+    preprocessLang: 'scss'
+  })
+  assert.deepEqual(compiled.errors, [])
+  style.textContent = compiled.code
+  const page = mount(RoutePage, {
+    [scope]: '',
+    class: 'slide-left-enter-active slide-left-enter-from'
+  })
+  try {
+    await flush()
+    document.head.append(globalStyle)
+    const view = page.root.querySelector('.mail-template-page')
+    const original = win.getComputedStyle(view).transform
+    assert.ok(original)
+    document.head.append(style)
+    assert.equal(win.getComputedStyle(view).transform, original)
+  } finally {
+    globalStyle.remove()
+    style.remove()
+    page.close()
+  }
+})
+
 test('create-only opens from the matching built-in with no list or direct-id request', async () => {
   const calls = []
   mockApi.fetchMailTemplateMetadata = async () => metadata
@@ -241,7 +282,7 @@ test('an owner or session boundary clears the mounted page editor and rejects la
         win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
       )
       page.root
-        .querySelector('.slide-left-leave-active')
+        .querySelector('.mail-editor-slide-left-leave-active')
         ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
       await flush()
       assert.match(page.root.textContent, /Private old-account draft/)
@@ -306,7 +347,7 @@ test('the cached route remounts a clean page for a returning authorized owner wi
       win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
     )
     page.root
-      .querySelector('.slide-left-leave-active')
+      .querySelector('.mail-editor-slide-left-leave-active')
       ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
     await flush()
     assert.match(page.root.textContent, /Private owner-only content/)
@@ -367,7 +408,7 @@ test('an unsuccessful pending logout keeps the same editor and dirty input witho
       win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
     )
     page.root
-      .querySelector('.slide-left-leave-active')
+      .querySelector('.mail-editor-slide-left-leave-active')
       ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
     await flush()
     const editor = page.root.querySelector('.mail-editor')
@@ -437,11 +478,17 @@ test('copy: invalid source and a failed create retain input across remount; conf
     await flush()
   }
   try {
+    const before = messages.length
     await edit('<form>not a template</form>')
     click(editor.root, '.save')
     await flush()
     assert.equal(calls.length, 0)
     assert.equal(source().value, '<form>not a template</form>')
+    assert.equal(messages.length, before)
+    assert.equal(
+      editor.root.querySelector('[role=alert]')?.textContent.trim(),
+      'pages.config.mailTemplate.validation.markup'
+    )
     const html =
       '<main style="width:73%"><img src="/original-img" width="71" height="28"><p>Body</p></main>'
     await edit(html)
@@ -849,5 +896,39 @@ test('list property edits preserve visible numbering and styles through the save
     assert.match(editor.root.textContent, /validation\.layout/)
   } finally {
     editor.close()
+  }
+})
+
+test('a draft storage failure does not report on every keystroke or turn a saved template into a failure', () => {
+  const storage = win.Storage.prototype
+  const write = storage.setItem
+  let drafts
+  const page = mount(
+    {
+      setup() {
+        drafts = external['./use-tab-drafts'].useTabDrafts()
+        return () => h('div')
+      }
+    },
+    {}
+  )
+  const before = messages.length
+  try {
+    const fail = () => {
+      throw new Error('internal storage error')
+    }
+    storage.setItem = fail
+    for (let i = 0; i < 4; i++) drafts.write('editor', 'one', { subject: 'sample' })
+    assert.deepEqual(messages.slice(before), ['pages.config.mailTemplate.validation.draft'])
+    storage.setItem = write
+    drafts.write('editor', 'one', { subject: 'saved' })
+    assert.equal(drafts.read('editor', 'one').subject, 'saved')
+    storage.setItem = fail
+    drafts.write('editor', 'one', { subject: 'second failure' })
+    assert.equal(messages.length, before + 2)
+    assert.equal(drafts.read('editor', 'one').subject, 'saved')
+  } finally {
+    storage.setItem = write
+    page.close()
   }
 })

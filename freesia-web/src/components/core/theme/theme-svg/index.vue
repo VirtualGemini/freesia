@@ -68,13 +68,15 @@
     try {
       const response = await fetch(props.src)
       if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
+        logger.error('svg', response.status)
+        svgContent.value = ''
+        return
       }
 
       const content = await response.text()
       svgContent.value = applyThemeToSvg(content)
     } catch (error) {
-      logger.error('Failed to load SVG:', error)
+      logger.error('svg', error)
       svgContent.value = ''
     }
   }

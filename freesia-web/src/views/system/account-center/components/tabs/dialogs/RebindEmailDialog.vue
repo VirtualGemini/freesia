@@ -14,6 +14,8 @@
 
   import { useAccountStore } from '@/store/modules/user'
   import { useSecurityDialog } from './useSecurityDialog'
+  import { logger } from '@/utils/sys/logger'
+  import { changeFeedback, sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
 
   type StepKey = 'verify_identity' | 'bind_new_email'
@@ -89,21 +91,24 @@
     currentEmailCode: [
       {
         required: true,
-        message: t('pages.system.accountCenter.security.email.dialog.currentEmailCodeRequired'),
+        pattern: sixDigits,
+        message: t('security.codeFormat'),
         trigger: 'blur'
       }
     ],
     totpCode: [
       {
         required: true,
-        message: t('pages.system.accountCenter.security.email.dialog.totpCodeRequired'),
+        pattern: sixDigits,
+        message: t('security.totpFormat'),
         trigger: 'blur'
       }
     ],
     currentPassword: [
       {
         required: true,
-        message: t('pages.system.accountCenter.security.email.dialog.currentPasswordRequired'),
+        whitespace: true,
+        message: t('security.passwordRequired'),
         trigger: 'blur'
       }
     ]
@@ -125,7 +130,8 @@
     newEmailCode: [
       {
         required: true,
-        message: t('pages.system.accountCenter.security.email.dialog.codeRequired'),
+        pattern: sixDigits,
+        message: t('security.codeFormat'),
         trigger: 'blur'
       }
     ]
@@ -191,7 +197,7 @@
   const handleProofExpired = (error: unknown) => {
     if (!(error instanceof HttpError)) return false
     if (error.code !== 10101) return false
-    ElMessage.warning(t('pages.system.accountCenter.security.email.dialog.proofExpired'))
+    // The API already explained why verification must be repeated.
     step.value = 'verify_identity'
     proofTicket.value = ''
     proofExpiresInSeconds.value = 0
@@ -283,14 +289,16 @@
         proofTicket: proofTicket.value
       })
       if (!lifetime.current(owner)) return
-      ElMessage.success(
+      const feedback = changeFeedback(
+        'email',
+        result.notification,
         props.currentEmail?.trim()
-          ? t('pages.system.accountCenter.security.email.dialog.success')
-          : t('pages.system.accountCenter.security.email.dialog.bindSuccess')
+          ? 'pages.system.accountCenter.security.email.dialog.success'
+          : 'pages.system.accountCenter.security.email.dialog.bindSuccess'
       )
+      if (feedback.type === 'warning') logger.error('noticeFailed', feedback.reason)
+      ElMessage[feedback.type](t(feedback.key))
       const email = bindForm.newEmail.trim()
-      if (!['NOT_REQUIRED', 'SMTP_ACCEPTED'].includes(result.notification))
-        ElMessage.warning(t('security.noticeFailed'))
       proofTicket.value = ''
       emit('update:visible', false)
       if (result.requiresLogin) await account.logOut({ remote: false })
@@ -355,7 +363,7 @@
             :placeholder="
               t('pages.system.accountCenter.security.email.dialog.currentEmailCodePlaceholder')
             "
-            maxlength="6"
+            inputmode="numeric"
           />
           <ElButton
             :disabled="proofCooldown > 0 || sendingProofCode"
@@ -379,7 +387,7 @@
         <ElInput
           v-model="identityForm.totpCode"
           :placeholder="t('pages.system.accountCenter.security.email.dialog.totpCodePlaceholder')"
-          maxlength="6"
+          inputmode="numeric"
         />
       </ElFormItem>
 
@@ -418,7 +426,7 @@
           <ElInput
             v-model="bindForm.newEmailCode"
             :placeholder="t('pages.system.accountCenter.security.email.dialog.codePlaceholder')"
-            maxlength="6"
+            inputmode="numeric"
           />
           <ElButton
             :disabled="bindCooldown > 0 || sendingBindCode"

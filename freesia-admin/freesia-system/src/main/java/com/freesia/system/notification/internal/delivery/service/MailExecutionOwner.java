@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.delivery.service;
 
+import com.freesia.framework.web.RuntimeLogMessages;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -34,7 +35,7 @@ final class MailExecutionOwner {
     private final Volume volume;
     private final String id;
 
-    MailExecutionOwner(@Value("${freesia.mail.owner-directory:}") String configured) {
+    MailExecutionOwner(@Value("${freesia.mail.owner-directory:}") String configured, RuntimeLogMessages logs) {
         Volume candidate = null;
         String incarnation = UUID.randomUUID().toString(); // no OS proof for this identity
         if (configured != null && !configured.isBlank()) {
@@ -44,7 +45,8 @@ final class MailExecutionOwner {
                 incarnation = hold(candidate);
             } catch (IOException | RuntimeException unavailable) {
                 candidate = null;
-                LoggerFactory.getLogger(MailExecutionOwner.class).warn("Mail owner exit evidence unavailable; unresolved owners remain fenced");
+                LoggerFactory.getLogger(MailExecutionOwner.class).warn(
+                        logs.resolve("notification.message.log.owner-unavailable"));
             }
         }
         volume = candidate; id = incarnation;

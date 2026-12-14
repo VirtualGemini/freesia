@@ -25,7 +25,14 @@ Offline HTML parsing:
 org.jsoup:jsoup:1.24.1. MIT License; copyright Jonathan Hedley.
 License: META-INF/licenses/jsoup-LICENSE
 
-Selected IAM personal-profile and security capabilities adapted from velox-web-pro.
+Remote file storage clients (original notices retained inside the dependency JARs):
+commons-net:commons-net:3.13.0 and software.amazon.awssdk:s3:2.60.4
+Apache License 2.0. See META-INF/LICENSE.txt and META-INF/NOTICE.txt in each JAR.
+com.github.mwiede:jsch:2.28.0
+Revised BSD (JSch and JZlib) and ISC (jBCrypt). See META-INF/LICENSE.txt,
+META-INF/LICENSE.JZlib.txt and META-INF/LICENSE.jBCrypt.txt in the JSch JAR.
+
+Selected IAM personal-profile, security and file storage capabilities adapted from velox-web-pro.
 Source revision: 9dd4f30af568c3307621c0fe0f63fe2b355308d4.
 MIT License. Copyright VirtualGemini, as retained in the original license.
 License: META-INF/licenses/velox-web-pro-LICENSE.txt

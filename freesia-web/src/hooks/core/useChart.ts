@@ -406,7 +406,7 @@ export function useChart(options: UseChartOptions = {}) {
                   pendingOptions = null
                   cleanupIntersectionObserver()
                 } catch (error) {
-                  logger.error('图表初始化失败:', error)
+                  logger.error('chartInit', error)
                 }
               }
             })
@@ -527,7 +527,7 @@ export function useChart(options: UseChartOptions = {}) {
         createIntersectionObserver()
       }
     } catch (error) {
-      logger.error('图表初始化失败:', error)
+      logger.error('chartInit', error)
     }
   }
 
@@ -543,7 +543,7 @@ export function useChart(options: UseChartOptions = {}) {
       }
       chart.setOption(options)
     } catch (error) {
-      logger.error('图表更新失败:', error)
+      logger.error('chartUpdate', error)
     }
   }
 
@@ -553,7 +553,7 @@ export function useChart(options: UseChartOptions = {}) {
       try {
         chart.resize()
       } catch (error) {
-        logger.error('图表resize失败:', error)
+        logger.error('chartResize', error)
       }
     }
   }
@@ -566,7 +566,7 @@ export function useChart(options: UseChartOptions = {}) {
       try {
         chart.dispose()
       } catch (error) {
-        logger.error('图表销毁失败:', error)
+        logger.error('chartDispose', error)
       } finally {
         chart = null
       }

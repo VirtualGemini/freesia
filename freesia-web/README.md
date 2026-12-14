@@ -45,6 +45,15 @@ Build output is written to `dist/`. Use `pnpm serve` to preview it locally.
 
 ### Navigation refresh regression
 
+Switch between Storage Configuration, Mail Accounts, Mail Templates and Mail Records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+
+To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.
+
+```sh
+pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/views/config/mail-template/__tests__/editor.test.mjs
+```
+
 Check a production build in one browser session, using dedicated menus and retaining the test data:
 
 1. Open a cached iframe menu, return through the app's Menu Management tab, change its link from A to B and reopen it. Verify the iframe loads B.
@@ -54,6 +63,15 @@ Check a production build in one browser session, using dedicated menus and retai
 5. Hide an enabled menu without removing its use permission. Its navigation entry disappears, but its existing tab and direct route remain usable.
 
 Use app navigation throughout steps 1–5: a full reload destroys the old cache and can conceal refresh defects. A final reload may separately verify saved settings, not replace these checks.
+
+### Upload and avatar regression
+
+With S3 direct upload enabled, retry an unconfirmed registration. The same file should require just one PUT. Selecting another file should replace the selection and start a new upload when submitted. An ordinary upload without a file ID or an avatar save without a valid path must leave the dialog open. The avatar editor should keep the crop for a manual retry.
+
+```sh
+pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
+  src/views/system/account-center/components/__tests__/avatar.test.mjs
+```
 
 ### Role deletion regression
 

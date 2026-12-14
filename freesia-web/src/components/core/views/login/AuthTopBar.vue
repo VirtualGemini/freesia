@@ -82,6 +82,7 @@
   import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
+  import { applyThemeColor } from '@/hooks/core/useTheme'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { themeAnimation } from '@/utils/ui/animation'
   import { languageOptions } from '@/locales'
@@ -107,8 +108,7 @@
 
   const changeThemeColor = (color: string) => {
     if (systemThemeColor.value === color) return
-    settingStore.setElementTheme(color)
-    settingStore.reload()
+    if (applyThemeColor(color, 'selection')) settingStore.reload()
   }
 </script>
 

@@ -13,7 +13,7 @@
     @keydown.enter.prevent="handleClick"
     @keydown.space.prevent="handleClick"
   >
-    <FreesiaSvgIcon :icon="iconContent" />
+    <slot><FreesiaSvgIcon :icon="iconContent" /></slot>
   </div>
 </template>
 

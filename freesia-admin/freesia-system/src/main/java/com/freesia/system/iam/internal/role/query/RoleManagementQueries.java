@@ -1,12 +1,15 @@
 package com.freesia.system.iam.internal.role.query;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.authorization.dto.EffectiveRights;
 import com.freesia.system.iam.internal.role.dto.RoleDetail;
 import com.freesia.system.iam.internal.role.dto.PermissionOption;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -16,7 +19,10 @@ import java.util.*;
 public class RoleManagementQueries {
     private final JdbcClient jdbc;
     private final AuthorizationQueries authorization;
-    public RoleManagementQueries(JdbcClient jdbc, AuthorizationQueries authorization) { this.jdbc = jdbc; this.authorization = authorization; }
+    private final RuntimeLogMessages logs;
+    public RoleManagementQueries(JdbcClient jdbc, AuthorizationQueries authorization, RuntimeLogMessages logs) {
+        this.jdbc = jdbc; this.authorization = authorization; this.logs = logs;
+    }
 
     public RoleDetail raw(UUID id) {
         return jdbc.sql("SELECT * FROM freesia.sys_role WHERE id=:id AND NOT deleted").param("id", id)
@@ -34,29 +40,35 @@ public class RoleManagementQueries {
         return jdbc.sql("SELECT menu_id FROM freesia.sys_role_grant_permission WHERE role_id=:id ORDER BY menu_id")
                 .param("id", id).query(UUID.class).list();
     }
-    public boolean operable(EffectiveRights actor, RoleDetail role) {
-        return role.type() != 0 && grantAllowed(actor,role.menuIds(),role.grantMenuIds(),role.dataScope(),
-                role.customOrganizationIds(),null,false);
+    private boolean operable(EffectiveRights actor, RoleDetail role) {
+        return role.type() != 0 && deniedGrant(actor, role.menuIds(), role.grantMenuIds(), role.dataScope(),
+                role.customOrganizationIds(), null, false).isEmpty();
     }
-    public boolean grantAllowed(EffectiveRights actor,List<UUID> menus,List<UUID> grants,String scope,
-                                List<UUID> organizations,UUID recipientOrganization,boolean assigning) {
-        var required=new HashSet<>(menus);required.addAll(grants);
-        if(!actor.grantMenuIds().containsAll(required))return false;
+    // The same checks filter options and guard writes. Only a rejected operation is logged.
+    public Optional<UUID> deniedGrant(EffectiveRights actor, List<UUID> menus, List<UUID> grants, String scope,
+                                      List<UUID> organizations, UUID recipientOrganization, boolean assigning) {
+        var required = new HashSet<>(menus);
+        required.addAll(grants);
+        for (UUID menu : required) if (!actor.grantMenuIds().contains(menu)) return Optional.of(menu);
         // A template has no holder yet. Actual relative range is checked on assignment.
-        if(!assigning&&Set.of("ORG","SUB_ORG","ORG_AND_SUB").contains(scope))return true;
-        var desired=authorization.scope(scope,organizations,assigning?recipientOrganization:actor.organizationId());
-        return required.stream().allMatch(menu->actor.grantRanges().get(menu).contains(desired,
-                assigning?recipientOrganization:actor.organizationId()));
+        if (!assigning && Set.of("ORG", "SUB_ORG", "ORG_AND_SUB").contains(scope)) return Optional.empty();
+        UUID organization = assigning ? recipientOrganization : actor.organizationId();
+        var desired = authorization.scope(scope, organizations, organization);
+        return required.stream().filter(menu -> !actor.grantRanges().get(menu).contains(desired, organization)).findFirst();
     }
-    public boolean canAssign(EffectiveRights actor,RoleDetail role,UUID recipient,UUID organization) {
-        if(!grantAllowed(actor,role.menuIds(),role.grantMenuIds(),role.dataScope(),
-                role.customOrganizationIds(),organization,true))return false;
-        if(!"SELF".equals(role.dataScope())||actor.accountId().equals(recipient))return true;
-        var required=new HashSet<>(role.menuIds());required.addAll(role.grantMenuIds());
-        return required.stream().allMatch(menu->{
-            var allowed=actor.grantRanges().get(menu);
-            return allowed.all()||organization!=null&&allowed.organizationIds().contains(organization);
-        });
+    public Optional<UUID> deniedAssignment(EffectiveRights actor, RoleDetail role, UUID recipient, UUID organization) {
+        var denied = deniedGrant(actor, role.menuIds(), role.grantMenuIds(), role.dataScope(),
+                role.customOrganizationIds(), organization, true);
+        if (denied.isPresent() || !"SELF".equals(role.dataScope()) || actor.accountId().equals(recipient)) return denied;
+        return java.util.stream.Stream.concat(role.menuIds().stream(), role.grantMenuIds().stream()).filter(menu -> {
+            var allowed = actor.grantRanges().get(menu);
+            return !allowed.all() && (organization == null || !allowed.organizationIds().contains(organization));
+        }).findFirst();
+    }
+    public ApiException scopeDenied(String action, UUID menu, IamErrorCode code) {
+        LoggerFactory.getLogger(RoleManagementQueries.class).warn(
+                logs.resolve("iam.message.log.role-scope", action, menu, MDC.get("traceId")));
+        return new ApiException(code);
     }
     public RoleDetail detail(UUID actor, UUID id) {
         RoleDetail role = raw(id);

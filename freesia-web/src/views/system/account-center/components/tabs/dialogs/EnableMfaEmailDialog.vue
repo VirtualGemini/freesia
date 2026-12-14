@@ -4,6 +4,7 @@
   import { useI18n } from 'vue-i18n'
   import { fetchSendMfaEmailCode, fetchUpdateMfaEmail } from '@/api/security'
   import { useAccountStore } from '@/store/modules/user'
+  import { sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
   import { useSecurityDialog } from './useSecurityDialog'
   const props = defineProps<{ visible: boolean; enable: boolean; totpEnabled?: boolean }>()
@@ -22,9 +23,11 @@
     }
   })
   const needsFactor = computed(() => !props.enable || props.totpEnabled)
+  const attempted = ref(false)
   const lifetime = useSecurityDialog(
     () => props.visible,
     () => {
+      attempted.value = false
       form.currentPassword = ''
       form.code = ''
       form.factor = props.totpEnabled ? 'totp' : 'email'
@@ -53,10 +56,8 @@
   }
   const submit = async () => {
     if (submitting.value) return
-    if (!form.currentPassword.trim() || (needsFactor.value && !/^\d{6}$/.test(form.code))) {
-      ElMessage.warning(t('security.required'))
-      return
-    }
+    attempted.value = true
+    if (!form.currentPassword.trim() || (needsFactor.value && !sixDigits.test(form.code))) return
     const owner = lifetime.capture()
     submitting.value = true
     try {
@@ -88,9 +89,11 @@
     :close-on-press-escape="!submitting"
   >
     <p class="text-sm text-g-700 mb-4">{{ t('security.relogin') }}</p>
-    <p v-if="enable" class="text-sm text-g-600 mb-4">{{ t('security.emailReady') }}</p>
     <ElForm label-position="top">
-      <ElFormItem :label="t('security.password')">
+      <ElFormItem
+        :label="t('security.password')"
+        :error="attempted && !form.currentPassword.trim() ? t('security.passwordRequired') : ''"
+      >
         <ElInput
           v-model="form.currentPassword"
           type="password"
@@ -106,10 +109,15 @@
       </ElFormItem>
       <ElFormItem
         v-if="needsFactor"
+        :error="
+          attempted && !sixDigits.test(form.code)
+            ? t(enable || form.factor === 'totp' ? 'security.totpFormat' : 'security.codeFormat')
+            : ''
+        "
         :label="t(enable || form.factor === 'totp' ? 'security.totp' : 'security.email')"
       >
         <div class="flex gap-2 w-full">
-          <ElInput v-model="form.code" maxlength="6" autocomplete="one-time-code" />
+          <ElInput v-model="form.code" inputmode="numeric" autocomplete="one-time-code" />
           <ElButton
             v-if="!enable && form.factor === 'email'"
             :disabled="sending || cooldown > 0"

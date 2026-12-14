@@ -3,7 +3,9 @@ package com.freesia.admin;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.FreesiaSystemConfiguration;
+import com.freesia.system.file.api.ReconcileFileOperationsCommand;
 import com.freesia.system.iam.api.BootstrapAdministratorCommand;
 import com.freesia.system.iam.api.RotateTotpKeysCommand;
 import org.springframework.boot.SpringApplication;
@@ -23,6 +25,10 @@ public class FreesiaAdminApplication {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(FreesiaAdminApplication.class);
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("reconcile-file-operations")) {
+            ReconcileFileOperationsCommand.run(FreesiaAdminApplication.class, args);
+            return;
+        }
         if (args.length > 0 && args[0].equals("rotate-totp-keys")) {
             RotateTotpKeysCommand.run(FreesiaAdminApplication.class, args);
             return;
@@ -43,21 +49,7 @@ public class FreesiaAdminApplication {
         String port = context.getEnvironment().getProperty("server.port", "");
         String profile = context.getEnvironment().getProperty("spring.profiles.active", "");
         String finishedAt = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
-        String banner = """
-
-                ------------------------------------------------------------------------
-                START SUCCESS
-                ------------------------------------------------------------------------
-                Application : {}
-                Port        : {}
-                Profile     : {}
-                GitHub      : https://github.com/VirtualGemini/freesia
-                ------------------------------------------------------------------------
-                Total time  : {} ms
-                Finished at : {}
-                ------------------------------------------------------------------------
-                """;
-
-        log.info(banner, name, port, profile, cost, finishedAt);
+        var logs = context.getBean(RuntimeLogMessages.class);
+        log.info(logs.resolve("app.message.log.startup", name, port, profile, Long.toString(cost), finishedAt));
     }
 }

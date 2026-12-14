@@ -135,6 +135,35 @@ class AccountLifecycleTest {
     }
 
     @Test
+    void profileEditsAndFailedPreviewsLeaveExistingLoginsIntact() throws Exception {
+        String name = "lifecycle-profile";
+        String id = account(name, null, List.of());
+        var first = login(name, "test-only");
+        var second = login(name, "test-only");
+        String path = "/api/account/" + id;
+        String saved = json.writeValueAsString(Map.of("username", name, "nickname", "Saved"));
+        String draft = json.writeValueAsString(Map.of("username", name, "nickname", "Draft"));
+        assertThat(data(call("PUT", path, owner, saved)).asBoolean()).isTrue();
+        assertThat(data(call("GET", "/api/account/detail", access(first), null)).path("nickname").asString())
+                .isEqualTo("Saved");
+        AuditFault.failedTarget = id;
+        try {
+            assertThat(call("PUT", path, owner, draft).statusCode()).isEqualTo(503);
+        } finally {
+            AuditFault.failedTarget = null;
+        }
+        String targets = "?ids=" + id + "&ids=" + java.util.UUID.randomUUID();
+        for (String preview : List.of("deletion-preview" + targets, "lifecycle-preview" + targets + "&action=disable")) {
+            assertThat(call("GET", "/api/account/" + preview, owner, null).statusCode()).isIn(403, 404);
+        }
+        for (var login : List.of(first, second)) {
+            assertThat(data(call("GET", "/api/account/detail", access(login), null)).path("nickname").asString())
+                    .isEqualTo("Saved");
+            assertThat(refresh(login).statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
     void disablingRevokesAllDevicesAndReenablingNeverResurrectsOldAccessOrRefresh() throws Exception {
         String target = account("lifecycle-multidevice", null, List.of());
         var first = login("lifecycle-multidevice", "test-only");

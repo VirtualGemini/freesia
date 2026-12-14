@@ -1,6 +1,7 @@
 <template>
   <div class="freesia-full-height">
     <FreesiaSearchBar
+      v-if="canQuery"
       v-show="showSearchBar"
       v-model="searchForm"
       :items="searchItems"
@@ -11,21 +12,23 @@
     <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
       <FreesiaTableHeader
         v-model:columns="columnChecks"
-        v-model:showSearchBar="showSearchBar"
+        :show-search-bar="canQuery ? showSearchBar : undefined"
+        @update:show-search-bar="showSearchBar = $event"
         :loading="loading"
-        @refresh="refreshData"
+        @refresh="canQuery && refreshData()"
       >
         <template #left>
           <ElSpace wrap>
             <ElButton
-              v-if="canAccess('system:file-config:create')"
+              v-if="canCreate"
+              :disabled="!supportedStorageTypes.length"
               @click="openCreateDialog"
               v-ripple
             >
               {{ t('pages.config.fileConfig.actions.addConfig') }}
             </ElButton>
             <ElButton
-              v-if="canAccess('system:file-config:delete')"
+              v-if="canQuery && canAccess('system:file-config:delete')"
               class="freesia-batch-delete"
               type="danger"
               plain
@@ -40,6 +43,8 @@
       </FreesiaTableHeader>
 
       <FreesiaTable
+        v-if="canQuery"
+        row-key="id"
         ref="freesiaTableRef"
         :loading="loading"
         :data="data"
@@ -56,17 +61,23 @@
       :title="
         dialogMode === 'create'
           ? t('pages.config.fileConfig.form.titles.create')
-          : t('pages.config.fileConfig.form.titles.edit')
+          : dialogMode === 'view'
+            ? t('pages.config.fileConfig.details')
+            : t('pages.config.fileConfig.form.titles.edit')
       "
       :width="dialogWidth"
       align-center
       class="file-config-dialog"
+      :close-on-click-modal="!submitLoading"
+      :close-on-press-escape="!submitLoading"
+      :show-close="!submitLoading"
       @close="handleDialogClose"
       @closed="handleDialogClosed"
     >
       <ElForm
         ref="formRef"
         :model="formModel"
+        :disabled="dialogMode === 'view' || submitLoading"
         :rules="formRules"
         :label-width="formLabelWidth"
         label-position="right"
@@ -92,16 +103,21 @@
               </template>
               <ElSelect
                 v-model="formModel.storage"
+                :disabled="dialogMode === 'edit'"
                 :placeholder="t('pages.config.fileConfig.form.placeholders.storage')"
                 @change="handleStorageChange"
               >
                 <ElOption
                   v-for="option in allStorageOptions"
+                  :disabled="!isSupportedStorage(option.value)"
                   :key="option.value"
                   :label="option.label"
                   :value="option.value"
                 />
               </ElSelect>
+              <p v-if="formModel.storage === STORAGE_TYPES.DB" class="mt-1 text-sm text-g-600">
+                {{ t('pages.config.fileConfig.messages.databaseContent') }}
+              </p>
             </ElFormItem>
           </ElCol>
         </ElRow>
@@ -117,26 +133,19 @@
           />
         </ElFormItem>
 
-        <template v-if="formModel.storage === STORAGE_TYPES.DB">
-          <ElRow :gutter="16">
-            <ElCol :span="24">
-              <ElFormItem>
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.domain')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.dbDomain')"
-                  />
-                </template>
-                <ElInput
-                  v-model="formModel.domain"
-                  :placeholder="t('pages.config.fileConfig.form.placeholders.dbDomain')"
-                />
-              </ElFormItem>
-            </ElCol>
-          </ElRow>
-        </template>
+        <ElAlert
+          v-if="
+            dialogMode === 'edit' &&
+            [STORAGE_TYPES.FTP, STORAGE_TYPES.SFTP, STORAGE_TYPES.S3].some(
+              (type) => type === formModel.storage
+            )
+          "
+          type="info"
+          :closable="false"
+          :title="t('pages.config.fileConfig.messages.keepCredentials')"
+        />
 
-        <template v-else-if="formModel.storage === STORAGE_TYPES.LOCAL">
+        <template v-if="formModel.storage === STORAGE_TYPES.LOCAL">
           <ElRow :gutter="16">
             <ElCol :span="24">
               <ElFormItem prop="basePath">
@@ -149,20 +158,6 @@
                 <ElInput
                   v-model="formModel.basePath"
                   :placeholder="t('pages.config.fileConfig.form.placeholders.localBasePath')"
-                />
-              </ElFormItem>
-            </ElCol>
-            <ElCol :span="24">
-              <ElFormItem>
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.domain')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.localDomain')"
-                  />
-                </template>
-                <ElInput
-                  v-model="formModel.domain"
-                  :placeholder="t('pages.config.fileConfig.form.placeholders.localDomain')"
                 />
               </ElFormItem>
             </ElCol>
@@ -196,7 +191,7 @@
                 <ElInputNumber v-model="formModel.port" class="w-full" :min="1" :max="65535" />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="username">
                 <template #label>
                   <LabelTooltip
@@ -206,11 +201,12 @@
                 </template>
                 <ElInput
                   v-model="formModel.username"
+                  autocomplete="off"
                   :placeholder="t('pages.config.fileConfig.form.placeholders.username')"
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="password">
                 <template #label>
                   <LabelTooltip
@@ -264,20 +260,6 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
-              <ElFormItem prop="domain">
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.domain')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.remoteDomain')"
-                  />
-                </template>
-                <ElInput
-                  v-model="formModel.domain"
-                  :placeholder="t('pages.config.fileConfig.form.placeholders.optionalDomain')"
-                />
-              </ElFormItem>
-            </ElCol>
           </ElRow>
         </template>
 
@@ -309,6 +291,22 @@
               </ElFormItem>
             </ElCol>
             <ElCol :span="24">
+              <ElFormItem prop="hostKey">
+                <template #label>
+                  <LabelTooltip
+                    :label="t('pages.config.fileConfig.form.fields.hostKey')"
+                    :tooltip="t('pages.config.fileConfig.form.tooltips.hostKey')"
+                  />
+                </template>
+                <ElInput
+                  v-model="formModel.hostKey"
+                  type="textarea"
+                  :rows="2"
+                  :placeholder="t('pages.config.fileConfig.form.placeholders.hostKey')"
+                />
+              </ElFormItem>
+            </ElCol>
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="username">
                 <template #label>
                   <LabelTooltip
@@ -318,11 +316,12 @@
                 </template>
                 <ElInput
                   v-model="formModel.username"
+                  autocomplete="off"
                   :placeholder="t('pages.config.fileConfig.form.placeholders.username')"
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="password">
                 <template #label>
                   <LabelTooltip
@@ -350,20 +349,6 @@
                 <ElInput
                   v-model="formModel.basePath"
                   :placeholder="t('pages.config.fileConfig.form.placeholders.remoteBasePath')"
-                />
-              </ElFormItem>
-            </ElCol>
-            <ElCol :span="24">
-              <ElFormItem prop="domain">
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.domain')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.remoteDomain')"
-                  />
-                </template>
-                <ElInput
-                  v-model="formModel.domain"
-                  :placeholder="t('pages.config.fileConfig.form.placeholders.optionalDomain')"
                 />
               </ElFormItem>
             </ElCol>
@@ -400,7 +385,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="accessKey">
                 <template #label>
                   <LabelTooltip
@@ -417,7 +402,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem prop="accessSecret">
                 <template #label>
                   <LabelTooltip
@@ -448,7 +433,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="24">
+            <ElCol v-if="dialogMode !== 'view'" :span="24">
               <ElFormItem>
                 <template #label>
                   <LabelTooltip
@@ -458,25 +443,18 @@
                 </template>
                 <ElInput
                   v-model="formModel.sessionToken"
+                  :disabled="formModel.clearSessionToken"
                   type="password"
                   show-password
                   autocomplete="new-password"
                   :placeholder="t('pages.config.fileConfig.form.placeholders.sessionToken')"
                 />
-              </ElFormItem>
-            </ElCol>
-            <ElCol :span="24">
-              <ElFormItem>
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.domain')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.s3Domain')"
-                  />
-                </template>
-                <ElInput
-                  v-model="formModel.domain"
-                  :placeholder="t('pages.config.fileConfig.form.placeholders.s3Domain')"
-                />
+                <ElCheckbox
+                  v-if="dialogMode === 'edit'"
+                  v-model="formModel.clearSessionToken"
+                  @change="formModel.sessionToken = ''"
+                  >{{ t('pages.config.fileConfig.form.fields.clearSessionToken') }}</ElCheckbox
+                >
               </ElFormItem>
             </ElCol>
             <ElCol :span="24">
@@ -504,41 +482,21 @@
                 <ElSwitch v-model="formModel.enablePathStyleAccess" />
               </ElFormItem>
             </ElCol>
-            <ElCol :span="formHalfSpan">
-              <ElFormItem>
-                <template #label>
-                  <LabelTooltip
-                    :label="t('pages.config.fileConfig.form.fields.enablePublicAccess')"
-                    :tooltip="t('pages.config.fileConfig.form.tooltips.enablePublicAccess')"
-                  />
-                </template>
-                <ElSwitch v-model="formModel.enablePublicAccess" />
-              </ElFormItem>
-            </ElCol>
           </ElRow>
-        </template>
-
-        <template v-else>
-          <ElFormItem prop="configJson">
-            <template #label>
-              <LabelTooltip
-                :label="t('pages.config.fileConfig.form.fields.configJson')"
-                :tooltip="t('pages.config.fileConfig.form.tooltips.configJson')"
-              />
-            </template>
-            <ElInput
-              v-model="formModel.configJson"
-              type="textarea"
-              :rows="10"
-              :placeholder="t('pages.config.fileConfig.form.placeholders.configJson')"
-            />
-          </ElFormItem>
         </template>
       </ElForm>
 
       <template #footer>
-        <ElButton @click="handleDialogClose">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" @click="handleSubmit">
+        <ElButton :disabled="submitLoading" @click="handleDialogClose">{{
+          t('common.cancel')
+        }}</ElButton>
+        <ElButton
+          v-if="dialogMode !== 'view'"
+          type="primary"
+          :disabled="submitLoading"
+          :aria-busy="submitLoading"
+          @click="handleSubmit"
+        >
           {{ t('table.form.submit') }}
         </ElButton>
       </template>
@@ -561,11 +519,13 @@
     type FormRules
   } from 'element-plus'
   import { ElIcon, ElTooltip } from 'element-plus'
-  import { useRoute } from 'vue-router'
+  import { logger } from '@/utils/sys/logger'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
   import { useTable } from '@/hooks/core/useTable'
+  import { formatDisplayTime, pickerInstant } from '@/utils/time'
   import { useAuth } from '@/hooks/core/useAuth'
+  import { browserSessionId } from '@/utils/http/browser-session'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import {
     type FileConfig,
@@ -593,15 +553,15 @@
   } as const
 
   type StorageType = (typeof STORAGE_TYPES)[keyof typeof STORAGE_TYPES]
-  type DialogMode = 'create' | 'edit'
+  type DialogMode = 'create' | 'edit' | 'view'
 
   interface FileConfigFormModel {
     name: string
     storage: StorageType
     remark: string
     basePath: string
-    domain: string
     host: string
+    hostKey: string
     port: number
     username: string
     password: string
@@ -611,10 +571,9 @@
     accessKey: string
     accessSecret: string
     sessionToken: string
+    clearSessionToken: boolean
     region: string
     enablePathStyleAccess: boolean
-    enablePublicAccess: boolean
-    configJson: string
   }
 
   type FileConfigSearchForm = {
@@ -626,15 +585,16 @@
   }
 
   const { hasAuth } = useAuth()
-  const route = useRoute()
   const { t } = useI18n()
   const { width } = useWindowSize()
 
   const isMobile = computed(() => width.value <= 640)
-  const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '920px'))
+  const dialogWidth = computed(() =>
+    isMobile.value ? 'calc(100vw - 24px)' : 'min(920px, calc(100vw - 24px))'
+  )
   const formHalfSpan = computed(() => (isMobile.value ? 24 : 12))
   const formLabelWidth = computed(() => (isMobile.value ? '140px' : 'auto'))
-  const supportedStorageTypes = ref<StorageType[]>([STORAGE_TYPES.DB, STORAGE_TYPES.LOCAL])
+  const supportedStorageTypes = ref<StorageType[]>([])
 
   const allStorageOptions = computed(() => [
     { label: t('pages.config.fileConfig.storage.db'), value: STORAGE_TYPES.DB },
@@ -704,7 +664,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.config.fileConfig.search.placeholders.startTime',
         endPlaceholder: 'pages.config.fileConfig.search.placeholders.endTime',
         rangeSeparator: 'pages.config.fileConfig.search.rangeSeparator'
@@ -717,7 +677,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.config.fileConfig.search.placeholders.startTime',
         endPlaceholder: 'pages.config.fileConfig.search.placeholders.endTime',
         rangeSeparator: 'pages.config.fileConfig.search.rangeSeparator'
@@ -734,24 +694,24 @@
   const formRef = ref<FormInstance>()
   const formModel = reactive(createDefaultForm())
 
-  const routeAuthMarks = computed(() => {
-    const authList = Array.isArray(route.meta.authList) ? route.meta.authList : []
-    return authList
-      .map((item) =>
-        item && typeof item === 'object'
-          ? String((item as Record<string, unknown>).authMark || '')
-          : ''
-      )
-      .filter(Boolean)
+  const canAccess = hasAuth
+  const canQuery = computed(() => hasAuth('system:file-config:query'))
+  const active = ref(false)
+  const owner = computed(() => (active.value ? browserSessionId.value : ''))
+  let viewVersion = 0
+  let dialogVersion = 0
+  onMounted(() => {
+    active.value = true
   })
-
-  const hasFileConfigAuthBinding = computed(() =>
-    routeAuthMarks.value.some((auth) => auth.startsWith('system:file-config:'))
-  )
-
-  const canAccess = (auth: string) => {
-    return hasFileConfigAuthBinding.value ? hasAuth(auth) : true
-  }
+  onActivated(() => {
+    active.value = true
+  })
+  onDeactivated(() => {
+    active.value = false
+  })
+  onBeforeUnmount(() => {
+    active.value = false
+  })
 
   const LabelTooltip = defineComponent({
     props: {
@@ -783,41 +743,6 @@
     }
   })
 
-  function isValidHttpUrl(value: string) {
-    try {
-      const url = new URL(value)
-      return url.protocol === 'http:' || url.protocol === 'https:'
-    } catch {
-      return false
-    }
-  }
-
-  function validateDomain(_rule: unknown, value: string, callback: (error?: Error) => void) {
-    const domain = value?.trim?.() || ''
-    if (formModel.storage === STORAGE_TYPES.FTP || formModel.storage === STORAGE_TYPES.SFTP) {
-      if (!domain) {
-        callback()
-        return
-      }
-      callback(
-        isValidHttpUrl(domain)
-          ? undefined
-          : new Error(t('pages.config.fileConfig.messages.invalidDomain'))
-      )
-      return
-    }
-
-    if (!domain) {
-      callback(new Error(t('pages.config.fileConfig.messages.enterDomain')))
-      return
-    }
-    callback(
-      isValidHttpUrl(domain)
-        ? undefined
-        : new Error(t('pages.config.fileConfig.messages.invalidDomain'))
-    )
-  }
-
   const formRules = reactive<FormRules<FileConfigFormModel>>({
     name: [
       { required: true, message: t('pages.config.fileConfig.messages.enterName'), trigger: 'blur' }
@@ -836,26 +761,11 @@
         trigger: 'blur'
       }
     ],
-    domain: [{ validator: validateDomain, trigger: 'blur' }],
     host: [
       { required: true, message: t('pages.config.fileConfig.messages.enterHost'), trigger: 'blur' }
     ],
     port: [
       { required: true, message: t('pages.config.fileConfig.messages.enterPort'), trigger: 'blur' }
-    ],
-    username: [
-      {
-        required: true,
-        message: t('pages.config.fileConfig.messages.enterUsername'),
-        trigger: 'blur'
-      }
-    ],
-    password: [
-      {
-        required: true,
-        message: t('pages.config.fileConfig.messages.enterPassword'),
-        trigger: 'blur'
-      }
     ],
     endpoint: [
       {
@@ -868,20 +778,6 @@
       {
         required: true,
         message: t('pages.config.fileConfig.messages.enterBucket'),
-        trigger: 'blur'
-      }
-    ],
-    accessKey: [
-      {
-        required: true,
-        message: t('pages.config.fileConfig.messages.enterAccessKey'),
-        trigger: 'blur'
-      }
-    ],
-    accessSecret: [
-      {
-        required: true,
-        message: t('pages.config.fileConfig.messages.enterAccessSecret'),
         trigger: 'blur'
       }
     ]
@@ -898,9 +794,14 @@
     resetSearchParams,
     handleSizeChange,
     handleCurrentChange,
-    refreshData
+    refreshData,
+    refreshRemove,
+    refreshCreate,
+    cancelRequest,
+    clearData
   } = useTable({
     core: {
+      immediate: false,
       apiFn: fetchFileConfigList,
       apiParams: {
         page: 1,
@@ -915,7 +816,9 @@
         {
           type: 'index',
           label: t('table.column.index'),
-          minWidth: 96
+          get minWidth() {
+            return isMobile.value ? 68 : 96
+          }
         },
         {
           prop: 'name',
@@ -946,7 +849,7 @@
           formatter: (row: FileConfig) =>
             h(ElSwitch, {
               modelValue: row.enabled === 1,
-              disabled: !canAccess('system:file-config:update'),
+              disabled: !canAccess('system:file-config:enable'),
               'onUpdate:modelValue': (val: string | number | boolean) =>
                 handleEnabledChange(row, !!val)
             })
@@ -962,19 +865,23 @@
           prop: 'createTime',
           label: 'pages.config.fileConfig.columns.createTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: FileConfig) => formatDisplayTime(row.createTime)
         },
         {
           prop: 'updateTime',
           label: 'pages.config.fileConfig.columns.updateTime',
           minWidth: 210,
-          sortable: true
+          sortable: true,
+          formatter: (row: FileConfig) => formatDisplayTime(row.updateTime)
         },
         {
           prop: 'operation',
           label: 'pages.config.fileConfig.columns.operation',
-          width: 168,
-          fixed: 'right',
+          width: 194,
+          get fixed() {
+            return isMobile.value ? false : ('right' as const)
+          },
           align: 'left',
           formatter: (row: FileConfig) => renderOperationButtons(row)
         }
@@ -989,12 +896,12 @@
       remark: '',
       basePath:
         storage === STORAGE_TYPES.LOCAL
-          ? '/tmp/uploads'
+          ? 'uploads'
           : storage === STORAGE_TYPES.FTP || storage === STORAGE_TYPES.SFTP
             ? '/uploads'
             : '',
-      domain: '',
       host: '',
+      hostKey: '',
       port: storage === STORAGE_TYPES.SFTP ? 22 : 21,
       username: '',
       password: '',
@@ -1004,29 +911,34 @@
       accessKey: '',
       accessSecret: '',
       sessionToken: '',
+      clearSessionToken: false,
       region: '',
-      enablePathStyleAccess: false,
-      enablePublicAccess: true,
-      configJson: '{\n  "domain": "http://127.0.0.1:8080"\n}'
+      enablePathStyleAccess: false
     }
   }
 
-  function isSupportedStorage(storage?: number | null) {
+  function isSupportedStorage(storage: number): storage is StorageType {
     return supportedStorageTypes.value.includes(storage as StorageType)
   }
 
   async function loadSupportedStorageTypes() {
+    const version = viewVersion
     const supported = await fetchSupportedFileStorages()
+    if (version !== viewVersion) return
     supportedStorageTypes.value = supported.filter((item): item is StorageType =>
       Object.values(STORAGE_TYPES).includes(item as StorageType)
     )
   }
 
+  const unknownStorages = new Set<number>()
   function getStorageLabel(storage: number) {
-    return (
-      allStorageOptions.value.find((item) => item.value === storage)?.label ||
-      `${t('common.status.unknown')}(${storage})`
-    )
+    const label = allStorageOptions.value.find((item) => item.value === storage)?.label
+    if (label) return label
+    if (!unknownStorages.has(storage)) {
+      unknownStorages.add(storage)
+      logger.error('storageUnsupported', storage)
+    }
+    return t('pages.config.fileConfig.messages.unavailableDetail')
   }
 
   function getStorageTagType(storage: number) {
@@ -1049,7 +961,12 @@
   function renderOperationButtons(row: FileConfig) {
     const moreItems: ReturnType<typeof h>[] = []
 
-    if (canAccess('system:file-config:update') && !row.master && isSupportedStorage(row.storage)) {
+    if (
+      canAccess('system:file-config:master') &&
+      row.enabled === 1 &&
+      !row.master &&
+      isSupportedStorage(row.storage)
+    ) {
       moreItems.push(
         h(ElDropdownItem, { onClick: () => handleSetMaster(row) }, () =>
           t('pages.config.fileConfig.actions.setMaster')
@@ -1057,7 +974,7 @@
       )
     }
 
-    if (canAccess('system:file-config:query') && isSupportedStorage(row.storage)) {
+    if (canAccess('system:file-config:test') && isSupportedStorage(row.storage)) {
       moreItems.push(
         h(ElDropdownItem, { onClick: () => handleTestConfig(row) }, () =>
           t('pages.config.fileConfig.actions.test')
@@ -1069,8 +986,13 @@
       'div',
       { class: 'file-config-operation-buttons flex items-center' },
       [
+        h(FreesiaButtonTable, {
+          type: 'view',
+          label: t('pages.config.fileConfig.details'),
+          onClick: () => openDetail(row, 'view')
+        }),
         canAccess('system:file-config:update')
-          ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openEditDialog(row) })
+          ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openDetail(row, 'edit') })
           : null,
         canAccess('system:file-config:delete')
           ? h(FreesiaButtonTable, { type: 'delete', onClick: () => handleDelete(row) })
@@ -1111,82 +1033,62 @@
       remark: config.remark || ''
     })
 
-    const rawConfig = config.config || {}
-    const normalizedConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig) : rawConfig
-    if (config.storage === STORAGE_TYPES.DB) {
-      formModel.domain = String(normalizedConfig.domain || '')
-      return
+    // Only non-secret fields from the detail response may enter the form. The write-only
+    // inputs were cleared above; never copy a credential or an entire legacy JSON value.
+    const settings = config.config
+    formModel.basePath = settings.basePath || ''
+    if (config.storage === STORAGE_TYPES.FTP || config.storage === STORAGE_TYPES.SFTP) {
+      formModel.host = settings.host || ''
+      formModel.hostKey = settings.hostKey || ''
+      formModel.port = settings.port ?? (config.storage === STORAGE_TYPES.FTP ? 21 : 22)
+      formModel.ftpMode = settings.mode || 'Passive'
+    } else if (config.storage === STORAGE_TYPES.S3) {
+      formModel.endpoint = settings.endpoint || ''
+      formModel.bucket = settings.bucket || ''
+      formModel.region = settings.region || ''
+      formModel.enablePathStyleAccess = settings.enablePathStyleAccess === true
     }
-
-    if (config.storage === STORAGE_TYPES.LOCAL) {
-      formModel.basePath = String(normalizedConfig.basePath || '')
-      formModel.domain = String(normalizedConfig.domain || '')
-      return
-    }
-
-    if (config.storage === STORAGE_TYPES.FTP) {
-      formModel.host = String(normalizedConfig.host || '')
-      formModel.port = Number(normalizedConfig.port || 21)
-      formModel.username = String(normalizedConfig.username || '')
-      formModel.password = String(normalizedConfig.password || '')
-      formModel.ftpMode = String(normalizedConfig.mode || 'Passive')
-      formModel.basePath = String(normalizedConfig.basePath || '')
-      formModel.domain = String(normalizedConfig.domain || '')
-      return
-    }
-
-    if (config.storage === STORAGE_TYPES.SFTP) {
-      formModel.host = String(normalizedConfig.host || '')
-      formModel.port = Number(normalizedConfig.port || 22)
-      formModel.username = String(normalizedConfig.username || '')
-      formModel.password = String(normalizedConfig.password || '')
-      formModel.basePath = String(normalizedConfig.basePath || '')
-      formModel.domain = String(normalizedConfig.domain || '')
-      return
-    }
-
-    if (config.storage === STORAGE_TYPES.S3) {
-      formModel.endpoint = String(normalizedConfig.endpoint || '')
-      formModel.bucket = String(normalizedConfig.bucket || '')
-      formModel.accessKey = String(normalizedConfig.accessKey || '')
-      formModel.accessSecret = String(normalizedConfig.accessSecret || '')
-      formModel.basePath = String(normalizedConfig.basePath || '')
-      formModel.sessionToken = String(normalizedConfig.sessionToken || '')
-      formModel.domain = String(normalizedConfig.domain || '')
-      formModel.region = String(normalizedConfig.region || '')
-      formModel.enablePathStyleAccess = Boolean(normalizedConfig.enablePathStyleAccess)
-      formModel.enablePublicAccess = normalizedConfig.enablePublicAccess !== false
-      return
-    }
-
-    formModel.configJson = JSON.stringify(normalizedConfig, null, 2)
   }
 
   function openCreateDialog() {
+    dialogVersion++
     dialogMode.value = 'create'
     currentEditId.value = ''
-    fillForm({ storage: STORAGE_TYPES.LOCAL } as FileConfig)
+    fillForm()
     dialogVisible.value = true
   }
 
-  async function openEditDialog(row: FileConfig) {
+  async function openDetail(row: FileConfig, mode: 'view' | 'edit') {
     const configId = resolveConfigId(row)
     if (!configId) return
 
+    const version = ++dialogVersion
     const detail = await fetchFileConfigGet(configId)
-    dialogMode.value = 'edit'
+    if (version !== dialogVersion) return
+    if (detail.id !== configId || detail.storage !== row.storage) {
+      ElMessage.error(t('pages.config.fileConfig.messages.changed'))
+      return
+    }
+    if (!isSupportedStorage(detail.storage)) {
+      logger.error('storageUnsupported', detail.storage)
+      ElMessage.error(t('pages.config.fileConfig.messages.unavailableDetail'))
+      return
+    }
+    dialogMode.value = mode
     currentEditId.value = configId
     fillForm(detail)
     dialogVisible.value = true
   }
 
   function handleDialogClose() {
+    dialogVersion++
     dialogVisible.value = false
     submitLoading.value = false
   }
 
   // 关闭动画结束后再重置表单，避免关闭过程中清空内容导致闪烁（取消已输入内容的新增表单同理）。
   function handleDialogClosed() {
+    if (dialogVisible.value) return
     formRef.value?.resetFields()
     fillForm()
   }
@@ -1202,6 +1104,10 @@
   }
 
   function validateStorageConfig() {
+    if (!isSupportedStorage(formModel.storage)) {
+      ElMessage.error(t('pages.config.fileConfig.messages.unavailableDetail'))
+      return false
+    }
     if (formModel.storage === STORAGE_TYPES.DB) {
       return true
     }
@@ -1223,16 +1129,17 @@
         ElMessage.error(t('pages.config.fileConfig.messages.enterValidPort'))
         return false
       }
-      if (!formModel.username.trim() || !formModel.password.trim()) {
+      if (formModel.storage === STORAGE_TYPES.SFTP && !formModel.hostKey.trim()) {
+        ElMessage.error(t('pages.config.fileConfig.messages.enterHostKey'))
+        return false
+      }
+      const replacing = dialogMode.value === 'create' || formModel.username || formModel.password
+      if (replacing && (!formModel.username.trim() || !formModel.password)) {
         ElMessage.error(t('pages.config.fileConfig.messages.completeUsernameAndPassword'))
         return false
       }
       if (!formModel.basePath.trim()) {
         ElMessage.error(t('pages.config.fileConfig.messages.enterBasePath'))
-        return false
-      }
-      if (formModel.domain.trim() && !isValidHttpUrl(formModel.domain.trim())) {
-        ElMessage.error(t('pages.config.fileConfig.messages.invalidDomain'))
         return false
       }
       if (formModel.storage === STORAGE_TYPES.FTP && !formModel.ftpMode.trim()) {
@@ -1247,92 +1154,66 @@
         ElMessage.error(t('pages.config.fileConfig.messages.completeEndpointAndBucket'))
         return false
       }
-      if (!formModel.accessKey.trim() || !formModel.accessSecret.trim()) {
+      const replacing =
+        dialogMode.value === 'create' || formModel.accessKey || formModel.accessSecret
+      if (replacing && (!formModel.accessKey.trim() || !formModel.accessSecret)) {
         ElMessage.error(t('pages.config.fileConfig.messages.completeAccessKeyAndSecret'))
         return false
       }
       return true
     }
 
-    try {
-      JSON.parse(formModel.configJson)
-      return true
-    } catch {
-      ElMessage.error(t('pages.config.fileConfig.messages.invalidConfigJson'))
-      return false
-    }
+    return false
   }
 
   function buildPayload(): FileConfigSaveCommand {
     const payload: FileConfigSaveCommand = {
       name: formModel.name.trim(),
       storage: formModel.storage,
-      remark: formModel.remark.trim() || undefined,
+      remark: formModel.remark.trim(),
       config: '{}'
     }
 
     if (formModel.storage === STORAGE_TYPES.DB) {
-      payload.config = JSON.stringify({
-        domain: formModel.domain.trim() || undefined
-      })
       return payload
     }
 
     if (formModel.storage === STORAGE_TYPES.LOCAL) {
       payload.config = JSON.stringify({
-        basePath: formModel.basePath.trim(),
-        domain: formModel.domain.trim() || undefined
+        basePath: formModel.basePath.trim()
       })
       return payload
     }
 
-    if (formModel.storage === STORAGE_TYPES.FTP) {
+    if (formModel.storage === STORAGE_TYPES.FTP || formModel.storage === STORAGE_TYPES.SFTP) {
       payload.config = JSON.stringify({
         host: formModel.host.trim(),
+        hostKey: formModel.storage === STORAGE_TYPES.SFTP ? formModel.hostKey.trim() : undefined,
         port: formModel.port,
-        username: formModel.username.trim(),
-        password: formModel.password.trim(),
-        mode: formModel.ftpMode,
-        basePath: formModel.basePath.trim(),
-        domain: formModel.domain.trim() || undefined
+        username: formModel.username.trim() || undefined,
+        password: formModel.password || undefined,
+        mode: formModel.storage === STORAGE_TYPES.FTP ? formModel.ftpMode : undefined,
+        basePath: formModel.basePath.trim()
       })
-      return payload
-    }
-
-    if (formModel.storage === STORAGE_TYPES.SFTP) {
-      payload.config = JSON.stringify({
-        host: formModel.host.trim(),
-        port: formModel.port,
-        username: formModel.username.trim(),
-        password: formModel.password.trim(),
-        basePath: formModel.basePath.trim(),
-        domain: formModel.domain.trim() || undefined
-      })
-      return payload
-    }
-
-    if (formModel.storage === STORAGE_TYPES.S3) {
+    } else if (formModel.storage === STORAGE_TYPES.S3) {
       payload.config = JSON.stringify({
         endpoint: formModel.endpoint.trim(),
         bucket: formModel.bucket.trim(),
-        accessKey: formModel.accessKey.trim(),
-        accessSecret: formModel.accessSecret.trim(),
-        basePath: formModel.basePath.trim() || undefined,
-        sessionToken: formModel.sessionToken.trim() || undefined,
-        domain: formModel.domain.trim() || undefined,
+        accessKey: formModel.accessKey.trim() || undefined,
+        accessSecret: formModel.accessSecret || undefined,
+        basePath: formModel.basePath.trim(),
+        sessionToken: formModel.sessionToken || undefined,
+        clearSessionToken: formModel.clearSessionToken || undefined,
         region: formModel.region.trim() || undefined,
-        enablePathStyleAccess: formModel.enablePathStyleAccess,
-        enablePublicAccess: formModel.enablePublicAccess
+        enablePathStyleAccess: formModel.enablePathStyleAccess
       })
-      return payload
     }
-
-    payload.config = formModel.configJson
     return payload
   }
 
   async function handleSubmit() {
-    if (!formRef.value) return
+    if (!formRef.value || submitLoading.value || dialogMode.value === 'view') return
+    const version = dialogVersion
 
     try {
       await formRef.value.validate()
@@ -1340,23 +1221,26 @@
       return
     }
 
-    if (!validateStorageConfig()) return
+    if (version !== dialogVersion || submitLoading.value || !validateStorageConfig()) return
 
     submitLoading.value = true
     try {
       const payload = buildPayload()
-      if (dialogMode.value === 'create') {
-        await fetchFileConfigCreate(payload)
-        ElMessage.success(t('pages.config.fileConfig.messages.createSuccess'))
-      } else {
-        payload.id = currentEditId.value
-        await fetchFileConfigUpdate(payload)
-        ElMessage.success(t('pages.config.fileConfig.messages.updateSuccess'))
-      }
+      const creating = dialogMode.value === 'create'
+      if (creating) await fetchFileConfigCreate(payload)
+      else await fetchFileConfigUpdate({ ...payload, id: currentEditId.value })
+      if (version !== dialogVersion) return
+      ElMessage.success(
+        creating
+          ? t('pages.config.fileConfig.messages.createSuccess')
+          : t('pages.config.fileConfig.messages.updateSuccess')
+      )
       handleDialogClose()
-      refreshData()
+      if (canQuery.value) await (creating ? refreshCreate() : refreshData())
+    } catch {
+      // Keep the current form and edits intact; the request wrapper displays the error.
     } finally {
-      submitLoading.value = false
+      if (version === dialogVersion) submitLoading.value = false
     }
   }
 
@@ -1365,10 +1249,10 @@
       name: params.name,
       storage: params.storage,
       enabled: params.enabled,
-      createTimeStart: params.createTimeRange?.[0],
-      createTimeEnd: params.createTimeRange?.[1],
-      updateTimeStart: params.updateTimeRange?.[0],
-      updateTimeEnd: params.updateTimeRange?.[1],
+      createTimeStart: pickerInstant(params.createTimeRange?.[0]),
+      createTimeEnd: pickerInstant(params.createTimeRange?.[1]),
+      updateTimeStart: pickerInstant(params.updateTimeRange?.[0]),
+      updateTimeEnd: pickerInstant(params.updateTimeRange?.[1]),
       page: 1
     })
     getData(undefined, { operationLogQuery: true })
@@ -1382,18 +1266,30 @@
       createTimeRange: undefined,
       updateTimeRange: undefined
     }
-    resetSearchParams()
-    getData()
+    void resetSearchParams()
   }
 
-  onMounted(async () => {
-    await loadSupportedStorageTypes()
-  })
+  const canCreate = computed(() => hasAuth('system:file-config:create'))
+  watch(
+    [owner, canQuery, canCreate],
+    () => {
+      viewVersion++
+      cancelRequest()
+      clearData()
+      selectedRows.value = []
+      handleDialogClose()
+      supportedStorageTypes.value = []
+      if (owner.value && canQuery.value) void refreshData()
+      if (owner.value && (canQuery.value || canCreate.value)) void loadSupportedStorageTypes()
+    },
+    { flush: 'sync' }
+  )
 
   async function handleEnabledChange(row: FileConfig, val: boolean) {
     const configId = resolveConfigId(row)
     if (!configId) return
 
+    const version = viewVersion
     if (!val && row.master) {
       await ElMessageBox.confirm(
         t('pages.config.fileConfig.messages.confirmDisableMaster'),
@@ -1406,8 +1302,11 @@
       )
     }
 
+    if (version !== viewVersion) return
     await fetchFileConfigUpdateEnabled(configId, val ? 1 : 0)
+    if (version !== viewVersion) return
     row.enabled = val ? 1 : 0
+    if (!val) row.master = false
     ElMessage.success(
       val
         ? t('pages.config.fileConfig.messages.enabledSuccess')
@@ -1419,29 +1318,22 @@
     const configId = resolveConfigId(row)
     if (!configId) return
 
-    if (row.enabled !== 1) {
-      await ElMessageBox.confirm(
-        t('pages.config.fileConfig.messages.confirmSetDisabledMaster'),
-        t('pages.config.fileConfig.messages.setMasterTitle'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      )
-    } else {
-      await ElMessageBox.confirm(
-        t('pages.config.fileConfig.messages.confirmSetMaster', { name: row.name }),
-        t('pages.config.fileConfig.messages.setMasterTitle'),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      )
-    }
+    if (row.enabled !== 1) return
 
+    const version = viewVersion
+    await ElMessageBox.confirm(
+      t('pages.config.fileConfig.messages.confirmSetMaster', { name: row.name }),
+      t('pages.config.fileConfig.messages.setMasterTitle'),
+      {
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+        type: 'warning'
+      }
+    )
+
+    if (version !== viewVersion) return
     await fetchFileConfigSetMaster(configId)
+    if (version !== viewVersion) return
     ElMessage.success(t('pages.config.fileConfig.messages.setMasterSuccess'))
     refreshData()
   }
@@ -1450,16 +1342,17 @@
     const configId = resolveConfigId(row)
     if (!configId) return
 
-    const url = await fetchFileConfigTest(configId)
-    await ElMessageBox.alert(url, t('pages.config.fileConfig.messages.testSuccess'), {
-      confirmButtonText: t('pages.config.fileConfig.messages.acknowledged')
-    })
+    const version = viewVersion
+    await fetchFileConfigTest(configId)
+    if (version !== viewVersion) return
+    ElMessage.success(t('pages.config.fileConfig.messages.testSuccess'))
   }
 
   async function handleDelete(row: FileConfig) {
     const configId = resolveConfigId(row)
     if (!configId) return
 
+    const version = viewVersion
     await ElMessageBox.confirm(
       t('pages.config.fileConfig.messages.confirmDelete', { name: row.name }),
       t('pages.config.fileConfig.messages.deleteTitle'),
@@ -1469,10 +1362,11 @@
         type: 'warning'
       }
     )
-
+    if (version !== viewVersion) return
     await fetchFileConfigDelete(configId)
+    if (version !== viewVersion) return
     ElMessage.success(t('pages.config.fileConfig.messages.deleteSuccess'))
-    refreshData()
+    void refreshRemove()
   }
 
   function handleSelectionChange(selection: FileConfig[]) {
@@ -1480,12 +1374,14 @@
   }
 
   async function handleBatchDelete() {
+    const version = viewVersion
+    const rows = [...selectedRows.value]
     if (selectedRows.value.length === 0) {
       ElMessage.warning(t('common.batchDeleteEmpty'))
       return
     }
     await ElMessageBox.confirm(
-      t('common.batchDeleteConfirm', { count: selectedRows.value.length }),
+      t('common.batchDeleteConfirm', { count: rows.length }),
       t('common.batchDeleteTitle'),
       {
         confirmButtonText: t('common.confirm'),
@@ -1493,11 +1389,13 @@
         type: 'warning'
       }
     )
-    await fetchFileConfigDeleteBatch(selectedRows.value.map((row) => row.id))
+    if (version !== viewVersion) return
+    await fetchFileConfigDeleteBatch(rows.map((row) => row.id))
+    if (version !== viewVersion) return
     ElMessage.success(t('common.batchDeleteSuccess'))
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
-    refreshData()
+    void refreshRemove()
   }
 </script>
 

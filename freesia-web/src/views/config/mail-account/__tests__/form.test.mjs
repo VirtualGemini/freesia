@@ -351,3 +351,29 @@ test('editing opens with the current detail when a real parent patches detail an
     root.remove()
   }
 })
+
+test('only changed login settings require a new password; restoring the settings retains the stored one', async () => {
+  const calls = []
+  api.fetchMailAccountUpdate = async (data) => calls.push(data)
+  const form = await mount()
+  try {
+    const field = (placeholder) => form.root.querySelector(`input[placeholder="${placeholder}"]`)
+    const host = field('mail.account.hostPlaceholder')
+    const password = form.root.querySelector('input[type=password]')
+    await input(host, 'other.example.invalid')
+    button(form.root, 'table.form.submit')
+    await flush()
+    await new Promise((resolve) => setTimeout(resolve, 120))
+    assert.match(form.root.textContent, /mail\.account\.loginChanged/)
+    assert.equal(calls.length, 0)
+    assert.equal(password.value, '')
+    await input(host, ' SMTP.EXAMPLE.INVALID ')
+    await input(field('mail.account.fromHint'), 'another@example.invalid')
+    button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(calls.length, 1)
+    assert.equal(Object.hasOwn(calls[0], 'password'), false)
+  } finally {
+    form.close()
+  }
+})

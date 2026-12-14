@@ -9,54 +9,75 @@
   },
   "mail": {
     "account": {
-      "fromHint": "实际发件邮箱，可与认证用户名不同",
+      "fromHint": "收件人看到的发件地址，可以和登录账号不同。",
       "hostHint": "已知服务商可预填；其他域名请手动填写服务器地址。",
       "hostPlaceholder": "请输入 SMTP 服务器地址",
       "portHint": "请输入 1 至 65535 的整数端口。",
       "tls": "连接即 TLS",
       "starttls": "强制 STARTTLS",
-      "tlsHint": "必须使用一种加密方式。切换此项将同步切换另一项，不会降级为明文。",
+      "tlsHint": "请按邮箱服务商的要求选择加密方式。",
       "replyTo": "回复地址",
       "priority": "优先级",
       "priorityHint": "请输入 0 至 9999 的整数。数字越小越优先；相同值按创建先后选择。",
       "failCount": "连续失败次数",
-      "nextRetry": "暂避截止时间",
-      "testOutcome": "{acceptance}；{result}。记录更新：{record}；试发结果审计：{audit}。",
-      "testUnconfirmed": "未取得可靠的试发结果，请核对发送记录。未自动重发。"
+      "nextRetry": "下次尝试时间",
+      "testSent": "测试邮件已发出，请查收。",
+      "testSentRecord": "测试邮件已发出，但发送记录可能还没更新。请查收，无需重发。",
+      "testNotSent": "测试邮件未发出，请稍后再试。",
+      "testRejected": "测试邮件未发出，请检查收件地址和发件设置。",
+      "testQueued": "测试邮件正在等待发送，请勿重复发送。",
+      "testPartial": "测试邮件只发给了部分收件人，请先核对收件情况。",
+      "testUnconfirmed": "暂时无法确定测试邮件是否已发出。请先查收，以免重复发送。",
+      "testRecord": "{message}发送记录可能还没更新。",
+      "testActivity": "{message}这次试发可能没有记入操作记录。",
+      "testHistory": "{message}发送记录和操作记录可能都没更新。",
+      "loginChanged": "登录设置已更改，请重新输入密码或授权码。"
     },
-    "health": { "NORMAL": "正常", "AVOIDED": "暂避中", "TRIAL": "恢复试用" },
-    "confirmed": "已确认",
-    "unconfirmed": "未确认",
-    "acceptance": { "ACCEPTED": "请求已受理", "NOT_ACCEPTED": "请求未受理" },
+    "health": {
+      "NORMAL": "正常",
+      "AVOIDED": "暂停发信",
+      "TRIAL": "正在尝试恢复发送"
+    },
+    "confirmed": "已更新",
+    "unconfirmed": "可能未更新",
+    "acceptance": {
+      "ACCEPTED": "已接受",
+      "NOT_ACCEPTED": "未接受"
+    },
     "result": {
-      "SMTP_ACCEPTED": "SMTP 已接收",
-      "NOT_ACCEPTED_TEMPORARY": "SMTP 明确未接收（临时）",
-      "NOT_ACCEPTED_PERMANENT": "SMTP 明确未接收（永久）",
-      "PARTIALLY_ACCEPTED": "SMTP 部分接收",
-      "ACCEPTANCE_UNKNOWN": "SMTP 接收结果不明",
-      "NOT_ATTEMPTED": "未尝试发送",
-      "EXECUTION_UNCONFIRMED": "执行状态未确认",
-      "INTERRUPTED": "执行已中断",
-      "QUEUED": "已排队，尚无发送结果"
+      "SMTP_ACCEPTED": "已发出",
+      "NOT_ACCEPTED_TEMPORARY": "暂时无法发出",
+      "NOT_ACCEPTED_PERMANENT": "未发出，需检查后再试",
+      "PARTIALLY_ACCEPTED": "仅发给部分收件人",
+      "ACCEPTANCE_UNKNOWN": "不确定是否已发出",
+      "NOT_ATTEMPTED": "未开始发送",
+      "EXECUTION_UNCONFIRMED": "暂时无法查看发送进度",
+      "INTERRUPTED": "发送中断",
+      "QUEUED": "等待发送"
     },
-    "role": { "TO": "收件", "CC": "抄送", "BCC": "密送" },
+    "role": {
+      "TO": "收件",
+      "CC": "抄送",
+      "BCC": "密送"
+    },
     "targetResult": {
-      "SMTP_ACCEPTED": "SMTP 已接收",
-      "NOT_ACCEPTED": "SMTP 明确未接收",
-      "RCPT_GRANTED": "收件地址获准（非正文接收）",
-      "RCPT_REJECTED": "收件地址被拒",
-      "NOT_ATTEMPTED": "未尝试",
-      "ACCEPTANCE_UNKNOWN": "接收结果不明"
+      "SMTP_ACCEPTED": "已发出",
+      "NOT_ACCEPTED": "未发出",
+      "RCPT_GRANTED": "地址已通过检查，尚不确定是否已发出",
+      "RCPT_REJECTED": "收件地址被拒绝",
+      "NOT_ATTEMPTED": "未开始发送",
+      "ACCEPTANCE_UNKNOWN": "不确定是否已发出"
     },
     "reason": {
-      "ACCEPTED": "SMTP 已接收",
-      "ACCOUNT_TEMPORARY": "发件账号临时故障",
-      "ACCOUNT_PERMANENT": "发件账号永久故障",
-      "ADDRESS_TEMPORARY": "收件地址临时拒绝",
-      "ADDRESS_PERMANENT": "收件地址永久拒绝",
-      "MESSAGE_REJECTED": "邮件被拒",
-      "TRANSPORT_UNKNOWN": "传输结果不明",
-      "RESOURCE_FAILURE": "资源不可用"
+      "ACCEPTED": "邮件已发出",
+      "ACCOUNT_TEMPORARY": "发件账号暂时无法使用",
+      "ACCOUNT_PERMANENT": "发件账号无法使用，请检查账号设置",
+      "ADDRESS_TEMPORARY": "收件地址暂时无法接收邮件",
+      "ADDRESS_PERMANENT": "收件地址无法接收邮件，请核对地址",
+      "MESSAGE_REJECTED": "邮件被拒收",
+      "TRANSPORT_UNKNOWN": "不确定邮件是否已发出",
+      "RESOURCE_FAILURE": "发信服务暂时不可用",
+      "NOT_STARTED": "未开始发送"
     },
     "purpose": {
       "LOGIN_CODE": "邮箱验证码登录",
@@ -73,7 +94,7 @@
       "ACCOUNT_TEST": "指定账号试发"
     },
     "record": {
-      "id": "逻辑邮件 ID",
+      "id": "邮件编号",
       "timeRange": "创建时间",
       "purpose": "用途",
       "language": "邮件语言",
@@ -81,17 +102,19 @@
       "startedAt": "尝试开始时间",
       "finishedAt": "结束时间",
       "account": "发件账号",
-      "accountId": "发件账号 ID",
-      "accountHint": "选择当前页账号或输入账号 UUID",
-      "acceptance": "请求受理",
-      "result": "执行结果",
-      "recordConfirmed": "记录更新",
+      "accountId": "发件账号编号",
+      "accountHint": "选择本页的发件账号，或输入账号编号。",
+      "acceptance": "发送请求",
+      "result": "发送结果",
+      "recordConfirmed": "发送记录",
       "attemptCount": "尝试次数",
-      "targets": "收件目标",
+      "targets": "收件人",
       "attempts": "发送尝试",
-      "reason": "结果类别",
+      "reason": "结果说明",
       "detail": "发送记录详情",
-      "noAttempts": "没有已记录的发送尝试"
+      "noAttempts": "暂无发送尝试记录",
+      "chinese": "简体中文",
+      "english": "英文"
     }
   }
 }

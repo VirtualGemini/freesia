@@ -3,12 +3,15 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
+  import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
+  import AvatarEditor from '../AvatarEditor.vue'
   import { savePersonalProfile } from '@/api/profile'
   import { captureSession, isSameSession } from '@/utils/http/browser-session'
   import { useAccountStore } from '@/store/modules/user'
 
   const props = defineProps<{ detail: Api.Profile.Detail }>()
-  const emit = defineEmits<{ (e: 'saved', patch: Api.Profile.Update): void }>()
+  const emit = defineEmits<{ saved: [patch: Api.Profile.Update]; avatar: [path: string] }>()
   const accountStore = useAccountStore()
   const { t } = useI18n({
     useScope: 'local',
@@ -33,7 +36,6 @@
   })
   const ruleFormRef = ref<FormInstance>()
   const submitting = ref(false)
-  const saveError = ref('')
   const form = reactive({
     realName: '',
     nickname: '',
@@ -97,7 +99,6 @@
     })
     owner = props.detail.accountId
     baseline.value = JSON.stringify(form)
-    saveError.value = ''
   }
   watch(
     () => props.detail,
@@ -113,9 +114,6 @@
     { value: 2, label: t('pages.system.accountCenter.sex.female') },
     { value: 3, label: t('pages.system.accountCenter.sex.other') }
   ])
-  const avatarInitial = computed(
-    () => Array.from((props.detail.nickname || props.detail.userName || '').trim())[0] || '?'
-  )
   const lengthRule = (max: number) => ({
     max,
     transform: (value: unknown) => (typeof value === 'string' ? value.trim() : value),
@@ -173,7 +171,6 @@
     const accountId = owner
     if (!session || !mounted || accountStore.activeUserId !== accountId) return
     submitting.value = true
-    saveError.value = ''
     try {
       const valid = await ruleFormRef.value?.validate().catch(() => false)
       if (
@@ -217,7 +214,7 @@
       ElMessage.success(t('pages.system.accountCenter.messages.profileSaveSuccess'))
     } catch (error) {
       if (mounted && isSameSession(session) && props.detail.accountId === accountId) {
-        saveError.value = error instanceof Error ? error.message : t('profileValidation.failed')
+        ElMessage.error(error instanceof HttpError ? error.message : t('profileValidation.failed'))
       }
     } finally {
       submitting.value = false
@@ -300,13 +297,12 @@
           <h2 class="mb-3 text-base font-medium leading-6 text-g-900">
             {{ t('pages.system.accountCenter.profile.avatar.title') }}
           </h2>
-          <div
-            class="profile-avatar flex-cc size-50 rounded-full bg-g-200 text-6xl text-g-800"
-            role="img"
-            :aria-label="props.detail.nickname || props.detail.userName"
-          >
-            {{ avatarInitial }}
-          </div>
+          <FreesiaAccountAvatar
+            class="profile-avatar size-50 rounded-full text-6xl"
+            :path="detail.avatar"
+            :label="detail.nickname || detail.userName"
+          />
+          <AvatarEditor @saved="emit('avatar', $event)" />
         </aside>
       </section>
 
@@ -382,7 +378,6 @@
         </div>
       </section>
 
-      <ElAlert v-if="saveError" :title="saveError" type="error" :closable="false" />
       <div class="pt-4">
         <ElButton
           type="primary"

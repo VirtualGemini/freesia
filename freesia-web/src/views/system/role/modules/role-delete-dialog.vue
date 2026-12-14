@@ -3,7 +3,7 @@
 </template>
 
 <script setup lang="ts">
-  import { ElAlert, ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+  import { ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
   import {
     fetchBatchDeleteRole,
     fetchDeleteRole,
@@ -12,6 +12,7 @@
   } from '@/api/system-manage'
   import { getConfirmationTableLayout } from '@/utils/ui/confirmation-layout'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
 
   const visible = defineModel<boolean>({ required: true })
   const props = defineProps<{ initialPreview: RoleDeletionImpact; batch: boolean }>()
@@ -21,7 +22,6 @@
   const previewReady = ref(true)
   const loading = ref(false)
   const submitting = ref(false)
-  const error = ref('')
   const message = computed(() =>
     t(`pages.system.role.deletion.${props.batch ? 'batchConsequences' : 'consequences'}`)
   )
@@ -49,7 +49,6 @@
       impact.value = preview
       previewReady.value = true
       loading.value = false
-      error.value = ''
     },
     { flush: 'sync' }
   )
@@ -71,7 +70,6 @@
       'div',
       { 'aria-busy': loading.value || submitting.value, onVnodeUnmounted: onClosed },
       [
-        error.value ? h(ElAlert, { title: error.value, type: 'error', closable: false }) : null,
         h('p', message.value),
         h(
           ElTable,
@@ -119,7 +117,6 @@
     if (!visible.value || loading.value || submitting.value) return
     const current = ++generation
     previewReady.value = false
-    error.value = ''
     loading.value = true
     try {
       const result = await fetchRoleBoundAccounts(impact.value.roles.map((role) => role.roleId))
@@ -129,8 +126,11 @@
       }
     } catch (failure) {
       if (current === generation) {
-        error.value =
-          failure instanceof Error ? failure.message : t('pages.system.role.deletion.previewFailed')
+        ElMessage.error(
+          failure instanceof HttpError && !failure.isNetworkError && !failure.abnormal
+            ? failure.message
+            : t('pages.system.role.deletion.previewFailed')
+        )
       }
     } finally {
       if (current === generation) loading.value = false
@@ -185,7 +185,9 @@
     } catch (failure) {
       if (failure !== 'cancel' && failure !== 'close') {
         ElMessage.error(
-          failure instanceof Error ? failure.message : t('pages.system.role.deletion.notCompleted')
+          failure instanceof HttpError
+            ? failure.message
+            : t('pages.system.role.deletion.notCompleted')
         )
       }
     } finally {
@@ -196,7 +198,6 @@
   async function confirmDeletion(current: number): Promise<boolean> {
     if (!visible.value || !previewReady.value || loading.value || submitting.value) return false
     submitting.value = true
-    error.value = ''
     try {
       const ids = impact.value.roles.map((role) => role.roleId)
       const confirmation = impact.value.confirmationToken
@@ -209,8 +210,15 @@
       if (current !== confirmationGeneration || !visible.value) return false
       // A failed/uncertain execution never falls back to a plain confirmation or a silent retry.
       previewReady.value = false
-      error.value =
-        failure instanceof Error ? failure.message : t('pages.system.role.deletion.notCompleted')
+      ElMessage.error(
+        failure instanceof HttpError &&
+          !failure.isNetworkError &&
+          !failure.abnormal &&
+          failure.httpStatus !== 408 &&
+          failure.httpStatus !== 504
+          ? failure.message
+          : t('pages.system.role.deletion.notCompleted')
+      )
       return false
     } finally {
       submitting.value = false

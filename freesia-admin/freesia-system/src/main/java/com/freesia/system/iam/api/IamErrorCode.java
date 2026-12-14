@@ -1,5 +1,6 @@
 package com.freesia.system.iam.api;
 
+import com.freesia.common.error.CommonErrorCode;
 import com.freesia.common.error.ErrorCode;
 
 /** Stable authentication outcomes shared with clients, independent of translated messages. */
@@ -24,13 +25,25 @@ public enum IamErrorCode implements ErrorCode {
     ACCOUNT_MUST_BE_DISABLED(10018, 409, "iam.error.account-must-be-disabled", "Disable these accounts before deletion: {0}"),
     ACCOUNT_DELETION_CHANGED(10019, 409, "iam.error.account-deletion-changed", "The account deletion preview expired or changed; no accounts were deleted"),
     SUPER_ACCOUNT_PROTECTED(10020, 403, "iam.error.super-account-protected", "Super administrator accounts cannot be operated on"),
-    VERIFICATION_PAUSED(10021, 429, "iam.error.verification-paused", "Too many verification attempts; try again later");
+    VERIFICATION_PAUSED(10021, 429, "iam.error.verification-paused", "Too many verification attempts; try again later"),
+
+    // More specific explanations retain the existing API code and HTTP status.
+    ROLE_SCOPE_DENIED(GRANT_EXCEEDED, CommonErrorCode.FORBIDDEN.i18nKey()),
+    USERNAME_TAKEN(DUPLICATE_RESOURCE, "iam.error.username-taken"),
+    ROLE_CODE_TAKEN(DUPLICATE_RESOURCE, "iam.error.role-code-taken"),
+    ORGANIZATION_CODE_TAKEN(DUPLICATE_RESOURCE, "iam.error.organization-code-taken"),
+    MENU_TYPE_FIXED(MENU_PERMISSION_BOUND, "iam.error.menu-type-fixed"),
+    MENU_PATH_REQUIRED(MENU_ROUTE_REQUIRED, "iam.error.menu-path-required"),
+    MENU_DESTINATION_INVALID(MENU_ROUTE_REQUIRED, "iam.error.menu-destination-invalid");
 
     private final int code;
     private final int status;
     private final String key;
     private final String diagnostic;
 
+    IamErrorCode(IamErrorCode original, String key) {
+        this(original.code(), original.httpStatus(), key, original.message());
+    }
     IamErrorCode(int code, int status, String key, String diagnostic) {
         this.code = code;
         this.status = status;

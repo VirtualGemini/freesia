@@ -713,7 +713,7 @@
             spellcheck="false"
             @input="handleSourceTextareaInput"
           />
-          <div v-if="sourceError" class="mail-editor__source-error">
+          <div v-if="sourceError" class="mail-editor__source-error" role="alert">
             {{ sourceError }}
           </div>
         </div>
@@ -808,7 +808,6 @@
     allowedVariables,
     sampleText,
     passiveFragment,
-    problemKey,
     validateBody,
     validateTemplate,
     imageDimension,
@@ -816,7 +815,8 @@
     TemplateInputError
   } from '../template-content'
   import { isRecord } from '../drafts'
-  import { useTabDrafts } from '../use-tab-drafts'
+  import { HttpError } from '@/utils/http/error'
+  import { editorIssue, useTabDrafts } from '../use-tab-drafts'
   import MailPreviewDialog from './MailPreviewDialog.vue'
 
   const props = defineProps<{
@@ -955,7 +955,7 @@
         error: ''
       }
     } catch (err) {
-      return { html: '', error: t(problemKey(err)) }
+      return { html: '', error: t(editorIssue(err)) }
     }
   })
   const renderedSubject = computed(() => substituteVars(subject.value))
@@ -984,7 +984,7 @@
             : ''
         }
       } catch (err) {
-        return { error: t(problemKey(err)), html: '' }
+        return { error: t(editorIssue(err)), html: '' }
       }
     })
   )
@@ -1043,7 +1043,7 @@
       try {
         validateTemplate(exampleInput(sourceDraft.value))
       } catch (err) {
-        sourceError.value = t(problemKey(err))
+        sourceError.value = t(editorIssue(err))
       }
     }
     if (sourceDirty.value) rightTab.value = 'source'
@@ -1076,12 +1076,16 @@
         rightSidebarWidth: rightSidebarWidth.value
       })
     } catch {
-      ElMessage.error(t(problemKey(new TemplateInputError('draft'))))
+      ElMessage.error(t(editorIssue(new TemplateInputError('draft'))))
     }
   }
   function showIssue(err: unknown) {
-    sourceError.value = t(problemKey(err))
-    ElMessage.error(sourceError.value)
+    if (err instanceof HttpError) return // The shared HTTP handler has already reported it.
+    const message = t(editorIssue(err))
+    if (sourceDirty.value || rightTab.value === 'source') {
+      rightTab.value = 'source'
+      sourceError.value = message
+    } else ElMessage.error(message)
   }
   try {
     acceptSource(props.template.content)
@@ -1099,7 +1103,10 @@
   watch(
     blockSource,
     (value) => {
-      if (!sourceDirty.value && !value.error) sourceDraft.value = value.html
+      if (!sourceDirty.value && !value.error) {
+        sourceDraft.value = value.html
+        sourceError.value = ''
+      }
     },
     { immediate: true }
   )
@@ -1228,7 +1235,7 @@
       acceptSource(input.content)
       ElMessage.success(t('pages.config.mailTemplate.editor.sourceApplySuccess'))
     } catch (err) {
-      if (err instanceof TemplateInputError) showIssue(err)
+      showIssue(err)
     } finally {
       applying.value = false
     }
@@ -1610,14 +1617,18 @@
   // ── 保存 ──
   function currentInput() {
     if (!sourceDirty.value) {
-      const invalidBlock = canvasBlocks.value.find((b) => b.error)
-      if (invalidBlock) {
-        ElMessage.error(invalidBlock.error)
+      const index = canvasBlocks.value.findIndex((b) => b.error)
+      if (index !== -1) {
+        selectBlock(blocks.value[index].id)
+        canvasRef.value
+          ?.querySelectorAll('.mail-editor__node')
+          [index]?.scrollIntoView?.({ block: 'nearest' })
         return
       }
     }
     if (!sourceDirty.value && blockSource.value.error) {
-      ElMessage.error(blockSource.value.error)
+      if (rightTab.value === 'source') sourceError.value = blockSource.value.error
+      else ElMessage.error(blockSource.value.error)
       return
     }
     const input = exampleInput(sourceDirty.value ? sourceDraft.value : blockSource.value.html)
@@ -1657,7 +1668,7 @@
       ElMessage.success(t('pages.config.mailTemplate.editor.saveSuccess'))
       emit('saved', id, input.subject, input.content)
     } catch (err) {
-      if (err instanceof TemplateInputError) showIssue(err)
+      showIssue(err)
     } finally {
       saving.value = false
     }
@@ -1675,7 +1686,7 @@
         previewVisible.value = true
       }
     } catch (err) {
-      if (err instanceof TemplateInputError) showIssue(err)
+      showIssue(err)
     } finally {
       previewPending.value = false
     }

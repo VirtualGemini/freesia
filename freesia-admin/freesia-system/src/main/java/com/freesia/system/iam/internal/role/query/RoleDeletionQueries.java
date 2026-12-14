@@ -43,10 +43,11 @@ public class RoleDeletionQueries {
         var visible = new LinkedHashMap<UUID, Member>();
         var rights = authorization.rights(actor);
         for (UUID id : ids) {
-            RoleDetail original = roles.raw(id);
-            if (original.type() == 0) throw new ApiException(IamErrorCode.EXCLUSIVE_OWNER);
-            if (!roles.operable(rights, original)) throw new ApiException(IamErrorCode.GRANT_EXCEEDED);
-            RoleDetail role = original;
+            RoleDetail role = roles.raw(id);
+            if (role.type() == 0) throw new ApiException(IamErrorCode.EXCLUSIVE_OWNER);
+            var denied = roles.deniedGrant(rights, role.menuIds(), role.grantMenuIds(), role.dataScope(),
+                    role.customOrganizationIds(), null, false);
+            if (denied.isPresent()) throw roles.scopeDenied("system:role:delete", denied.get(), IamErrorCode.ROLE_SCOPE_DENIED);
             // A role has no owning organization. Compare its template in the actor's context,
             // never every holder's context; shared holders remain outside the deletion guard.
             var desired = authorization.scope(role.dataScope(), role.customOrganizationIds(), rights.organizationId());
@@ -54,10 +55,12 @@ public class RoleDeletionQueries {
                     && Set.of("ORG", "SUB_ORG", "ORG_AND_SUB").contains(role.dataScope());
             var required = new HashSet<>(role.menuIds());
             required.addAll(role.grantMenuIds());
-            if (required.stream().anyMatch(menu -> {
+            for (UUID menu : required) {
                 var grant = rights.grantRanges().get(menu);
-                return missingContext ? !grant.all() : !grant.contains(desired, rights.organizationId());
-            })) throw new ApiException(IamErrorCode.GRANT_EXCEEDED);
+                if (missingContext ? !grant.all() : !grant.contains(desired, rights.organizationId())) {
+                    throw roles.scopeDenied("system:role:delete", menu, IamErrorCode.ROLE_SCOPE_DENIED);
+                }
+            }
             var deletion = rights.range("system:role:delete");
             if (missingContext ? !deletion.all() : !deletion.contains(desired, rights.organizationId())) {
                 throw new ApiException(CommonErrorCode.FORBIDDEN);
