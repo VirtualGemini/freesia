@@ -44,6 +44,8 @@ services:
     restart: unless-stopped
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE} # 默认 test，生产文件设为 prod
+      FREESIA_FILE_ROOT: /var/lib/freesia/files # 私有数据卷，不挂到前端或静态资源路径
+      FREESIA_FILE_MAX_SIZE: ${FREESIA_FILE_MAX_SIZE:-100MB} # 按实际字节限制，100 MiB
       FREESIA_MAIL_OWNERDIRECTORY: /var/lib/freesia/mail-owner # 同一 Docker 主机的独占卷；不可复制、热替换或删除锁文件
       FREESIA_PORT: '8080' # 容器内固定端口，与代理及就绪探针一致，不发布到宿主机
       FREESIA_DB_URL: jdbc:postgresql://postgres:5432/${FREESIA_DB_NAME}
@@ -61,9 +63,11 @@ services:
         condition: service_healthy # Valkey 为启动硬依赖
     volumes:
       - mail-owner:/var/lib/freesia/mail-owner
+      - file-data:/var/lib/freesia/files
+      - file-keys:/run/secrets/freesia-file:ro # 独立部署密钥，不在数据卷存放明文
       - mail-keys:/run/secrets/freesia-mail:ro # 部署端提供的版本化 SMTP 密钥；空卷不生成密钥
       - iam-keys:/run/secrets/freesia-iam:ro # TOTP 版本密钥，独立于邮件凭据和数据库
-    read_only: true # 应用日志输出至容器日志，仅 /tmp 可写
+    read_only: true # 除显式数据卷和 /tmp 外只读；日志输出至容器日志
     tmpfs:
       - /tmp # JVM 和离线数据读取所需临时目录，容器删除后不保留
     networks:
@@ -112,7 +116,9 @@ networks:
         - subnet: ${FREESIA_PROXY_SUBNET} # 独立代理网段，固定 IP 必须属于此网段
 
 volumes:
+  file-data: # 本地文件持久化，跨主机实例须提供相同共享根
   mail-owner: # 独立于数据库／密钥，记录实际进程独占的 OS 文件锁
+  file-keys: # 远程存储的版本化部署密钥
   mail-keys: # 仅部署者填入版本化配置文件，不与数据库同卷
   iam-keys: # 仅部署者提供 TOTP 加密密钥；密钥缺失不自动解除因素
   postgres-data:

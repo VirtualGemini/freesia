@@ -238,7 +238,7 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(response.statusCode()).isEqualTo(400);
         var failure = json.readTree(response.body());
         assertThat(failure.path("code").asInt()).isEqualTo(12006);
-        assertThat(failure.path("msg").asString()).contains("BODY_SIZE");
+        assertThat(failure.path("msg").asString()).isEqualTo("Shorten the message or simplify the layout.").doesNotContain("BODY_SIZE");
     }
 
     private String operator(String username, String operation, String scope) throws Exception {

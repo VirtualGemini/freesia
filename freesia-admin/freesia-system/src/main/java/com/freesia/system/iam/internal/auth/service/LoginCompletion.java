@@ -4,6 +4,7 @@ import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
@@ -24,6 +25,7 @@ import java.util.function.Function;
 /** The existing prepare → audit → authoritative recheck → activate session path, shared by every login method. */
 @Component
 public class LoginCompletion {
+    private final RuntimeLogMessages logs;
     private final AccountQueries accounts;
     private final SecurityQueries security;
     private final Sessions sessions;
@@ -31,7 +33,9 @@ public class LoginCompletion {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
     public LoginCompletion(AccountQueries accounts, SecurityQueries security, Sessions sessions,
-                           SessionPolicyQueries policy, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+                           SessionPolicyQueries policy, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                           RuntimeLogMessages logs) {
+        this.logs = logs;
         this.accounts=accounts; this.security=security; this.sessions=sessions; this.policy=policy; this.events=events;
         transaction=new TransactionTemplate(transactions);
     }
@@ -67,7 +71,8 @@ public class LoginCompletion {
             if (credentials!=null) {
                 try { sessions.revoke(credentials.sessionId(),credentials.token()); }
                 catch (RuntimeException cleanup) {
-                    org.slf4j.LoggerFactory.getLogger(LoginCompletion.class).error("Pending login cleanup unavailable; no credentials were issued");
+                    org.slf4j.LoggerFactory.getLogger(LoginCompletion.class).error(
+                            logs.resolve("iam.message.log.pending-login-cleanup"));
                 }
             }
             if (failed instanceof ApiException api) throw api;

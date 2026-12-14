@@ -27,5 +27,6 @@ public final class MailFields {
         return List.copyOf(new LinkedHashSet<>(values));
     }
     public static ApiException invalid() { return new ApiException(MailErrorCode.INVALID_INPUT); }
+    public static ApiException groupMissing() { return new ApiException(MailErrorCode.GROUP_MISSING); }
     public static ApiException notFound() { return new ApiException(MailErrorCode.NOT_FOUND); }
 }

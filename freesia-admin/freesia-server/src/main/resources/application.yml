@@ -4,6 +4,7 @@ server:
 spring:
   config:
     import: # 部署挂载用途独立的版本化密钥；未配置时仅拒绝依赖密钥的操作
+      - optional:configtree:/run/secrets/freesia-file/
       - optional:configtree:/run/secrets/freesia-mail/
       - optional:configtree:/run/secrets/freesia-iam/
   application:
@@ -12,7 +13,7 @@ spring:
     default: dev # 本地默认 dev
   # 国际化消息解析 用于错误等本地化文案
   messages:
-    basename: i18n/messages,i18n/iam/messages,i18n/iam/profile/messages,i18n/iam/security/messages,i18n/notification/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
+    basename: i18n/messages,i18n/iam/messages,i18n/iam/profile/messages,i18n/iam/security/messages,i18n/notification/messages,i18n/file/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
     encoding: UTF-8
     fallback-to-system-locale: false # 不回退到宿主机语言 推荐保持 false 避免不同服务器产生不同文案
     use-code-as-default-message: false # 缺失翻译回退默认文案, 不向用户返回 key
@@ -52,6 +53,9 @@ management:
         readiness:
           include: readinessState,redis,db # redis 探针实际检查 Valkey, 恢复后自动恢复就绪
 freesia:
+  file:
+    root: ${FREESIA_FILE_ROOT:${user.home}/.freesia/files} # 专用非公开目录，多实例必须共享
+    max-size: ${FREESIA_FILE_MAX_SIZE:100MB} # 原始流按实际字节计数，默认 100 MiB
   web:
     trusted-proxies: [] # 默认直连, 仅配置实际反向代理的 IP/CIDR, 不推荐信任全部地址
   iam:

@@ -406,7 +406,6 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleMembers','button','角色成员','system:role:members',true,168),
     ('RoleDelete','button','删除角色','system:role:delete',true,169),
     ('OperationRead','button','操作审计读取','system:log:operation:query',true,169);
--- 保留后续文件查询的稳定权限定义，不代表文件接口已实现。
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','文件查询','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Menus','menu','菜单管理','menu','/system/menu',40 FROM freesia.sys_menu WHERE name='System';
@@ -772,3 +771,195 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELE
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
 INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+
+-- 共享存储：最多一个启用中的默认目标；位置变动追加版本，旧对象不搬迁。
+
+CREATE TABLE freesia.sys_file_config (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(100) NOT NULL,
+    storage smallint NOT NULL CHECK (storage IN (1,10,11,12,20)),
+    revision integer NOT NULL DEFAULT 1 CHECK (revision>0),
+    enabled boolean NOT NULL DEFAULT true,
+    is_default boolean NOT NULL DEFAULT false,
+    remark varchar(500),
+    deleted boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (NOT is_default OR (enabled AND NOT deleted))
+);
+COMMENT ON TABLE freesia.sys_file_config IS '系统共享存储目标，创建者不是授权范围。';
+COMMENT ON COLUMN freesia.sys_file_config.id IS '配置 UUIDv7。';
+COMMENT ON COLUMN freesia.sys_file_config.name IS '管理页显示名称。';
+COMMENT ON COLUMN freesia.sys_file_config.storage IS '介质：1 数据库，10 本地，11 FTP，12 SFTP，20 S3。';
+COMMENT ON COLUMN freesia.sys_file_config.revision IS '新写入使用的定位版本，从 1 开始。';
+COMMENT ON COLUMN freesia.sys_file_config.enabled IS '允许新写入，停用不改变旧定位。';
+COMMENT ON COLUMN freesia.sys_file_config.is_default IS '新上传唯一默认目标，允许暂缺。';
+COMMENT ON COLUMN freesia.sys_file_config.remark IS '可空管理备注，不填凭据。';
+COMMENT ON COLUMN freesia.sys_file_config.deleted IS '未被引用的配置可逻辑删除。';
+COMMENT ON COLUMN freesia.sys_file_config.created_at IS '建立时间。';
+COMMENT ON COLUMN freesia.sys_file_config.updated_at IS '最后修改时间。';
+
+CREATE UNIQUE INDEX file_single_default ON freesia.sys_file_config(is_default) WHERE is_default;
+
+CREATE TABLE freesia.sys_file_access (
+    config_id uuid NOT NULL REFERENCES freesia.sys_file_config(id),
+    authority varchar(600) NOT NULL,
+    key_version varchar(80) NOT NULL,
+    secret_cipher text NOT NULL,
+    host_key text,
+    PRIMARY KEY(config_id,authority)
+);
+COMMENT ON TABLE freesia.sys_file_access IS '按配置和远端分别维护现行凭据。';
+COMMENT ON COLUMN freesia.sys_file_access.config_id IS '所属存储配置。';
+COMMENT ON COLUMN freesia.sys_file_access.authority IS '认证端点；禁止跨端点复用凭据。';
+COMMENT ON COLUMN freesia.sys_file_access.key_version IS '部署密钥版本。';
+COMMENT ON COLUMN freesia.sys_file_access.secret_cipher IS '包含随机数的认证密文。';
+COMMENT ON COLUMN freesia.sys_file_access.host_key IS '受信任的 SFTP 主机公钥，不是私钥。';
+
+CREATE TABLE freesia.sys_file_config_revision (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    config_id uuid NOT NULL REFERENCES freesia.sys_file_config(id),
+    revision integer NOT NULL CHECK (revision>0),
+    base_path varchar(500) NOT NULL,
+    authority varchar(600),
+    endpoint varchar(512),
+    port integer CHECK (port BETWEEN 1 AND 65535),
+    ftp_mode varchar(7) CHECK (ftp_mode IN ('Active','Passive')),
+    bucket varchar(63),
+    region varchar(64),
+    path_style boolean NOT NULL DEFAULT false,
+    FOREIGN KEY (config_id,authority) REFERENCES freesia.sys_file_access(config_id,authority),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(config_id,revision)
+);
+COMMENT ON TABLE freesia.sys_file_config_revision IS '只追加的物理定位，凭据不进入位置。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.id IS '定位 UUIDv7，供对象引用。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.config_id IS '对应共享配置。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.revision IS '同一配置递增的版本号。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.base_path IS '本地相对目录、远端目录、S3 前缀；数据库使用空串。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS '凭据端点；本地及数据库为空。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.endpoint IS '主机或 S3 端点，不含凭据。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.port IS 'FTP 或 SFTP 端口。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.ftp_mode IS 'FTP 数据连接模式。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.bucket IS 'S3 私有桶。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.region IS 'S3 签名区域。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.path_style IS '是否使用 S3 路径寻址。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS '此位置启用时间。';
+
+CREATE TABLE freesia.sys_file_object (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    revision_id uuid NOT NULL REFERENCES freesia.sys_file_config_revision(id),
+    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT')),
+    state varchar(16) NOT NULL CHECK (state IN ('WRITING','READY','DELETING','DELETE_FAILED','CLEANUP','DELETED')),
+    size_bytes bigint CHECK (size_bytes>=0),
+    content_type varchar(128),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
+);
+COMMENT ON TABLE freesia.sys_file_object IS '存储操作台账；只有完整登记的普通文件才允许读取。';
+COMMENT ON COLUMN freesia.sys_file_object.id IS '对象 UUIDv7，唯一受控存储键。';
+COMMENT ON COLUMN freesia.sys_file_object.revision_id IS '不可变物理位置。';
+COMMENT ON COLUMN freesia.sys_file_object.purpose IS '用途：普通、探测、个人头像、直传暂存。';
+COMMENT ON COLUMN freesia.sys_file_object.state IS '写入中、完整、删除中、删除失败、待清理、已删除。';
+COMMENT ON COLUMN freesia.sys_file_object.size_bytes IS '登记时确认的字节数，未完成可空。';
+COMMENT ON COLUMN freesia.sys_file_object.content_type IS '受控响应类型，探测及未完成时可空。';
+COMMENT ON COLUMN freesia.sys_file_object.updated_at IS '最后状态变化时间，用于追踪未完成操作。';
+
+CREATE INDEX file_object_revision ON freesia.sys_file_object(revision_id) WHERE state<>'DELETED';
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT id,'FileConfig','menu','存储配置','file-config','/config/file-config',true,4 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
+    ('FileConfigQuery','查看存储配置','system:file-config:query',1),
+    ('FileConfigCreate','新增存储配置','system:file-config:create',2),
+    ('FileConfigUpdate','修改存储配置','system:file-config:update',3),
+    ('FileConfigEnable','启停存储','system:file-config:enable',4),
+    ('FileConfigMaster','切换默认存储','system:file-config:master',5),
+    ('FileConfigTest','测试存储','system:file-config:test',6),
+    ('FileConfigDelete','删除存储配置','system:file-config:delete',7)
+) AS action(name,title,auth_mark,sort) WHERE page.name='FileConfig';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
+ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE freesia.sys_file (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    object_id uuid NOT NULL UNIQUE REFERENCES freesia.sys_file_object(id),
+    name varchar(255) NOT NULL,
+    uploader_id uuid NOT NULL,
+    organization_id uuid,
+    visibility varchar(8) NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','public')),
+    uploaded_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz
+);
+COMMENT ON TABLE freesia.sys_file IS '独立的普通文件登记；内容相同不共享记录。';
+COMMENT ON COLUMN freesia.sys_file.id IS '对外文件 UUIDv7，非存储键。';
+COMMENT ON COLUMN freesia.sys_file.object_id IS '已完成存储对象的独占引用。';
+COMMENT ON COLUMN freesia.sys_file.name IS '展示用文件名，不用于定位。';
+COMMENT ON COLUMN freesia.sys_file.uploader_id IS '实际上传账号快照，账号删除不级联。';
+COMMENT ON COLUMN freesia.sys_file.organization_id IS '上传时组织快照；无组织为空，调动不回写。';
+COMMENT ON COLUMN freesia.sys_file.visibility IS '默认私有；只有明确公开时可匿名访问。';
+COMMENT ON COLUMN freesia.sys_file.uploaded_at IS '完整登记时刻。';
+COMMENT ON COLUMN freesia.sys_file.deleted_at IS '可空删除完成时刻。';
+
+CREATE TABLE freesia.sys_file_direct (
+    object_id uuid PRIMARY KEY REFERENCES freesia.sys_file_object(id),
+    uploader_id uuid NOT NULL,
+    name varchar(255) NOT NULL,
+    expected_size bigint NOT NULL CHECK (expected_size>0),
+    expires_at timestamptz NOT NULL,
+    file_id uuid UNIQUE REFERENCES freesia.sys_file(id)
+);
+COMMENT ON TABLE freesia.sys_file_direct IS '直传申请，不存签名地址或凭据。';
+COMMENT ON COLUMN freesia.sys_file_direct.object_id IS '暂存对象，不能直接作为已登记文件。';
+COMMENT ON COLUMN freesia.sys_file_direct.uploader_id IS '唯一允许完成上传的申请账号。';
+COMMENT ON COLUMN freesia.sys_file_direct.name IS '申请时的展示文件名。';
+COMMENT ON COLUMN freesia.sys_file_direct.expected_size IS '申报大小，登记前必须与实际存储核对。';
+COMMENT ON COLUMN freesia.sys_file_direct.expires_at IS '完成期限及清理时间下界。';
+COMMENT ON COLUMN freesia.sys_file_direct.file_id IS '成功后唯一关联登记，重复完成沿用。';
+
+CREATE INDEX file_direct_expiry ON freesia.sys_file_direct(expires_at,object_id);
+
+CREATE INDEX file_upload_order ON freesia.sys_file(uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX file_by_actor ON freesia.sys_file(uploader_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX file_by_org ON freesia.sys_file(organization_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT id,'FileManage','menu','文件管理','file-manage','/system/file-manage',true,50 FROM freesia.sys_menu WHERE name='System';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
+    ('FileUpload','上传文件','system:file:upload',1),
+    ('FileDownload','预览与下载文件','system:file:download',2),
+    ('FileDelete','删除文件','system:file:delete',3),
+    ('FilePublish','管理文件公开状态','system:file:publish',4)
+) AS action(name,title,auth_mark,sort) WHERE page.name='FileManage';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
+ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
+ON CONFLICT DO NOTHING;
+
+UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'),sort=0 WHERE name='FileRead';
+
+CREATE TABLE freesia.sys_file_content (
+    object_id uuid NOT NULL REFERENCES freesia.sys_file_object(id),
+    chunk_no integer NOT NULL CHECK (chunk_no>=0),
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 262144),
+    PRIMARY KEY(object_id,chunk_no)
+);
+COMMENT ON TABLE freesia.sys_file_content IS '仅数据库介质使用，分块提交，未登记对象不可见。';
+COMMENT ON COLUMN freesia.sys_file_content.object_id IS '受控对象，每次上传独立。';
+COMMENT ON COLUMN freesia.sys_file_content.chunk_no IS '从零开始连续编号。';
+COMMENT ON COLUMN freesia.sys_file_content.content IS '二进制块，最多 256 KiB。';
+
+ALTER TABLE freesia.sys_profile ADD COLUMN avatar_file_id uuid;
+COMMENT ON COLUMN freesia.sys_profile.avatar_file_id IS '可空头像文件引用；删除文件不阻塞，读取失败时回退到昵称或账号。';

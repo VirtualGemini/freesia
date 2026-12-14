@@ -336,13 +336,23 @@ class RoleDeletionTest {
         String narrowGrant = role("RANGE_NARROW_ADMIN", "SELF", List.of(option("system:role:delete")), List.of(read));
         account("range-narrow-admin", null, List.of(narrowGrant));
         String actor = access("range-narrow-admin");
-        assertThat(call("GET", "/api/role/bound-accounts?ids=" + target, actor, null).statusCode()).isEqualTo(403);
+        var previewDenied = call("GET", "/api/role/bound-accounts?ids=" + target, actor, null);
+        assertThat(previewDenied.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(previewDenied.body()).path("msg").asString())
+                .isEqualTo("Insufficient permissions. Please contact your administrator.");
+        var single = call("DELETE", "/api/role/" + target, actor, null);
+        assertThat(single.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(single.body()).path("code").asInt()).isEqualTo(10011);
+        assertThat(json.readTree(single.body()).path("msg").asString())
+                .isEqualTo("Insufficient permissions. Please contact your administrator.");
         AuditFault.failedTarget = target;
         AuditFault.failFailure = true;
         try {
             var denial = delete(actor, List.of(target), preview(token, List.of(target)).path("confirmationToken").asString());
             assertThat(denial.statusCode()).isEqualTo(403);
             assertThat(json.readTree(denial.body()).path("code").asInt()).isEqualTo(10011);
+            assertThat(json.readTree(denial.body()).path("msg").asString())
+                    .isEqualTo("Insufficient permissions. Please contact your administrator.");
         } finally {
             AuditFault.failedTarget = null;
             AuditFault.failFailure = false;

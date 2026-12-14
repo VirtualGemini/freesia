@@ -85,7 +85,7 @@ public final class ManageTemplates {
             throw new ApiException(MailErrorCode.TEMPLATE_IMMUTABLE);
         if (!TemplateVariables.hasText(input.name) || input.name.codePointCount(0, input.name.length()) > 120)
             throw new ApiException(MailErrorCode.INVALID_INPUT);
-        if (queries.nameExists(input.name, input.id)) throw new ApiException(MailErrorCode.DUPLICATE_RESOURCE);
+        if (queries.nameExists(input.name, input.id)) throw new ApiException(MailErrorCode.TEMPLATE_TAKEN);
         var base = existing == null ? builtins.get(purpose, input.language) : existing;
         String subject = input.subjectOr(base.subject()), content = input.contentOr(base.content());
         String remark = input.remarkOr(existing == null ? null : existing.remark());
@@ -96,5 +96,5 @@ public final class ManageTemplates {
                 input.sort == null ? (existing == null ? 1 : existing.sort()) : input.sort, remark, null, null);
     }
     private static int flag(int value) { if (value != 0 && value != 1) throw new ApiException(MailErrorCode.INVALID_INPUT); return value; }
-    private static void changed(int count) { if (count != 1) throw new ApiException(MailErrorCode.NOT_FOUND); }
+    private static void changed(int count) { if (count != 1) throw new ApiException(MailErrorCode.TEMPLATE_MISSING); }
 }

@@ -31,7 +31,7 @@ public final class TemplateQueries {
     public MailTemplate get(UUID id) {
         if (id == null) throw new ApiException(MailErrorCode.INVALID_INPUT);
         return builtins.find(id).orElseGet(() -> db.sql(FIELDS + ",content" + TABLE + " AND id=:id").param("id", id)
-                .query((rs, n) -> row(rs, true)).optional().orElseThrow(() -> new ApiException(MailErrorCode.NOT_FOUND)));
+                .query((rs, n) -> row(rs, true)).optional().orElseThrow(() -> new ApiException(MailErrorCode.TEMPLATE_MISSING)));
     }
     public boolean nameExists(String name, UUID except) {
         var sql = db.sql("SELECT count(*)" + TABLE + " AND name=:name" + (except == null ? "" : " AND id<>:id")).param("name", name);

@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.security.service;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -18,6 +19,7 @@ import java.util.UUID;
 /** Explicit operations entry point only; reads/login never opportunistically rewrite ciphertexts. */
 @Component
 public class RotateTotpKeys {
+    private final RuntimeLogMessages logs;
     private final SecurityQueries queries;
     private final AccountQueries accounts;
     private final SecurityWrites writes;
@@ -25,7 +27,9 @@ public class RotateTotpKeys {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
     public RotateTotpKeys(SecurityQueries queries, AccountQueries accounts, SecurityWrites writes,
-                          TotpSecrets secrets, ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+                          TotpSecrets secrets, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                          RuntimeLogMessages logs) {
+        this.logs = logs;
         this.queries = queries; this.accounts = accounts; this.writes = writes; this.secrets = secrets; this.events = events;
         transaction = new TransactionTemplate(transactions);
     }
@@ -65,7 +69,7 @@ public class RotateTotpKeys {
                                 null, Instant.now()));
                     } catch (RuntimeException auditFailure) {
                         org.slf4j.LoggerFactory.getLogger(RotateTotpKeys.class)
-                                .error("TOTP key rotation failure audit unavailable for account {}", account);
+                                .error(logs.resolve("iam.message.log.rotation-audit-failed", account));
                     }
                     throw failure;
                 }

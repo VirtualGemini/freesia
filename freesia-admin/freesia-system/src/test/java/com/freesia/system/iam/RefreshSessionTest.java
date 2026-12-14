@@ -143,14 +143,14 @@ class RefreshSessionTest {
     void csrfRejectionsNegotiateDefaultWeightedAndRegionalRequestLanguages() throws Exception {
         record Language(String header, String message) {}
         var languages = java.util.List.of(
-                new Language(null, "没有访问权限"),
-                new Language("en", "Access denied"),
-                new Language("zh", "没有访问权限"),
-                new Language("en-US", "Access denied"),
-                new Language("zh-TW", "没有访问权限"),
-                new Language("en;q=0.2,zh-CN;q=0.9", "没有访问权限"),
-                new Language("zh;q=0.2,en-US;q=0.9", "Access denied"),
-                new Language("fr-FR", "没有访问权限"));
+                new Language(null, "权限不足，请联系管理员。"),
+                new Language("en", "Insufficient permissions. Please contact your administrator."),
+                new Language("zh", "权限不足，请联系管理员。"),
+                new Language("en-US", "Insufficient permissions. Please contact your administrator."),
+                new Language("zh-TW", "权限不足，请联系管理员。"),
+                new Language("en;q=0.2,zh-CN;q=0.9", "权限不足，请联系管理员。"),
+                new Language("zh;q=0.2,en-US;q=0.9", "Insufficient permissions. Please contact your administrator."),
+                new Language("fr-FR", "权限不足，请联系管理员。"));
         for (String endpoint : java.util.List.of("login", "refresh", "logout")) {
             for (var language : languages) {
                 for (boolean hostile : new boolean[]{false, true}) {

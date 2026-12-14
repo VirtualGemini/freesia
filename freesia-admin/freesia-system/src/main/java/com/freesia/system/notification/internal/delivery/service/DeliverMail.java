@@ -2,10 +2,13 @@ package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.notification.api.*;
 import com.freesia.system.notification.api.MailResult.Result;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.management.service.MailAudit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -21,6 +24,8 @@ import static com.freesia.system.notification.internal.delivery.service.MailTran
 
 @Service
 public final class DeliverMail implements MailSender {
+    private static final Logger log = LoggerFactory.getLogger(DeliverMail.class);
+    private final RuntimeLogMessages logs;
     private final MailInputs inputs;
     private final ManagedMailExecutor executor;
     private final DeliveryLedger records;
@@ -29,7 +34,8 @@ public final class DeliverMail implements MailSender {
     private final MailTransport transport;
 
     DeliverMail(MailInputs inputs, ManagedMailExecutor executor, DeliveryLedger records, MailAudit audit,
-                AttemptSelection selection, MailTransport transport) {
+                AttemptSelection selection, MailTransport transport, RuntimeLogMessages logs) {
+        this.logs = logs;
         this.inputs = inputs; this.executor = executor; this.records = records; this.audit = audit;
         this.selection = selection; this.transport = transport;
     }
@@ -40,7 +46,8 @@ public final class DeliverMail implements MailSender {
         if (accountId == null || to == null) throw MailInputs.invalid();
         boolean zh = "zh".equals(language);
         var request = new MailRequest(MailPurpose.ACCOUNT_TEST, language, List.of(to), List.of(), List.of(),
-                zh ? "Freesia 邮件试发" : "Freesia SMTP test", zh ? "这是一封 SMTP 配置测试邮件。" : "This message tests the SMTP configuration.",
+                zh ? "Freesia 测试邮件" : "Freesia test email",
+                zh ? "这封邮件用于测试 Freesia 能否正常发信。" : "This email tests whether Freesia can send mail.",
                 null, Map.of(), List.of(), source);
         return sync(request, accountId);
     }
@@ -116,7 +123,7 @@ public final class DeliverMail implements MailSender {
         UUID sticky = null, previousAttempt = null;
         MailResult previous = null;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            if (!executor.mayStartAttempt()) return previous == null ? stopped(job) : previous;
+            if (!executor.mayStartAttempt()) return previous == null ? stopped(job) : answer(job, previous.result(), true, attempt - 1);
             var ticket = new AtomicReference<DeliveryLedger.Attempt>();
             AttemptSelection.Prepared prepared;
             try {
@@ -127,7 +134,7 @@ public final class DeliverMail implements MailSender {
                 if (ticket.get() != null) confirmed = records.neverStarted(ticket.get(), job.envelope.targets(), previousAttempt,
                         previous == null ? null : previous.result(), attempt - 1, Result.NOT_ATTEMPTED).confirmed();
                 else if (previous == null) confirmed = records.noAttempt(job.id, ACCEPTED, Result.NOT_ATTEMPTED).confirmed();
-                if (previous != null) return new MailResult(job.id, ACCEPTED, previous.result(), confirmed, null, attempt - 1);
+                if (previous != null) return answer(job, previous.result(), confirmed, attempt - 1);
                 resultAudit(job, Result.NOT_ATTEMPTED);
                 if (unavailable instanceof ApiException error && (error.errorCode() == MailErrorCode.NO_ACCOUNT
                         || error.errorCode() == MailErrorCode.NOT_FOUND || error.errorCode() == MailErrorCode.SECRET_UNAVAILABLE
@@ -154,7 +161,10 @@ public final class DeliverMail implements MailSender {
             sticky = report.reason() == Reason.ACCOUNT_TEMPORARY ? null : prepared.account().id();
             // Bounded, interruptible backoff; neither a retry hook nor a separate per-account retry loop.
             try { TimeUnit.MILLISECONDS.sleep(50L << (attempt - 1)); }
-            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); return previous; }
+            catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return answer(job, previous.result(), true, attempt);
+            }
         }
         throw new IllegalStateException("Mail attempt budget exhausted without a result");
     }
@@ -178,7 +188,15 @@ public final class DeliverMail implements MailSender {
         return answer(job, Result.INTERRUPTED, records.noAttempt(job.id, ACCEPTED, Result.INTERRUPTED).confirmed(), 0);
     }
     private MailResult answer(Job job, Result result, boolean confirmed, int attempts) {
-        return new MailResult(job.id, ACCEPTED, result, confirmed, resultAudit(job, result), attempts);
+        var outcome = new MailResult(job.id, ACCEPTED, result, confirmed, resultAudit(job, result), attempts);
+        // Never log the envelope, credentials, raw transport reply or user-facing message.
+        boolean securityNotice = job.purpose() == MailPurpose.PASSWORD_CHANGED_NOTICE || job.purpose() == MailPurpose.EMAIL_CHANGED_NOTICE;
+        if (!confirmed || Boolean.FALSE.equals(outcome.auditConfirmed())
+                || ((job.test() || securityNotice) && result != Result.SMTP_ACCEPTED)) {
+            log.warn(logs.resolve("notification.message.log.delivery", job.id, outcome.acceptance(), result,
+                    confirmed, outcome.auditConfirmed()));
+        }
+        return outcome;
     }
     private Boolean resultAudit(Job job, Result result) {
         if (!job.test()) return null;

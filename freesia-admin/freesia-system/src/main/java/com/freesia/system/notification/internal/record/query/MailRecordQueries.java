@@ -90,7 +90,7 @@ public final class MailRecordQueries {
                 }
                 if (rs.getString("a_target") != null) attempt.targets().add(target(rs, "a_target"));
             }
-            if (summary == null) throw new ApiException(MailErrorCode.NOT_FOUND);
+            if (summary == null) throw new ApiException(MailErrorCode.RECORD_MISSING);
             return new MailRecord.Detail(summary, List.copyOf(attempts.values()));
         });
     }

@@ -1,8 +1,6 @@
 package com.freesia.system.notification.internal.template.service;
 
-import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.MailPurpose;
-import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import org.springframework.stereotype.Component;
 
@@ -41,8 +39,8 @@ public final class BuiltinTemplates {
         return UUID.nameUUIDFromBytes(("freesia:notification:template:" + purpose.name() + ":" + language).getBytes(StandardCharsets.UTF_8));
     }
     static void requireKey(MailPurpose purpose, String language) {
-        if (purpose == null || !purpose.isTemplate()) throw new ApiException(MailErrorCode.TEMPLATE_INVALID, "PURPOSE");
-        if (language == null || !LANGUAGES.contains(language)) throw new ApiException(MailErrorCode.TEMPLATE_INVALID, "LANGUAGE");
+        if (purpose == null || !purpose.isTemplate()) throw TemplateVariables.invalid("PURPOSE");
+        if (language == null || !LANGUAGES.contains(language)) throw TemplateVariables.invalid("LANGUAGE");
     }
     public MailTemplate get(MailPurpose purpose, String language) { requireKey(purpose, language); return templates.get(id(purpose, language)); }
     public Optional<MailTemplate> find(UUID id) { return Optional.ofNullable(templates.get(id)); }

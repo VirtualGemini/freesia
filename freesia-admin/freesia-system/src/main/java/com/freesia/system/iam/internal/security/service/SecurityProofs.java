@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.session.service.Sessions;
@@ -35,9 +36,13 @@ public class SecurityProofs {
             if redis.call('get',KEYS[2])==KEYS[1] then redis.call('del',KEYS[2]) end
             return 1
             """, Long.class);
+    private final RuntimeLogMessages logs;
     private final StringRedisTemplate valkey;
     private final JsonMapper json;
-    public SecurityProofs(StringRedisTemplate valkey, JsonMapper json) { this.valkey = valkey; this.json = json; }
+    public SecurityProofs(StringRedisTemplate valkey, JsonMapper json, RuntimeLogMessages logs) {
+        this.logs = logs;
+        this.valkey = valkey; this.json = json;
+    }
 
     public record Proof(UUID account, String purpose, long sessionVersion, long securityVersion,
                         String cipher, String keyVersion) {
@@ -97,7 +102,8 @@ public class SecurityProofs {
     private void discard(String token, Proof proof) {
         try { valkey.execute(CONSUME, List.of(key(token), slot(proof)), json.writeValueAsString(proof)); }
         catch (RuntimeException unavailable) {
-            org.slf4j.LoggerFactory.getLogger(SecurityProofs.class).warn("Unissued proof cleanup unavailable; short expiry remains");
+            org.slf4j.LoggerFactory.getLogger(SecurityProofs.class).warn(
+                    logs.resolve("iam.message.log.proof-cleanup"));
         }
     }
     private static ApiException invalid() { return new ApiException(SecurityError.PROOF_INVALID); }

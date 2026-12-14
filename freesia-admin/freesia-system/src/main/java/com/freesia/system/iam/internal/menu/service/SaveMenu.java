@@ -41,8 +41,10 @@ public class SaveMenu {
             boolean directory = id != null && menu.getLink() == null && menu.getRedirect() == null
                     && (menu.getComponent() == null || "/index/index".equals(menu.getComponent()));
             applyCommand(menu, input);
-            if (id != null && (!Objects.equals(oldType, menu.getMenuType())
-                    || !Objects.equals(oldPermission, menu.getAuthMark()) && menus.hasOrdinaryBindings(id))) {
+            if (id != null && !Objects.equals(oldType, menu.getMenuType())) {
+                throw new ApiException(IamErrorCode.MENU_TYPE_FIXED);
+            }
+            if (id != null && !Objects.equals(oldPermission, menu.getAuthMark()) && menus.hasOrdinaryBindings(id)) {
                 throw new ApiException(IamErrorCode.MENU_PERMISSION_BOUND);
             }
             if (id == null && menu.getLink() == null && menu.getComponent() == null && menu.getRedirect() == null) {
@@ -57,7 +59,7 @@ public class SaveMenu {
             } else {
                 writes.changeDetails(menu);
             }
-            if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_ROUTE_REQUIRED);
+            if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_DESTINATION_INVALID);
             return menu.getId();
         });
     }
@@ -70,7 +72,7 @@ public class SaveMenu {
             writes.removeUse(id);
             writes.removeGrant(id);
             writes.remove(id);
-            if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_ROUTE_REQUIRED);
+            if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_DESTINATION_INVALID);
             return true;
         });
     }
@@ -154,7 +156,7 @@ public class SaveMenu {
             throw new ApiException(IamErrorCode.MENU_PARENT_INVALID);
         }
         if ("menu".equals(menu.getMenuType())) {
-            if (menu.getPath() == null) throw new ApiException(IamErrorCode.MENU_ROUTE_REQUIRED);
+            if (menu.getPath() == null) throw new ApiException(IamErrorCode.MENU_PATH_REQUIRED);
             if (menu.getLink() == null && menu.getComponent() == null && menu.getRedirect() == null
                     && !directory && (menu.getId() == null || !menus.hasMenuChildren(menu.getId()))) {
                 throw new ApiException(IamErrorCode.MENU_ROUTE_REQUIRED);

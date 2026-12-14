@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
@@ -22,13 +23,16 @@ import java.util.function.Function;
 /** Personal writes share the existing account row lock and commit their successful audit together. */
 @Component
 public class SecurityActions {
+    private final RuntimeLogMessages logs;
     private final AccountQueries accounts;
     private final SecurityQueries security;
     private final Sessions sessions;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
     public SecurityActions(AccountQueries accounts, SecurityQueries security, Sessions sessions,
-                           ApplicationEventPublisher events, PlatformTransactionManager transactions) {
+                           ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                           RuntimeLogMessages logs) {
+        this.logs = logs;
         this.accounts = accounts; this.security = security; this.sessions = sessions; this.events = events;
         transaction = new TransactionTemplate(transactions);
     }
@@ -49,7 +53,8 @@ public class SecurityActions {
                 events.publishEvent(new OperationAudit(owner, action, "account", owner.toString(), false,
                         error instanceof ApiException api ? "" + api.errorCode().code() : "INTERNAL_ERROR", trace, Instant.now()));
             } catch (RuntimeException ignored) {
-                LoggerFactory.getLogger(SecurityActions.class).error("Personal security failure audit unavailable for {}", action);
+                LoggerFactory.getLogger(SecurityActions.class).error(
+                        logs.resolve("iam.message.log.security-audit-failed", action));
             }
             throw error;
         }

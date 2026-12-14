@@ -28,7 +28,7 @@ public class MailAccountQueries {
     public UUID allocateId() { return jdbc.sql("SELECT uuidv7()").query(UUID.class).single(); }
     public void requireGroup(UUID id) {
         if(id==null) throw MailFields.invalid();
-        if(jdbc.sql("SELECT id FROM freesia.mail_group WHERE id=:id AND NOT deleted FOR SHARE").param("id",id).query(UUID.class).optional().isEmpty()) throw MailFields.notFound();
+        if(jdbc.sql("SELECT id FROM freesia.mail_group WHERE id=:id AND NOT deleted FOR SHARE").param("id",id).query(UUID.class).optional().isEmpty()) throw MailFields.groupMissing();
     }
     public MailAccountView get(UUID id) {
         return jdbc.sql(FIELDS+FROM+" AND a.id=:id").param("id",id).query(MailAccountQueries::view).optional().orElseThrow(MailFields::notFound);

@@ -1,5 +1,8 @@
 package com.freesia.system.notification.internal.transport.service;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.SystemTestApplication;
@@ -14,6 +17,7 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -1014,6 +1018,43 @@ class MailDeliveryS3Test {
             assertThat(r.result()).isEqualTo(NOT_ACCEPTED_TEMPORARY); assertThat(r.recordConfirmed()).isTrue();
             assertThat(fault.count()).isEqualTo(2); assertThat(r.attemptCount()).isOne(); assertThat(calls.get()).isOne();
             assertThat(detail(r.id()).path("attempts").get(0).path("targets").get(0).path("result").asString()).isEqualTo("RCPT_REJECTED");
+        }
+    }
+
+    @Test void missingRequiredTestRecordRejectsTheSendBeforeAnyTransportCall() throws Exception {
+        UUID id = account(9, 100);
+        try (var record = new Fault("prepare", "BEFORE INSERT ON freesia.mail_attempt", "TRUE", 1)) {
+            denied(MailErrorCode.PERSISTENCE_UNCONFIRMED,
+                    () -> sender.test(id, "one@example.test", "zh", source()));
+            assertThat(record.count()).isOne();
+            assertThat(calls.get()).isZero();
+        }
+    }
+
+    @Test void sentTestWithMissingRecordLogsInHostLanguageAndDoesNotSendAgain() throws Exception {
+        var log = (Logger) LoggerFactory.getLogger("com.freesia.system.notification.internal.delivery");
+        var events = new ListAppender<ILoggingEvent>();
+        events.start();
+        log.addAppender(events);
+        try (var peer = new LoopbackSmtp(identity, true);
+             var record = new Fault("finish", "BEFORE UPDATE ON freesia.mail_attempt", "NEW.safe_reason IS NOT NULL", 3)) {
+            var sent = sender.test(account(peer.port(), 100), "one@example.test", "zh", source());
+            peer.await();
+            assertThat(sent.result()).isEqualTo(SMTP_ACCEPTED);
+            assertThat(sent.recordConfirmed()).isFalse();
+            assertThat(sent.auditConfirmed()).isTrue();
+            assertThat(record.count()).isEqualTo(3);
+            assertThat(peer.submissions).isOne();
+            assertThat(calls.get()).isOne();
+            String prefix = Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals("zh")
+                    ? "邮件发送：" : "Mail delivery: ";
+            assertThat(events.list).extracting(ILoggingEvent::getFormattedMessage)
+                    .filteredOn(line -> line.contains(sent.id().toString())).singleElement().asString()
+                    .isEqualTo(prefix + "messageId=" + sent.id() + " acceptance=ACCEPTED result=SMTP_ACCEPTED "
+                            + "recordConfirmed=false auditConfirmed=true");
+        } finally {
+            log.detachAppender(events);
+            events.stop();
         }
     }
 

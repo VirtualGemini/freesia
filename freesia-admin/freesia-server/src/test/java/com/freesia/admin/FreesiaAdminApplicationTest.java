@@ -1,6 +1,7 @@
 package com.freesia.admin;
 
 import cn.dev33.satoken.SaManager;
+import com.freesia.framework.web.RuntimeLogMessages;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +19,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,11 +27,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FreesiaAdminApplicationTest extends IntegrationTest {
     @LocalServerPort int port;
 
+    @Autowired RuntimeLogMessages logs;
     @Autowired JdbcClient jdbc;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired StringRedisTemplate valkey;
     @Autowired Flyway flyway;
     @Autowired ObjectProvider<CacheManager> cacheManagers;
+
+    @Test
+    void startupDiagnosticsContainTheSameFieldsInTheHostLanguage() {
+        String banner = logs.resolve("app.message.log.startup", "Freesia", "8080", "test", "12345", "12:00:00");
+        assertThat(banner).contains("Freesia", "8080", "test", "12345", "12:00:00").doesNotContain("{0}");
+        if (Locale.getDefault(Locale.Category.DISPLAY).getLanguage().equals("zh")) {
+            assertThat(banner).contains("启动成功", "运行配置", "启动耗时");
+        } else {
+            assertThat(banner).contains("START SUCCESS", "Profile", "Total time");
+        }
+    }
 
     @Test
     void theStartupModuleLoadsBusinessEndpointsAndTranslationsFromTheSystemDependency() throws Exception {
@@ -97,7 +111,7 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
 
         assertThat(response.statusCode()).isEqualTo(404);
-        assertThat(response.body()).isEqualTo("{\"code\":404,\"msg\":\"请求的资源不存在\",\"data\":null}");
+        assertThat(response.body()).isEqualTo("{\"code\":404,\"msg\":\"内容不存在，请刷新列表。\",\"data\":null}");
         assertThat(response.headers().firstValue("X-Trace-Id")).isPresent();
     }
 
@@ -113,9 +127,9 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
                 HttpResponse.BodyHandlers.ofString());
 
         assertThat(english.statusCode()).isEqualTo(404);
-        assertThat(english.body()).isEqualTo("{\"code\":404,\"msg\":\"Resource not found\",\"data\":null}");
+        assertThat(english.body()).isEqualTo("{\"code\":404,\"msg\":\"This content could not be found. Refresh the list.\",\"data\":null}");
         assertThat(chinese.statusCode()).isEqualTo(404);
-        assertThat(chinese.body()).isEqualTo("{\"code\":404,\"msg\":\"请求的资源不存在\",\"data\":null}");
+        assertThat(chinese.body()).isEqualTo("{\"code\":404,\"msg\":\"内容不存在，请刷新列表。\",\"data\":null}");
         assertThat(unsupported.body()).isEqualTo(chinese.body());
     }
 }

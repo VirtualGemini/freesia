@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Fast public-boundary checks. Persistence and the transport are intentionally absent: invalid input must not reach either. */
 class MailSenderInputTest {
-    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null);
+    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null);
 
     @Test void rejectsThe101stEntryBeforeDeduplicationAlsoInAsyncMode() {
         denied(() -> sender.sendAsync(request(Collections.nCopies(101, "target@example.test"), null, List.of())));

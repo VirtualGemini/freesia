@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.account.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.account.dto.*;
 import com.freesia.system.iam.internal.account.entity.AccountRow;
@@ -44,7 +45,7 @@ public class ManageAccounts {
                 throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
             var row=new AccountRow();row.setUsername(input.username());row.setRemark(input.remark());row.setOrganizationId(input.organizationId());
-            row.setPasswordHash(passwords.hash(input.password()));writes.insertSelective(row);writes.createProfile(row.getId());
+            row.setPasswordHash(passwords.hash(input.password()));ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.insertSelective(row));writes.createProfile(row.getId());
             var roleIds=new HashSet<UUID>(input.roleIds()==null?List.of():input.roleIds());
             if(input.roleCodes()!=null) for(String code:input.roleCodes()) roleIds.add(jdbc.sql("""
                     SELECT id FROM freesia.sys_role WHERE role_code=:code AND NOT deleted
@@ -65,7 +66,7 @@ public class ManageAccounts {
                     || input.email()!=null&&input.email().length()>254 || input.phone()!=null&&input.phone().length()>32) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
-            writes.changeBasic(target,input);writes.changeProfile(target,input);
+            ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.changeBasic(target,input));writes.changeProfile(target,input);
             return true;
         });
     }

@@ -343,6 +343,38 @@ class OrganizationManagementTest {
         var unauthorized=call("POST","/api/role",limited,roleInput("BAD_GRANT","SELF",List.of(),
                 List.of(permission("system:account:query"))));
         assertThat(unauthorized.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(unauthorized.body()).path("msg").asString())
+                .isEqualTo("You can’t grant all of the selected permissions.");
+    }
+
+    @Test
+    void assignmentAndRemovalReportTheRejectedActionWithoutChangingTheRecipientsRoles() throws Exception {
+        String root = json.readTree(call("GET", "/api/organization/tree", token, null).body()).path("data").get(0).path("id").asString();
+        String here = createOrganization(root, "ROLE_HERE", "Here");
+        String there = createOrganization(root, "ROLE_THERE", "There");
+        String assigner = createRole("ASSIGN_ANY", "ALL", List.of("system:account:assign-role"), List.of());
+        String local = createRole("GRANT_HERE", "ORG", List.of(), List.of("system:organization:query"));
+        String reader = createRole("READ_HERE", "ORG", List.of("system:organization:query"), List.of());
+        String actor = createAccount("assign-local", here);
+        String target = createAccount("recipient-elsewhere", there);
+        assertThat(assign(token, actor, List.of(assigner, local), List.of()).statusCode()).isEqualTo(200);
+        String limited = access("assign-local", "x");
+        assertThat(call("GET", "/api/role/options?accountId=" + target, limited, null).body()).doesNotContain(reader);
+        var grant = assign(limited, target, List.of(reader), List.of());
+        assertThat(grant.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(grant.body()).path("code").asInt()).isEqualTo(10011);
+        assertThat(json.readTree(grant.body()).path("msg").asString())
+                .isEqualTo("You can’t grant all of the selected permissions.");
+        assertThat(assign(token, target, List.of(reader), List.of()).statusCode()).isEqualTo(200);
+        // A single save can add an allowed role and remove one outside the actor's scope.
+        String allowed = createRole("NO_PERMISSIONS", "SELF", List.of(), List.of());
+        var revoke = assign(limited, target, List.of(allowed), List.of(reader));
+        assertThat(revoke.statusCode()).isEqualTo(403);
+        assertThat(json.readTree(revoke.body()).path("code").asInt()).isEqualTo(10011);
+        assertThat(json.readTree(revoke.body()).path("msg").asString())
+                .isEqualTo("Insufficient permissions. Please contact your administrator.");
+        assertThat(call("GET", "/api/account/" + target + "/detail-card", token, null).body())
+                .contains(reader).doesNotContain(allowed);
     }
 
     @Test

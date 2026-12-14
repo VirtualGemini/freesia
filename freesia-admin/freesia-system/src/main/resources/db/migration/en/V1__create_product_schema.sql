@@ -406,7 +406,6 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleMembers','button','Read role members','system:role:members',true,168),
     ('RoleDelete','button','Delete roles','system:role:delete',true,169),
     ('OperationRead','button','Read operation audit','system:log:operation:query',true,169);
--- Stable permission for the subsequent file query; this does not implement file business.
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','Read files','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Menus','menu','Menus','menu','/system/menu',40 FROM freesia.sys_menu WHERE name='System';
@@ -772,3 +771,195 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELE
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','Disable email MFA','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
 INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+
+-- Shared storage: at most one enabled default. Changing location appends a revision without moving objects.
+
+CREATE TABLE freesia.sys_file_config (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    name varchar(100) NOT NULL,
+    storage smallint NOT NULL CHECK (storage IN (1,10,11,12,20)),
+    revision integer NOT NULL DEFAULT 1 CHECK (revision>0),
+    enabled boolean NOT NULL DEFAULT true,
+    is_default boolean NOT NULL DEFAULT false,
+    remark varchar(500),
+    deleted boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (NOT is_default OR (enabled AND NOT deleted))
+);
+COMMENT ON TABLE freesia.sys_file_config IS 'Shared storage targets, not scoped to the creator.';
+COMMENT ON COLUMN freesia.sys_file_config.id IS 'Configuration UUIDv7.';
+COMMENT ON COLUMN freesia.sys_file_config.name IS 'Display name.';
+COMMENT ON COLUMN freesia.sys_file_config.storage IS 'Storage: 1 PostgreSQL, 10 local, 11 FTP, 12 SFTP, 20 S3.';
+COMMENT ON COLUMN freesia.sys_file_config.revision IS 'Location revision for new writes, starting at 1.';
+COMMENT ON COLUMN freesia.sys_file_config.enabled IS 'Accept new objects; existing objects keep their location.';
+COMMENT ON COLUMN freesia.sys_file_config.is_default IS 'Optional sole default for new uploads.';
+COMMENT ON COLUMN freesia.sys_file_config.remark IS 'Optional note, never a credential.';
+COMMENT ON COLUMN freesia.sys_file_config.deleted IS 'Soft deletion of unreferenced targets.';
+COMMENT ON COLUMN freesia.sys_file_config.created_at IS 'Creation instant.';
+COMMENT ON COLUMN freesia.sys_file_config.updated_at IS 'Last change instant.';
+
+CREATE UNIQUE INDEX file_single_default ON freesia.sys_file_config(is_default) WHERE is_default;
+
+CREATE TABLE freesia.sys_file_access (
+    config_id uuid NOT NULL REFERENCES freesia.sys_file_config(id),
+    authority varchar(600) NOT NULL,
+    key_version varchar(80) NOT NULL,
+    secret_cipher text NOT NULL,
+    host_key text,
+    PRIMARY KEY(config_id,authority)
+);
+COMMENT ON TABLE freesia.sys_file_access IS 'Current credentials per configuration and remote endpoint.';
+COMMENT ON COLUMN freesia.sys_file_access.config_id IS 'Owning storage configuration.';
+COMMENT ON COLUMN freesia.sys_file_access.authority IS 'Authentication endpoint; never reuse credentials across endpoints.';
+COMMENT ON COLUMN freesia.sys_file_access.key_version IS 'Deployment key version.';
+COMMENT ON COLUMN freesia.sys_file_access.secret_cipher IS 'Authenticated ciphertext including the random nonce.';
+COMMENT ON COLUMN freesia.sys_file_access.host_key IS 'Trusted SFTP host public key; never a private key.';
+
+CREATE TABLE freesia.sys_file_config_revision (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    config_id uuid NOT NULL REFERENCES freesia.sys_file_config(id),
+    revision integer NOT NULL CHECK (revision>0),
+    base_path varchar(500) NOT NULL,
+    authority varchar(600),
+    endpoint varchar(512),
+    port integer CHECK (port BETWEEN 1 AND 65535),
+    ftp_mode varchar(7) CHECK (ftp_mode IN ('Active','Passive')),
+    bucket varchar(63),
+    region varchar(64),
+    path_style boolean NOT NULL DEFAULT false,
+    FOREIGN KEY (config_id,authority) REFERENCES freesia.sys_file_access(config_id,authority),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(config_id,revision)
+);
+COMMENT ON TABLE freesia.sys_file_config_revision IS 'Append-only physical location without secrets.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.id IS 'Location UUIDv7 referenced by objects.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.config_id IS 'Owning configuration.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.revision IS 'Increasing version within the configuration.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.base_path IS 'Local relative directory, remote directory, S3 prefix or empty for PostgreSQL.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS 'Credential endpoint, absent for local and database storage.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.endpoint IS 'Host or S3 endpoint without credentials.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.port IS 'FTP or SFTP port.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.ftp_mode IS 'FTP data connection mode.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.bucket IS 'Private S3 bucket.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.region IS 'S3 signing region.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.path_style IS 'Use S3 path-style addressing.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS 'Location initialization instant.';
+
+CREATE TABLE freesia.sys_file_object (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    revision_id uuid NOT NULL REFERENCES freesia.sys_file_config_revision(id),
+    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT')),
+    state varchar(16) NOT NULL CHECK (state IN ('WRITING','READY','DELETING','DELETE_FAILED','CLEANUP','DELETED')),
+    size_bytes bigint CHECK (size_bytes>=0),
+    content_type varchar(128),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
+);
+COMMENT ON TABLE freesia.sys_file_object IS 'Object ledger. Only registered complete files are readable.';
+COMMENT ON COLUMN freesia.sys_file_object.id IS 'Object UUIDv7, also the unique managed storage key.';
+COMMENT ON COLUMN freesia.sys_file_object.revision_id IS 'Immutable location.';
+COMMENT ON COLUMN freesia.sys_file_object.purpose IS 'Ordinary file, probe, personal avatar or direct staging key.';
+COMMENT ON COLUMN freesia.sys_file_object.state IS 'Writing, ready, deleting, failed delete, pending cleanup or deleted.';
+COMMENT ON COLUMN freesia.sys_file_object.size_bytes IS 'Confirmed byte count, nullable until registration.';
+COMMENT ON COLUMN freesia.sys_file_object.content_type IS 'Validated response type, optional before registration or for probes.';
+COMMENT ON COLUMN freesia.sys_file_object.updated_at IS 'Last transition instant for reconciliation.';
+
+CREATE INDEX file_object_revision ON freesia.sys_file_object(revision_id) WHERE state<>'DELETED';
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT id,'FileConfig','menu','Storage settings','file-config','/config/file-config',true,4 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
+    ('FileConfigQuery','View storage settings','system:file-config:query',1),
+    ('FileConfigCreate','Create storage','system:file-config:create',2),
+    ('FileConfigUpdate','Edit storage','system:file-config:update',3),
+    ('FileConfigEnable','Toggle storage','system:file-config:enable',4),
+    ('FileConfigMaster','Change default storage','system:file-config:master',5),
+    ('FileConfigTest','Test storage','system:file-config:test',6),
+    ('FileConfigDelete','Delete storage','system:file-config:delete',7)
+) AS action(name,title,auth_mark,sort) WHERE page.name='FileConfig';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
+ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
+ON CONFLICT DO NOTHING;
+
+CREATE TABLE freesia.sys_file (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    object_id uuid NOT NULL UNIQUE REFERENCES freesia.sys_file_object(id),
+    name varchar(255) NOT NULL,
+    uploader_id uuid NOT NULL,
+    organization_id uuid,
+    visibility varchar(8) NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','public')),
+    uploaded_at timestamptz NOT NULL DEFAULT now(),
+    deleted_at timestamptz
+);
+COMMENT ON TABLE freesia.sys_file IS 'One registration per upload, independent of identical content.';
+COMMENT ON COLUMN freesia.sys_file.id IS 'Public file UUIDv7, not a storage key.';
+COMMENT ON COLUMN freesia.sys_file.object_id IS 'Exclusive reference to a completed object.';
+COMMENT ON COLUMN freesia.sys_file.name IS 'Display name, never an object path.';
+COMMENT ON COLUMN freesia.sys_file.uploader_id IS 'Actual uploader, not cascaded on account deletion.';
+COMMENT ON COLUMN freesia.sys_file.organization_id IS 'Organization at upload or null; transfers never rewrite history.';
+COMMENT ON COLUMN freesia.sys_file.visibility IS 'Private unless explicitly published for anonymous access.';
+COMMENT ON COLUMN freesia.sys_file.uploaded_at IS 'Registration instant.';
+COMMENT ON COLUMN freesia.sys_file.deleted_at IS 'Deletion completion instant, if deleted.';
+
+CREATE TABLE freesia.sys_file_direct (
+    object_id uuid PRIMARY KEY REFERENCES freesia.sys_file_object(id),
+    uploader_id uuid NOT NULL,
+    name varchar(255) NOT NULL,
+    expected_size bigint NOT NULL CHECK (expected_size>0),
+    expires_at timestamptz NOT NULL,
+    file_id uuid UNIQUE REFERENCES freesia.sys_file(id)
+);
+COMMENT ON TABLE freesia.sys_file_direct IS 'Direct PUT reservations. No URL or credential is stored.';
+COMMENT ON COLUMN freesia.sys_file_direct.object_id IS 'Temporary key; never the registered object.';
+COMMENT ON COLUMN freesia.sys_file_direct.uploader_id IS 'Only this account may complete the upload.';
+COMMENT ON COLUMN freesia.sys_file_direct.name IS 'Requested display name.';
+COMMENT ON COLUMN freesia.sys_file_direct.expected_size IS 'Declared size. Verify against real storage before registration.';
+COMMENT ON COLUMN freesia.sys_file_direct.expires_at IS 'Completion deadline and earliest cleanup boundary.';
+COMMENT ON COLUMN freesia.sys_file_direct.file_id IS 'Unique successful registration, retained for idempotence.';
+
+CREATE INDEX file_direct_expiry ON freesia.sys_file_direct(expires_at,object_id);
+
+CREATE INDEX file_upload_order ON freesia.sys_file(uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX file_by_actor ON freesia.sys_file(uploader_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+CREATE INDEX file_by_org ON freesia.sys_file(organization_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT id,'FileManage','menu','Files','file-manage','/system/file-manage',true,50 FROM freesia.sys_menu WHERE name='System';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
+    ('FileUpload','Upload files','system:file:upload',1),
+    ('FileDownload','Preview and download files','system:file:download',2),
+    ('FileDelete','Delete files','system:file:delete',3),
+    ('FilePublish','Change file visibility','system:file:publish',4)
+) AS action(name,title,auth_mark,sort) WHERE page.name='FileManage';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
+ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
+SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
+WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
+ON CONFLICT DO NOTHING;
+
+UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'),sort=0 WHERE name='FileRead';
+
+CREATE TABLE freesia.sys_file_content (
+    object_id uuid NOT NULL REFERENCES freesia.sys_file_object(id),
+    chunk_no integer NOT NULL CHECK (chunk_no>=0),
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 262144),
+    PRIMARY KEY(object_id,chunk_no)
+);
+COMMENT ON TABLE freesia.sys_file_content IS 'Business database content, committed in chunks and hidden until registration.';
+COMMENT ON COLUMN freesia.sys_file_content.object_id IS 'Distinct storage object per upload.';
+COMMENT ON COLUMN freesia.sys_file_content.chunk_no IS 'Contiguous zero-based ordinal.';
+COMMENT ON COLUMN freesia.sys_file_content.content IS 'Binary chunk of at most 256 KiB.';
+
+ALTER TABLE freesia.sys_profile ADD COLUMN avatar_file_id uuid;
+COMMENT ON COLUMN freesia.sys_profile.avatar_file_id IS 'Optional file reference. File removal is allowed; unavailable avatars fall back to initials.';

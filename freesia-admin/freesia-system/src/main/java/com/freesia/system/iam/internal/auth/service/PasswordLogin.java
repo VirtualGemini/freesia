@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.auth.service;
 
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.account.dto.AccountCredential;
@@ -29,6 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
 public class PasswordLogin {
+    private final RuntimeLogMessages logs;
     private final AccountQueries accounts;
     private final AccountWrites writes;
     private final Passwords passwords;
@@ -43,7 +45,8 @@ public class PasswordLogin {
     public PasswordLogin(AccountQueries accounts, AccountWrites writes, Passwords passwords,
                          ApplicationEventPublisher events, PasswordFailures failures, PasswordRequestLimit requestLimit,
                          LoginCompletion completion, SecurityProofs proofs, SecurityActions actions,
-                         PersonalSecurity security, VerificationFailures secondFactorFailures) {
+                         PersonalSecurity security, VerificationFailures secondFactorFailures, RuntimeLogMessages logs) {
+        this.logs = logs;
         this.accounts=accounts; this.writes=writes; this.passwords=passwords; this.events=events;
         this.failures=failures; this.requestLimit=requestLimit; this.completion=completion;
         this.proofs=proofs; this.actions=actions; this.security=security; this.secondFactorFailures=secondFactorFailures;
@@ -127,7 +130,8 @@ public class PasswordLogin {
         try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN",
                 "password", "password", false, outcome, origin, Instant.now())); }
         catch (RuntimeException auditFailure) {
-            org.slf4j.LoggerFactory.getLogger(PasswordLogin.class).error("Failed login audit could not be persisted");
+            org.slf4j.LoggerFactory.getLogger(PasswordLogin.class).error(
+                    logs.resolve("iam.message.log.login-audit-failed"));
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
