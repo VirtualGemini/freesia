@@ -44,6 +44,8 @@ final class ApiLogCaptureFilter extends OncePerRequestFilter {
                     .map(e -> e instanceof PathContainer.PathSegment segment ? segment.valueToMatch() : e.value())
                     .collect(Collectors.joining());
             if (!path.startsWith("/api/") || path.contains("/log/")) return true;
+            // Persisting each activity report would recreate a history of user interactions.
+            if (path.equals("/api/session/activity")) return true;
             String relative = path.substring(4);
             return EXCLUDED.stream().anyMatch(prefix -> relative.equals(prefix) || relative.startsWith(prefix + "/"));
         } catch (RuntimeException invalid) {

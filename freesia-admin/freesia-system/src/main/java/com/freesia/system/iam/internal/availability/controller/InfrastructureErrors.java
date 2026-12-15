@@ -10,6 +10,8 @@ import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -24,8 +26,8 @@ class InfrastructureErrors {
         this.logs = logs;
         this.messages = messages;
     }
-    @ExceptionHandler(DataAccessException.class)
-    ResponseEntity<R<Void>> unavailable(DataAccessException failure) {
+    @ExceptionHandler({DataAccessException.class, CannotCreateTransactionException.class, TransactionTimedOutException.class})
+    ResponseEntity<R<Void>> unavailable(RuntimeException failure) {
         org.slf4j.LoggerFactory.getLogger(InfrastructureErrors.class).error(
                 logs.resolve("iam.message.log.auth-unavailable", failure.getClass().getSimpleName()));
         var error = CommonErrorCode.SERVICE_UNAVAILABLE;

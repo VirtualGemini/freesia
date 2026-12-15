@@ -113,11 +113,11 @@ test('a menu switch lays out one page at a time and preserves only cached tabs',
 // Keep the real menu lifecycle, request state and empty slot. Only the network,
 // session, unrelated dialogs and column layout are replaced in this fixture.
 const configMenus = ['mail-record', 'mail-account', 'file-config', 'mail-template']
-function mountLists(t) {
+function mountLists(t, { cacheAccounts = false } = {}) {
   const sourceRoot = new URL('../../../../../', import.meta.url)
   const requests = []
-  const request = (name) => () =>
-    new Promise((resolve, reject) => requests.push({ name, resolve, reject }))
+  const request = (name) => (params) =>
+    new Promise((resolve, reject) => requests.push({ name, params, resolve, reject }))
   const noop = () => null
   const tKey = (key) => (key === 'table.emptyText' ? '暂无数据' : key)
   const labels = { useMailLabels: () => ({}) }
@@ -159,6 +159,8 @@ function mountLists(t) {
       fetchMailTemplateMetadata: async () => metadata()
     },
     '@/api/system-manage': { fetchGetAccountList: request('account') },
+    './modules/user-search.vue': ({ onSearch }) =>
+      h('button', { class: 'offline', onClick: () => onSearch({ activeStatus: '2' }) }),
     '@/api/organization': { getOrganizations: request('organization') },
     './presentation': labels,
     '../mail-record/presentation': labels,
@@ -224,7 +226,7 @@ function mountLists(t) {
   const routes = paths.map((path) => ({
     path: '/' + path,
     component: load(`views/${path}/index.vue`).default,
-    meta: { keepAlive: !['system/account', 'system/organization'].includes(path) }
+    meta: { keepAlive: path === 'system/account' ? cacheAccounts : path !== 'system/organization' }
   }))
   routes.push({ path: '/other', component: { render: () => h('div', 'Other menu') } })
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -243,14 +245,18 @@ function mountLists(t) {
   })
   for (const name of [
     'FreesiaFestivalTextScroll',
-    'FreesiaTableHeader',
     'ElDialog',
-    'ElPagination',
     'ElTableColumn',
     'ElSpace',
     'ElButton'
   ])
     app.component(name, noop)
+  app.component('FreesiaTableHeader', ({ onRefresh }) =>
+    h('button', { class: 'refresh', onClick: () => onRefresh() })
+  )
+  app.component('ElPagination', ({ onCurrentChange }) =>
+    h('button', { class: 'next', onClick: () => onCurrentChange(2) })
+  )
   app.component('FreesiaSearchBar', () => h('section'))
   app.component('ElCard', (_, { slots }) => h('div', slots.default?.()))
   app.directive('loading', {})
@@ -340,5 +346,40 @@ test('switching between configuration lists or leaving them does not flash an em
   await visit('/config/mail-record')
   await finish('mail-record', [])
   assert.equal(root.querySelector('.el-empty__description')?.textContent, '暂无数据')
+  assert.equal(requests.length, 0)
+})
+
+test('cached account tabs requery the same presence filter and page, even if its last row left', async (t) => {
+  const { app, root, requests, router } = mountLists(t, { cacheAccounts: true })
+  await router.push('/system/account')
+  app.use(router).mount(root)
+  await settle()
+  async function reply(current, total, records, status = '2') {
+    const request = requests.shift()
+    assert.equal(request?.name, 'account')
+    assert.equal(request.params.activeStatus ?? null, status)
+    assert.equal(request.params.current, current)
+    assert.equal(request.params.size, 20)
+    request.resolve({ records, total, current, size: 20 })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  const first = Array.from({ length: 20 }, (_, id) => ({ id }))
+  await reply(1, 21, first, null)
+  root.querySelector('.offline').click()
+  await reply(1, 21, first)
+  root.querySelector('.next').click()
+  await reply(2, 21, [{ id: 20 }])
+  await router.push('/other')
+  await settle()
+  assert.equal(requests.length, 0)
+  await router.push('/system/account')
+  await settle()
+  await reply(2, 21, [{ id: 21 }])
+  root.querySelector('.refresh').click()
+  await reply(2, 20, [])
+  await reply(1, 20, first)
+  assert.equal(root.querySelectorAll('.el-table__row').length, 20)
+  root.querySelector('.refresh').click()
+  await reply(1, 0, [])
   assert.equal(requests.length, 0)
 })

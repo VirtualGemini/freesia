@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getActiveStatusConfig } from './active-status'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -155,13 +156,6 @@
       textKey: 'common.status.unknown'
     }
 
-  const getActiveStatusConfig = (activeStatus: string | null) =>
-    activeStatus == null
-      ? { type: 'info' as const, textKey: 'common.status.unknown' }
-      : activeStatus === '1'
-        ? { type: 'success' as const, textKey: 'pages.system.account.activeStatus.online' }
-        : { type: 'info' as const, textKey: 'pages.system.account.activeStatus.offline' }
-
   const {
     columns,
     columnChecks,
@@ -174,7 +168,8 @@
     handleSizeChange,
     handleCurrentChange,
     refreshData,
-    refreshRemove
+    cancelRequest,
+    clearData
   } = useTable({
     core: {
       apiFn: fetchGetAccountList,
@@ -291,7 +286,28 @@
         }
       ]
     },
-    performance: { enableCache: false }
+    performance: { enableCache: false },
+    hooks: {
+      onSuccess(rows, response) {
+        // useTable clamps the page number, but the empty rows still belong to the old page.
+        if (!rows.length && response.total && (response.current ?? 1) > pagination.current) {
+          void refreshData()
+        }
+      }
+    }
+  })
+
+  // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
+  let reentering = false
+  onDeactivated(() => {
+    reentering = true
+    cancelRequest()
+    clearData()
+  })
+  onActivated(() => {
+    if (!reentering) return
+    reentering = false
+    void refreshData()
   })
 
   const handleSearch = (params: Api.SystemManage.AccountSearchParams) => {
@@ -376,8 +392,7 @@
   const handleLifecycleCompleted = async () => {
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
-    if (lifecycleAction.value === 'delete') await refreshRemove()
-    else await refreshData()
+    await refreshData()
   }
 
   const handleDialogSubmit = async (payload: Api.SystemManage.AccountSaveCommand) => {

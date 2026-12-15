@@ -213,6 +213,8 @@ class LogManagementHttpTest {
         assertThat(failedLogin.path("result").asInt()).isZero();
         assertThat(failedLogin.path("stage").asString()).isNotBlank();
         assertThat(failedLogin.path("outcomeCode").asString()).isNotBlank();
+        var activity = call("POST", "/api/session/activity", temporaryToken, null);
+        assertThat(activity.statusCode()).isEqualTo(200);
         var denied = call("GET", "/api/role/list?password=never-stored", null, null);
         assertThat(denied.statusCode()).isEqualTo(401);
         var anonymous = record("api", denied);
@@ -240,7 +242,7 @@ class LogManagementHttpTest {
         var logout = call("POST", "/api/auth/logout", temporaryToken, null);
         assertThat(record("login", logout).path("eventType").asString()).isEqualTo("LOGOUT");
         record("api", logout);
-        for (var response : List.of(refresh, read, options, docs, asset)) {
+        for (var response : List.of(refresh, read, options, docs, asset, activity)) {
             assertThat(list(token, "api", "traceId=" + trace(response)).path("total").asInt()).isZero();
         }
         assertThat(list(token, "operation", "traceId=" + trace(refresh)).path("total").asInt()).isZero();

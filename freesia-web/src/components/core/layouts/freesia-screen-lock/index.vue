@@ -365,8 +365,9 @@
     })
   }
 
-  const handleUnlock = async () => {
+  const handleUnlock = async (event: Event) => {
     if (!unlockFormRef.value) return
+    const visibleAction = event.isTrusted && document.visibilityState === 'visible'
 
     await unlockFormRef.value.validate((valid, fields) => {
       if (valid) {
@@ -379,6 +380,7 @@
             unlockForm.password = ''
             visible.value = false
             showDevToolsWarning.value = false
+            if (visibleAction) mittBus.emit('screenUnlocked')
           } catch (error) {
             logger.error('lockStore', error)
           }

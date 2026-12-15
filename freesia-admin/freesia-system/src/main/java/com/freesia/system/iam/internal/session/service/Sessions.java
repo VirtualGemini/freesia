@@ -147,7 +147,7 @@ public class Sessions implements AuthenticatedSessionSource {
                     new SaLoginParameter().setToken(access).setIsShare(false).setIsConcurrent(true)
                             .setTimeout(policy.accessSeconds()).setActiveTimeout(-1).setMaxLoginCount(-1));
             Long created = valkey.execute(CREATE, List.of(key(sid), PREFIX + "access:" + digest(access), PREFIX + "refresh:" + digest(refresh),
-                            logoutLocator(access), logoutLocator(refresh), PREFIX + "account-sessions:" + accountId),
+                            logoutLocator(access), logoutLocator(refresh), accountSessions(accountId)),
                     accountId.toString(), digest(access), digest(refresh), Long.toString(result.accessExpiresAt().getEpochSecond()),
                     Long.toString(result.sessionExpiresAt().getEpochSecond()), sid, username, Long.toString(version));
             if (!Long.valueOf(1).equals(created)) throw new IllegalStateException("Session could not be created");
@@ -260,7 +260,7 @@ public class Sessions implements AuthenticatedSessionSource {
 
     /** Caller holds the account row lock; a failure is never reported as completed revocation. */
     public void revokeAll(UUID account) {
-        if (valkey.execute(REVOKE_ALL, List.of(PREFIX + "account-sessions:" + account), PREFIX) == null) {
+        if (valkey.execute(REVOKE_ALL, List.of(accountSessions(account)), PREFIX) == null) {
             throw new ApiException(com.freesia.common.error.CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
@@ -314,7 +314,8 @@ public class Sessions implements AuthenticatedSessionSource {
             org.slf4j.LoggerFactory.getLogger(Sessions.class).warn(logs.resolve("iam.message.log.access-cleanup"));
         }
     }
-    private static String key(String sid) { return PREFIX + "session:" + sid; }
+    static String accountSessions(UUID account) { return PREFIX + "account-sessions:" + account; }
+    static String key(String sid) { return PREFIX + "session:" + sid; }
     private static boolean validToken(String token) { return token != null && token.matches("[A-Za-z0-9_-]{43}"); }
     private static ApiException invalid() { return new ApiException(IamErrorCode.SESSION_INVALID); }
     public static String digest(String secret) {

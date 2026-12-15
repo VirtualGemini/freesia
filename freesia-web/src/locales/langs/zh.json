@@ -468,6 +468,7 @@
         },
         "activeStatus": {
           "online": "在线",
+          "away": "离开",
           "offline": "离线"
         },
         "editDrawer": {

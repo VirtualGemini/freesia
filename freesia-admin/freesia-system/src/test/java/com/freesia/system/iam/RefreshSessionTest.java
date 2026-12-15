@@ -2,6 +2,7 @@ package com.freesia.system.iam;
 
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -9,16 +10,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -28,8 +33,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +82,105 @@ class RefreshSessionTest {
         jdbc.sql("INSERT INTO freesia.sys_profile(account_id) VALUES(:id)").param("id", id).update();
         jdbc.sql("INSERT INTO freesia.sys_account_role SELECT :id,id FROM freesia.sys_role WHERE role_code='R_SUPER'")
                 .param("id", id).update();
+    }
+
+    static final class ActivityClock extends Clock {
+        volatile Instant now = Instant.now();
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
+        @Override public Instant instant() { return now; }
+    }
+
+    @Autowired ActivityClock clock;
+
+    @AfterEach
+    void resetActivityClock() {
+        clock.now = Instant.now();
+    }
+
+    @Test
+    void onlyAnAuthenticatedActionChangesPresenceAndRefreshKeepsTheOriginalBoundaries() throws Exception {
+        var first = login();
+        String token = data(first).path("token").asString();
+        String sid = data(first).path("sessionId").asString();
+        Instant start = Instant.ofEpochSecond(Instant.now().getEpochSecond(), 403_000_000);
+        clock.now = start;
+        assertThat(presence(token)).isEqualTo("2");
+        assertThat(call("POST", "/api/session/activity", null, refresh(first), null).statusCode()).isEqualTo(401);
+        assertThat(presence(token)).isEqualTo("2");
+        assertThat(call("POST", "/api/session/activity", token, null,
+                "{\"sessionId\":\"other\",\"time\":0}").statusCode()).isEqualTo(200);
+        assertThat(presence(token)).isEqualTo("1");
+        clock.now = start.plusMillis(59_999);
+        reportActivity(token);
+        clock.now = start.plusMillis(299_999);
+        assertThat(presence(token)).isEqualTo("1");
+        var rotated = data(call("POST", "/api/auth/refresh", null, refresh(first), null));
+        assertThat(rotated.path("sessionId").asString()).isEqualTo(sid);
+        token = rotated.path("token").asString();
+        clock.now = start.plusSeconds(300);
+        assertThat(presence(token)).isEqualTo("3");
+        clock.now = start.plusMillis(1_799_999);
+        var away = call("GET", "/api/account/list?activeStatus=3", token, null, null);
+        assertThat(data(away).path("total").asLong()).isOne();
+        assertThat(data(away).path("records").get(0).path("activeStatus").asString()).isEqualTo("3");
+        clock.now = start.plusSeconds(1800);
+        assertThat(presence(token)).isEqualTo("2");
+        reportActivity(token);
+        assertThat(presence(token)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", token, null, null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void latestValidDeviceWinsUntilLogoutOrTheAbsoluteDeadline() throws Exception {
+        var first = login();
+        String older = data(first).path("token").asString();
+        Instant start = Instant.now();
+        clock.now = start;
+        reportActivity(older);
+        clock.now = start.plusSeconds(60);
+        reportActivity(older);
+        clock.now = start.plusSeconds(359);
+        assertThat(presence(older)).isEqualTo("1");
+        clock.now = start.plusSeconds(360);
+        String newer = data(login()).path("token").asString();
+        assertThat(presence(newer)).isEqualTo("3");
+        reportActivity(newer);
+        assertThat(presence(older)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", newer, null, null).statusCode()).isEqualTo(200);
+        assertInvalid(call("POST", "/api/session/activity", newer, null, null));
+        assertThat(presence(older)).isEqualTo("3");
+        var observer = data(login()).path("token").asString();
+        Instant deadline = Instant.parse(data(first).path("sessionExpiresAt").asString());
+        clock.now = deadline.minusSeconds(1);
+        reportActivity(older);
+        assertThat(presence(observer)).isEqualTo("1");
+        clock.now = deadline;
+        assertThat(presence(observer)).isEqualTo("2");
+        assertThat(call("POST", "/api/auth/logout", older, null, null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void aLargeSetOfIdleDevicesCannotHideTheMostRecentValidAction() throws Exception {
+        // More than the compact-set threshold: aggregation must follow the session scan cursor.
+        String reporter = data(login()).path("token").asString();
+        String observer = null;
+        for (int i = 0; i < 130; i++) observer = data(login()).path("token").asString();
+        reportActivity(reporter);
+        assertThat(presence(observer)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", reporter, null, null).statusCode()).isEqualTo(200);
+        assertThat(presence(observer)).isEqualTo("2");
+    }
+
+    private void reportActivity(String token) throws Exception {
+        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+    }
+
+    private String presence(String token) throws Exception {
+        var result = call("GET", "/api/account/list?username=refresh-owner", token, null, null);
+        assertThat(result.statusCode()).isEqualTo(200);
+        var row = data(result).path("records").get(0);
+        return row.path("activeStatus").asString();
     }
 
     @Test
@@ -447,12 +554,58 @@ class RefreshSessionTest {
     }
 
     @Test
+    void accountReadsIncludeDatabaseWaitInThePresenceBudgetEvenWithNoMatches() throws Exception {
+        String token = data(login()).path("token").asString();
+        String id = data(call("GET", "/api/account/list?username=refresh-owner", token, null, null))
+                .at("/records/0/accountId").asString();
+        for (String path : java.util.List.of("/api/account/" + id + "/detail-card",
+                "/api/account/list?username=no-such-user&activeStatus=1")) {
+            // The lock only synchronizes the test clock with a real read. Observe results over HTTP.
+            try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+                 var connection = POSTGRES.createConnection(""); var lock = connection.createStatement()) {
+                connection.setAutoCommit(false);
+                lock.execute("LOCK TABLE freesia.sys_profile IN ACCESS EXCLUSIVE MODE");
+                var pending = executor.submit(() -> call("GET", path, token, null, null));
+                long limit = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+                while (!jdbc.sql("""
+                        SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='freesia.sys_profile'::regclass AND NOT granted)
+                        """).query(Boolean.class).single()) {
+                    if (System.nanoTime() >= limit) throw new AssertionError("No profile read waiting: " + path);
+                    Thread.sleep(10);
+                }
+                clock.now = clock.now.plusSeconds(5);
+                connection.rollback();
+                var expired = pending.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(expired.statusCode()).as(path).isEqualTo(503);
+                assertThat(expired.headers().allValues("Set-Cookie")).isEmpty();
+                assertThat(call("GET", path, token, null, null).statusCode()).isEqualTo(200);
+            }
+        }
+    }
+
+    @Test
+    void unavailableReadTransactionsReturn503WithoutInvalidatingTheSession() throws Exception {
+        String token = data(login()).path("token").asString();
+        for (String failure : java.util.List.of("start", "timeout")) {
+            var result = call("GET", "/test/refresh/read-failure?failure=" + failure, token, null, null);
+            assertThat(result.statusCode()).isEqualTo(503);
+            assertThat(json.readTree(result.body()).path("code").asInt()).isEqualTo(503);
+            assertThat(result.body()).doesNotContain("test database unavailable");
+            assertThat(result.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(call("GET", "/api/account/list?activeStatus=2", token, null, null).statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
     void aTemporaryValkeyFailureIs503WithNoCookieMutationAndRefreshRecoveryKeepsTheSessionUsable() throws Exception {
         var first = login();
         var loggingOut = login();
         String refresh = refresh(first);
         VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
         try {
+            String token = data(first).path("token").asString();
+            assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(503);
+            assertThat(call("GET", "/api/account/list?activeStatus=1", token, null, null).statusCode()).isEqualTo(503);
             for (String endpoint : java.util.List.of("refresh", "logout")) {
                 var response = call("POST", "/api/auth/" + endpoint, null,
                         endpoint.equals("refresh") ? refresh : refresh(loggingOut), null);
@@ -488,10 +641,17 @@ class RefreshSessionTest {
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class MutationProbe {
+        @Bean ActivityClock activityClock() { return new ActivityClock(); }
         private final java.util.concurrent.atomic.AtomicInteger counter = new java.util.concurrent.atomic.AtomicInteger();
         @RequireAuthenticated
         @PostMapping("/test/refresh/mutate")
         R<Integer> mutate() { return R.ok(counter.incrementAndGet()); }
+        @RequireAuthenticated
+        @GetMapping("/test/refresh/read-failure")
+        R<Void> readFailure(@RequestParam String failure) {
+            if (failure.equals("start")) throw new CannotCreateTransactionException("test database unavailable");
+            throw new TransactionTimedOutException("test database unavailable");
+        }
         @RequireAuthenticated
         @GetMapping("/test/refresh/counter")
         R<Integer> counter() { return R.ok(counter.get()); }

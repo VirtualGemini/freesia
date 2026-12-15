@@ -50,7 +50,7 @@ com.freesia.system/
 │       ├── password/{config,service}
 │       ├── profile/{controller,dto,mapper,query,service}
 │       ├── role/{controller,dto,query}
-│       └── session/{config,dto,query,service}
+│       └── session/{config,controller,dto,query,service}
 ├── audit/
 │   ├── api/
 │   └── internal/
@@ -157,6 +157,7 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 - 首位超管只通过服务器显式 `bootstrap-admin` 命令创建；密码由隐藏输入或 Secret 文件提供，不接受明文命令参数，不输出秘密。数据库锁定一次性初始化标记，重复／并发执行不能重置账号或密码；迁移只创建专属根、唯一内置角色、最小导航和策略，不种子账号。
 - 密码固定 Argon2id，自描述 PHC 记录保留验证参数；默认 65536 KiB／3 次／4 lanes，可由 `freesia.iam.password` 调整，计算并发有界。成功登录需要升配时逐项取已有／配置成本的较大值，不因混合调参降低任一已有维度；不接受旧算法。Spring crypto 只用于密码，不引入第二套登录框架。
 - PostgreSQL 保存 Access／会话策略，默认 30 分钟／14 天。每次登录有独立稳定 sessionId 和随机 Access／Refresh，绝对截止从登录固定计算；Valkey 仅保存 Refresh 摘要，不建历史会话表。短期 Access 过期与会话撤销分别表达，Refresh 轮换由独立能力实现，初始签发不等于刷新闭环。
+- 仅可见页面的真实操作触发 `POST /api/session/activity`。使用服务端时间，在 Valkey 有效会话上最多每 60 秒更新一次最近活跃。按账号查询权限范围内各账号的最新有效活跃判断状态，不续期、不影响鉴权、不留操作历史。账号列表与详情使用限时只读快照，按批遍历账号和会话。每次查询从入口到返回共用 5 秒预算，包含数据库等待和所有 Valkey 批次；超预算或数据库事务无法启动时返回 503，不返回部分总数。
 - 登录业务码：`10001`／400 为中性密码失败；`10002`／401 为执行前明确 Access 过期；`10003`／401 为会话失效；`10004`／429 为账号＋来源 IP 暂停；`10005`／503 为密码计算繁忙。数据库／Valkey 暂不可用返回通用 503；不能改成 401，也不能因网络故障清除浏览器凭证。
 - 相同账号＋可信来源 IP 默认 15 分钟失败 5 次暂停 15 分钟，策略存 PostgreSQL，计数与转换由 Valkey 原子执行。触发前成功清计数；不锁整个账号、不影响其他来源或已有会话。权限、账号和角色状态仍直接查库，角色名不是权限绕过。
 - 登录成功审计同步提交后才激活并返回凭证；失败补偿仅撤销本次新会话，不启用 Sa-Token 默认会话数量挤出。主动退出先撤当前 IAM 会话与 Refresh 映射，即使 Sa-Token 清理暂不可用也不能恢复权限；已过期 Access 仅能在绝对截止前用于撤销，不能执行业务。退出审计失败的重试上下文在 Valkey 最多保留 24 小时，只含摘要寻址及必要快照，不恢复凭证；重试审计按 sessionId 去重，不承诺永久队列投递。common 只携带最小审计数据；同步事件由 audit 持久化，不形成 IAM→audit→其他业务环。后续管理成功审计必须加入业务事务，失败审计在原事务回滚后独立记录。
@@ -193,6 +194,8 @@ DuckDB/ClickHouse 当前仅在 BOM 锁版本，不进入默认依赖、连接池
 仓库统一通过任务分支和 PR 开发，维护者可使用 Merge commit、Squash 或 Rebase 手动合并，详见 [PR_SPEC.zh-CN.md](./PR_SPEC.zh-CN.md)。agent 完成实现、验证及获准发布的 PR 后交维护者；不直接提交/push main、不合并或自动合并。用户当前“不提交”“不 push”等限制优先。
 
 后端在 `freesia-admin/` 执行 `mvn test`，涉及 SQL/事务使用真实 PostgreSQL 测试；模块改动包含结构验证，公开边界复杂时增加模块集成测试。打包使用 `mvn package`，启动入口为 `freesia-server/target/freesia-admin.jar`，开发运行命令见根 README。前端在 `freesia-web/` 执行 `pnpm lint` 和 `pnpm build`，界面变化验证布局及关键交互。不为简单可逆改动增加复刻实现的测试。
+
+SMTP 并发投递测试使用本机回环 TLS 服务。正常收到 `QUIT` 时，测试服务先回复 `221`，再在已有读取超时内等待读到 TLS 流结束，避免提前关闭底层连接导致转发失败。模拟中途断连的场景仍按测试脚本执行。
 
 远端存储协议测试独立于 `make check`。在仓库根目录执行 `python3 freesia-admin/freesia-system/src/test/fixtures/storage/run.py`。除后端测试环境和 Docker 外，需在当前 Python 环境安装 `pyftpdlib==2.2.0`，并在 `PATH` 提供 `ssh-keygen` 和 `minio` 服务端命令。脚本只在本机回环地址开放临时端口，为 FTP、OpenSSH SFTP 和私有 MinIO 生成一次性身份及临时数据，运行 `RemoteStorageIT` 后回收服务和临时目录。不使用已部署的存储账号或存储桶。
 
