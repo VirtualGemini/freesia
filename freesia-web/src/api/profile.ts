@@ -37,9 +37,12 @@ export function avatarAvailable() {
   return request.get<boolean>({ url: '/api/account/avatar/available', showErrorMessage: false })
 }
 
-export function saveAvatar(image: Blob) {
+export function saveAvatar(image: Blob, accountId?: string) {
   return request.post<string>({
-    url: '/api/account/avatar',
+    url:
+      accountId === undefined
+        ? '/api/account/avatar'
+        : `/api/account/${encodeURIComponent(accountId)}/avatar`,
     data: image,
     headers: { 'Content-Type': 'application/octet-stream' },
     timeout: 60000

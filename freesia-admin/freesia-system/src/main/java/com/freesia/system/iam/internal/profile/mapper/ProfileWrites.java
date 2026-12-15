@@ -1,6 +1,6 @@
 package com.freesia.system.iam.internal.profile.mapper;
 
-import com.freesia.system.iam.internal.profile.dto.ProfileUpdate;
+import com.freesia.system.iam.internal.profile.dto.ProfilePatch;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Update;
@@ -32,7 +32,7 @@ public interface ProfileWrites {
             WHERE account_id=#{id}
             </script>
             """)
-    int update(@Param("id") UUID accountId, @Param("input") ProfileUpdate input, @Param("tags") String tags);
+    int update(@Param("id") UUID accountId, @Param("input") ProfilePatch input, @Param("tags") String tags);
 
     @Update("""
             UPDATE freesia.sys_profile SET time_zone=#{timeZone,jdbcType=VARCHAR}

@@ -926,6 +926,7 @@
             "signatureLength": "个性签名不能超过 255 个字符",
             "positionLength": "职位不能超过 50 个字符",
             "companyLength": "公司不能超过 100 个字符",
+            "fieldLength": "最多 {max} 个字符",
             "tagLength": "单个标签不能超过 16 个字符",
             "tagsLimit": "标签数量最多 10 个"
           }

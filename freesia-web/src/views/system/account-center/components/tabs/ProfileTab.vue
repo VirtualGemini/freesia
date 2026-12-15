@@ -18,7 +18,6 @@
     messages: {
       zh: {
         profileValidation: {
-          length: '最多 {max} 个字符',
           email: '请输入有效的联系邮箱',
           phone: '请输入有效的手机号码',
           failed: '资料未保存，请重试。'
@@ -26,7 +25,6 @@
       },
       en: {
         profileValidation: {
-          length: 'Use at most {max} characters',
           email: 'Enter a valid contact email',
           phone: 'Enter a valid mobile phone number',
           failed: 'Profile was not saved. Please try again.'
@@ -117,7 +115,7 @@
   const lengthRule = (max: number) => ({
     max,
     transform: (value: unknown) => (typeof value === 'string' ? value.trim() : value),
-    message: t('profileValidation.length', { max }),
+    message: t('pages.system.accountCenter.basicSettings.validation.fieldLength', { max }),
     trigger: 'blur'
   })
   const rules = computed<FormRules>(() => ({

@@ -264,6 +264,83 @@ class FileHttpTest extends FileHttpFixture {
         data(call("DELETE", "/api/file-config/delete?id=" + target, owner, null));
     }
 
+    @Test void anEditorCanReplaceOnlyInScopeAvatarsAndTheAccountAuditMustCommitWithTheBinding() throws Exception {
+        String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
+        String team = organization(root, "EDIT_PHOTO"), outside = organization(root, "OTHER_PHOTO");
+        String writer = role("PHOTO_EDIT", "ORG", "system:account:update", "system:account:query");
+        String logs = role("PHOTO_TRACE", "SELF", "system:log:operation:query");
+        var editor = account("photo-editor", team, writer, logs);
+        var member = account("photo-recipient", team);
+        var viewer = account("photo-viewer", team, role("PHOTO_VIEW", "ALL", "system:account:query"));
+        use(createStorage("edited-photo", 1, Map.of()));
+        byte[] image = picture(32, 32);
+        String endpoint = "/api/account/" + member.id() + "/avatar";
+        error(sendBytes(viewer.token(), endpoint, image), 403, 403);
+        String path = data(sendBytes(editor.token(), endpoint, image)).asString();
+        assertThat(path).startsWith("/api/account/avatar/" + member.id() + "/");
+        assertThat(call("GET", path, member.token(), null).statusCode()).isEqualTo(200);
+        assertThat(data(call("GET", "/api/account/" + member.id() + "/detail-card", editor.token(), null))
+                .path("header").path("avatar").asString()).isEqualTo(path);
+        assertThat(data(call("GET", "/api/account/detail", editor.token(), null)).path("avatar").isNull()).isTrue();
+        String file = path.substring(path.lastIndexOf('/') + 1);
+        var metadata = data(call("GET", "/api/file/get?id=" + file, owner, null));
+        assertThat(metadata.path("createBy").asString()).isEqualTo(editor.id());
+        assertThat(metadata.path("visibility").asString()).isEqualTo("private");
+        error(call("GET", "/api/file/download?id=" + file, member.token(), null), 403, 403);
+        var audit = data(call("GET", "/api/log/operation/observations?targetId=" + member.id(), editor.token(), null));
+        assertThat(audit.get(0).path("action").asString()).isEqualTo("system:account:update");
+        assertThat(audit.get(0).path("success").asBoolean()).isTrue();
+        try {
+            AuditFault.action = "system:account:update";
+            error(sendBytes(editor.token(), endpoint, image), 503, 503);
+        } finally { AuditFault.action = null; }
+        assertThat(data(call("GET", "/api/account/detail", member.token(), null)).path("avatar").asString()).isEqualTo(path);
+        data(call("PUT", "/api/account/" + member.id() + "/organization", owner, Map.of("organizationId", outside)));
+        error(sendBytes(editor.token(), endpoint, image), 403, 403);
+        error(call("GET", path, editor.token(), null), 403, 403);
+        String own = data(sendBytes(member.token(), "/api/account/avatar", image)).asString();
+        assertThat(call("GET", path, member.token(), null).statusCode()).isEqualTo(404);
+        assertThat(call("GET", own, member.token(), null).statusCode()).isEqualTo(200);
+    }
+
+    @Test void movingAnAccountDuringAvatarTransferPreventsRegistrationAndAuditsEachRejection() throws Exception {
+        String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
+        String team = organization(root, "PHOTO_BEFORE"), outside = organization(root, "PHOTO_AFTER");
+        var writer = role("PHOTO_LOCAL", "ORG", "system:account:update");
+        var logs = role("PHOTO_AUDIT", "SELF", "system:log:operation:query");
+        var editor = account("local-portrait-editor", team, writer, logs);
+        var member = account("moving-portrait", team);
+        use(createStorage("moving-photo", 10, Map.of("basePath", "moving-photo")));
+        // Send enough data to flush the HTTP client's buffers before withholding the last byte.
+        var image = new java.awt.image.BufferedImage(192, 192, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var random = new Random(14);
+        image.setRGB(0, 0, 192, 192, random.ints(192 * 192).toArray(), 0, 192);
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", bytes);
+        byte[] png = bytes.toByteArray();
+        String endpoint = "/api/account/" + member.id() + "/avatar";
+        try (var input = new java.io.PipedInputStream(png.length); var sender = new java.io.PipedOutputStream(input)) {
+            sender.write(png, 0, png.length - 1);
+            var request = binary(editor.token(), endpoint).POST(HttpRequest.BodyPublishers.ofInputStream(() -> input)).build();
+            var uploading = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
+            awaitEntries(objects.resolve("moving-photo"), 1);
+            data(call("PUT", "/api/account/" + member.id() + "/organization", owner, Map.of("organizationId", outside)));
+            sender.write(png[png.length - 1]);
+            sender.close();
+            error(uploading.get(10, TimeUnit.SECONDS), 403, 403);
+        }
+        error(sendBytes(editor.token(), endpoint, png), 403, 403);
+        assertThat(hasContent(objects.resolve("moving-photo"))).isFalse();
+        assertThat(data(call("GET", "/api/account/detail", member.token(), null)).path("avatar").isNull()).isTrue();
+        var events = data(call("GET", "/api/log/operation/observations?targetId=" + member.id(), editor.token(), null));
+        assertThat(events.size()).isEqualTo(2);
+        for (var event : events) {
+            assertThat(event.path("action").asString()).isEqualTo("system:account:update");
+            assertThat(event.path("success").asBoolean()).isFalse();
+            assertThat(event.path("outcomeCode").asString()).isEqualTo("403");
+        }
+    }
+
     @Test void accountQueryScopeCanReadOnlyCurrentAvatarsOfVisibleAccounts() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String a = organization(root, "PHOTO_A"), b = organization(root, "PHOTO_B");

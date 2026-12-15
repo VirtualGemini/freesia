@@ -8,6 +8,8 @@ import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -30,6 +32,13 @@ public class ProfileQueries {
                 """).param("account", account).param("file", file).query(Boolean.class).single();
     }
 
+    public static List<String> tags(ResultSet row) throws SQLException {
+        var array = row.getArray("tags");
+        if (array == null) return List.of();
+        try { return List.copyOf(Arrays.asList((String[]) array.getArray())); }
+        finally { array.free(); }
+    }
+
     public PersonalProfile detail(UUID accountId) {
         var info = accounts.current(accountId);
         var state = security.state(accountId);
@@ -39,15 +48,11 @@ public class ProfileQueries {
                 FROM freesia.sys_profile p JOIN freesia.sys_account a ON a.id=p.account_id
                 WHERE p.account_id=:id AND a.enabled AND NOT a.deleted
                 """).param("id", accountId).query((rs, row) -> {
-            var array = rs.getArray("tags");
-            List<String> tags;
-            try { tags = array == null ? List.of() : List.copyOf(Arrays.asList((String[]) array.getArray())); }
-            finally { if (array != null) array.free(); }
             return new PersonalProfile(info.accountId(), info.userName(), info.email(), info.phone(), info.avatar(),
                     info.language(), info.timeZone(), info.roles(), info.buttons(), info.organizationId(),
                     info.organizationName(), rs.getString("nickname"), rs.getString("real_name"),
                     rs.getObject("gender", Integer.class), rs.getString("address"), rs.getString("introduction"),
-                    rs.getString("signature"), rs.getString("position"), rs.getString("company"), tags,
+                    rs.getString("signature"), rs.getString("position"), rs.getString("company"), tags(rs),
                     state.securityEmail());
         }).optional().orElseThrow(() -> new ApiException(IamErrorCode.SESSION_INVALID));
     }

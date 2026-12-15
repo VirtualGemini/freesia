@@ -286,18 +286,9 @@ declare namespace Api {
         createTime?: string
         updateTime?: string
       }
-      profile: {
-        nickname?: string
-        gender?: number
-        realName?: string
-        displayEmail?: string
-        displayMobile?: string
-        address?: string
-        position?: string
-        company?: string
-        signature?: string
-        introduction?: string
-        tags: string[]
+      profile: Omit<Api.Profile.Fields, 'email' | 'phone'> & {
+        displayEmail: string | null
+        displayMobile: string | null
       }
       account: {
         accountId: string
@@ -355,28 +346,10 @@ declare namespace Api {
       roleIds?: string[]
     }
 
-    interface AccountProfileUpdateCommand {
-      username: string
-      remark: string | null
-      nickname: string | null
-      email: string | null
-      phone: string | null
-    }
-
-    /** 管理员编辑账号资料命令（含头像，全部可选） */
-    interface AdminProfileUpdateCommand {
-      realName?: string
-      nickname?: string
-      email?: string
-      phone?: string
-      address?: string
-      gender?: number
-      introduction?: string
-      signature?: string
-      position?: string
-      company?: string
-      avatar?: string
-      tags?: string[]
+    /** Only changed fields are sent; explicit null clears an optional field. */
+    type AccountProfileUpdateCommand = Api.Profile.Update & {
+      username?: string
+      remark?: string | null
     }
 
     /** 管理员重置密码命令 */

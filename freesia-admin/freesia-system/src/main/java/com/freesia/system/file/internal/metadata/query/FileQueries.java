@@ -64,9 +64,9 @@ public final class FileQueries {
     public List<String> types(Scope scope) {
         return scoped(scope).select(jdbc, "SELECT DISTINCT o.content_type", " ORDER BY o.content_type").query(String.class).list();
     }
-    public Entry avatar(UUID owner, UUID id) {
-        return jdbc.sql(FIELDS + FROM + " AND f.id=:id AND f.uploader_id=:owner AND o.purpose='AVATAR' AND o.state='READY'")
-                .param("id", id).param("owner", owner).query(FileQueries::entry).optional().orElseThrow(FileError.MISSING::error);
+    public Entry avatar(UUID id) {
+        return jdbc.sql(FIELDS + FROM + " AND f.id=:id AND o.purpose='AVATAR' AND o.state='READY'")
+                .param("id", id).query(FileQueries::entry).optional().orElseThrow(FileError.MISSING::error);
     }
     public Optional<Entry> published(UUID id) {
         return jdbc.sql(FIELDS + FROM + " AND f.id=:id AND f.visibility='public' AND o.state='READY'")

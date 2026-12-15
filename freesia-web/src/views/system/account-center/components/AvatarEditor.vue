@@ -8,6 +8,7 @@
   import { logger } from '@/utils/sys/logger'
   import FreesiaCutterImg from '@/components/core/media/freesia-cutter-img/index.vue'
 
+  const props = defineProps<{ accountId?: string; disabled?: boolean }>()
   const emit = defineEmits<{ saved: [path: string] }>()
   const { t } = useI18n()
   const { width } = useWindowSize()
@@ -34,7 +35,8 @@
     window.removeEventListener('focus', refresh)
   })
   async function upload(image: Blob) {
-    if (!owner || !mounted || !isSameSession(owner) || saving.value) return
+    if (!owner || !mounted || !isSameSession(owner) || saving.value || props.disabled) return
+    const target = props.accountId
     if (image.size >= 2 * 1024 * 1024) {
       ElMessage.error(t('pages.system.accountCenter.messages.imageSizeLimit'))
       return
@@ -42,9 +44,10 @@
     saving.value = true
     pending.value = image
     try {
-      const path = await saveAvatar(image)
+      const path = await saveAvatar(image, target)
       if (!mounted || !isSameSession(owner)) return
-      if (!isAvatarPath(path)) {
+      if (target !== props.accountId) return
+      if (!isAvatarPath(path) || (target && !path.startsWith(`/api/account/avatar/${target}/`))) {
         logger.error('invalidAvatarPath')
         ElMessage.error(t('httpMsg.saveUnknown'))
         return
@@ -63,9 +66,16 @@
   }
 </script>
 <template>
-  <ElButton v-if="available" plain class="mt-4" @click="visible = true">{{
-    t('pages.system.fileManage.editAvatar')
-  }}</ElButton>
+  <ElButton
+    v-if="available"
+    :disabled="disabled"
+    :link="!!accountId"
+    :type="accountId ? 'primary' : 'default'"
+    :plain="!accountId"
+    :class="accountId ? 'self-start' : 'mt-4'"
+    @click="visible = true"
+    >{{ t('pages.system.fileManage.editAvatar') }}</ElButton
+  >
   <ElDialog
     v-model="visible"
     append-to-body

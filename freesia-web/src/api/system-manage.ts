@@ -152,18 +152,6 @@ export function fetchGetAccountDetailCard(accountId: string) {
 
 // ===== 管理员编辑账号：资料 / 安全 / 第三方 =====
 
-// 编辑账号资料（含头像）
-export function fetchAdminUpdateProfile(
-  accountId: string,
-  data: Api.SystemManage.AdminProfileUpdateCommand
-) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/profile`,
-    data
-  })
-}
-
 // 重置密码
 export function fetchAdminResetPassword(
   accountId: string,

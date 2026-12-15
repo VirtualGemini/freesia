@@ -150,6 +150,8 @@ System management provides organization trees, real account queries/creation/pro
 
 Administrators enter an initial nonblank password preserved verbatim, without a mandatory first-login change; accounts may start with no roles. Role member lists show only query-visible identities and the visible count.
 
+Open **System → Accounts → Edit Account** to change the username, note and all profile fields for an account within your edit scope. Save sends only changes; clearing an optional field removes its value. With writable default storage, you can crop and save an avatar independently of the form. Changing the contact email does not replace the security email or enable email login. Transfers, role additions/removals, status changes and security recovery require separate permissions. A later failure does not undo earlier saves.
+
 Administrator password reset uses `system:account:reset-password` M plus that operation's target D, without target-grant containment; super administrator accounts are protected. In the existing account-security password row, an authorized administrator enters a nonblank new password, preserved verbatim without a 6–32 character limit. Saving makes it the normal login password immediately and revokes every target Access/Refresh session; authorized self-reset follows the same rules. No temporary password, forced-change flow, mail delivery or factor reset is added.
 
 Password hash, session generation and successful audit share one PostgreSQL transaction. Valkey revocation is conservative, not cross-resource atomic: failed database/audit transactions preserve the previous database password, but revoked sessions are never restored. Infrastructure recovery permits a fresh login with the currently committed password. An uncertain response does not prove rollback and is never automatically replayed; repeated explicit resets are serialized, and the last committed reset wins. Failed UI writes retain input without reloading the drawer. New-password login follows the existing authentication chain; accounts with enabled factors must still complete MFA.
@@ -200,6 +202,8 @@ Configure Argon2id costs/concurrency under `freesia.iam.password`. Password fail
 are limited per username/IP. Configure `freesia.web.trusted-proxies` only for known
 proxies; forwarded headers are ignored by default.
 
+Argon2id defaults to 65536 KiB, three iterations and four lanes per computation. Each backend instance accepts up to four concurrent computations by default; at capacity, new requests for computation return `503` / `10005`. The roughly 256 MiB of working memory for four hashes is not a JVM or container memory limit. Measure latency, peak memory and busy responses under the intended CPU, memory and login load before deployment.
+
 The browser keeps Access only in memory. Login and refresh return Access and
 session metadata, never Refresh plaintext; the persistent, host-only
 `freesia_refresh` HttpOnly cookie uses `SameSite=Strict` and `Path=/api/auth`.
@@ -237,9 +241,11 @@ third-party licenses are under `META-INF/licenses/`. Trusted local `file:`
 resources can replace them through `freesia.iam.ip-location`. No automatic
 download or update is performed.
 
-The project is under development. `/api/product` provides product information;
-account/role/menu editing and other management capabilities are being connected
-incrementally. Existing dashboard demos remain demos, not live metrics.
+### Connected workflows and demos
+
+`/api/product` provides product information. After initialization, use dedicated test accounts to check password login and independent sessions, configure organizations, accounts, roles, menus and button grants, then verify grants and revocations in an existing session. Filter accounts by activity and correlate login and operation logs by session ID. Verification settings control password throttling. See the [frontend regression steps](./freesia-web/README.md). The personal center, email and TOTP, file management and access logs are also connected, with their own configuration and permission requirements.
+
+Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. There is no self-registration service. Password recovery and backup orchestration are not connected.
 
 ### Files and storage
 
@@ -282,6 +288,7 @@ Callers of `notification.api.MailSender` supply a purpose, `zh` or `en`, source 
 
 ```sh
 make check
+make check-test-docker
 make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 ```
 

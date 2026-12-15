@@ -926,6 +926,7 @@
             "signatureLength": "Signature must be 255 characters or fewer",
             "positionLength": "Position must be 50 characters or fewer",
             "companyLength": "Company must be 100 characters or fewer",
+            "fieldLength": "Use at most {max} characters",
             "tagLength": "Each tag must be 16 characters or fewer",
             "tagsLimit": "Up to 10 tags are allowed"
           }

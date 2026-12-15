@@ -29,6 +29,13 @@
               <p class="hero-subtitle">
                 {{ localDetail.header.nickname || localDetail.header.realName || '-' }}
               </p>
+              <AvatarEditor
+                v-if="visible && accountId && hasAuth('system:account:update')"
+                :key="accountId"
+                :account-id="accountId"
+                :disabled="!!pending"
+                @saved="onAvatarSaved"
+              />
             </div>
           </div>
         </section>
@@ -67,7 +74,7 @@
                 ref="profileFormRef"
                 :model="profileForm"
                 :rules="profileRules"
-                :disabled="!hasAuth('system:account:update')"
+                :disabled="!!pending || !hasAuth('system:account:update')"
                 label-position="top"
                 class="edit-form edit-form--compact"
               >
@@ -89,7 +96,6 @@
                   >
                     <ElInput
                       v-model="profileForm.realName"
-                      disabled
                       :placeholder="
                         t('pages.system.accountCenter.basicSettings.placeholders.realName')
                       "
@@ -101,7 +107,8 @@
                   >
                     <ElSelect
                       v-model="profileForm.gender"
-                      disabled
+                      clearable
+                      :value-on-clear="null"
                       class="w-full"
                       :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.sex')"
                     >
@@ -126,10 +133,10 @@
                   </ElFormItem>
                   <ElFormItem
                     :label="t('pages.system.accountCenter.basicSettings.fields.mobile')"
-                    prop="mobile"
+                    prop="phone"
                   >
                     <ElInput
-                      v-model="profileForm.mobile"
+                      v-model="profileForm.phone"
                       :placeholder="
                         t('pages.system.accountCenter.basicSettings.placeholders.mobile')
                       "
@@ -141,7 +148,6 @@
                   >
                     <ElInput
                       v-model="profileForm.position"
-                      disabled
                       :placeholder="
                         t('pages.system.accountCenter.basicSettings.placeholders.position')
                       "
@@ -153,7 +159,6 @@
                   >
                     <ElInput
                       v-model="profileForm.company"
-                      disabled
                       :placeholder="
                         t('pages.system.accountCenter.basicSettings.placeholders.company')
                       "
@@ -166,7 +171,6 @@
                 >
                   <ElInput
                     v-model="profileForm.address"
-                    disabled
                     :placeholder="
                       t('pages.system.accountCenter.basicSettings.placeholders.address')
                     "
@@ -178,7 +182,6 @@
                 >
                   <ElInput
                     v-model="profileForm.signature"
-                    disabled
                     :placeholder="
                       t('pages.system.accountCenter.basicSettings.placeholders.signature')
                     "
@@ -190,7 +193,6 @@
                 >
                   <ElInput
                     v-model="profileForm.introduction"
-                    disabled
                     type="textarea"
                     :rows="4"
                     :placeholder="
@@ -204,7 +206,7 @@
                 >
                   <ElSelect
                     v-model="profileForm.tags"
-                    disabled
+                    :multiple-limit="10"
                     multiple
                     filterable
                     allow-create
@@ -223,6 +225,7 @@
                 ref="accountFormRef"
                 :model="accountForm"
                 :rules="accountRules"
+                :disabled="!!pending"
                 label-position="top"
                 class="edit-form edit-form--compact"
               >
@@ -232,7 +235,7 @@
                 >
                   <ElInput
                     v-model="accountForm.username"
-                    :disabled="!hasAuth('system:account:update')"
+                    :disabled="!!pending || !hasAuth('system:account:update')"
                   />
                 </ElFormItem>
                 <ElFormItem
@@ -244,7 +247,7 @@
                     multiple
                     filterable
                     class="w-full"
-                    :disabled="!hasAuth('system:account:assign-role')"
+                    :disabled="isSuperAccount || !hasAuth('system:account:assign-role')"
                   >
                     <ElOption
                       v-for="role in roleList"
@@ -264,7 +267,7 @@
                     clearable
                     filterable
                     class="w-full"
-                    :disabled="!hasAuth('system:account:transfer')"
+                    :disabled="isSuperAccount || !hasAuth('system:account:transfer')"
                   >
                     <ElOption
                       v-for="node in organizationOptions"
@@ -363,8 +366,8 @@
                   </div>
                   <div class="setting-row">
                     <ElInput
-                      v-model="emailValue"
-                      disabled
+                      :model-value="localDetail.security.securityEmail ?? ''"
+                      readonly
                       class="setting-block"
                       :placeholder="t('pages.system.account.editDrawer.security.email.placeholder')"
                     />
@@ -388,7 +391,7 @@
                         : recoveryText.disabled
                     }}</ElTag>
                     <ElButton
-                      v-if="hasAuth('system:account:disable-email-mfa')"
+                      v-if="!isSuperAccount && hasAuth('system:account:disable-email-mfa')"
                       :disabled="!!pending || !localDetail.security.emailMfaEnabled"
                       @click="openRecovery('email')"
                       >{{ recoveryText.disableEmail }}</ElButton
@@ -413,7 +416,7 @@
                         : recoveryText.disabled
                     }}</ElTag>
                     <ElButton
-                      v-if="hasAuth('system:account:reset-totp')"
+                      v-if="!isSuperAccount && hasAuth('system:account:reset-totp')"
                       :disabled="!!pending || !localDetail.security.totpMfaEnabled"
                       @click="openRecovery('totp')"
                       >{{ recoveryText.resetTotp }}</ElButton
@@ -435,9 +438,8 @@
                     <div v-for="method in loginMethodKeys" :key="method" class="login-method-row">
                       <span class="login-method-name">{{ resolveLoginMethod(method) }}</span>
                       <ElSwitch
-                        :model-value="loginMethodState[method]"
+                        :model-value="localDetail.security.loginMethods.includes(method)"
                         disabled
-                        @change="(val) => onLoginMethodChange(method, val)"
                       />
                     </div>
                   </div>
@@ -450,7 +452,7 @@
               <ElForm
                 label-position="top"
                 class="edit-form"
-                :disabled="!hasAuth('system:account:update')"
+                :disabled="!!pending || !hasAuth('system:account:update')"
               >
                 <ElFormItem :label="t('pages.system.account.dialog.fields.remark')">
                   <ElInput
@@ -499,7 +501,7 @@
     <ElDialog
       :model-value="recoveryKind !== null"
       :title="recoveryText.title"
-      width="520px"
+      width="min(520px, 94vw)"
       append-to-body
       :close-on-click-modal="false"
       :close-on-press-escape="!pending"
@@ -539,6 +541,8 @@
 </template>
 
 <script setup lang="ts">
+  import { accountPatch, applyAccountPatch, profileDraft } from '../account-profile'
+  import AvatarEditor from '@/views/system/account-center/components/AvatarEditor.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -553,7 +557,6 @@
     fetchAdminDisableTotp,
     fetchAdminResetPassword,
     fetchAdminDisableEmailMfa,
-    fetchAdminUpdateLoginMethods,
     fetchAssignableAccountRoles,
     fetchChangeAccountStatus,
     fetchGetAccountDetailCard,
@@ -562,6 +565,7 @@
     fetchUpdateAccountRoles
   } from '@/api/system-manage'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
+  import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
 
   const props = defineProps<{
@@ -576,6 +580,7 @@
 
   const { t, locale } = useI18n()
   const { hasAuth } = useAuth()
+  const store = useAccountStore()
   const { width } = useWindowSize()
   const activeTab = ref('profile')
   // tab 切换动画开关：抽屉滑入期间关闭（避免上次选中的 tab 颜色渐变重放造成"闪一下"），
@@ -593,11 +598,12 @@
   const originalRoleIds = ref<string[]>([])
   const organizations = ref<Organization[]>([])
   const organizationOptions = computed(() => {
-    const options: Array<{ id: string; label: string; root: boolean }> = []
+    const options: Array<{ id: string; label: string; name: string; root: boolean }> = []
     function visit(nodes: Organization[], depth: number) {
       for (const node of nodes) {
         options.push({
           id: node.id,
+          name: node.name,
           label: `${'　'.repeat(depth)}${node.name} (${node.code})`,
           root: node.root
         })
@@ -609,6 +615,7 @@
     if (current?.organizationId && !options.some((node) => node.id === current.organizationId)) {
       options.unshift({
         id: current.organizationId,
+        name: current.organizationName || current.organizationId,
         label: current.organizationName || current.organizationId,
         root: true
       })
@@ -630,19 +637,7 @@
   const profileFormRef = ref<FormInstance>()
   const accountFormRef = ref<FormInstance>()
 
-  const profileForm = reactive({
-    nickname: '',
-    realName: '',
-    gender: 0,
-    email: '',
-    mobile: '',
-    position: '',
-    company: '',
-    address: '',
-    signature: '',
-    introduction: '',
-    tags: [] as string[]
-  })
+  const profileForm = reactive(profileDraft())
 
   const accountForm = reactive({
     username: '',
@@ -653,8 +648,7 @@
   })
 
   const passwordValue = ref('')
-  const emailValue = ref('')
-  const loginMethodState = reactive<Record<string, boolean>>({})
+  const isSuperAccount = computed(() => localDetail.value?.account.roleCodes.includes('R_SUPER'))
 
   // ===== Tab 横向拖拽滚动（与账号信息抽屉一致，移动端/桌面端同款 touch 事件） =====
   const tabsShellRef = ref<HTMLElement>()
@@ -714,7 +708,7 @@
     const account = localDetail.value?.account
     return (
       !!account &&
-      !account.roleCodes.includes('R_SUPER') &&
+      !isSuperAccount.value &&
       (hasAuth('system:account:disable') || hasAuth('system:account:enable'))
     )
   })
@@ -722,48 +716,33 @@
     const account = localDetail.value?.account
     return (
       !!account &&
-      !account.roleCodes.includes('R_SUPER') &&
+      !isSuperAccount.value &&
       account.status !== '2' &&
       hasAuth('system:account:reset-password')
     )
   })
 
+  const lengthRule = (max: number) => ({
+    max,
+    transform: (value: string) => value.trim(),
+    message: t('pages.system.accountCenter.basicSettings.validation.fieldLength', { max }),
+    trigger: 'blur'
+  })
   const profileRules = computed<FormRules>(() => ({
-    realName: [
+    realName: [lengthRule(50)],
+    nickname: [lengthRule(100)],
+    email: [lengthRule(254)],
+    phone: [lengthRule(32)],
+    address: [lengthRule(255)],
+    introduction: [lengthRule(1000)],
+    signature: [lengthRule(255)],
+    position: [lengthRule(50)],
+    company: [lengthRule(100)],
+    tags: [
       {
-        min: 2,
-        max: 50,
-        message: t('pages.system.accountCenter.basicSettings.validation.nameLength'),
-        trigger: 'blur'
-      }
-    ],
-    nickname: [
-      {
-        min: 2,
-        max: 50,
-        message: t('pages.system.accountCenter.basicSettings.validation.nameLength'),
-        trigger: 'blur'
-      }
-    ],
-    signature: [
-      {
-        max: 255,
-        message: t('pages.system.accountCenter.basicSettings.validation.signatureLength'),
-        trigger: 'blur'
-      }
-    ],
-    position: [
-      {
-        max: 50,
-        message: t('pages.system.accountCenter.basicSettings.validation.positionLength'),
-        trigger: 'blur'
-      }
-    ],
-    company: [
-      {
-        max: 100,
-        message: t('pages.system.accountCenter.basicSettings.validation.companyLength'),
-        trigger: 'blur'
+        validator: (_, tags: string[]) => tags.every((tag) => tag.trim().length <= 16),
+        message: t('pages.system.accountCenter.basicSettings.validation.tagLength'),
+        trigger: 'change'
       }
     ]
   }))
@@ -816,18 +795,7 @@
   const syncFromDetail = () => {
     const detail = localDetail.value
     if (!detail) return
-    profileForm.nickname = detail.profile.nickname || ''
-    profileForm.realName = detail.profile.realName || ''
-    profileForm.gender = detail.profile.gender ?? 0
-    profileForm.email = detail.profile.displayEmail || ''
-    profileForm.mobile = detail.profile.displayMobile || ''
-    profileForm.position = detail.profile.position || ''
-    profileForm.company = detail.profile.company || ''
-    profileForm.address = detail.profile.address || ''
-    profileForm.signature = detail.profile.signature || ''
-    profileForm.introduction = detail.profile.introduction || ''
-    profileForm.tags = [...(detail.profile.tags || [])]
-
+    Object.assign(profileForm, profileDraft(detail.profile))
     accountForm.username = detail.account.username || ''
     accountForm.roleIds = (detail.account.roles || []).map((role) => role.roleId)
     originalRoleIds.value = [...accountForm.roleIds]
@@ -836,20 +804,35 @@
     statusUncertain.value = false
     accountForm.remark = detail.account.remark || ''
 
-    const disabled = detail.security.disabledLoginMethods || []
-    ;(detail.security.allowedLoginMethods || []).forEach((method) => {
-      loginMethodState[method] = !disabled.includes(method)
-    })
-
     passwordValue.value = ''
-    emailValue.value = detail.security.securityEmail || ''
   }
 
-  const loadRoleList = async () => {
+  const onAvatarSaved = (path: string) => {
+    if (!localDetail.value || !path.startsWith(`/api/account/avatar/${accountId.value}/`)) return
+    localDetail.value.header.avatar = path
+    if (store.activeUserId === accountId.value) store.setAccountInfo({ avatar: path })
+    dirty.value = true
+  }
+
+  function initialTab() {
+    if (hasAuth('system:account:update')) return 'profile'
+    if (
+      hasAuth('system:account:transfer') ||
+      hasAuth('system:account:assign-role') ||
+      canChangeStatus.value
+    )
+      return 'account'
+    return 'security'
+  }
+
+  const loadRoleList = async (current: () => boolean) => {
     const assigned = localDetail.value?.account.roles || []
-    const available = hasAuth('system:account:assign-role')
-      ? await fetchAssignableAccountRoles(accountId.value)
-      : []
+    const target = accountId.value
+    manageableRoleIds.value = []
+    roleList.value = [...assigned]
+    if (isSuperAccount.value || !hasAuth('system:account:assign-role')) return
+    const available = await fetchAssignableAccountRoles(target)
+    if (!current()) return
     manageableRoleIds.value = available.map((role) => role.roleId)
     roleList.value = [
       ...available,
@@ -857,38 +840,31 @@
     ]
   }
 
-  const reload = async () => {
-    if (!accountId.value) return
-    localDetail.value = await fetchGetAccountDetailCard(accountId.value)
-    syncFromDetail()
-    await loadRoleList()
-    // 仅刷新抽屉自身视图；列表统一在抽屉关闭时刷新一次。
-    dirty.value = true
-  }
-
   watch(
-    () => props.detail,
-    (value) => {
-      localDetail.value = value
-      syncFromDetail()
-    }
-  )
-
-  watch(
-    () => props.visible,
-    (visible) => {
+    [() => props.visible, () => props.detail],
+    ([visible, detail], _, onCleanup) => {
+      let current = true
+      onCleanup(() => {
+        current = false
+      })
       passwordValue.value = ''
-      if (visible) {
-        activeTab.value = 'profile'
+      if (visible && detail) {
         dirty.value = false
-        localDetail.value = props.detail
+        localDetail.value = detail
+        activeTab.value = initialTab()
         syncFromDetail()
-        void loadRoleList()
-        if (hasAuth('system:account:transfer')) {
-          void getOrganizationOptions('system:account:transfer').then((nodes) => {
-            organizations.value = nodes
-          })
-        } else organizations.value = []
+        const report = (error: unknown) => {
+          if (current && !(error instanceof HttpError)) logger.error('accountDetail', error)
+        }
+        void loadRoleList(() => current).catch(report)
+        organizations.value = []
+        if (!isSuperAccount.value && hasAuth('system:account:transfer')) {
+          void getOrganizationOptions('system:account:transfer')
+            .then((nodes) => {
+              if (current) organizations.value = nodes
+            })
+            .catch(report)
+        }
         // 内容复用（未销毁）时清除上一次的校验态，避免重新打开仍显示红色报错。
         nextTick(() => {
           profileFormRef.value?.clearValidate()
@@ -926,25 +902,14 @@
     let savedOtherChanges = false
     try {
       const targetId = accountId.value
-      const submitted = {
-        username: accountForm.username.trim(),
-        remark: accountForm.remark,
-        nickname: profileForm.nickname,
-        email: profileForm.email,
-        phone: profileForm.mobile
-      }
+      const submitted = accountPatch(localDetail.value, profileForm, accountForm)
       const submittedRoleIds = [...accountForm.roleIds]
       const submittedRoles = roleList.value.filter((role) => submittedRoleIds.includes(role.roleId))
       const nextStatus = accountForm.accountStatus as 1 | 2 | 3
       const statusChanged =
         statusUncertain.value || String(nextStatus) !== localDetail.value.account.status
       const statusAction = nextStatus === 2 ? 'disable' : 'enable'
-      const basicChanged =
-        submitted.username !== localDetail.value.account.username ||
-        submitted.remark !== (localDetail.value.account.remark ?? '') ||
-        submitted.nickname !== (localDetail.value.profile.nickname ?? '') ||
-        submitted.email !== (localDetail.value.profile.displayEmail ?? '') ||
-        submitted.phone !== (localDetail.value.profile.displayMobile ?? '')
+      const basicChanged = Object.keys(submitted).length > 0
       const destination = accountForm.organizationId || null
       const organizationChanged = destination !== localDetail.value.account.organizationId
       const addRoleIds = accountForm.roleIds.filter(
@@ -972,30 +937,37 @@
           profileFormRef.value?.validate().catch(() => false),
           accountFormRef.value?.validate().catch(() => false)
         ])
-        if (validations.some((valid) => valid === false)) return
+        if (validations.some((valid) => !valid)) {
+          activeTab.value = validations[0] ? 'account' : 'profile'
+          return
+        }
       }
       if (statusChanged && ![1, 2, 3].includes(nextStatus)) {
         throw new Error(t('pages.system.account.lifecycle.failed'))
       }
       if (organizationChanged) {
         await fetchTransferAccountOrganization(targetId, destination)
+        const next = organizationOptions.value.find((node) => node.id === destination)
         localDetail.value.account.organizationId = destination
-        localDetail.value.account.organizationName =
-          organizations.value.find((node) => node.id === destination)?.name ?? null
+        localDetail.value.account.organizationName = next?.name ?? null
         dirty.value = true
         savedOtherChanges = true
       }
       if (basicChanged) {
-        await fetchUpdateAccountProfile(targetId, {
-          ...submitted
-        })
-        localDetail.value.account.username = submitted.username
-        localDetail.value.header.username = submitted.username
-        localDetail.value.account.remark = submitted.remark
-        localDetail.value.profile.nickname = submitted.nickname
-        localDetail.value.header.nickname = submitted.nickname
-        localDetail.value.profile.displayEmail = submitted.email
-        localDetail.value.profile.displayMobile = submitted.phone
+        if (!(await fetchUpdateAccountProfile(targetId, submitted))) {
+          throw new Error(t('pages.system.account.lifecycle.saveFailed'))
+        }
+        applyAccountPatch(localDetail.value, submitted)
+        if (store.activeUserId === targetId) {
+          const { username, nickname, email, phone } = submitted
+          store.setAccountInfo({
+            ...(username !== undefined && { userName: username }),
+            ...(nickname !== undefined && { nickname }),
+            ...(email !== undefined && { email: email ?? '' }),
+            ...(phone !== undefined && { phone: phone ?? undefined })
+          })
+        }
+        Object.assign(profileForm, profileDraft(localDetail.value.profile))
         dirty.value = true
         savedOtherChanges = true
       }
@@ -1165,28 +1137,14 @@
       if (target !== accountId.value) return
       recoveryKind.value = null
       dirty.value = true
-      await reload()
+      // Security recovery is independent of the unsaved profile, assignment and status drafts.
+      const detail = await fetchGetAccountDetailCard(target)
+      if (target === accountId.value && localDetail.value)
+        localDetail.value.security = detail.security
     } catch (error) {
       if (target === accountId.value && recoveryKind.value === kind) {
         ElMessage.error(securityFailure(error, recoveryText.value.failed))
       }
-    } finally {
-      pending.value = ''
-    }
-  }
-
-  const onLoginMethodChange = async (method: string, value: boolean | string | number) => {
-    if (pending.value) return
-    loginMethodState[method] = Boolean(value)
-    const enabledMethods = loginMethodKeys.value.filter((m) => loginMethodState[m])
-    const disabledMethods = loginMethodKeys.value.filter((m) => !loginMethodState[m])
-    pending.value = 'loginMethods'
-    try {
-      await fetchAdminUpdateLoginMethods(accountId.value, { enabledMethods, disabledMethods })
-      ElMessage.success(t('pages.system.account.editDrawer.messages.loginMethodsUpdated'))
-      await reload()
-    } catch {
-      await reload()
     } finally {
       pending.value = ''
     }

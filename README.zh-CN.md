@@ -122,6 +122,8 @@ java -jar freesia-admin/freesia-server/target/freesia-admin.jar rotate-totp-keys
 
 管理员开户输入非空初始密码，保持原文、不强制首次改密，可暂不分配角色。角色成员只显示账号查询范围内的身份和可见数量。
 
+在 **系统管理 → 账号管理 → 编辑账号** 中，有目标账号编辑权限的管理员可修改用户名、备注及全部个人资料。保存只提交改动项；清空可选字段会删除原值。配置可写默认存储后，可单独裁剪并保存头像，不必先提交表单。修改资料邮箱不会更换安全邮箱或开通邮箱登录。组织调动、角色增减、账号状态及安全恢复分别鉴权；后续操作失败不会撤销此前已保存的变更。
+
 管理员直接重置使用 `system:account:reset-password` 的 M＋该操作自己的目标 D，不比较目标完整权限；超管账号受保护。授权管理员在既有账号安全密码行输入非空白新密码，保留原文、不限定 6–32 位；保存后立即成为普通登录密码，并撤销目标全部 Access／Refresh，合法自重置遵守相同规则。不增加临时密码、强制改密、邮件交付或因素重置。
 
 密码哈希、会话代际与成功审计同 PostgreSQL 事务；Valkey 全端撤销沿用保守失败语义，不是跨资源原子事务。数据库／审计失败回滚保留原数据库密码，已撤销会话不补回；基础设施恢复后允许以当前已提交密码重新登录。响应不明不等于回滚，不自动重放；显式重复重置串行执行，以最后成功提交为准。写入失败保留输入，不刷新抽屉。新密码遵循既有正常登录验证链；已启用因素的账号仍须完成二次验证。
@@ -154,6 +156,8 @@ java -jar freesia-server/target/freesia-admin.jar bootstrap-admin --username=you
 
 密码登录、当前账号／数据库菜单和当前端退出已接通，登录结果同步审计。Access 默认 30 分钟、固定会话期限 14 天；Refresh 轮换同时更换两种凭据，不改变 sessionId、不延长绝对截止，旧 Refresh 不可重用。既有 Access 按各自期限过期，会话撤销后全部不可用。Argon2id 成本和并发见 `freesia.iam.password`；登录失败默认按账号＋IP 限制。仅在有明确代理时配置 `freesia.web.trusted-proxies`，默认忽略转发头。
 
+Argon2id 默认每次计算使用 65536 KiB、3 次迭代、4 lanes，每个后端实例最多同时计算 4 次。满载时新的计算请求返回 `503`／`10005`。4 次并发仅算法工作内存就约为 256 MiB，不是 JVM 或容器内存上限。部署前按实际 CPU、内存限制和登录并发测量延迟、峰值内存及繁忙响应比例。
+
 浏览器仅在内存保存 Access；登录和刷新响应只返回 Access 与会话信息，不返回 Refresh 明文。持久化 `freesia_refresh` Cookie 为 host-only、HttpOnly、`SameSite=Strict`、`Path=/api/auth`。生产 HTTPS 保持 `freesia.iam.browser-session.cookie-secure=true`，可用 `FREESIA_REFRESH_COOKIE_SECURE` 覆盖；本地 HTTP 开发／测试显式关闭 Secure。登录、刷新和退出须带 `X-Freesia-CSRF: 1`，不要为这些入口开启跨来源携带凭据访问。
 
 浏览器通过 Cookie 恢复有效会话，再查询账号、菜单和权限。仅明确的 Access 过期响应（`401`／`10002`）允许刷新并续接尚未执行的原请求一次，同页并发共享刷新；跨标签认证变更使用 Web Locks 与临时 BroadcastChannel 消息协调，不持久化凭据。浏览器须支持安全上下文中的 Web Locks（生产 HTTPS，本地可用回环 HTTP）。普通网络错误、503 和刷新响应不明不自动重放业务、不清登录。明确会话失效（`401`／`10003`）才结束对应浏览器会话。退出同步到同浏览器其他标签，不影响其他设备。
@@ -164,7 +168,11 @@ Valkey 启动不可达会拒绝启动；运行故障时存活探针保持可用�
 
 离线 IPv4／IPv6 归属地沿用旧版两份 xdb；来源、校验值和权利范围说明随资源分发于 `ip2region/README.md`，第三方许可证位于 `META-INF/licenses/`。可在 `freesia.iam.ip-location` 配置受信 `file:` 路径替换；没有后台下载或自动更新。
 
-项目正在开发中。`/api/product` 提供产品信息；账号／角色／菜单编辑及其他管理能力逐步接通。工作台等既有演示保留，不代表真实指标。
+### 已接通的流程与演示边界
+
+`/api/product` 提供产品信息。初始化后可用独立测试账号验证密码登录和多端会话，配置组织、账号、角色、菜单与按钮授权，在原会话核对授权和撤权，按活跃状态筛选账号，再按会话 ID 联查登录和操作日志。密码防刷规则可在验证设置中维护。具体步骤见[前端回归说明](./freesia-web/README.zh-CN.md)。个人中心、邮箱与 TOTP、文件管理和访问日志也已接通，各有独立配置和权限要求。
+
+工作台指标与待办、通知和聊天仍为演示。快捷入口保留占位项，节日配置默认为空。没有自助注册服务；密码找回和备份编排尚未接通。
 
 ### 文件管理与存储
 
@@ -207,6 +215,7 @@ java -jar freesia-admin/freesia-server/target/freesia-admin.jar reconcile-file-o
 
 ```sh
 make check
+make check-test-docker
 make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 ```
 

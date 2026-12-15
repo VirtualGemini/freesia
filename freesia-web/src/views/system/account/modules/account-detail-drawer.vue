@@ -370,7 +370,7 @@
 
   const activeStatusTag = computed(() => getActiveStatusConfig(props.detail?.header?.activeStatus))
 
-  const resolveGender = (gender?: number) => {
+  const resolveGender = (gender: number | null) => {
     if (gender === 1) return t('pages.system.account.detailCard.gender.male')
     if (gender === 2) return t('pages.system.account.detailCard.gender.female')
     if (gender === 3) return t('pages.system.account.detailCard.gender.other')

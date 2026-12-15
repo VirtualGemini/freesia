@@ -6,6 +6,7 @@ import com.freesia.common.result.PageResult;
 import com.freesia.system.iam.internal.account.dto.*;
 import com.freesia.system.iam.internal.authorization.dto.DataRange;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import com.freesia.system.iam.internal.session.dto.PresenceAccount;
 import com.freesia.system.iam.internal.session.dto.PresenceStatus;
 import com.freesia.system.iam.internal.session.service.SessionActivity;
@@ -133,7 +134,9 @@ public class AccountManagementQueries {
                 """).param("id",id).query((rs,n)->new AccountDetailCard.AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
         var card = jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
-                p.nickname,p.email,p.phone,p.avatar_file_id,o.name organization_name,
+                p.nickname,p.real_name,p.email,p.phone,p.avatar_file_id,o.name organization_name,
+                p.gender,p.address,p.introduction,p.signature,p.position,p.company,
+                ARRAY(SELECT jsonb_array_elements_text(p.tags)) tags,
                 a.session_version,sec.security_email,sec.email_verified_at,sec.email_login_verified_at,
                 COALESCE(sec.email_mfa,false) email_mfa,sec.binding_id
                 FROM freesia.sys_account a
@@ -142,12 +145,16 @@ public class AccountManagementQueries {
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id WHERE a.id=:id AND NOT a.deleted
                 """).param("id",id).query((rs,n)->{
                     var activeStatus = activity.statuses(List.of(candidate(rs, n)), asOf).get(id).code();
-                    var snapshot=new AccountDetailCard.Snapshot(id,rs.getString("username"),rs.getString("nickname"),rs.getString("remark"),
+                    var snapshot=new AccountDetailCard.Snapshot(id,rs.getString("username"),rs.getString("nickname"),
+                            rs.getString("real_name"),rs.getString("remark"),
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),
                             AccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",activeStatus,
                             rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),roles,
                             roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),false);
-                    var profile=new AccountDetailCard.Profile(rs.getString("nickname"),rs.getString("email"),rs.getString("phone"),List.of());
+                    var profile = new AccountDetailCard.Profile(rs.getString("nickname"), rs.getString("real_name"),
+                            rs.getString("email"), rs.getString("phone"), rs.getObject("gender", Integer.class),
+                            rs.getString("address"), rs.getString("introduction"), rs.getString("signature"),
+                            rs.getString("position"), rs.getString("company"), ProfileQueries.tags(rs));
                     var verified=rs.getTimestamp("email_verified_at");
                     var methods=rs.getTimestamp("email_login_verified_at")!=null && verified!=null ? List.of("password","email_code") : List.of("password");
                     var security=new AccountDetailCard.Security(rs.getString("security_email"),verified==null?null:verified.toInstant(),
