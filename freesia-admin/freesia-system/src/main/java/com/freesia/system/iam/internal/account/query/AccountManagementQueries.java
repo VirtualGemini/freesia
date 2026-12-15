@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.stream.Gatherers;
@@ -32,6 +33,7 @@ public class AccountManagementQueries {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = SessionActivity.QUERY_SECONDS)
     public PageResult<ManagedAccount> list(UUID actor, AccountSearch search, long current, long size) {
+        var asOf = activity.now();
         if (!List.of("", "1", "2", "3").contains(search.status())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
         var filter = search.activeStatus().isEmpty() ? null : PresenceStatus.fromCode(search.activeStatus());
         DataRange range = authorization.rights(actor).range("system:account:query");
@@ -64,9 +66,12 @@ public class AccountManagementQueries {
             params.put("updatedBefore", search.updatedBefore().atOffset(ZoneOffset.UTC));
         }
         long page = Math.clamp(current, 1, 10000), limit = Math.clamp(size, 1, 100);
-        var selection = selectPage(condition, params, filter, (page - 1) * limit, limit);
+        var selection = selectPage(condition, params, filter, (page - 1) * limit, limit, asOf);
         var statuses = selection.statuses();
-        if (statuses.isEmpty()) return new PageResult<>(List.of(), page, limit, selection.total());
+        if (statuses.isEmpty()) {
+            activity.checkQueryBudget(asOf);
+            return new PageResult<>(List.of(), page, limit, selection.total());
+        }
         params.put("ids", statuses.keySet());
         var rows=jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
@@ -81,15 +86,16 @@ public class AccountManagementQueries {
                             AccountQueries.avatar(rs.getObject("id", UUID.class), rs.getObject("avatar_file_id", UUID.class)),
                             rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",statuses.get(rs.getObject("id",UUID.class)).code(),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),rs.getBoolean("protected_account"));
                 }).list();
+        activity.checkQueryBudget(asOf);
         return new PageResult<>(rows, page, limit, selection.total());
     }
 
     private record Selection(Map<UUID, PresenceStatus> statuses, long total) {}
 
     // Only scan the authorized IDs and session generations. Keep the profile query bounded to one page.
-    private Selection selectPage(String condition, Map<String, Object> params, PresenceStatus filter, long offset, long limit) {
+    private Selection selectPage(String condition, Map<String, Object> params, PresenceStatus filter,
+                                 long offset, long limit, Instant asOf) {
         String sql = "SELECT a.id,a.enabled,a.session_version " + condition + ORDER;
-        var asOf = activity.now();
         if (filter == null) {
             long total = jdbc.sql("SELECT count(*) " + condition).params(params).query(Long.class).single();
             var page = jdbc.sql(sql + " LIMIT :size OFFSET :offset").params(params).param("size", limit).param("offset", offset)
@@ -119,12 +125,13 @@ public class AccountManagementQueries {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = SessionActivity.QUERY_SECONDS)
     public AccountDetailCard detail(UUID actor, UUID id) {
+        var asOf = activity.now();
         authorization.account(actor,"system:account:query",id);
         var roles=jdbc.sql("""
                 SELECT r.id,r.role_code,r.role_name FROM freesia.sys_account_role ar JOIN freesia.sys_role r ON r.id=ar.role_id
                 WHERE ar.account_id=:id AND NOT r.deleted ORDER BY r.role_code
                 """).param("id",id).query((rs,n)->new AccountDetailCard.AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
-        return jdbc.sql("""
+        var card = jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
                 p.nickname,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 a.session_version,sec.security_email,sec.email_verified_at,sec.email_login_verified_at,
@@ -134,7 +141,7 @@ public class AccountManagementQueries {
                 LEFT JOIN freesia.sys_profile p ON p.account_id=a.id
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id WHERE a.id=:id AND NOT a.deleted
                 """).param("id",id).query((rs,n)->{
-                    var activeStatus = activity.statuses(List.of(candidate(rs, n)), activity.now()).get(id).code();
+                    var activeStatus = activity.statuses(List.of(candidate(rs, n)), asOf).get(id).code();
                     var snapshot=new AccountDetailCard.Snapshot(id,rs.getString("username"),rs.getString("nickname"),rs.getString("remark"),
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),
                             AccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",activeStatus,
@@ -147,6 +154,8 @@ public class AccountManagementQueries {
                             rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,methods,List.of(),List.of("password","email_code"));
                     return new AccountDetailCard(snapshot,profile,snapshot,security,List.of());
                 }).optional().orElseThrow(()->new ApiException(CommonErrorCode.NOT_FOUND));
+        activity.checkQueryBudget(asOf);
+        return card;
     }
     public VisibleRoleMembers members(UUID actor, UUID role) {
         DataRange range=authorization.rights(actor).range("system:account:query");

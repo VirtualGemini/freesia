@@ -554,6 +554,36 @@ class RefreshSessionTest {
     }
 
     @Test
+    void accountReadsIncludeDatabaseWaitInThePresenceBudgetEvenWithNoMatches() throws Exception {
+        String token = data(login()).path("token").asString();
+        String id = data(call("GET", "/api/account/list?username=refresh-owner", token, null, null))
+                .at("/records/0/accountId").asString();
+        for (String path : java.util.List.of("/api/account/" + id + "/detail-card",
+                "/api/account/list?username=no-such-user&activeStatus=1")) {
+            // The lock only synchronizes the test clock with a real read. Observe results over HTTP.
+            try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+                 var connection = POSTGRES.createConnection(""); var lock = connection.createStatement()) {
+                connection.setAutoCommit(false);
+                lock.execute("LOCK TABLE freesia.sys_profile IN ACCESS EXCLUSIVE MODE");
+                var pending = executor.submit(() -> call("GET", path, token, null, null));
+                long limit = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+                while (!jdbc.sql("""
+                        SELECT EXISTS(SELECT 1 FROM pg_locks WHERE relation='freesia.sys_profile'::regclass AND NOT granted)
+                        """).query(Boolean.class).single()) {
+                    if (System.nanoTime() >= limit) throw new AssertionError("No profile read waiting: " + path);
+                    Thread.sleep(10);
+                }
+                clock.now = clock.now.plusSeconds(5);
+                connection.rollback();
+                var expired = pending.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                assertThat(expired.statusCode()).as(path).isEqualTo(503);
+                assertThat(expired.headers().allValues("Set-Cookie")).isEmpty();
+                assertThat(call("GET", path, token, null, null).statusCode()).isEqualTo(200);
+            }
+        }
+    }
+
+    @Test
     void unavailableReadTransactionsReturn503WithoutInvalidatingTheSession() throws Exception {
         String token = data(login()).path("token").asString();
         for (String failure : java.util.List.of("start", "timeout")) {

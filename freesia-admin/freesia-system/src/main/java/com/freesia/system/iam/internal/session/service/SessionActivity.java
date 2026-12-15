@@ -82,9 +82,8 @@ public class SessionActivity {
             if (account.enabled()) pending.add(new Scan(account, "0", 0));
             else result.put(account.id(), PresenceStatus.OFFLINE);
         }
-        var deadline = asOf.plusSeconds(QUERY_SECONDS);
         while (!pending.isEmpty()) {
-            checkDeadline(deadline);
+            checkQueryBudget(asOf);
             var batches = scan(pending, asOf);
             var remaining = new ArrayList<Scan>();
             for (int i = 0; i < pending.size(); i++) {
@@ -97,12 +96,14 @@ public class SessionActivity {
             }
             pending = remaining;
         }
-        checkDeadline(deadline);
+        checkQueryBudget(asOf);
         return result;
     }
 
-    private void checkDeadline(Instant deadline) {
-        if (!clock.instant().isBefore(deadline)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+    public void checkQueryBudget(Instant asOf) {
+        if (!clock.instant().isBefore(asOf.plusSeconds(QUERY_SECONDS))) {
+            throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        }
     }
 
     private record Scan(PresenceAccount account, String cursor, long latest) {}
