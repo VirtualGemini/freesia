@@ -61,9 +61,10 @@ public class LogQueries {
         throw LogConditions.invalid();
     }
 
-    public LogRecord detail(LogKind kind, Scope scope, UUID id) {
+    public LogRecord.Detail detail(LogKind kind, Scope scope, UUID id) {
         return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind), "")
-                .query((rs, n) -> row(kind, rs)).optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
+                .query((rs, n) -> new LogRecord.Detail(row(kind, rs), ClientAgent.forDetail(rs.getString("user_agent"))))
+                .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
 
     /** Existing observation endpoint remains restricted to one's own actions, within the effective range. */

@@ -1343,6 +1343,7 @@
             "logId": "日志ID",
             "createTime": "记录时间",
             "deviceType": "设备类型",
+            "userAgent": "User-Agent",
             "browser": "浏览器",
             "os": "操作系统",
             "organizationId": "事件发生时的组织 ID",

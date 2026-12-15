@@ -36,7 +36,7 @@ class LogController {
     }
 
     @GetMapping("/{kind}/{id}")
-    R<LogRecord> detail(@RequestHeader("Authorization") String token, @PathVariable String kind, @PathVariable UUID id) {
+    R<LogRecord.Detail> detail(@RequestHeader("Authorization") String token, @PathVariable String kind, @PathVariable UUID id) {
         return R.ok(logs.detail(token, LogKind.from(kind), id));
     }
 

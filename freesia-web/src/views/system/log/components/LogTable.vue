@@ -79,6 +79,7 @@
     type LogKind,
     type BaseLogQuery,
     type LogRecord,
+    type LogDetail,
     type LogPage
   } from '@/api/log'
   import type { Component } from 'vue'
@@ -100,7 +101,7 @@
     kind: LogKind
     searchComponent: Component
     list: (query: BaseLogQuery) => Promise<LogPage<LogRecord>>
-    detail: (id: string) => Promise<LogRecord>
+    detail: (id: string) => Promise<LogDetail>
     deleteLogs: (ids: string[]) => Promise<number>
     clean: () => Promise<number>
     eventColumns: ColumnOption<LogRecord>[]
@@ -121,7 +122,7 @@
   const showSearchBar = ref(false)
   const selectedRows = ref<LogRecord[]>([])
   const detailVisible = ref(false)
-  const currentRecord = ref<LogRecord>()
+  const currentRecord = ref<LogDetail>()
   const busy = ref(false)
   let detailRequest = 0
   const {
@@ -263,13 +264,22 @@
       label: `pages.system.log.${area}.detail.${prop === 'id' ? 'logId' : prop}`,
       formatter: formats[prop],
       time: prop === props.timeField || prop === 'createTime',
-      full: ['requestUri', 'actionName', 'sessionId'].includes(prop)
+      code: prop === 'userAgent',
+      full: ['requestUri', 'actionName', 'sessionId', 'userAgent'].includes(prop)
     }))
   }
   const detailFields = [
     ...fields('overview', [...props.eventFields, props.timeField], kind),
     ...fields('identity', ['accountId', 'username', 'organizationId', 'sessionId']),
-    ...fields('environment', ['clientIp', 'location', 'isp', 'browser', 'os', 'deviceType']),
+    ...fields('environment', [
+      'clientIp',
+      'location',
+      'isp',
+      'deviceType',
+      'browser',
+      'os',
+      'userAgent'
+    ]),
     ...fields('audit', ['id', 'traceId', 'createTime'])
   ]
   function handleSelectionChange(selection: LogRecord[]) {

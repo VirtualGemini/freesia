@@ -1343,6 +1343,7 @@
             "logId": "Log ID",
             "createTime": "Record Time",
             "deviceType": "Device Type",
+            "userAgent": "User-Agent",
             "browser": "Browser",
             "os": "OS",
             "organizationId": "Organization ID at event time",

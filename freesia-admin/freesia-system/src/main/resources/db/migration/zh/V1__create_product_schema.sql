@@ -511,7 +511,7 @@ COMMENT ON COLUMN freesia.sys_login_log.result IS '事件结果：1 为成功，
 COMMENT ON COLUMN freesia.sys_login_log.outcome_code IS '稳定的结果原因码，用于排查，不存本地化错误文案。';
 COMMENT ON COLUMN freesia.sys_login_log.client_ip IS '统一可信代理规则解析的客户端 IPv4/IPv6 字面量，禁止 DNS 解析。';
 COMMENT ON COLUMN freesia.sys_login_log.trace_id IS '可空的请求 Trace ID，关联应用日志。';
-COMMENT ON COLUMN freesia.sys_login_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
+COMMENT ON COLUMN freesia.sys_login_log.user_agent IS '经校验的 User-Agent，最多 512 个字符，仅详情展示。缺少安全原文时可仅存浏览器、系统和设备分类。';
 COMMENT ON COLUMN freesia.sys_login_log.country_name IS '可空的离线归属地国家名称，仅为历史数据排查信息。';
 COMMENT ON COLUMN freesia.sys_login_log.province_name IS '可空的离线归属地省/州名称。';
 COMMENT ON COLUMN freesia.sys_login_log.city_name IS '可空的离线归属地城市名称。';
@@ -541,7 +541,7 @@ CREATE TABLE freesia.sys_operation_log (
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
-    user_agent varchar(80),
+    user_agent varchar(512),
     country_name varchar(120),
     province_name varchar(120),
     city_name varchar(120),
@@ -554,7 +554,7 @@ COMMENT ON COLUMN freesia.sys_operation_log.cost_time_ms IS '操作开始至审�
 COMMENT ON COLUMN freesia.sys_operation_log.username IS '已识别账号的登录名快照，可空。';
 COMMENT ON COLUMN freesia.sys_operation_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
 COMMENT ON COLUMN freesia.sys_operation_log.session_id IS '经过服务端核验的会话标识，可空，不能用于认证。';
-COMMENT ON COLUMN freesia.sys_operation_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
+COMMENT ON COLUMN freesia.sys_operation_log.user_agent IS '经校验的 User-Agent，最多 512 个字符，仅详情展示。缺少安全原文时可仅存浏览器、系统和设备分类。';
 COMMENT ON COLUMN freesia.sys_operation_log.country_name IS '离线解析的国家名称，未知时为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.province_name IS '离线解析的省或州，可空。';
 COMMENT ON COLUMN freesia.sys_operation_log.city_name IS '离线解析的城市，可空。';
@@ -602,7 +602,7 @@ CREATE TABLE freesia.sys_api_log (
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
-    user_agent varchar(80),
+    user_agent varchar(512),
     country_name varchar(120),
     province_name varchar(120),
     city_name varchar(120),
@@ -627,7 +627,7 @@ COMMENT ON COLUMN freesia.sys_api_log.account_id IS '可空账号标识，匿名
 COMMENT ON COLUMN freesia.sys_api_log.username IS '已识别账号的登录名快照，可空。';
 COMMENT ON COLUMN freesia.sys_api_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
 COMMENT ON COLUMN freesia.sys_api_log.session_id IS '经过服务端核验的会话标识，可空，不能用于认证。';
-COMMENT ON COLUMN freesia.sys_api_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
+COMMENT ON COLUMN freesia.sys_api_log.user_agent IS '经校验的 User-Agent，最多 512 个字符，仅详情展示。缺少安全原文时可仅存浏览器、系统和设备分类。';
 COMMENT ON COLUMN freesia.sys_api_log.country_name IS '离线解析的国家名称，未知时为空。';
 COMMENT ON COLUMN freesia.sys_api_log.province_name IS '离线解析的省或州，可空。';
 COMMENT ON COLUMN freesia.sys_api_log.city_name IS '离线解析的城市，可空。';

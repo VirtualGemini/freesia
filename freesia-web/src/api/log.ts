@@ -66,6 +66,8 @@ export interface LogRecord {
   [key: string]: unknown
 }
 
+export type LogDetail<T extends LogRecord = LogRecord> = T & { userAgent: string | null }
+
 export type LoginLogRecord = LogRecord & {
   eventType?: string
   loginMethod?: string
@@ -105,7 +107,7 @@ export function fetchLoginLogList(params: LoginLogQuery) {
 }
 
 export function fetchLoginLogDetail(id: string) {
-  return request.get<LoginLogRecord>({ url: `/api/log/login/${id}` })
+  return request.get<LogDetail<LoginLogRecord>>({ url: `/api/log/login/${id}` })
 }
 
 export function fetchDeleteLoginLogs(ids: string[]) {
@@ -128,7 +130,7 @@ export function fetchOperationLogList(params: OperationLogQuery) {
 }
 
 export function fetchOperationLogDetail(id: string) {
-  return request.get<OperationLogRecord>({ url: `/api/log/operation/${id}` })
+  return request.get<LogDetail<OperationLogRecord>>({ url: `/api/log/operation/${id}` })
 }
 
 export function fetchDeleteOperationLogs(ids: string[]) {
@@ -151,7 +153,7 @@ export function fetchApiLogList(params: ApiLogQuery) {
 }
 
 export function fetchApiLogDetail(id: string) {
-  return request.get<ApiLogRecord>({ url: `/api/log/api/${id}` })
+  return request.get<LogDetail<ApiLogRecord>>({ url: `/api/log/api/${id}` })
 }
 
 export function fetchDeleteApiLogs(ids: string[]) {

@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.audit.api.ClientAgent;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -134,9 +136,13 @@ class LogManagementHttpTest {
                 "customOrganizationIds", List.of(), "menuIds", use, "grantMenuIds", grant)))).asString();
     }
 
+    private static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
+
     private HttpResponse<String> call(String method, String path, String access, String body) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .timeout(Duration.ofSeconds(20)).header("Accept-Language", "en").header("X-Freesia-CSRF", "1")
+                .timeout(Duration.ofSeconds(20)).header("User-Agent", BROWSER)
+                .header("Accept-Language", "en").header("X-Freesia-CSRF", "1")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (access != null) request.header("Authorization", access);
         if (body != null) request.header("Content-Type", "application/json");
@@ -147,6 +153,14 @@ class LogManagementHttpTest {
     private JsonNode data(HttpResponse<String> response) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
         return json.readTree(response.body()).path("data");
+    }
+
+    private void assertDetail(JsonNode summary, HttpResponse<String> response, String userAgent) {
+        assertThat(summary.has("userAgent")).isFalse();
+        var detail = (ObjectNode) data(response);
+        assertThat(detail.get("userAgent")).isEqualTo(json.valueToTree(userAgent));
+        detail.remove("userAgent");
+        assertThat(detail).isEqualTo(summary);
     }
 
     private static String trace(HttpResponse<String> response) {
@@ -213,7 +227,7 @@ class LogManagementHttpTest {
             assertThat(text).doesNotContain(temporaryToken, "invalid-passphrase", "never-stored", "Audit-initial-password!");
         }
         var read = call("GET", "/api/log/login/" + login.path("id").asString(), temporaryToken, null);
-        assertThat(data(read)).isEqualTo(login);
+        assertDetail(login, read, BROWSER);
         var observed = record("operation", read);
         assertThat(observed.path("actionName").asString()).isEqualTo("system:log:login:query");
         assertThat(observed.path("costTimeMs").isNumber()).isTrue();
@@ -243,10 +257,12 @@ class LogManagementHttpTest {
     }
 
     @Test
-    void historicalUserAgentsAreClassifiedWithoutExposingHeadersOrRewritingHistory() throws Exception {
+    void historicalUserAgentsAreCheckedForDetailsAndNeverRewrittenOrIncludedInLists() throws Exception {
         var login = ownerLogin();
         String path = "/api/log/login/" + record("login", login).path("id").asString();
         var cases = Map.of(
+                BROWSER, "Chrome/macOS",
+                "python-urllib/3.12", "Unknown/Unknown",
                 "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/122.0 legacy-marker", "Chrome/macOS",
                 "Edge/Windows/Desktop", "Edge/Windows",
                 "python-requests/2.33.0 legacy-marker", "Unknown/Unknown",
@@ -256,11 +272,31 @@ class LogManagementHttpTest {
                     .param(entry.getKey()).param(trace(login)).update();
             var row = record("login", login);
             assertThat(row.path("browser").asString() + "/" + row.path("os").asString()).isEqualTo(entry.getValue());
-            assertThat(data(call("GET", path, token, null))).isEqualTo(row);
+            String value = entry.getKey();
+            boolean available = BROWSER.equals(value) || "python-urllib/3.12".equals(value);
+            assertDetail(row, call("GET", path, token, null), available ? value : null);
             assertThat(row.toString()).doesNotContain("legacy-marker", "Untrusted", "userAgent");
             assertThat(jdbc.sql("SELECT user_agent FROM freesia.sys_login_log WHERE trace_id=?")
                     .param(trace(login)).query(String.class).single()).isEqualTo(entry.getKey());
         }
+    }
+
+    @Test
+    void onlyBoundedClientDescriptionsSurviveCaptureAndHistoricalReads() {
+        for (String header : List.of(BROWSER, "Mozilla/5.0 (X11; Linux x86_64; rv:135.0) Gecko/20100101 Firefox/135.0",
+                "Mozilla/5.0 (Linux; Android 10; K) Chrome/158.0.0.0 Mobile Safari/537.36",
+                "curl/8.2.1", "python-urllib/3.12", "Java-http-client/25")) {
+            assertThat(ClientAgent.forDetail(ClientAgent.encode(header))).isEqualTo(header);
+        }
+        for (String value : List.of("Chrome/123 test-header", "Chrome/123 (Bearer private)", "Chrome/123 (cookie: private)",
+                "Chrome/123 (password=private)", "Chrome/123\r\nprivate", "Chrome/123 (api_key: private)",
+                "Chrome/123 (Token: private)", "Chrome/macOS/Desktop", "", " ")) {
+            assertThat(ClientAgent.forDetail(value)).isNull();
+            assertThat(ClientAgent.forDetail(ClientAgent.encode(value))).isNull();
+        }
+        String tooLong = "Client/1." + "0".repeat(520);
+        assertThat(ClientAgent.encode(tooLong)).isEqualTo(tooLong.substring(0, 512));
+        assertThat(ClientAgent.forDetail(null)).isNull();
     }
 
     @Test
@@ -307,7 +343,7 @@ class LogManagementHttpTest {
             var failed = call("DELETE", "/api/log/login/delete-batch?ids=" + id, token, null);
             assertThat(failed.statusCode()).isEqualTo(503);
             assertThat(record("operation", failed).path("result").asInt()).isZero();
-            assertThat(data(call("GET", "/api/log/login/" + id, token, null))).isEqualTo(logged);
+            assertDetail(logged, call("GET", "/api/log/login/" + id, token, null), BROWSER);
         } finally {
             AuditFault.failSuccess = false;
         }
@@ -388,7 +424,7 @@ class LogManagementHttpTest {
             var hidden = list(token, kind, "username=audit-owner").path("records").get(0);
             String batch = path + "delete-batch?ids=" + rowId + "&ids=" + hidden.path("id").asString();
             assertThat(call("DELETE", batch, here, null).statusCode()).isEqualTo(409);
-            assertThat(data(call("GET", path + rowId, here, null))).isEqualTo(row);
+            assertDetail(row, call("GET", path + rowId, here, null), BROWSER);
             assertThat(list(operator, kind, "username=local-viewer").path("total").asInt()).isZero();
         }
         data(call("PUT", "/api/account/" + id + "/organization", token, "{\"organizationId\":\"" + other + "\"}"));

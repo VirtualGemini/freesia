@@ -9,6 +9,8 @@ public record LogRecord(UUID id, UUID accountId, String username, UUID organizat
                         String traceId, int result, String clientIp, String countryName, String provinceName,
                         String cityName, String isp, String countryCode, String browser, String os, String deviceType,
                         Instant createTime, @JsonUnwrapped Event event) {
+    public record Detail(@JsonUnwrapped LogRecord summary, String userAgent) {}
+
     public sealed interface Event { Instant time(); }
 
     public record Login(Instant eventTime, String eventType, String loginMethod, String stage, String outcomeCode)

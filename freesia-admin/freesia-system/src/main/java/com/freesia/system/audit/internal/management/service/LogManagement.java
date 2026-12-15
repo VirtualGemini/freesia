@@ -83,7 +83,7 @@ public final class LogManagement {
         });
     }
 
-    public LogRecord detail(String token, LogKind kind, UUID id) {
+    public LogRecord.Detail detail(String token, LogKind kind, UUID id) {
         return execute(token, kind, "query", true, List.of(id), scope -> queries.detail(kind, scope, id));
     }
 

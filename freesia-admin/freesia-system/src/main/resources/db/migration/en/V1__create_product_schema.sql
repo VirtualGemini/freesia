@@ -511,7 +511,7 @@ COMMENT ON COLUMN freesia.sys_login_log.result IS 'Event result: 1 for success, 
 COMMENT ON COLUMN freesia.sys_login_log.outcome_code IS 'Stable outcome/reason code for diagnostics, not a localized error message.';
 COMMENT ON COLUMN freesia.sys_login_log.client_ip IS 'Client IPv4/IPv6 literal resolved by the shared trusted-proxy rules, without DNS lookup.';
 COMMENT ON COLUMN freesia.sys_login_log.trace_id IS 'Optional request Trace ID for application-log correlation.';
-COMMENT ON COLUMN freesia.sys_login_log.user_agent IS 'Browser, OS and device categories without raw headers.';
+COMMENT ON COLUMN freesia.sys_login_log.user_agent IS 'Validated User-Agent, up to 512 characters, for details only. May contain only browser, OS and device categories when safe text is unavailable.';
 COMMENT ON COLUMN freesia.sys_login_log.country_name IS 'Optional offline country-name snapshot; historical diagnostic data only.';
 COMMENT ON COLUMN freesia.sys_login_log.province_name IS 'Optional offline province/state-name snapshot.';
 COMMENT ON COLUMN freesia.sys_login_log.city_name IS 'Optional offline city-name snapshot.';
@@ -541,7 +541,7 @@ CREATE TABLE freesia.sys_operation_log (
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
-    user_agent varchar(80),
+    user_agent varchar(512),
     country_name varchar(120),
     province_name varchar(120),
     city_name varchar(120),
@@ -554,7 +554,7 @@ COMMENT ON COLUMN freesia.sys_operation_log.cost_time_ms IS 'Elapsed millisecond
 COMMENT ON COLUMN freesia.sys_operation_log.username IS 'Optional verified account name snapshot.';
 COMMENT ON COLUMN freesia.sys_operation_log.organization_id IS 'Optional subject organization at event time, unaffected by later transfers.';
 COMMENT ON COLUMN freesia.sys_operation_log.session_id IS 'Optional server-verified session ID for correlation only.';
-COMMENT ON COLUMN freesia.sys_operation_log.user_agent IS 'Browser, OS and device categories without raw headers.';
+COMMENT ON COLUMN freesia.sys_operation_log.user_agent IS 'Validated User-Agent, up to 512 characters, for details only. May contain only browser, OS and device categories when safe text is unavailable.';
 COMMENT ON COLUMN freesia.sys_operation_log.country_name IS 'Offline country name, null if unknown.';
 COMMENT ON COLUMN freesia.sys_operation_log.province_name IS 'Optional offline province or state.';
 COMMENT ON COLUMN freesia.sys_operation_log.city_name IS 'Optional offline city.';
@@ -602,7 +602,7 @@ CREATE TABLE freesia.sys_api_log (
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
-    user_agent varchar(80),
+    user_agent varchar(512),
     country_name varchar(120),
     province_name varchar(120),
     city_name varchar(120),
@@ -627,7 +627,7 @@ COMMENT ON COLUMN freesia.sys_api_log.account_id IS 'Optional account snapshot, 
 COMMENT ON COLUMN freesia.sys_api_log.username IS 'Optional verified account name snapshot.';
 COMMENT ON COLUMN freesia.sys_api_log.organization_id IS 'Optional subject organization at event time, unaffected by later transfers.';
 COMMENT ON COLUMN freesia.sys_api_log.session_id IS 'Optional server-verified session ID for correlation only.';
-COMMENT ON COLUMN freesia.sys_api_log.user_agent IS 'Browser, OS and device categories without raw headers.';
+COMMENT ON COLUMN freesia.sys_api_log.user_agent IS 'Validated User-Agent, up to 512 characters, for details only. May contain only browser, OS and device categories when safe text is unavailable.';
 COMMENT ON COLUMN freesia.sys_api_log.country_name IS 'Offline country name, null if unknown.';
 COMMENT ON COLUMN freesia.sys_api_log.province_name IS 'Optional offline province or state.';
 COMMENT ON COLUMN freesia.sys_api_log.city_name IS 'Optional offline city.';
