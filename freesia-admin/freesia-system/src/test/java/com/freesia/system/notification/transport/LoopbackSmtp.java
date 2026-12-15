@@ -208,7 +208,13 @@ public final class LoopbackSmtp implements AutoCloseable {
                             if (script.closeAfterFinalReply) return;
                         }
                     }
-                    case "QUIT" -> { line(output, "221 Bye"); return; }
+                    case "QUIT" -> {
+                        line(output, "221 Bye");
+                        // The client sends TLS close_notify without waiting for 221. Closing the raw socket
+                        // with that record still in flight can reset the loopback relay. Keep the read timeout.
+                        if (tlsEstablished && input.read() != -1) throw new IOException("Unexpected data after QUIT");
+                        return;
+                    }
                     default -> throw new IOException("Unexpected client command");
                 }
             }

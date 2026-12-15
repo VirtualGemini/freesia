@@ -195,6 +195,8 @@ DuckDB/ClickHouse 当前仅在 BOM 锁版本，不进入默认依赖、连接池
 
 后端在 `freesia-admin/` 执行 `mvn test`，涉及 SQL/事务使用真实 PostgreSQL 测试；模块改动包含结构验证，公开边界复杂时增加模块集成测试。打包使用 `mvn package`，启动入口为 `freesia-server/target/freesia-admin.jar`，开发运行命令见根 README。前端在 `freesia-web/` 执行 `pnpm lint` 和 `pnpm build`，界面变化验证布局及关键交互。不为简单可逆改动增加复刻实现的测试。
 
+SMTP 并发投递测试使用本机回环 TLS 服务。正常收到 `QUIT` 时，测试服务先回复 `221`，再在已有读取超时内等待读到 TLS 流结束，避免提前关闭底层连接导致转发失败。模拟中途断连的场景仍按测试脚本执行。
+
 远端存储协议测试独立于 `make check`。在仓库根目录执行 `python3 freesia-admin/freesia-system/src/test/fixtures/storage/run.py`。除后端测试环境和 Docker 外，需在当前 Python 环境安装 `pyftpdlib==2.2.0`，并在 `PATH` 提供 `ssh-keygen` 和 `minio` 服务端命令。脚本只在本机回环地址开放临时端口，为 FTP、OpenSSH SFTP 和私有 MinIO 生成一次性身份及临时数据，运行 `RemoteStorageIT` 后回收服务和临时目录。不使用已部署的存储账号或存储桶。
 
 测试必须能捕获实际风险：事务回滚、权限边界、分页、分区裁剪或跨模块协作。构建产物、依赖、日志、凭据和临时参考归档不提交。根文档中英文同步；明确区分已实现、目标和待验证。
