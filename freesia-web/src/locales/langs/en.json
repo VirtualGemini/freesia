@@ -335,7 +335,13 @@
       "title": "Log Management",
       "login": "Login Logs",
       "operation": "Operation Logs",
-      "api": "API Logs"
+      "api": "Access Logs",
+      "loginDelete": "Delete login logs",
+      "loginClean": "Clear all login logs",
+      "operationDelete": "Delete operation logs",
+      "operationClean": "Clear all operation logs",
+      "apiDelete": "Delete access logs",
+      "apiClean": "Clear all access logs"
     },
     "result": {
       "title": "Result Page",
@@ -1303,9 +1309,6 @@
             "username": "Account",
             "result": "Result",
             "clientIp": "IP",
-            "countryName": "Country",
-            "provinceName": "Province",
-            "cityName": "City",
             "traceId": "TraceId",
             "recordTimeRange": "Record Time",
             "rangeSeparator": "to",
@@ -1317,7 +1320,7 @@
             "accountId": "Account ID"
           },
           "columns": {
-            "username": "User",
+            "username": "Account",
             "account": "Account",
             "result": "Result",
             "costTime": "Cost",
@@ -1329,7 +1332,7 @@
             "createTime": "Record Time"
           },
           "detail": {
-            "username": "User",
+            "username": "Account",
             "accountId": "Account ID",
             "result": "Result",
             "traceId": "TraceId",
@@ -1362,11 +1365,7 @@
             "deleteTitle": "Confirm log deletion",
             "removed": "Deleted {count} records. New events will still be logged."
           },
-          "unknown": "Unknown",
-          "related": {
-            "sessionId": "Session · {kind}",
-            "traceId": "Trace · {kind}"
-          }
+          "unknown": "Unknown"
         },
         "login": {
           "search": {
@@ -1418,7 +1417,6 @@
         "operation": {
           "search": {
             "moduleName": "Module",
-            "actionName": "Action",
             "operationType": "Operation Type",
             "operationTimeRange": "Operation Time",
             "targetType": "Target Type",
@@ -1440,7 +1438,8 @@
             "targetId": "Target ID",
             "operationTime": "Operation Time",
             "correlationId": "Correlation ID",
-            "outcomeCode": "Outcome code"
+            "outcomeCode": "Outcome code",
+            "costTimeMs": "Cost"
           },
           "types": {
             "OTHER": "Other",
@@ -1465,9 +1464,6 @@
             "requestUri": "Request Path",
             "requestMethod": "Request Method",
             "httpStatus": "HTTP Status",
-            "businessCode": "Business Code",
-            "costTimeMin": "Min Cost",
-            "costTimeMax": "Max Cost",
             "apiTimeRange": "Request Time"
           },
           "columns": {
@@ -1478,7 +1474,7 @@
             "apiTime": "Request Time"
           },
           "detail": {
-            "title": "API Log Details",
+            "title": "Access Log Details",
             "requestMethod": "Request Method",
             "requestUri": "Request Path",
             "httpStatus": "HTTP Status",
@@ -1489,8 +1485,8 @@
             "costTimeMs": "Cost"
           },
           "messages": {
-            "confirmDelete": "Permanently delete {count} selected records from API Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
-            "confirmClean": "Permanently clear all online records in API Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
+            "confirmDelete": "Permanently delete {count} selected records from Access Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
+            "confirmClean": "Permanently clear all online records in Access Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
           },
           "sections": {
             "caller": "Caller",
@@ -2163,6 +2159,12 @@
     },
     "zebra": "Zebra",
     "border": "Border",
-    "headerBackground": "Header BG"
+    "headerBackground": "Header BG",
+    "newUser": {
+      "avatar": "Avatar",
+      "region": "Region",
+      "gender": "Gender",
+      "progress": "Progress"
+    }
   }
 }

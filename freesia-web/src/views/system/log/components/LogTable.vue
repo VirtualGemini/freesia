@@ -39,16 +39,12 @@
             >
               {{ t('pages.system.log.common.actions.clean') }}
             </ElButton>
-            <ElTag v-for="link in activeLinks" :key="link.field" :title="link.value" effect="plain">
-              <span class="block max-w-[min(60vw,21rem)] truncate">
-                {{ t(`pages.system.log.common.search.${link.field}`) }} · {{ link.value }}
-              </span>
-            </ElTag>
           </ElSpace>
         </template>
       </FreesiaTableHeader>
       <FreesiaTable
         ref="freesiaTableRef"
+        fit-content-columns
         :loading="loading"
         :data="data"
         :columns="columns"
@@ -60,7 +56,6 @@
     </ElCard>
     <LogDetailDrawer
       v-model:visible="detailVisible"
-      :kind="kind"
       :title="`pages.system.log.${kind}.detail.title`"
       :record="currentRecord"
       :fields="detailFields"
@@ -92,6 +87,7 @@
   import LocationCell from './LocationCell.vue'
   import {
     formatFallback,
+    formatClient,
     getLogResultTagType,
     getResultLabelKey,
     formatCostTime,
@@ -120,7 +116,7 @@
   const canDelete = computed(() => hasAuth(`system:log:${kind}:delete`))
   const canClean = ref(false)
   const freesiaTableRef = ref()
-  const searchBar = ref<{ loadHttpStatuses?: () => Promise<void> }>()
+  const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
   const showSearchBar = ref(false)
   const selectedRows = ref<LogRecord[]>([])
@@ -136,7 +132,6 @@
     pagination,
     fetchData,
     getData,
-    searchParams,
     replaceSearchParams,
     handleSizeChange,
     handleCurrentChange
@@ -167,6 +162,7 @@
         },
         {
           prop: props.timeField,
+          sortable: true,
           label: `pages.system.log.${kind}.columns.${props.timeField}`,
           minWidth: 185,
           formatter: (row: LogRecord) => formatDisplayTime(row[props.timeField] as string)
@@ -185,18 +181,24 @@
             h(LocationCell, {
               countryName: row.countryName,
               provinceName: row.provinceName,
-              cityName: row.cityName,
-              isp: row.isp
+              cityName: row.cityName
             })
+        },
+        {
+          prop: 'isp',
+          label: 'pages.system.log.common.columns.isp',
+          minWidth: 120,
+          formatter: (row: LogRecord) => formatFallback(row.isp)
         },
         {
           prop: 'traceId',
           label: 'pages.system.log.common.columns.traceId',
           minWidth: 220,
-          showOverflowTooltip: true
+          showOverflowTooltip: false
         },
         {
           prop: 'createTime',
+          sortable: true,
           label: 'pages.system.log.common.columns.createTime',
           minWidth: 185,
           formatter: (row: LogRecord) => formatDisplayTime(row.createTime)
@@ -225,12 +227,6 @@
       ]
     }
   })
-  const activeLinks = computed(() =>
-    Object.entries(linkedQuery({ ...searchParams })).map(([field, value]) => ({
-      field,
-      value: String(value)
-    }))
-  )
   const detailTabs = ['overview', 'identity', 'environment', 'audit'].map((name) => ({
     name,
     label: `pages.system.log.common.sections.${name}`
@@ -242,8 +238,14 @@
   function loginTitle(row?: Record<string, unknown>) {
     return enumText('eventTypes', row?.eventType)
   }
+  function clientLabel(value: unknown) {
+    return formatClient(value, t('pages.system.log.common.unknown'))
+  }
   const formats: Record<string, DetailField['formatter']> = {
     eventType: loginTitle,
+    browser: (row) => clientLabel(row?.browser),
+    os: (row) => clientLabel(row?.os),
+    deviceType: (row) => clientLabel(row?.deviceType),
     loginMethod: (row) => enumText('methods', row?.loginMethod),
     operationType: (row) => enumText('types', row?.operationType),
     costTimeMs: (row) => formatCostTime(row?.costTimeMs as number),
@@ -261,11 +263,10 @@
       label: `pages.system.log.${area}.detail.${prop === 'id' ? 'logId' : prop}`,
       formatter: formats[prop],
       time: prop === props.timeField || prop === 'createTime',
-      full: ['requestUri', 'actionName', 'sessionId', 'traceId', 'id'].includes(prop)
+      full: ['requestUri', 'actionName', 'sessionId'].includes(prop)
     }))
   }
   const detailFields = [
-    ...fields('hero', ['username', 'clientIp']),
     ...fields('overview', [...props.eventFields, props.timeField], kind),
     ...fields('identity', ['accountId', 'username', 'organizationId', 'sessionId']),
     ...fields('environment', ['clientIp', 'location', 'isp', 'browser', 'os', 'deviceType']),
@@ -302,7 +303,7 @@
     }
   }
   async function refresh() {
-    void searchBar.value?.loadHttpStatuses?.()
+    void searchBar.value?.loadOptions?.()
     const result = await fetchData()
     if (!result || result.total == null) return
     const last = Math.max(1, Math.ceil(result.total / pagination.size))

@@ -45,7 +45,7 @@
       prop: 'requestUri',
       label: 'pages.system.log.api.columns.requestUri',
       minWidth: 300,
-      showOverflowTooltip: true
+      showOverflowTooltip: false
     },
     {
       prop: 'httpStatus',
@@ -59,6 +59,7 @@
     { prop: 'businessCode', label: 'pages.system.log.api.columns.businessCode', minWidth: 110 },
     {
       prop: 'costTimeMs',
+      sortable: true,
       label: 'pages.system.log.common.columns.costTime',
       minWidth: 105,
       formatter: (row) => formatCostTime(row.costTimeMs as number)

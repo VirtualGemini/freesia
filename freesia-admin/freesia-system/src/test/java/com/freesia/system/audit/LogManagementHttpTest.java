@@ -216,6 +216,8 @@ class LogManagementHttpTest {
         assertThat(data(read)).isEqualTo(login);
         var observed = record("operation", read);
         assertThat(observed.path("actionName").asString()).isEqualTo("system:log:login:query");
+        assertThat(observed.path("costTimeMs").isNumber()).isTrue();
+        assertThat(observed.path("costTimeMs").asLong()).isNotNegative();
         assertThat(observed.path("sessionId").asString()).isEqualTo(sid);
         var refresh = call("GET", "/api/log/operation/list?current=1&size=10", temporaryToken, null);
         var options = call("OPTIONS", "/api/account/info", null, null);
@@ -237,6 +239,27 @@ class LogManagementHttpTest {
         assertThat(data(call("GET", "/api/log/api/http-statuses", token, null)).toString()).contains("401");
         for (String bad : List.of("eventTimeStart=invalid", "size=201", "cursor=!", "result=5")) {
             assertThat(call("GET", "/api/log/login/list?" + bad, token, null).statusCode()).isEqualTo(400);
+        }
+    }
+
+    @Test
+    void historicalUserAgentsAreClassifiedWithoutExposingHeadersOrRewritingHistory() throws Exception {
+        var login = ownerLogin();
+        String path = "/api/log/login/" + record("login", login).path("id").asString();
+        var cases = Map.of(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/122.0 legacy-marker", "Chrome/macOS",
+                "Edge/Windows/Desktop", "Edge/Windows",
+                "python-requests/2.33.0 legacy-marker", "Unknown/Unknown",
+                "Private/Untrusted/Header", "Unknown/Unknown");
+        for (var entry : cases.entrySet()) {
+            jdbc.sql("UPDATE freesia.sys_login_log SET user_agent=? WHERE trace_id=?")
+                    .param(entry.getKey()).param(trace(login)).update();
+            var row = record("login", login);
+            assertThat(row.path("browser").asString() + "/" + row.path("os").asString()).isEqualTo(entry.getValue());
+            assertThat(data(call("GET", path, token, null))).isEqualTo(row);
+            assertThat(row.toString()).doesNotContain("legacy-marker", "Untrusted", "userAgent");
+            assertThat(jdbc.sql("SELECT user_agent FROM freesia.sys_login_log WHERE trace_id=?")
+                    .param(trace(login)).query(String.class).single()).isEqualTo(entry.getKey());
         }
     }
 
@@ -339,6 +362,16 @@ class LogManagementHttpTest {
         var own = call("GET", "/api/log/login/list?sessionId=" + sid, operator, null);
         assertThat(data(own).path("total").asInt()).isOne();
         record("api", ownerLogin());
+        var loginOptions = data(call("GET", "/api/log/login/filter-options", operator, null));
+        assertThat(loginOptions.path("stages").toString()).contains("password");
+        assertThat(loginOptions.path("outcomeCodes").toString()).contains("SUCCESS");
+        String options = "/api/log/operation/filter-options";
+        assertThat(data(call("GET", options, operator, null)).path("modules").toString()).isEqualTo("[\"log\"]");
+        assertThat(data(call("GET", options, here, null)).path("outcomeCodes").toString()).contains("OK");
+        assertThat(data(call("GET", options, there, null)).path("modules").isEmpty()).isTrue();
+        assertThat(call("GET", options, grant, null).statusCode()).isEqualTo(403);
+        assertThat(list(operator, "operation", "moduleName=lo").path("total").asInt()).isZero();
+        assertThat(list(operator, "operation", "moduleName=log&outcomeCode=OK").path("total").asInt()).isPositive();
         for (String kind : KINDS) {
             var row = record(kind, kind.equals("operation") ? own : signed);
             String path = "/api/log/" + kind + "/";
@@ -397,6 +430,7 @@ class LogManagementHttpTest {
         assertThat(api.path("browser").asString()).isEqualTo("Chrome");
         var audit = record("operation", response);
         assertThat(audit.path("result").asInt()).isZero();
+        assertThat(audit.path("costTimeMs").isNumber()).isTrue();
         assertThat(audit.path("clientIp")).isEqualTo(api.path("clientIp"));
         for (var kind : List.of("api", "operation")) {
             var raw = jdbc.sql("SELECT row_to_json(l)::text FROM freesia.sys_" + kind + "_log l WHERE trace_id=?")

@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useLogOptions } from './filter-options'
   import { pickerInstant } from '@/utils/time'
   import type { OperationLogQuery } from '@/api/log'
   import { LOG_RESULT_OPTIONS, OPERATION_TYPE_OPTIONS } from '../constants'
@@ -21,14 +22,10 @@
     traceId?: string
     sessionId?: string
     accountId?: string
-    actionName?: string
     targetType?: string
     targetId?: string
     outcomeCode?: string
     clientIp?: string
-    countryName?: string
-    provinceName?: string
-    cityName?: string
     operationTimeRange?: [string, string]
     recordTimeRange?: [string, string]
   }
@@ -46,6 +43,8 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
+  const { select, loadOptions } = useLogOptions('operation')
+  defineExpose({ loadOptions })
   const searchBarRef = ref()
   const formData = computed({
     get: () => props.modelValue,
@@ -56,8 +55,8 @@
     {
       label: 'pages.system.log.operation.search.moduleName',
       key: 'moduleName',
-      type: 'input',
-      clearable: true
+      type: 'select',
+      props: select('modules')
     },
     {
       label: 'pages.system.log.operation.search.operationType',
@@ -96,12 +95,6 @@
       clearable: true
     },
     {
-      label: 'pages.system.log.operation.search.actionName',
-      key: 'actionName',
-      type: 'input',
-      clearable: true
-    },
-    {
       label: 'pages.system.log.operation.search.targetType',
       key: 'targetType',
       type: 'input',
@@ -116,30 +109,12 @@
     {
       label: 'pages.system.log.operation.search.outcomeCode',
       key: 'outcomeCode',
-      type: 'input',
-      clearable: true
+      type: 'select',
+      props: select('outcomeCodes')
     },
     {
       label: 'pages.system.log.common.search.clientIp',
       key: 'clientIp',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.countryName',
-      key: 'countryName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.provinceName',
-      key: 'provinceName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.cityName',
-      key: 'cityName',
       type: 'input',
       clearable: true
     },
@@ -185,14 +160,10 @@
       traceId: params.traceId,
       sessionId: params.sessionId,
       accountId: params.accountId,
-      actionName: params.actionName,
       targetType: params.targetType,
       targetId: params.targetId,
       outcomeCode: params.outcomeCode,
       clientIp: params.clientIp,
-      countryName: params.countryName,
-      provinceName: params.provinceName,
-      cityName: params.cityName,
       operationTimeStart: pickerInstant(params.operationTimeRange?.[0]),
       operationTimeEnd: pickerInstant(params.operationTimeRange?.[1]),
       createTimeStart: pickerInstant(params.recordTimeRange?.[0]),

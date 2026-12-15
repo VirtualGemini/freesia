@@ -114,7 +114,7 @@ final class LogConditions {
                     }
                 }
                 case OPERATION -> {
-                    contains(MODULE, "moduleName", params.get("moduleName"));
+                    exact(MODULE, "moduleName", params.get("moduleName"));
                     contains("action", "actionName", params.get("actionName"));
                     exact(TYPE, "operationType", params.get("operationType"));
                     exact("target_type", "targetType", params.get("targetType"));

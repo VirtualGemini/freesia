@@ -9,6 +9,7 @@ import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.dto.LogOptions;
 import com.freesia.system.audit.internal.management.dto.LogPage;
 import com.freesia.system.audit.internal.management.dto.LogRecord;
 import com.freesia.system.audit.internal.management.query.LogQueries;
@@ -52,6 +53,10 @@ public final class LogManagement {
         boolean search = "true".equals(params.get("__operationLogQuery")) || params.keySet().stream()
                 .anyMatch(key -> !Set.of("current", "size", "cursor", "__operationLogQuery").contains(key));
         return execute(token, kind, "query", search, List.of(), scope -> queries.list(kind, scope, params));
+    }
+
+    public LogOptions options(String token, LogKind kind) {
+        return execute(token, kind, "query", false, List.of(), scope -> queries.options(kind, scope));
     }
 
     public List<Integer> statuses(String token) {

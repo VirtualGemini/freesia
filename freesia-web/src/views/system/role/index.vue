@@ -78,13 +78,18 @@
       width="min(600px, 94vw)"
     >
       <ElTable :data="visibleMembers">
-        <ElTableColumn prop="username" :label="t('pages.system.role.members.account')" />
+        <ElTableColumn
+          prop="username"
+          :label="t('pages.system.role.members.account')"
+          :min-width="headerWidth(t('pages.system.role.members.account'))"
+        />
       </ElTable>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { headerWidth } from '@/utils/table/column-width'
   import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime } from '@/utils/time'

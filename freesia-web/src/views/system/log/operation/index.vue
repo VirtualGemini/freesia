@@ -14,6 +14,7 @@
       'targetType',
       'targetId',
       'outcomeCode',
+      'costTimeMs',
       'correlationId'
     ]"
     time-field="operationTime"
@@ -32,7 +33,7 @@
   } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
   import { ElTag } from 'element-plus'
-  import { formatFallback } from '../utils'
+  import { actionTagType, formatFallback, formatCostTime } from '../utils'
   import { useI18n } from 'vue-i18n'
   const { t, te } = useI18n()
   function label(group: string, value: unknown) {
@@ -46,7 +47,16 @@
       prop: 'actionName',
       label: 'pages.system.log.operation.columns.actionName',
       minWidth: 270,
-      formatter: (row) => h(ElTag, { effect: 'plain' }, () => formatFallback(row.actionName))
+      formatter: (row) =>
+        h(
+          ElTag,
+          {
+            effect: 'plain',
+            type: actionTagType(row.actionName),
+            class: 'operation-action-tag'
+          },
+          () => formatFallback(row.actionName)
+        )
     },
     {
       prop: 'operationType',
@@ -59,8 +69,28 @@
       prop: 'targetId',
       label: 'pages.system.log.operation.detail.targetId',
       minWidth: 205,
-      showOverflowTooltip: true
+      showOverflowTooltip: false
     },
-    { prop: 'outcomeCode', label: 'pages.system.log.operation.detail.outcomeCode', minWidth: 120 }
+    { prop: 'outcomeCode', label: 'pages.system.log.operation.detail.outcomeCode', minWidth: 120 },
+    {
+      prop: 'costTimeMs',
+      label: 'pages.system.log.common.columns.costTime',
+      minWidth: 110,
+      sortable: true,
+      formatter: (row) => formatCostTime(row.costTimeMs as number | null)
+    }
   ]
 </script>
+
+<style lang="scss" scoped>
+  :deep(.el-tag.operation-action-tag) {
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    line-height: 20px;
+
+    .el-tag__content {
+      line-height: inherit;
+    }
+  }
+</style>

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'vue'
+import { headerWidth } from '../table/column-width'
 
 /** Size the original MessageBox from its copy and the longest value in each table column. */
 export function getConfirmationTableLayout(message: string, columns: string[][], hasIcon = false) {
@@ -11,9 +12,9 @@ export function getConfirmationTableLayout(message: string, columns: string[][],
     Math.ceil(values.reduce((longest, value) => Math.max(longest, measure(value)), 0) + 32)
   )
   const totalColumnWidth = columnWidths.reduce((sum, width) => sum + width, 0)
-  // Use small relative weights so Element Plus can fit every column even on narrow screens.
-  const columnMinWidths = columnWidths.map((width) =>
-    Math.max(48, Math.floor((width / totalColumnWidth) * 120))
+  // Keep the existing proportions with the translated header as a lower bound.
+  const columnMinWidths = columnWidths.map((width, index) =>
+    headerWidth(columns[index][0], Math.max(48, Math.floor((width / totalColumnWidth) * 120)))
   )
   const totalMinWidth = columnMinWidths.reduce((sum, width) => sum + width, 0)
   const unwrappedTableWidth = columnWidths.reduce(

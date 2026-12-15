@@ -335,7 +335,13 @@
       "title": "日志管理",
       "login": "登录日志",
       "operation": "操作日志",
-      "api": "API 日志"
+      "api": "访问日志",
+      "loginDelete": "删除登录日志",
+      "loginClean": "全部清空登录日志",
+      "operationDelete": "删除操作日志",
+      "operationClean": "全部清空操作日志",
+      "apiDelete": "删除访问日志",
+      "apiClean": "全部清空访问日志"
     },
     "result": {
       "title": "结果页面",
@@ -1303,9 +1309,6 @@
             "username": "账号",
             "result": "结果",
             "clientIp": "IP",
-            "countryName": "国家",
-            "provinceName": "省份",
-            "cityName": "城市",
             "traceId": "TraceId",
             "recordTimeRange": "记录时间",
             "rangeSeparator": "至",
@@ -1317,7 +1320,7 @@
             "accountId": "账号ID"
           },
           "columns": {
-            "username": "用户",
+            "username": "账号",
             "account": "账号",
             "result": "结果",
             "costTime": "耗时",
@@ -1329,7 +1332,7 @@
             "createTime": "记录时间"
           },
           "detail": {
-            "username": "用户",
+            "username": "账号",
             "accountId": "账号ID",
             "result": "结果",
             "traceId": "TraceId",
@@ -1362,11 +1365,7 @@
             "deleteTitle": "确认删除日志",
             "removed": "已删除 {count} 条日志。新日志仍会继续记录。"
           },
-          "unknown": "未知",
-          "related": {
-            "sessionId": "同一会话 · {kind}",
-            "traceId": "同一 Trace · {kind}"
-          }
+          "unknown": "未知"
         },
         "login": {
           "search": {
@@ -1418,7 +1417,6 @@
         "operation": {
           "search": {
             "moduleName": "模块",
-            "actionName": "操作",
             "operationType": "操作类型",
             "operationTimeRange": "操作时间",
             "targetType": "目标类型",
@@ -1440,7 +1438,8 @@
             "targetId": "目标ID",
             "operationTime": "操作时间",
             "correlationId": "关联 ID",
-            "outcomeCode": "结果码"
+            "outcomeCode": "结果码",
+            "costTimeMs": "耗时"
           },
           "types": {
             "OTHER": "其它",
@@ -1465,9 +1464,6 @@
             "requestUri": "请求路径",
             "requestMethod": "请求方法",
             "httpStatus": "HTTP 状态",
-            "businessCode": "业务码",
-            "costTimeMin": "最小耗时",
-            "costTimeMax": "最大耗时",
             "apiTimeRange": "请求时间"
           },
           "columns": {
@@ -1478,7 +1474,7 @@
             "apiTime": "请求时间"
           },
           "detail": {
-            "title": "API 日志详情",
+            "title": "访问日志详情",
             "requestMethod": "请求方法",
             "requestUri": "请求路径",
             "httpStatus": "HTTP 状态",
@@ -1489,8 +1485,8 @@
             "costTimeMs": "耗时"
           },
           "messages": {
-            "confirmDelete": "确认永久删除选中的 {count} 条API 日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
-            "confirmClean": "确认永久清空全部在线API 日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
+            "confirmDelete": "确认永久删除选中的 {count} 条访问日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
+            "confirmClean": "确认永久清空全部在线访问日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
           },
           "sections": {
             "caller": "调用方",
@@ -2163,6 +2159,12 @@
     },
     "zebra": "斑马纹",
     "border": "边框",
-    "headerBackground": "表头背景"
+    "headerBackground": "表头背景",
+    "newUser": {
+      "avatar": "头像",
+      "region": "地区",
+      "gender": "性别",
+      "progress": "进度"
+    }
   }
 }

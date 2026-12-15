@@ -376,9 +376,9 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALU
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,auth_mark,keep_alive,sort)
 SELECT root.id,page.name,'menu',page.title,page.path,page.component,page.auth_mark,true,page.sort
 FROM freesia.sys_menu root CROSS JOIN (VALUES
-    ('LoginLog','Login logs','login','/system/log/login','system:log:login:query',1),
-    ('OperationLog','Operation audit','operation','/system/log/operation','system:log:operation:query',2),
-    ('ApiLog','API access logs','api','/system/log/api','system:log:api:query',3)
+    ('LoginLog','Login Logs','login','/system/log/login','system:log:login:query',1),
+    ('OperationLog','Operation Logs','operation','/system/log/operation','system:log:operation:query',2),
+    ('ApiLog','Access Logs','api','/system/log/api','system:log:api:query',3)
 ) AS page(name,title,path,component,auth_mark,sort) WHERE root.name='LogManagement';
 INSERT INTO freesia.sys_menu(name, menu_type, title, auth_mark, is_hide, sort) VALUES
     ('AccountRead', 'button', 'Read accounts', 'system:account:query', true, 100),
@@ -464,8 +464,8 @@ FROM freesia.sys_menu page JOIN (VALUES
     ('LoginLog','LoginLogClean','Clear all login logs','system:log:login:clean',2),
     ('OperationLog','OperationLogDelete','Delete operation logs','system:log:operation:delete',1),
     ('OperationLog','OperationLogClean','Clear all operation logs','system:log:operation:clean',2),
-    ('ApiLog','ApiLogDelete','Delete API access logs','system:log:api:delete',1),
-    ('ApiLog','ApiLogClean','Clear all API access logs','system:log:api:clean',2)
+    ('ApiLog','ApiLogDelete','Delete access logs','system:log:api:delete',1),
+    ('ApiLog','ApiLogClean','Clear all access logs','system:log:api:clean',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
@@ -537,6 +537,7 @@ CREATE TABLE freesia.sys_operation_log (
     source_ip varchar(45),
     correlation_id uuid,
     occurred_at timestamptz NOT NULL,
+    cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
@@ -549,6 +550,7 @@ CREATE TABLE freesia.sys_operation_log (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE freesia.sys_operation_log IS 'Administration audit snapshots; actor/target identifiers do not create cross-module foreign keys.';
+COMMENT ON COLUMN freesia.sys_operation_log.cost_time_ms IS 'Elapsed milliseconds up to the audit event, null if unavailable.';
 COMMENT ON COLUMN freesia.sys_operation_log.username IS 'Optional verified account name snapshot.';
 COMMENT ON COLUMN freesia.sys_operation_log.organization_id IS 'Optional subject organization at event time, unaffected by later transfers.';
 COMMENT ON COLUMN freesia.sys_operation_log.session_id IS 'Optional server-verified session ID for correlation only.';

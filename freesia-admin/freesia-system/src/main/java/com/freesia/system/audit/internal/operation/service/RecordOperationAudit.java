@@ -46,12 +46,13 @@ public class RecordOperationAudit {
     private void record(OperationAudit event) {
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
                 ? attrs.getRequest() : null;
+        Long elapsed = OperationTimer.elapsed(request);
         var subject = request == null ? null : AuditRequest.subject(request);
         if (event.actorId() == null) subject = null;
         else if (subject == null || !event.actorId().equals(subject.accountId())) {
             subject = authority.snapshot(event.actorId());
         }
-        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request));
+        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request), elapsed);
         if (rows != 1 && event.correlationId() == null) throw new IllegalStateException("Missing operation audit");
     }
 }

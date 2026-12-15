@@ -1,7 +1,6 @@
 <template>
   <div class="location-cell">
     <span>{{ locationText }}</span>
-    <span v-if="ispText" class="isp-text">{{ ispText }}</span>
   </div>
 </template>
 
@@ -14,7 +13,6 @@
     countryName?: string
     provinceName?: string
     cityName?: string
-    isp?: string
   }>()
 
   const locationText = computed(() => {
@@ -24,8 +22,6 @@
 
     return parts.length > 0 ? parts.join(' / ') : t('pages.system.log.common.unknown')
   })
-
-  const ispText = computed(() => normalizeLocationPart(props.isp))
 
   function normalizeLocationPart(value?: string) {
     const text = value?.trim()
@@ -40,10 +36,5 @@
     gap: 2px;
     min-width: 0;
     line-height: 1.35;
-  }
-
-  .isp-text {
-    font-size: 0.9em;
-    opacity: 0.7;
   }
 </style>

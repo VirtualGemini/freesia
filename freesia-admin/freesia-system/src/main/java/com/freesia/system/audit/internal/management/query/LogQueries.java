@@ -4,7 +4,9 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.cursor.Cursor;
 import com.freesia.system.audit.api.AuditAuthority.Scope;
+import com.freesia.system.audit.api.ClientAgent;
 import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.dto.LogOptions;
 import com.freesia.system.audit.internal.management.dto.LogPage;
 import com.freesia.system.audit.internal.management.dto.LogRecord;
 import com.freesia.system.audit.internal.operation.dto.OperationObservation;
@@ -83,6 +85,20 @@ public class LogQueries {
         if (found.size() != ids.size()) throw new ApiException(CommonErrorCode.CONFLICT);
     }
 
+    public LogOptions options(LogKind kind, Scope scope) {
+        var filter = new LogConditions(kind, scope);
+        return switch (kind) {
+            case LOGIN -> new LogOptions(values(filter, "stage"), List.of(), values(filter, "outcome_code"));
+            case OPERATION -> new LogOptions(List.of(), values(filter, LogConditions.MODULE), values(filter, "outcome_code"));
+            case API -> throw LogConditions.invalid();
+        };
+    }
+
+    private List<String> values(LogConditions filter, String column) {
+        return filter.select(jdbc, "DISTINCT " + column, " AND btrim(" + column + ") <> '' ORDER BY 1")
+                .query(String.class).list();
+    }
+
     public List<Integer> statuses(Scope scope) {
         return new LogConditions(LogKind.API, scope).select(jdbc, "DISTINCT http_status", " ORDER BY http_status")
                 .query(Integer.class).list();
@@ -94,7 +110,7 @@ public class LogQueries {
                 + kind.time + " AS event_at," + switch (kind) {
             case API -> "request_method,request_uri,http_status,business_code,cost_time_ms,request_size,response_size";
             case LOGIN -> "event_type,login_method,stage,outcome_code";
-            case OPERATION -> "action,target_type,target_id,outcome_code,correlation_id," + LogConditions.MODULE
+            case OPERATION -> "action,target_type,target_id,outcome_code,correlation_id,cost_time_ms," + LogConditions.MODULE
                     + " AS module_name," + LogConditions.TYPE + " AS operation_type";
         };
     }
@@ -109,15 +125,14 @@ public class LogQueries {
                     rs.getString("stage"), rs.getString("outcome_code"));
             case OPERATION -> new LogRecord.Operation(time, rs.getString("module_name"), rs.getString("action"),
                     rs.getString("operation_type"), rs.getString("target_type"), rs.getString("target_id"),
-                    rs.getString("outcome_code"), rs.getObject("correlation_id", UUID.class));
+                    rs.getString("outcome_code"), rs.getObject("correlation_id", UUID.class),
+                    rs.getObject("cost_time_ms", Long.class));
         };
-        String agent = rs.getString("user_agent");
-        String[] categories = agent != null && agent.matches("[a-zA-Z]+/[a-zA-Z]+/[a-zA-Z]+")
-                ? agent.split("/") : new String[3];
+        var agent = ClientAgent.read(rs.getString("user_agent"));
         return new LogRecord(rs.getObject("id", UUID.class), rs.getObject("subject_id", UUID.class),
                 rs.getString("username"), rs.getObject("organization_id", UUID.class), rs.getString("session_id"),
                 rs.getString("trace_id"), rs.getInt("result"), rs.getString("ip"), rs.getString("country_name"),
                 rs.getString("province_name"), rs.getString("city_name"), rs.getString("isp"), rs.getString("country_code"),
-                categories[0], categories[1], categories[2], rs.getTimestamp("created_at").toInstant(), event);
+                agent.browser(), agent.os(), agent.device(), rs.getTimestamp("created_at").toInstant(), event);
     }
 }

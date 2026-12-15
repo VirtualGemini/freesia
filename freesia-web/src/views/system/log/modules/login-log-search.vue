@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useLogOptions } from './filter-options'
   import { pickerInstant } from '@/utils/time'
   import type { LoginLogQuery } from '@/api/log'
   import { LOG_RESULT_OPTIONS, LOGIN_EVENT_TYPE_OPTIONS, LOGIN_METHOD_OPTIONS } from '../constants'
@@ -24,9 +25,6 @@
     stage?: string
     outcomeCode?: string
     clientIp?: string
-    countryName?: string
-    provinceName?: string
-    cityName?: string
     eventTimeRange?: [string, string]
     recordTimeRange?: [string, string]
   }
@@ -44,6 +42,8 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
+  const { select, loadOptions } = useLogOptions('login')
+  defineExpose({ loadOptions })
   const searchBarRef = ref()
   const formData = computed({
     get: () => props.modelValue,
@@ -93,34 +93,21 @@
       type: 'input',
       clearable: true
     },
-    { label: 'pages.system.log.login.search.stage', key: 'stage', type: 'input', clearable: true },
+    {
+      label: 'pages.system.log.login.search.stage',
+      key: 'stage',
+      type: 'select',
+      props: select('stages')
+    },
     {
       label: 'pages.system.log.login.search.outcomeCode',
       key: 'outcomeCode',
-      type: 'input',
-      clearable: true
+      type: 'select',
+      props: select('outcomeCodes')
     },
     {
       label: 'pages.system.log.common.search.clientIp',
       key: 'clientIp',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.countryName',
-      key: 'countryName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.provinceName',
-      key: 'provinceName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.cityName',
-      key: 'cityName',
       type: 'input',
       clearable: true
     },
@@ -169,9 +156,6 @@
       stage: params.stage,
       outcomeCode: params.outcomeCode,
       clientIp: params.clientIp,
-      countryName: params.countryName,
-      provinceName: params.provinceName,
-      cityName: params.cityName,
       eventTimeStart: pickerInstant(params.eventTimeRange?.[0]),
       eventTimeEnd: pickerInstant(params.eventTimeRange?.[1]),
       createTimeStart: pickerInstant(params.recordTimeRange?.[0]),

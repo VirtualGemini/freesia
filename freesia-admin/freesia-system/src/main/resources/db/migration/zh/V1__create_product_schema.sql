@@ -377,8 +377,8 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,auth_
 SELECT root.id,page.name,'menu',page.title,page.path,page.component,page.auth_mark,true,page.sort
 FROM freesia.sys_menu root CROSS JOIN (VALUES
     ('LoginLog','登录日志','login','/system/log/login','system:log:login:query',1),
-    ('OperationLog','操作审计','operation','/system/log/operation','system:log:operation:query',2),
-    ('ApiLog','API 访问日志','api','/system/log/api','system:log:api:query',3)
+    ('OperationLog','操作日志','operation','/system/log/operation','system:log:operation:query',2),
+    ('ApiLog','访问日志','api','/system/log/api','system:log:api:query',3)
 ) AS page(name,title,path,component,auth_mark,sort) WHERE root.name='LogManagement';
 INSERT INTO freesia.sys_menu(name, menu_type, title, auth_mark, is_hide, sort) VALUES
     ('AccountRead', 'button', '账号读取', 'system:account:query', true, 100),
@@ -462,10 +462,10 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
     ('LoginLog','LoginLogDelete','删除登录日志','system:log:login:delete',1),
     ('LoginLog','LoginLogClean','全部清空登录日志','system:log:login:clean',2),
-    ('OperationLog','OperationLogDelete','删除操作审计','system:log:operation:delete',1),
-    ('OperationLog','OperationLogClean','全部清空操作审计','system:log:operation:clean',2),
-    ('ApiLog','ApiLogDelete','删除API 访问日志','system:log:api:delete',1),
-    ('ApiLog','ApiLogClean','全部清空API 访问日志','system:log:api:clean',2)
+    ('OperationLog','OperationLogDelete','删除操作日志','system:log:operation:delete',1),
+    ('OperationLog','OperationLogClean','全部清空操作日志','system:log:operation:clean',2),
+    ('ApiLog','ApiLogDelete','删除访问日志','system:log:api:delete',1),
+    ('ApiLog','ApiLogClean','全部清空访问日志','system:log:api:clean',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
@@ -537,6 +537,7 @@ CREATE TABLE freesia.sys_operation_log (
     source_ip varchar(45),
     correlation_id uuid,
     occurred_at timestamptz NOT NULL,
+    cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
     organization_id uuid,
     session_id varchar(64),
@@ -549,6 +550,7 @@ CREATE TABLE freesia.sys_operation_log (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE freesia.sys_operation_log IS '管理操作审计快照；账号与目标保留标识，不建立跨模块外键。';
+COMMENT ON COLUMN freesia.sys_operation_log.cost_time_ms IS '操作开始至审计事件的耗时（毫秒），没有计时信息时为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.username IS '已识别账号的登录名快照，可空。';
 COMMENT ON COLUMN freesia.sys_operation_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
 COMMENT ON COLUMN freesia.sys_operation_log.session_id IS '经过服务端核验的会话标识，可空，不能用于认证。';

@@ -23,9 +23,12 @@
     type LogRecord
   } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
-  import { formatFallback } from '../utils'
+  import { formatClient, formatFallback } from '../utils'
   import { useI18n } from 'vue-i18n'
   const { t, te } = useI18n()
+  function client(value: unknown) {
+    return formatClient(value, t('pages.system.log.common.unknown'))
+  }
   function label(group: string, value: unknown) {
     const key = `pages.system.log.login.${group}.${value}`
     return te(key) ? t(key) : formatFallback(value)
@@ -50,7 +53,7 @@
       prop: 'browser',
       label: 'pages.system.log.login.columns.browserOs',
       minWidth: 170,
-      formatter: (row) => `${formatFallback(row.browser)} / ${formatFallback(row.os)}`
+      formatter: (row) => `${client(row.browser)} / ${client(row.os)}`
     }
   ]
 </script>

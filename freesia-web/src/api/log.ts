@@ -13,9 +13,6 @@ export interface BaseLogQuery {
   accountId?: string
   result?: LogResult
   clientIp?: string
-  countryName?: string
-  provinceName?: string
-  cityName?: string
   traceId?: string
   createTimeStart?: string
   createTimeEnd?: string
@@ -32,7 +29,6 @@ export interface LoginLogQuery extends BaseLogQuery {
 
 export interface OperationLogQuery extends BaseLogQuery {
   moduleName?: string
-  actionName?: string
   operationType?: string
   outcomeCode?: string
   targetType?: string
@@ -45,9 +41,6 @@ export interface ApiLogQuery extends BaseLogQuery {
   requestMethod?: string
   requestUri?: string
   httpStatus?: number
-  businessCode?: string
-  costTimeMin?: number
-  costTimeMax?: number
   apiTimeStart?: string
   apiTimeEnd?: string
 }
@@ -89,6 +82,7 @@ export type OperationLogRecord = LogRecord & {
   targetId?: string
   outcomeCode?: string
   correlationId?: string
+  costTimeMs?: number | null
   operationTime?: string
 }
 
@@ -170,6 +164,16 @@ export function fetchDeleteApiLogs(ids: string[]) {
 
 export function fetchCleanApiLogs() {
   return request.del<number>({ url: '/api/log/api/clean', params: { confirm: true } })
+}
+
+export interface LogOptions {
+  stages: string[]
+  modules: string[]
+  outcomeCodes: string[]
+}
+
+export function fetchLogOptions(kind: 'login' | 'operation') {
+  return request.get<LogOptions>({ url: `/api/log/${kind}/filter-options` })
 }
 
 export function fetchApiLogHttpStatuses() {

@@ -3,6 +3,7 @@ package com.freesia.system.audit.internal.management.controller;
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.dto.LogOptions;
 import com.freesia.system.audit.internal.management.dto.LogPage;
 import com.freesia.system.audit.internal.management.dto.LogRecord;
 import com.freesia.system.audit.internal.management.service.LogManagement;
@@ -22,6 +23,11 @@ class LogController {
     R<LogPage> list(@RequestHeader("Authorization") String token, @PathVariable String kind,
                     @RequestParam Map<String, String> params) {
         return R.ok(logs.list(token, LogKind.from(kind), params));
+    }
+
+    @GetMapping("/{kind:login|operation}/filter-options")
+    R<LogOptions> options(@RequestHeader("Authorization") String token, @PathVariable String kind) {
+        return R.ok(logs.options(token, LogKind.from(kind)));
     }
 
     @GetMapping("/api/http-statuses")
