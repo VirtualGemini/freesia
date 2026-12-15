@@ -26,28 +26,28 @@
         <ElTableColumn
           prop="name"
           :label="t('pages.system.organization.fields.name')"
-          min-width="220"
+          :min-width="headerWidth(t('pages.system.organization.fields.name'), 220)"
         />
         <ElTableColumn
           prop="code"
           :label="t('pages.system.organization.fields.code')"
-          min-width="180"
+          :min-width="headerWidth(t('pages.system.organization.fields.code'), 180)"
           show-overflow-tooltip
         />
         <ElTableColumn
           prop="sort"
           :label="t('pages.system.organization.fields.sort')"
-          width="100"
+          :width="headerWidth(t('pages.system.organization.fields.sort'), 100)"
         />
         <ElTableColumn
           prop="remark"
           :label="t('pages.system.organization.fields.remark')"
-          min-width="180"
+          :min-width="headerWidth(t('pages.system.organization.fields.remark'), 180)"
           show-overflow-tooltip
         />
         <ElTableColumn
           :label="t('pages.system.organization.fields.operation')"
-          width="170"
+          :width="headerWidth(t('pages.system.organization.fields.operation'), 170)"
           fixed="right"
         >
           <template #default="{ row }">
@@ -127,6 +127,7 @@
 </template>
 
 <script setup lang="ts">
+  import { headerWidth } from '@/utils/table/column-width'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'

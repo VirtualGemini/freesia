@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+  import { pickerInstant } from '@/utils/time'
   import { fetchApiLogHttpStatuses, type ApiLogQuery } from '@/api/log'
   import { HTTP_METHOD_OPTIONS, LOG_RESULT_OPTIONS } from '../constants'
 
@@ -18,10 +19,10 @@
     httpStatus?: number
     result?: 0 | 1
     username?: string
+    traceId?: string
+    sessionId?: string
+    accountId?: string
     clientIp?: string
-    countryName?: string
-    provinceName?: string
-    cityName?: string
     apiTimeRange?: [string, string]
     recordTimeRange?: [string, string]
   }
@@ -47,12 +48,13 @@
 
   const httpStatusOptions = ref<{ label: string; value: number }[]>([])
 
-  async function loadHttpStatuses() {
-    const statuses = await fetchApiLogHttpStatuses()
+  async function loadOptions() {
+    const statuses = await fetchApiLogHttpStatuses().catch(() => [])
     httpStatusOptions.value = statuses.map((code) => ({ label: String(code), value: code }))
   }
 
-  onMounted(loadHttpStatuses)
+  onMounted(loadOptions)
+  defineExpose({ loadOptions })
 
   const formItems = computed(() => [
     {
@@ -86,26 +88,26 @@
       clearable: true
     },
     {
+      label: 'pages.system.log.common.search.traceId',
+      key: 'traceId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.sessionId',
+      key: 'sessionId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.accountId',
+      key: 'accountId',
+      type: 'input',
+      clearable: true
+    },
+    {
       label: 'pages.system.log.common.search.clientIp',
       key: 'clientIp',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.countryName',
-      key: 'countryName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.provinceName',
-      key: 'provinceName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.cityName',
-      key: 'cityName',
       type: 'input',
       clearable: true
     },
@@ -116,7 +118,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -129,7 +131,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -149,14 +151,14 @@
       httpStatus: params.httpStatus,
       result: params.result,
       username: params.username,
+      traceId: params.traceId,
+      sessionId: params.sessionId,
+      accountId: params.accountId,
       clientIp: params.clientIp,
-      countryName: params.countryName,
-      provinceName: params.provinceName,
-      cityName: params.cityName,
-      apiTimeStart: params.apiTimeRange?.[0],
-      apiTimeEnd: params.apiTimeRange?.[1],
-      createTimeStart: params.recordTimeRange?.[0],
-      createTimeEnd: params.recordTimeRange?.[1]
+      apiTimeStart: pickerInstant(params.apiTimeRange?.[0]),
+      apiTimeEnd: pickerInstant(params.apiTimeRange?.[1]),
+      createTimeStart: pickerInstant(params.recordTimeRange?.[0]),
+      createTimeEnd: pickerInstant(params.recordTimeRange?.[1])
     })
   }
 </script>

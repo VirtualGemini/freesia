@@ -9,7 +9,20 @@ export function formatFallback(value: unknown): string {
   return String(value)
 }
 
-export function formatCostTime(value?: number): string {
+export function formatClient(value: unknown, unknownText: string) {
+  return !value || value === 'Unknown' ? unknownText : String(value)
+}
+
+export function actionTagType(value: unknown): LogTagType {
+  const action = String(value ?? '').toUpperCase()
+  if (action.includes('DELETE')) return 'danger'
+  if (action.includes('CLEAN') || action.includes('FORCE')) return 'warning'
+  if (action.includes('CREATE')) return 'success'
+  if (action.includes('UPDATE')) return 'primary'
+  return 'info'
+}
+
+export function formatCostTime(value?: number | null): string {
   if (value === null || value === undefined) return '-'
   return `${value} ms`
 }

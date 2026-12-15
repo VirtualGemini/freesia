@@ -1,33 +1,27 @@
 <template>
   <div class="location-cell">
     <span>{{ locationText }}</span>
-    <span v-if="ispText" class="isp-text">{{ ispText }}</span>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  const { t } = useI18n()
   const UNKNOWN_TEXT = 'unknown'
 
   const props = defineProps<{
-    ipLocation?: string
     countryName?: string
     provinceName?: string
     cityName?: string
-    isp?: string
   }>()
 
   const locationText = computed(() => {
-    const location = normalizeLocationPart(props.ipLocation)
-    if (location) return location
-
     const parts = [props.countryName, props.provinceName, props.cityName]
       .map(normalizeLocationPart)
       .filter((part): part is string => !!part && part !== UNKNOWN_TEXT)
 
-    return parts.length > 0 ? parts.join(' / ') : UNKNOWN_TEXT
+    return parts.length > 0 ? parts.join(' / ') : t('pages.system.log.common.unknown')
   })
-
-  const ispText = computed(() => normalizeLocationPart(props.isp))
 
   function normalizeLocationPart(value?: string) {
     const text = value?.trim()
@@ -42,10 +36,5 @@
     gap: 2px;
     min-width: 0;
     line-height: 1.35;
-  }
-
-  .isp-text {
-    font-size: 0.9em;
-    opacity: 0.7;
   }
 </style>

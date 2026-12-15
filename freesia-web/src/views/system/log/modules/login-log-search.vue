@@ -9,6 +9,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useLogOptions } from './filter-options'
+  import { pickerInstant } from '@/utils/time'
   import type { LoginLogQuery } from '@/api/log'
   import { LOG_RESULT_OPTIONS, LOGIN_EVENT_TYPE_OPTIONS, LOGIN_METHOD_OPTIONS } from '../constants'
 
@@ -17,10 +19,12 @@
     eventType?: string
     loginMethod?: string
     result?: 0 | 1
+    traceId?: string
+    sessionId?: string
+    accountId?: string
+    stage?: string
+    outcomeCode?: string
     clientIp?: string
-    countryName?: string
-    provinceName?: string
-    cityName?: string
     eventTimeRange?: [string, string]
     recordTimeRange?: [string, string]
   }
@@ -38,6 +42,8 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
+  const { select, loadOptions } = useLogOptions('login')
+  defineExpose({ loadOptions })
   const searchBarRef = ref()
   const formData = computed({
     get: () => props.modelValue,
@@ -70,26 +76,38 @@
       props: { options: LOG_RESULT_OPTIONS, clearable: true }
     },
     {
+      label: 'pages.system.log.common.search.traceId',
+      key: 'traceId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.sessionId',
+      key: 'sessionId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.accountId',
+      key: 'accountId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.login.search.stage',
+      key: 'stage',
+      type: 'select',
+      props: select('stages')
+    },
+    {
+      label: 'pages.system.log.login.search.outcomeCode',
+      key: 'outcomeCode',
+      type: 'select',
+      props: select('outcomeCodes')
+    },
+    {
       label: 'pages.system.log.common.search.clientIp',
       key: 'clientIp',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.countryName',
-      key: 'countryName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.provinceName',
-      key: 'provinceName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.cityName',
-      key: 'cityName',
       type: 'input',
       clearable: true
     },
@@ -100,7 +118,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -113,7 +131,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -132,14 +150,16 @@
       eventType: params.eventType,
       loginMethod: params.loginMethod,
       result: params.result,
+      traceId: params.traceId,
+      sessionId: params.sessionId,
+      accountId: params.accountId,
+      stage: params.stage,
+      outcomeCode: params.outcomeCode,
       clientIp: params.clientIp,
-      countryName: params.countryName,
-      provinceName: params.provinceName,
-      cityName: params.cityName,
-      eventTimeStart: params.eventTimeRange?.[0],
-      eventTimeEnd: params.eventTimeRange?.[1],
-      createTimeStart: params.recordTimeRange?.[0],
-      createTimeEnd: params.recordTimeRange?.[1]
+      eventTimeStart: pickerInstant(params.eventTimeRange?.[0]),
+      eventTimeEnd: pickerInstant(params.eventTimeRange?.[1]),
+      createTimeStart: pickerInstant(params.recordTimeRange?.[0]),
+      createTimeEnd: pickerInstant(params.recordTimeRange?.[1])
     })
   }
 </script>

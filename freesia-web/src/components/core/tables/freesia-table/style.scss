@@ -274,3 +274,13 @@
     justify-content: center;
   }
 }
+
+// Restored synchronously after reading widths, before the next paint.
+.freesia-table.measuring-columns {
+  :deep(.el-table__header-wrapper th.el-table__cell .cell),
+  &.fit-content-columns :deep(.el-table__body-wrapper td.el-table__cell .cell) {
+    width: max-content !important;
+    max-width: none !important;
+    white-space: nowrap !important;
+  }
+}

@@ -6,7 +6,11 @@
   <div
     ref="tableRootRef"
     class="freesia-table"
-    :class="{ 'is-empty': isEmpty, 'is-mobile-table': isMobileTable }"
+    :class="{
+      'is-empty': isEmpty,
+      'is-mobile-table': isMobileTable,
+      'fit-content-columns': fitContentColumns
+    }"
     :style="containerHeight"
   >
     <ElTable ref="elTableRef" v-loading="showLoading && isEmpty" v-bind="mergedTableProps">
@@ -94,6 +98,8 @@
   import { storeToRefs } from 'pinia'
   import { useI18n } from 'vue-i18n'
   import { ColumnOption } from '@/types'
+  import { measureColumns } from '@/utils/table/column-width'
+  import { displayTimeZone } from '@/utils/time'
   import { useTableStore } from '@/store/modules/table'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useTableHeight } from '@/hooks/core/useTableHeight'
@@ -144,6 +150,8 @@
     loading?: boolean
     /** 列渲染配置 */
     columns?: ColumnOption[]
+    /** Also measure the visible page of formatted cell content. */
+    fitContentColumns?: boolean
     /** 分页状态 */
     pagination?: PaginationConfig
     /** 分页配置 */
@@ -302,19 +310,23 @@
     return propName in rawProps || kebabName in rawProps
   }
 
-  const mergedTableProps = computed(() => ({
-    ...attrs,
-    ...props,
-    height: height.value,
-    stripe: stripe.value,
-    border: border.value,
-    size: size.value,
-    headerCellStyle: headerCellStyle.value,
-    // Element Plus 默认值为 true，未显式传入时不应被 FreesiaTable 覆盖成 false。
-    selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
-      ? props.selectOnIndeterminate
-      : undefined
-  }))
+  const mergedTableProps = computed(() => {
+    const tableProps: FreesiaTableProps = { ...props }
+    delete tableProps.fitContentColumns
+    return {
+      ...attrs,
+      ...tableProps,
+      height: height.value,
+      stripe: stripe.value,
+      border: border.value,
+      size: size.value,
+      headerCellStyle: headerCellStyle.value,
+      // Element Plus 默认值为 true，未显式传入时不应被 FreesiaTable 覆盖成 false。
+      selectOnIndeterminate: hasExplicitTableProp('selectOnIndeterminate')
+        ? props.selectOnIndeterminate
+        : undefined
+    }
+  })
 
   // 是否显示分页器
   const showPagination = computed(() => props.pagination && (!isEmpty.value || props.loading))
@@ -330,9 +342,33 @@
     return col.showOverflowTooltip !== false
   }
 
-  // 清理列属性，移除插槽相关的自定义属性，确保它们不会被 ElTableColumn 错误解释
+  const measured = ref<Record<string, number>>({})
+  const measureVisibleColumns = () => {
+    const root = tableRootRef.value
+    if (!root?.offsetWidth || !props.columns.length) return
+    const widths = measureColumns(root, props.fitContentColumns)
+    if (widths.length !== props.columns.length) return
+    const next: Record<string, number> = {}
+    props.columns.forEach((col, index) => {
+      const key = col.prop || col.type
+      if (key && col.type !== 'selection') next[key] = widths[index]
+    })
+    if (
+      Object.keys(next).length !== Object.keys(measured.value).length ||
+      Object.keys(next).some((key) => next[key] !== measured.value[key])
+    ) {
+      measured.value = next
+    }
+  }
+
   const resolveColumnProps = (col: ColumnOption) => {
     const columnProps = { ...col, label: resolveColumnLabel(col) } as ColumnOption
+    const width = measured.value[col.prop || col.type || '']
+    if (width) {
+      const dimension = col.width == null ? 'minWidth' : 'width'
+      columnProps[dimension] = Math.max(parseFloat(String(col[dimension] ?? 80)), width)
+    }
+    if (props.fitContentColumns) columnProps.showOverflowTooltip = false
     if (columnProps.showOverflowTooltip === undefined && shouldUseOverflowTooltip(col)) {
       columnProps.showOverflowTooltip = true
     }
@@ -343,6 +379,7 @@
     return columnProps
   }
 
+  // 清理列属性，移除插槽相关的自定义属性，确保它们不会被 ElTableColumn 错误解释
   const cleanColumnProps = (col: ColumnOption) => {
     const columnProps = resolveColumnProps(col)
     // 删除自定义的插槽控制属性
@@ -363,7 +400,8 @@
     nextTick(() => {
       tableLayoutScheduled = false
       if (isComponentUnmounted) return
-      elTableRef.value?.doLayout()
+      measureVisibleColumns()
+      nextTick(() => elTableRef.value?.doLayout())
     })
   }
 
@@ -445,14 +483,24 @@
   )
 
   watch(
-    [width, locale, () => props.data, () => props.columns],
+    [
+      width,
+      locale,
+      size,
+      () => props.data,
+      () => props.columns,
+      () => props.fitContentColumns && displayTimeZone()
+    ],
     () => {
       scheduleTableLayout()
     },
     { deep: true, flush: 'post', immediate: true }
   )
 
+  useResizeObserver(tableRootRef, scheduleTableLayout)
+
   onMounted(() => {
+    document.fonts?.addEventListener('loadingdone', scheduleTableLayout)
     active.value = true
     scheduleTableLayout()
   })
@@ -469,6 +517,7 @@
   })
 
   onBeforeUnmount(() => {
+    document.fonts?.removeEventListener('loadingdone', scheduleTableLayout)
     isComponentUnmounted = true
   })
 

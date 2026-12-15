@@ -55,14 +55,18 @@ com.freesia.system/
 │   ├── api/
 │   └── internal/
 │       ├── config/
-│       ├── login/{controller,dto,mapper,query,service}
-│       └── operation/{mapper,service}
+│       ├── access/{controller,dto,filter,mapper,service}
+│       ├── login/{mapper,service}
+│       ├── management/{controller,dto,mapper,query,service}
+│       └── operation/{dto,mapper,query,service}
 ├── dashboard/
 │   ├── api/
 │   └── internal/product/{controller,dto}
 ├── file/{api,internal/{config,management,metadata,storage}}
 └── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
+
+审计按登录、操作、API 采集与日志管理查询／删除分别分包。HTTP 管理路由归 `management/controller`；访问采集过滤器归 `access/filter`；跨模块只经 `audit/api`，登录与成功管理审计同步写入并遵守所属事务，API 访问日志才使用有界异步队列。
 
 | 职责包 | 放置内容 |
 | --- | --- |

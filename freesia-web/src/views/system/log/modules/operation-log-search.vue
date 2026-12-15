@@ -9,6 +9,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useLogOptions } from './filter-options'
+  import { pickerInstant } from '@/utils/time'
   import type { OperationLogQuery } from '@/api/log'
   import { LOG_RESULT_OPTIONS, OPERATION_TYPE_OPTIONS } from '../constants'
 
@@ -17,10 +19,13 @@
     operationType?: string
     username?: string
     result?: 0 | 1
+    traceId?: string
+    sessionId?: string
+    accountId?: string
+    targetType?: string
+    targetId?: string
+    outcomeCode?: string
     clientIp?: string
-    countryName?: string
-    provinceName?: string
-    cityName?: string
     operationTimeRange?: [string, string]
     recordTimeRange?: [string, string]
   }
@@ -38,6 +43,8 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
+  const { select, loadOptions } = useLogOptions('operation')
+  defineExpose({ loadOptions })
   const searchBarRef = ref()
   const formData = computed({
     get: () => props.modelValue,
@@ -48,8 +55,8 @@
     {
       label: 'pages.system.log.operation.search.moduleName',
       key: 'moduleName',
-      type: 'input',
-      clearable: true
+      type: 'select',
+      props: select('modules')
     },
     {
       label: 'pages.system.log.operation.search.operationType',
@@ -70,26 +77,44 @@
       props: { options: LOG_RESULT_OPTIONS, clearable: true }
     },
     {
+      label: 'pages.system.log.common.search.traceId',
+      key: 'traceId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.sessionId',
+      key: 'sessionId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.common.search.accountId',
+      key: 'accountId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.operation.search.targetType',
+      key: 'targetType',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.operation.search.targetId',
+      key: 'targetId',
+      type: 'input',
+      clearable: true
+    },
+    {
+      label: 'pages.system.log.operation.search.outcomeCode',
+      key: 'outcomeCode',
+      type: 'select',
+      props: select('outcomeCodes')
+    },
+    {
       label: 'pages.system.log.common.search.clientIp',
       key: 'clientIp',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.countryName',
-      key: 'countryName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.provinceName',
-      key: 'provinceName',
-      type: 'input',
-      clearable: true
-    },
-    {
-      label: 'pages.system.log.common.search.cityName',
-      key: 'cityName',
       type: 'input',
       clearable: true
     },
@@ -100,7 +125,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -113,7 +138,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.log.common.search.placeholders.startTime',
         endPlaceholder: 'pages.system.log.common.search.placeholders.endTime',
         rangeSeparator: 'pages.system.log.common.search.rangeSeparator'
@@ -132,14 +157,17 @@
       operationType: params.operationType,
       username: params.username,
       result: params.result,
+      traceId: params.traceId,
+      sessionId: params.sessionId,
+      accountId: params.accountId,
+      targetType: params.targetType,
+      targetId: params.targetId,
+      outcomeCode: params.outcomeCode,
       clientIp: params.clientIp,
-      countryName: params.countryName,
-      provinceName: params.provinceName,
-      cityName: params.cityName,
-      operationTimeStart: params.operationTimeRange?.[0],
-      operationTimeEnd: params.operationTimeRange?.[1],
-      createTimeStart: params.recordTimeRange?.[0],
-      createTimeEnd: params.recordTimeRange?.[1]
+      operationTimeStart: pickerInstant(params.operationTimeRange?.[0]),
+      operationTimeEnd: pickerInstant(params.operationTimeRange?.[1]),
+      createTimeStart: pickerInstant(params.recordTimeRange?.[0]),
+      createTimeEnd: pickerInstant(params.recordTimeRange?.[1])
     })
   }
 </script>

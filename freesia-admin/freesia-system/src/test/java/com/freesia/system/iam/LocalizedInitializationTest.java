@@ -78,6 +78,10 @@ class LocalizedInitializationTest {
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='Organization'").query(String.class).single())
                 .isEqualTo(language.equals("en") ? "Organizations" : "组织管理");
 
+        assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name IN ('LoginLog','OperationLog','ApiLog') ORDER BY sort")
+                .query(String.class).list()).containsExactlyElementsOf(language.equals("en")
+                ? List.of("Login Logs", "Operation Logs", "Access Logs") : List.of("登录日志", "操作日志", "访问日志"));
+
         List<String> tableComments = jdbc.sql("""
                 SELECT obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname
@@ -88,8 +92,8 @@ class LocalizedInitializationTest {
                 JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
-        assertThat(tableComments).hasSize(34).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(281).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(tableComments).hasSize(35).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(316).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());

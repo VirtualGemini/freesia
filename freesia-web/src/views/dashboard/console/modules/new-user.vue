@@ -21,7 +21,11 @@
       :header-cell-style="{ background: 'transparent' }"
     >
       <template #default>
-        <ElTableColumn label="头像" prop="avatar" width="150px">
+        <ElTableColumn
+          :label="t('table.newUser.avatar')"
+          :width="headerWidth(t('table.newUser.avatar'), 150)"
+          prop="avatar"
+        >
           <template #default="scope">
             <div style="display: flex; align-items: center">
               <img class="size-9 rounded-lg" :src="scope.row.avatar" alt="avatar" />
@@ -29,15 +33,26 @@
             </div>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="地区" prop="province" />
-        <ElTableColumn label="性别" prop="avatar">
+        <ElTableColumn
+          :label="t('table.newUser.region')"
+          :min-width="headerWidth(t('table.newUser.region'), 80)"
+          prop="province"
+        />
+        <ElTableColumn
+          :label="t('table.newUser.gender')"
+          :min-width="headerWidth(t('table.newUser.gender'), 80)"
+          prop="avatar"
+        >
           <template #default="scope">
             <div style="display: flex; align-items: center">
               <span style="margin-left: 10px">{{ scope.row.sex === 1 ? '男' : '女' }}</span>
             </div>
           </template>
         </ElTableColumn>
-        <ElTableColumn label="进度" width="240">
+        <ElTableColumn
+          :label="t('table.newUser.progress')"
+          :width="headerWidth(t('table.newUser.progress'), 240)"
+        >
           <template #default="scope">
             <ElProgress
               :percentage="scope.row.pro"
@@ -53,12 +68,16 @@
 </template>
 
 <script setup lang="ts">
+  import { headerWidth } from '@/utils/table/column-width'
+  import { useI18n } from 'vue-i18n'
   import avatar1 from '@/assets/images/avatar/avatar1.webp'
   import avatar2 from '@/assets/images/avatar/avatar2.webp'
   import avatar3 from '@/assets/images/avatar/avatar3.webp'
   import avatar4 from '@/assets/images/avatar/avatar4.webp'
   import avatar5 from '@/assets/images/avatar/avatar5.webp'
   import avatar6 from '@/assets/images/avatar/avatar6.webp'
+
+  const { t } = useI18n()
 
   interface UserTableItem {
     username: string

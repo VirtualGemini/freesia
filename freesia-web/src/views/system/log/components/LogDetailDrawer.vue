@@ -27,13 +27,6 @@
               <p v-if="heroSubtitle" class="hero-subtitle">{{ heroSubtitle }}</p>
             </div>
           </div>
-
-          <div v-if="heroRows.length" class="hero-meta-list">
-            <div v-for="row in heroRows" :key="row.label" class="detail-field">
-              <span class="detail-label">{{ resolveLabel(row.label) }}</span>
-              <span class="detail-value">{{ formatRow(row) }}</span>
-            </div>
-          </div>
         </section>
 
         <div
@@ -75,7 +68,10 @@
                   v-for="row in tab.rows"
                   :key="row.label"
                   class="detail-field"
-                  :class="{ 'detail-field--full': row.full }"
+                  :class="{
+                    'detail-field--full': row.full,
+                    'detail-field--id': row.prop === 'id' || row.prop.endsWith('Id')
+                  }"
                 >
                   <span class="detail-label">{{ resolveLabel(row.label) }}</span>
                   <pre v-if="row.code" class="detail-value detail-code">{{ formatRow(row) }}</pre>
@@ -187,7 +183,6 @@
     getLogResultTagType(props.record?.result as 0 | 1 | undefined)
   )
   const resultText = computed(() => t(getResultLabelKey(props.record?.result as 0 | 1 | undefined)))
-  const heroRows = computed(() => props.fields.filter((field) => field.section === 'hero'))
   const tabDefinitions = computed<DetailTab[]>(() =>
     props.tabs?.length
       ? props.tabs
@@ -393,15 +388,10 @@
     min-width: 0;
   }
 
-  .hero-meta-list,
   .detail-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 28px;
-  }
-
-  .hero-meta-list {
-    margin-top: 18px;
   }
 
   .detail-field {
@@ -431,8 +421,11 @@
     overflow-wrap: anywhere;
   }
 
+  .detail-field--id .detail-value {
+    font-size: var(--el-font-size-base);
+  }
+
   .detail-value--long {
-    line-height: 24px;
     white-space: pre-wrap;
   }
 
@@ -567,7 +560,6 @@
       line-height: 28px;
     }
 
-    .hero-meta-list,
     .detail-list {
       grid-template-columns: 1fr;
     }
