@@ -468,6 +468,7 @@
         },
         "activeStatus": {
           "online": "Online",
+          "away": "Away",
           "offline": "Offline"
         },
         "editDrawer": {

@@ -25,7 +25,9 @@ Menu maintenance refreshes the current account's usable navigation without reloa
 
 Login, refresh and logout send `X-Freesia-CSRF: 1` through the same-origin `/api` proxy. Production requires HTTPS and Secure cookies; do not enable cross-origin credential access as a workaround.
 
-Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Only authentication mutations share this cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.
+Real clicks, key presses and wheel events on visible, unlocked pages trigger activity reports. Tabs use a separate Web Lock to share a 60-second cooldown per session. Reports include no input content, never run on a timer and do not interrupt the original action on failure.
+
+Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Authentication mutations share a dedicated cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.
 
 ## Configuration
 

@@ -2,6 +2,7 @@ package com.freesia.system.iam;
 
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
@@ -28,8 +29,11 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -74,6 +78,89 @@ class RefreshSessionTest {
         jdbc.sql("INSERT INTO freesia.sys_profile(account_id) VALUES(:id)").param("id", id).update();
         jdbc.sql("INSERT INTO freesia.sys_account_role SELECT :id,id FROM freesia.sys_role WHERE role_code='R_SUPER'")
                 .param("id", id).update();
+    }
+
+    static final class ActivityClock extends Clock {
+        volatile Instant now = Instant.now();
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
+        @Override public Instant instant() { return now; }
+    }
+
+    @Autowired ActivityClock clock;
+
+    @AfterEach
+    void resetActivityClock() {
+        clock.now = Instant.now();
+    }
+
+    @Test
+    void onlyAnAuthenticatedActionChangesPresenceAndRefreshKeepsTheOriginalBoundaries() throws Exception {
+        var first = login();
+        String token = data(first).path("token").asString();
+        String sid = data(first).path("sessionId").asString();
+        Instant start = Instant.ofEpochSecond(Instant.now().getEpochSecond(), 403_000_000);
+        clock.now = start;
+        assertThat(presence(token)).isEqualTo("2");
+        assertThat(call("POST", "/api/session/activity", null, refresh(first), null).statusCode()).isEqualTo(401);
+        assertThat(presence(token)).isEqualTo("2");
+        assertThat(call("POST", "/api/session/activity", token, null,
+                "{\"sessionId\":\"other\",\"time\":0}").statusCode()).isEqualTo(200);
+        assertThat(presence(token)).isEqualTo("1");
+        clock.now = start.plusMillis(59_999);
+        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+        clock.now = start.plusMillis(299_999);
+        assertThat(presence(token)).isEqualTo("1");
+        var rotated = data(call("POST", "/api/auth/refresh", null, refresh(first), null));
+        assertThat(rotated.path("sessionId").asString()).isEqualTo(sid);
+        token = rotated.path("token").asString();
+        clock.now = start.plusSeconds(300);
+        assertThat(presence(token)).isEqualTo("3");
+        clock.now = start.plusMillis(1_799_999);
+        var away = call("GET", "/api/account/list?activeStatus=3", token, null, null);
+        assertThat(data(away).path("total").asLong()).isOne();
+        assertThat(data(away).path("records").get(0).path("activeStatus").asString()).isEqualTo("3");
+        clock.now = start.plusSeconds(1800);
+        assertThat(presence(token)).isEqualTo("2");
+        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+        assertThat(presence(token)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", token, null, null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void latestValidDeviceWinsUntilLogoutOrTheAbsoluteDeadline() throws Exception {
+        var first = login();
+        String older = data(first).path("token").asString();
+        Instant start = Instant.now();
+        clock.now = start;
+        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        clock.now = start.plusSeconds(60);
+        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        clock.now = start.plusSeconds(359);
+        assertThat(presence(older)).isEqualTo("1");
+        clock.now = start.plusSeconds(360);
+        String newer = data(login()).path("token").asString();
+        assertThat(presence(newer)).isEqualTo("3");
+        assertThat(call("POST", "/api/session/activity", newer, null, null).statusCode()).isEqualTo(200);
+        assertThat(presence(older)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", newer, null, null).statusCode()).isEqualTo(200);
+        assertInvalid(call("POST", "/api/session/activity", newer, null, null));
+        assertThat(presence(older)).isEqualTo("3");
+        var observer = data(login()).path("token").asString();
+        Instant deadline = Instant.parse(data(first).path("sessionExpiresAt").asString());
+        clock.now = deadline.minusSeconds(1);
+        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        assertThat(presence(observer)).isEqualTo("1");
+        clock.now = deadline;
+        assertThat(presence(observer)).isEqualTo("2");
+        assertThat(call("POST", "/api/auth/logout", older, null, null).statusCode()).isEqualTo(200);
+    }
+
+    String presence(String token) throws Exception {
+        var result = call("GET", "/api/account/list?username=refresh-owner", token, null, null);
+        assertThat(result.statusCode()).isEqualTo(200);
+        var row = data(result).path("records").get(0);
+        return row.path("activeStatus").asString();
     }
 
     @Test
@@ -453,6 +540,9 @@ class RefreshSessionTest {
         String refresh = refresh(first);
         VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
         try {
+            String token = data(first).path("token").asString();
+            assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(503);
+            assertThat(call("GET", "/api/account/list?activeStatus=1", token, null, null).statusCode()).isEqualTo(503);
             for (String endpoint : java.util.List.of("refresh", "logout")) {
                 var response = call("POST", "/api/auth/" + endpoint, null,
                         endpoint.equals("refresh") ? refresh : refresh(loggingOut), null);
@@ -488,6 +578,7 @@ class RefreshSessionTest {
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class MutationProbe {
+        @org.springframework.context.annotation.Bean ActivityClock activityClock() { return new ActivityClock(); }
         private final java.util.concurrent.atomic.AtomicInteger counter = new java.util.concurrent.atomic.AtomicInteger();
         @RequireAuthenticated
         @PostMapping("/test/refresh/mutate")

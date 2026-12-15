@@ -201,6 +201,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getActiveStatusConfig } from '../active-status'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -367,13 +368,7 @@
     )
   })
 
-  const activeStatusTag = computed(() =>
-    !props.detail?.header?.activeStatus
-      ? { type: 'info' as const, textKey: 'common.status.unknown' }
-      : props.detail.header.activeStatus === '1'
-        ? { type: 'success' as const, textKey: 'pages.system.account.activeStatus.online' }
-        : { type: 'info' as const, textKey: 'pages.system.account.activeStatus.offline' }
-  )
+  const activeStatusTag = computed(() => getActiveStatusConfig(props.detail?.header?.activeStatus))
 
   const resolveGender = (gender?: number) => {
     if (gender === 1) return t('pages.system.account.detailCard.gender.male')

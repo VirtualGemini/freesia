@@ -50,7 +50,7 @@ com.freesia.system/
 │       ├── password/{config,service}
 │       ├── profile/{controller,dto,mapper,query,service}
 │       ├── role/{controller,dto,query}
-│       └── session/{config,dto,query,service}
+│       └── session/{config,controller,dto,query,service}
 ├── audit/
 │   ├── api/
 │   └── internal/
@@ -157,6 +157,7 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 - 首位超管只通过服务器显式 `bootstrap-admin` 命令创建；密码由隐藏输入或 Secret 文件提供，不接受明文命令参数，不输出秘密。数据库锁定一次性初始化标记，重复／并发执行不能重置账号或密码；迁移只创建专属根、唯一内置角色、最小导航和策略，不种子账号。
 - 密码固定 Argon2id，自描述 PHC 记录保留验证参数；默认 65536 KiB／3 次／4 lanes，可由 `freesia.iam.password` 调整，计算并发有界。成功登录需要升配时逐项取已有／配置成本的较大值，不因混合调参降低任一已有维度；不接受旧算法。Spring crypto 只用于密码，不引入第二套登录框架。
 - PostgreSQL 保存 Access／会话策略，默认 30 分钟／14 天。每次登录有独立稳定 sessionId 和随机 Access／Refresh，绝对截止从登录固定计算；Valkey 仅保存 Refresh 摘要，不建历史会话表。短期 Access 过期与会话撤销分别表达，Refresh 轮换由独立能力实现，初始签发不等于刷新闭环。
+- 仅可见页面的真实操作触发 `POST /api/session/activity`。使用服务端时间，在 Valkey 有效会话上最多每 60 秒更新一次最近活跃。按账号查询权限范围内各账号的最新有效活跃判断状态，不续期、不影响鉴权、不留操作历史。
 - 登录业务码：`10001`／400 为中性密码失败；`10002`／401 为执行前明确 Access 过期；`10003`／401 为会话失效；`10004`／429 为账号＋来源 IP 暂停；`10005`／503 为密码计算繁忙。数据库／Valkey 暂不可用返回通用 503；不能改成 401，也不能因网络故障清除浏览器凭证。
 - 相同账号＋可信来源 IP 默认 15 分钟失败 5 次暂停 15 分钟，策略存 PostgreSQL，计数与转换由 Valkey 原子执行。触发前成功清计数；不锁整个账号、不影响其他来源或已有会话。权限、账号和角色状态仍直接查库，角色名不是权限绕过。
 - 登录成功审计同步提交后才激活并返回凭证；失败补偿仅撤销本次新会话，不启用 Sa-Token 默认会话数量挤出。主动退出先撤当前 IAM 会话与 Refresh 映射，即使 Sa-Token 清理暂不可用也不能恢复权限；已过期 Access 仅能在绝对截止前用于撤销，不能执行业务。退出审计失败的重试上下文在 Valkey 最多保留 24 小时，只含摘要寻址及必要快照，不恢复凭证；重试审计按 sessionId 去重，不承诺永久队列投递。common 只携带最小审计数据；同步事件由 audit 持久化，不形成 IAM→audit→其他业务环。后续管理成功审计必须加入业务事务，失败审计在原事务回滚后独立记录。

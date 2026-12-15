@@ -6,6 +6,10 @@ import {
 } from '@/utils/http/browser-session'
 import { HttpError, showError } from '@/utils/http/error'
 
+export function reportActivity() {
+  return request.post<void>({ url: '/api/session/activity', showErrorMessage: false })
+}
+
 async function login(path: string, data: unknown) {
   try {
     return await loginBrowserSession(path, data)

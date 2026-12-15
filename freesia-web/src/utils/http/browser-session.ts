@@ -5,6 +5,7 @@
  */
 import { computed, shallowRef } from 'vue'
 import i18n, { $t } from '@/locales'
+import { clearActivityThrottle } from './activity'
 import { HttpError, responseError, showError } from './error'
 import { logger, type LogKey } from '@/utils/sys/logger'
 import { StorageConfig } from '@/utils/storage/storage-config'
@@ -515,6 +516,7 @@ export function clearBrowserSession() {
     sessionId: ''
   })
   credentials.value = null
+  clearActivityThrottle()
   emit('logout', false)
 }
 

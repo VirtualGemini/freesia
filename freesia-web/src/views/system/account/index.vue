@@ -83,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+  import { getActiveStatusConfig } from './active-status'
   import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -154,13 +155,6 @@
       type: 'info' as const,
       textKey: 'common.status.unknown'
     }
-
-  const getActiveStatusConfig = (activeStatus: string | null) =>
-    activeStatus == null
-      ? { type: 'info' as const, textKey: 'common.status.unknown' }
-      : activeStatus === '1'
-        ? { type: 'success' as const, textKey: 'pages.system.account.activeStatus.online' }
-        : { type: 'info' as const, textKey: 'pages.system.account.activeStatus.offline' }
 
   const {
     columns,

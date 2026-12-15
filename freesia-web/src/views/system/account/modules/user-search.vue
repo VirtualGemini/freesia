@@ -9,6 +9,7 @@
 </template>
 
 <script setup lang="ts">
+  import { activeStatusOptions } from '../active-status'
   type AccountSearchFormModel = {
     username?: string
     email?: string
@@ -42,11 +43,6 @@
     { label: 'pages.system.account.status.enabled', value: '1' },
     { label: 'pages.system.account.status.abnormal', value: '3' },
     { label: 'pages.system.account.status.disabled', value: '2' }
-  ]
-
-  const activeStatusOptions = [
-    { label: 'pages.system.account.activeStatus.online', value: '1' },
-    { label: 'pages.system.account.activeStatus.offline', value: '2' }
   ]
 
   const formItems = computed(() => [

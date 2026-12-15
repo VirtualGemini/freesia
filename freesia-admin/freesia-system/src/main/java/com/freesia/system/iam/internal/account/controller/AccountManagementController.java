@@ -27,10 +27,11 @@ class AccountManagementController {
     R<PageResult<ManagedAccount>> list(@RequestHeader("Authorization")String token,
             @RequestParam(defaultValue="")String username,@RequestParam(defaultValue="")String email,
             @RequestParam(defaultValue="")String remark,@RequestParam(defaultValue="")String status,
+            @RequestParam(defaultValue="")String activeStatus,
             @RequestParam(required=false)java.time.Instant createTimeStart,@RequestParam(required=false)java.time.Instant createTimeEnd,
             @RequestParam(required=false)java.time.Instant updateTimeStart,@RequestParam(required=false)java.time.Instant updateTimeEnd,
             @RequestParam(defaultValue="1")long current,@RequestParam(defaultValue="20")long size) {
-        return R.ok(accounts.list(sessions.authenticate(token),username,email,remark,status,current,size,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd));
+        return R.ok(accounts.list(sessions.authenticate(token),username,email,remark,status,activeStatus,current,size,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd));
     }
     @RequirePermission("system:account:query")
     @GetMapping("/api/account/{id}/detail-card")

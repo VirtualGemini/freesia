@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -13,6 +14,7 @@ import org.springframework.context.event.EventListener;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -591,6 +593,66 @@ class OrganizationManagementTest {
         assertThat(candidates.statusCode()).isEqualTo(200);
         assertThat(candidates.body()).contains(reader);
         assertThat(assign(access,target,List.of(reader),List.of()).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void presenceFilterCountsOnlyVisibleMatchesBeforePagingAndFollowsTransfersAndRevocation(@Autowired JdbcClient jdbc) throws Exception {
+        String root = json.readTree(call("GET", "/api/organization/tree", token, null).body()).path("data").get(0).path("id").asString();
+        String team = createOrganization(root, "PRESENCE", "Presence");
+        String other = createOrganization(root, "ELSEWHERE", "Elsewhere");
+        String reader = createRole("PRESENCE_READ", "ORG", List.of("system:account:query"), List.of());
+        String grant = createRole("PRESENCE_GRANT", "ALL", List.of("system:file:query"), List.of("system:account:query"));
+        String actor = createAccount("presence-reader", team);
+        String oldest = createAccount("presence-first", team);
+        // Separate the two active accounts by a full batch of never-signed-in accounts.
+        jdbc.sql("""
+                INSERT INTO freesia.sys_account(username,organization_id,password_hash)
+                SELECT 'presence-batch-' || n, organization_id, password_hash
+                FROM freesia.sys_account CROSS JOIN generate_series(1,128) n WHERE id=:id
+                """).param("id", UUID.fromString(oldest)).update();
+        String newest = createAccount("presence-last", team);
+        createAccount("presence-idle", team);
+        createAccount("presence-remote", other);
+        for (String name : List.of("presence-first", "presence-last", "presence-remote")) {
+            assertThat(call("POST", "/api/session/activity", access(name, "x"), null).statusCode()).isEqualTo(200);
+        }
+        assertThat(assign(token, actor, List.of(grant), List.of()).statusCode()).isEqualTo(200);
+        String viewer = access("presence-reader", "x");
+        String path = "/api/account/list?username=presence-&size=1&activeStatus=";
+        assertThat(call("GET", path + "1", viewer, null).statusCode()).isEqualTo(403);
+        assertThat(assign(token, actor, List.of(reader), List.of()).statusCode()).isEqualTo(200);
+        var first = accountPage(viewer, path + "1");
+        assertThat(first.path("total").asLong()).isEqualTo(2);
+        assertThat(first.path("records").get(0).path("accountId").asString()).isEqualTo(newest);
+        var second = accountPage(viewer, path + "1&current=2");
+        assertThat(second.path("total").asLong()).isEqualTo(2);
+        assertThat(second.path("records").get(0).path("accountId").asString()).isEqualTo(oldest);
+        assertThat(accountPage(viewer, path + "1&current=3").path("records").size()).isZero();
+        var offline = accountPage(viewer, "/api/account/list?username=presence-&activeStatus=2&size=100&current=2");
+        assertThat(offline.path("total").asLong()).isEqualTo(130);
+        assertThat(offline.path("records").size()).isEqualTo(30);
+        assertThat(accountPage(viewer, path).path("total").asLong()).isEqualTo(132);
+        assertThat(accountPage(viewer, path + "3").path("total").asLong()).isZero();
+        assertThat(call("GET", path + "4", viewer, null).statusCode()).isEqualTo(400);
+        String details = "/api/account/" + newest + "/detail-card";
+        var card = json.readTree(call("GET", details, viewer, null).body()).path("data");
+        assertThat(card.path("header").path("activeStatus").asString()).isEqualTo("1");
+        assertThat(card.path("account").path("activeStatus").asString()).isEqualTo("1");
+        assertThat(call("PUT", "/api/account/" + newest + "/organization", token,
+                "{\"organizationId\":\"" + other + "\"}").statusCode()).isEqualTo(200);
+        assertThat(call("GET", details, viewer, null).statusCode()).isEqualTo(403);
+        assertThat(accountPage(viewer, path + "1").path("total").asLong()).isOne();
+        for (String status : List.of("2", "1")) {
+            assertThat(call("PUT", "/api/account/" + oldest + "/status", token,
+                    "{\"status\":\"" + status + "\"}").statusCode()).isEqualTo(200);
+            assertThat(accountPage(viewer, path + "1").path("total").asLong()).isZero();
+        }
+    }
+
+    private JsonNode accountPage(String viewer, String path) throws Exception {
+        var result = call("GET", path, viewer, null);
+        assertThat(result.statusCode()).isEqualTo(200);
+        return json.readTree(result.body()).path("data");
     }
 
     @Test
