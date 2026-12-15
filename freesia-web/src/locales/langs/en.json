@@ -474,6 +474,8 @@
         "editDrawer": {
           "title": "Edit Account",
           "save": "Save",
+          "retryRoles": "Could not load roles. Retry",
+          "retryOrganizations": "Could not load organizations. Retry",
           "tabs": {
             "profile": "Profile",
             "account": "Account",

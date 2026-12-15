@@ -87,3 +87,16 @@ test('an unconfirmed avatar save keeps the crop until a retry returns a usable p
   assert.equal(uploads.length, 3)
   assert.ok(uploads.every((upload) => upload === image))
 })
+
+test('a target avatar response must match the account being edited', () => {
+  const { isAvatarPath } = load(
+    readFileSync(new URL('../../../../../api/profile.ts', import.meta.url), 'utf8'),
+    {}
+  )
+  const account = '019ba000-0000-7000-8000-000000000047'
+  const file = '019ba000-0000-7000-8000-000000000014'
+  const path = `/api/account/avatar/${account}/${file}`
+  assert.equal(isAvatarPath(path, account), true)
+  assert.equal(isAvatarPath(path, file), false)
+  assert.equal(isAvatarPath(`/api/account/avatar/${account}/image.png`, account), false)
+})

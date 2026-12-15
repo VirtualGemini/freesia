@@ -474,6 +474,8 @@
         "editDrawer": {
           "title": "编辑账号",
           "save": "保存",
+          "retryRoles": "角色加载失败，点击重试",
+          "retryOrganizations": "组织加载失败，点击重试",
           "tabs": {
             "profile": "个人资料",
             "account": "账号设置",

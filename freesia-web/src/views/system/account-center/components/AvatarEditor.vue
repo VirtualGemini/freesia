@@ -47,7 +47,7 @@
       const path = await saveAvatar(image, target)
       if (!mounted || !isSameSession(owner)) return
       if (target !== props.accountId) return
-      if (!isAvatarPath(path) || (target && !path.startsWith(`/api/account/avatar/${target}/`))) {
+      if (!isAvatarPath(path, target)) {
         logger.error('invalidAvatarPath')
         ElMessage.error(t('httpMsg.saveUnknown'))
         return

@@ -56,34 +56,53 @@ public class ManagementActions {
     }
 
     public <T> T runBatch(UUID actor, String permission, String type, List<String> targets, String trace, Supplier<T> work) {
+        var audit = audit(actor, permission, type, trace);
         try {
             return transaction.execute(status -> {
                 lockAndAuthorize(actor, permission);
                 T result = work.get();
                 for (String target : targets) {
-                    succeeded(actor, permission, type, target == null && result instanceof UUID ? result.toString() : target, trace);
+                    audit.succeeded(target == null && result instanceof UUID ? result.toString() : target);
                 }
                 return result;
             });
         } catch (RuntimeException failure) {
             RuntimeException error = failure instanceof DataIntegrityViolationException
                     ? new ApiException(IamErrorCode.DUPLICATE_RESOURCE) : failure;
-            for (String target : targets) failed(actor, permission, type, target, trace, error);
+            for (String target : targets) audit.failed(target, error);
             throw error;
         }
     }
 
-    /** Also used when another module owns the transaction (avatar registration). */
-    public void succeeded(UUID actor, String permission, String type, String target, String trace) {
-        events.publishEvent(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now()));
+    /** Carry the same attribution through success in the caller's transaction and failure after rollback. */
+    public Audit audit(UUID actor, String permission, String type, String trace) {
+        return new Audit(actor, permission, type, trace);
     }
 
-    public void failed(UUID actor, String permission, String type, String target, String trace, RuntimeException error) {
-        try {
-            String code = error instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
-            events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
-        } catch (RuntimeException unavailable) {
-            LoggerFactory.getLogger(ManagementActions.class).error(logs.resolve("iam.message.log.management-audit-failed", permission));
+    public final class Audit {
+        private final UUID actor;
+        private final String permission;
+        private final String type;
+        private final String trace;
+
+        private Audit(UUID actor, String permission, String type, String trace) {
+            this.actor = actor;
+            this.permission = permission;
+            this.type = type;
+            this.trace = trace;
+        }
+
+        public void succeeded(String target) {
+            events.publishEvent(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now()));
+        }
+
+        public void failed(String target, RuntimeException error) {
+            try {
+                String code = error instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
+                events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
+            } catch (RuntimeException unavailable) {
+                LoggerFactory.getLogger(ManagementActions.class).error(logs.resolve("iam.message.log.management-audit-failed", permission));
+            }
         }
     }
 

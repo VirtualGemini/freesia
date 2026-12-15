@@ -68,12 +68,12 @@ public class ManageAccounts {
         return actions.run(actor,"system:account:update","account",target.toString(),trace,()->{
             authorization.account(actor,"system:account:update",target);
             if ((input.hasUsername() && input.getUsername() == null)
-                    || (!input.hasUsername() && !input.hasRemark() && !input.hasChanges())
+                    || (!input.hasUsername() && !input.hasRemark() && !input.hasProfileFields())
                     || !validator.validate(input).isEmpty()) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
             int changed = ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.changeBasic(target, input));
-            if (changed != 1 || (input.hasChanges() && !profiles.apply(target, input))) {
+            if (changed != 1 || (input.hasProfileFields() && !profiles.apply(target, input))) {
                 throw new ApiException(CommonErrorCode.NOT_FOUND);
             }
             return true;

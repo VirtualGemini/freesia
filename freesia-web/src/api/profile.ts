@@ -52,8 +52,12 @@ export function saveAvatar(image: Blob, accountId?: string) {
 const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 const avatarPath = new RegExp(`^/api/account/avatar/${uuid}/${uuid}$`)
 
-export function isAvatarPath(path: unknown): path is string {
-  return typeof path === 'string' && avatarPath.test(path)
+export function isAvatarPath(path: unknown, accountId?: string): path is string {
+  return (
+    typeof path === 'string' &&
+    avatarPath.test(path) &&
+    (accountId === undefined || path.startsWith(`/api/account/avatar/${accountId}/`))
+  )
 }
 
 export function readAvatar(path: string, signal: AbortSignal) {

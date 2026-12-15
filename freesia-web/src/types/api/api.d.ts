@@ -273,47 +273,43 @@ declare namespace Api {
       organizationName?: string | null
     }
 
+    interface AccountSnapshot {
+      accountId: string
+      username: string
+      nickname: string | null
+      realName: string | null
+      remark: string | null
+      organizationId: string | null
+      organizationName: string | null
+      avatar: string | null
+      status: string
+      activeStatus: string | null
+      createTime: string
+      updateTime: string
+      roles: RoleOption[]
+      roleCodes: string[]
+      pendingDeletion: boolean
+      deletionRequestedAt?: string
+      deletionExpiresAt?: string
+      loginFailCount?: number
+      loginFailTime?: string
+    }
+
     interface AccountDetailCard {
-      header: {
-        avatar: string | null
-        username: string
-        nickname?: string
-        realName?: string
-        status: string
-        activeStatus: string | null
-        remark?: string
-        roleCodes: string[]
-        createTime?: string
-        updateTime?: string
-      }
+      header: AccountSnapshot
+      account: AccountSnapshot
       profile: Omit<Api.Profile.Fields, 'email' | 'phone'> & {
         displayEmail: string | null
         displayMobile: string | null
       }
-      account: {
-        accountId: string
-        username: string
-        remark?: string
-        status: string
-        activeStatus: string | null
-        pendingDeletion: boolean
-        deletionRequestedAt?: string
-        deletionExpiresAt?: string
-        loginFailCount?: number
-        loginFailTime?: string
-        roleCodes: string[]
-        organizationId: string | null
-        organizationName: string | null
-        roles: Array<{ roleId: string; roleCode: string; roleName: string }>
-      }
       security: {
-        securityEmail?: string
+        securityEmail: string | null
         emailMfaEnabled: boolean
         totpMfaEnabled: boolean
         loginMethods: string[]
         disabledLoginMethods: string[]
         allowedLoginMethods: string[]
-        emailVerifiedAt?: string
+        emailVerifiedAt: string | null
         lastPasswordChangeAt?: string
       }
       thirdPartyProviders: Array<{

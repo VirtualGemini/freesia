@@ -122,7 +122,7 @@ public final class FileUploads implements AvatarFiles {
                 return queries.get(id, scope).file();
             });
         } catch (RuntimeException failure) {
-            if (!(failure instanceof ApiException api && api.errorCode() == FileError.UNCERTAIN)) discard(actor, object);
+            if (!AvatarFiles.unconfirmed(failure)) discard(actor, object);
             throw failure;
         }
     }

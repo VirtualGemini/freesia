@@ -33,7 +33,7 @@ public abstract class ProfilePatch {
     @Size(max = 10, message = "{iam.validation.profile-tags-count}")
     private List<@Size(max = 16, message = "{iam.validation.profile-tag-length}") String> tags = List.of();
 
-    public boolean hasChanges() { return !supplied.isEmpty(); }
+    public boolean hasProfileFields() { return !supplied.isEmpty(); }
     public boolean has(String field) { return supplied.contains(field); }
 
     public String getRealName() { return realName; }

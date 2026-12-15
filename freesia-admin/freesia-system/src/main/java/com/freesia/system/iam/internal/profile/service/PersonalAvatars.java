@@ -54,6 +54,7 @@ public final class PersonalAvatars {
     }
     public String replace(String token, UUID target, InputStream png, long size, String trace) {
         UUID actor = sessions.authenticate(token);
+        var audit = actions.audit(actor, EDIT, "account", trace);
         try {
             // Do not hold the grants lock while transferring the image.
             tx.executeWithoutResult(status -> {
@@ -69,11 +70,11 @@ public final class PersonalAvatars {
                 if (accountWrites.touch(target) != 1 || writes.bindAvatar(target, file) != 1) {
                     throw new ApiException(CommonErrorCode.NOT_FOUND);
                 }
-                actions.succeeded(actor, EDIT, "account", target.toString(), trace);
+                audit.succeeded(target.toString());
             });
             return AccountQueries.avatar(target, saved);
         } catch (RuntimeException failure) {
-            if (!AvatarFiles.unconfirmed(failure)) actions.failed(actor, EDIT, "account", target.toString(), trace, failure);
+            if (!AvatarFiles.unconfirmed(failure)) audit.failed(target.toString(), failure);
             throw failure;
         }
     }

@@ -47,7 +47,7 @@
 
       <FreesiaTable
         ref="freesiaTableRef"
-        :loading="loading"
+        :loading="loading || loadingDetail"
         :data="data"
         :columns="columns"
         :pagination="pagination"
@@ -310,10 +310,12 @@
   })
 
   // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
+  const loadingDetail = ref(false)
   let drawerRequest = 0
   let reentering = false
   onDeactivated(() => {
     drawerRequest++
+    loadingDetail.value = false
     reentering = true
     cancelRequest()
     clearData()
@@ -339,6 +341,7 @@
 
   const openDrawer = async (row: AccountListItem, mode: 'detail' | 'edit') => {
     const request = ++drawerRequest
+    loadingDetail.value = true
     try {
       const detail = await fetchGetAccountDetailCard(row.accountId)
       if (request !== drawerRequest) return
@@ -349,6 +352,8 @@
       if (!(error instanceof HttpError)) {
         logger.error('accountDetail', error)
       }
+    } finally {
+      if (request === drawerRequest) loadingDetail.value = false
     }
   }
 

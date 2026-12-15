@@ -247,7 +247,10 @@
                     multiple
                     filterable
                     class="w-full"
-                    :disabled="isSuperAccount || !hasAuth('system:account:assign-role')"
+                    :loading="optionState.roles === 'loading'"
+                    :disabled="
+                      optionState.roles !== 'ready' || !hasAuth('system:account:assign-role')
+                    "
                   >
                     <ElOption
                       v-for="role in roleList"
@@ -257,6 +260,14 @@
                       :disabled="!manageableRoleIds.includes(role.roleId)"
                     />
                   </ElSelect>
+                  <ElButton
+                    v-if="optionState.roles === 'failed'"
+                    type="primary"
+                    link
+                    @click="loadOptions('roles')"
+                  >
+                    {{ t('pages.system.account.editDrawer.retryRoles') }}
+                  </ElButton>
                 </ElFormItem>
                 <ElFormItem
                   :label="t('pages.system.account.editDrawer.fields.organization')"
@@ -267,7 +278,12 @@
                     clearable
                     filterable
                     class="w-full"
-                    :disabled="isSuperAccount || !hasAuth('system:account:transfer')"
+                    :loading="optionState.organizations === 'loading'"
+                    :disabled="
+                      optionState.organizations !== 'ready' ||
+                      isSuperAccount ||
+                      !hasAuth('system:account:transfer')
+                    "
                   >
                     <ElOption
                       v-for="node in organizationOptions"
@@ -277,6 +293,14 @@
                       :disabled="node.root"
                     />
                   </ElSelect>
+                  <ElButton
+                    v-if="optionState.organizations === 'failed'"
+                    type="primary"
+                    link
+                    @click="loadOptions('organizations')"
+                  >
+                    {{ t('pages.system.account.editDrawer.retryOrganizations') }}
+                  </ElButton>
                 </ElFormItem>
                 <ElFormItem
                   :label="t('pages.system.account.editDrawer.fields.accountStatus')"
@@ -541,6 +565,8 @@
 </template>
 
 <script setup lang="ts">
+  import { isAvatarPath } from '@/api/profile'
+  import { profileLengthRule } from '../../profile-fields'
   import { accountPatch, applyAccountPatch, profileDraft } from '../account-profile'
   import AvatarEditor from '@/views/system/account-center/components/AvatarEditor.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
@@ -722,12 +748,7 @@
     )
   })
 
-  const lengthRule = (max: number) => ({
-    max,
-    transform: (value: string) => value.trim(),
-    message: t('pages.system.accountCenter.basicSettings.validation.fieldLength', { max }),
-    trigger: 'blur'
-  })
+  const lengthRule = (max: number) => profileLengthRule(max, t)
   const profileRules = computed<FormRules>(() => ({
     realName: [lengthRule(50)],
     nickname: [lengthRule(100)],
@@ -808,8 +829,8 @@
   }
 
   const onAvatarSaved = (path: string) => {
-    if (!localDetail.value || !path.startsWith(`/api/account/avatar/${accountId.value}/`)) return
-    localDetail.value.header.avatar = path
+    if (!localDetail.value || !isAvatarPath(path, accountId.value)) return
+    localDetail.value.account.avatar = localDetail.value.header.avatar = path
     if (store.activeUserId === accountId.value) store.setAccountInfo({ avatar: path })
     dirty.value = true
   }
@@ -825,27 +846,44 @@
     return 'security'
   }
 
-  const loadRoleList = async (current: () => boolean) => {
-    const assigned = localDetail.value?.account.roles || []
-    const target = accountId.value
-    manageableRoleIds.value = []
-    roleList.value = [...assigned]
-    if (isSuperAccount.value || !hasAuth('system:account:assign-role')) return
-    const available = await fetchAssignableAccountRoles(target)
-    if (!current()) return
-    manageableRoleIds.value = available.map((role) => role.roleId)
-    roleList.value = [
-      ...available,
-      ...assigned.filter((role) => !manageableRoleIds.value.includes(role.roleId))
-    ]
+  type OptionKind = 'roles' | 'organizations'
+  const optionState = reactive<Record<OptionKind, 'idle' | 'loading' | 'ready' | 'failed'>>({
+    roles: 'idle',
+    organizations: 'idle'
+  })
+  let generation = 0
+  async function loadOptions(kind: OptionKind) {
+    const current = generation
+    if (optionState[kind] === 'loading') return
+    optionState[kind] = 'loading'
+    try {
+      if (kind === 'roles') {
+        const available = await fetchAssignableAccountRoles(accountId.value)
+        if (current !== generation) return
+        const assigned = localDetail.value?.account.roles ?? []
+        manageableRoleIds.value = available.map((role) => role.roleId)
+        roleList.value = [
+          ...available,
+          ...assigned.filter((role) => !manageableRoleIds.value.includes(role.roleId))
+        ]
+      } else {
+        const nodes = await getOrganizationOptions('system:account:transfer')
+        if (current !== generation) return
+        organizations.value = nodes
+      }
+      optionState[kind] = 'ready'
+    } catch (error) {
+      if (current !== generation) return
+      optionState[kind] = 'failed'
+      if (!(error instanceof HttpError)) logger.error('accountDetail', error)
+    }
   }
 
   watch(
     [() => props.visible, () => props.detail],
     ([visible, detail], _, onCleanup) => {
-      let current = true
       onCleanup(() => {
-        current = false
+        generation++
       })
       passwordValue.value = ''
       if (visible && detail) {
@@ -853,18 +891,13 @@
         localDetail.value = detail
         activeTab.value = initialTab()
         syncFromDetail()
-        const report = (error: unknown) => {
-          if (current && !(error instanceof HttpError)) logger.error('accountDetail', error)
-        }
-        void loadRoleList(() => current).catch(report)
+        optionState.roles = optionState.organizations = 'idle'
+        manageableRoleIds.value = []
+        roleList.value = [...detail.account.roles]
         organizations.value = []
-        if (!isSuperAccount.value && hasAuth('system:account:transfer')) {
-          void getOrganizationOptions('system:account:transfer')
-            .then((nodes) => {
-              if (current) organizations.value = nodes
-            })
-            .catch(report)
-        }
+        if (hasAuth('system:account:assign-role')) void loadOptions('roles')
+        if (!isSuperAccount.value && hasAuth('system:account:transfer'))
+          void loadOptions('organizations')
         // 内容复用（未销毁）时清除上一次的校验态，避免重新打开仍显示红色报错。
         nextTick(() => {
           profileFormRef.value?.clearValidate()
@@ -948,8 +981,10 @@
       if (organizationChanged) {
         await fetchTransferAccountOrganization(targetId, destination)
         const next = organizationOptions.value.find((node) => node.id === destination)
-        localDetail.value.account.organizationId = destination
-        localDetail.value.account.organizationName = next?.name ?? null
+        for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
+          snapshot.organizationId = destination
+          snapshot.organizationName = next?.name ?? null
+        }
         dirty.value = true
         savedOtherChanges = true
       }
@@ -974,10 +1009,10 @@
       if (addRoleIds.length || removeRoleIds.length) {
         await fetchUpdateAccountRoles(targetId, { addRoleIds, removeRoleIds })
         originalRoleIds.value = submittedRoleIds
-        localDetail.value.account.roles = submittedRoles
-        localDetail.value.account.roleCodes = localDetail.value.account.roles.map(
-          (role) => role.roleCode
-        )
+        for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
+          snapshot.roles = submittedRoles
+          snapshot.roleCodes = submittedRoles.map((role) => role.roleCode)
+        }
         dirty.value = true
         savedOtherChanges = true
       }

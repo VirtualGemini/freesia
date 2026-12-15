@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -51,6 +52,7 @@ class OrganizationManagementTest {
         registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
         registry.add("spring.data.redis.password", () -> "");
     }
+    @Autowired JdbcClient database;
     @LocalServerPort int port;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
@@ -139,6 +141,13 @@ class OrganizationManagementTest {
         String owner = json.readTree(call("GET", "/api/account/info", token, null).body())
                 .path("data").path("accountId").asString();
         assertThat(assign(token, owner, List.of(), List.of(roleId)).statusCode()).isEqualTo(403);
+        String ordinary = createRole("OWNER_OPTIONAL", "SELF", List.of("system:organization:query"), List.of());
+        assertThat(accountPage(token, "/api/role/options?accountId=" + owner).toString())
+                .contains(ordinary).doesNotContain(roleId);
+        assertThat(assign(token, owner, List.of(ordinary), List.of()).statusCode()).isEqualTo(200);
+        assertThat(assign(token, owner, List.of(), List.of(ordinary)).statusCode()).isEqualTo(200);
+        assertThat(accountPage(token, "/api/account/" + owner + "/detail-card").at("/account/roleCodes"))
+                .isEqualTo(json.readTree("[\"R_SUPER\"]"));
     }
 
     @Test
@@ -699,8 +708,11 @@ class OrganizationManagementTest {
             assertThat(AuditFault.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var waiting = executor.submit(second);
             try {
-                Thread.sleep(100);
-                assertThat(waiting.isDone()).isFalse();
+                // Observe contention only to synchronize the requests; assertions use their HTTP results.
+                await().atMost(Duration.ofSeconds(5)).until(() -> database.sql("""
+                        SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+                            AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%')
+                        """).query(Boolean.class).single());
             } finally {
                 AuditFault.release.countDown();
             }
