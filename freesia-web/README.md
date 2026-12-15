@@ -27,6 +27,8 @@ Login, refresh and logout send `X-Freesia-CSRF: 1` through the same-origin `/api
 
 Real clicks, key presses and wheel events on visible, unlocked pages trigger activity reports. Tabs use a separate Web Lock to share a 60-second cooldown per session. Reports include no input content, never run on a timer and do not interrupt the original action on failure.
 
+Refreshing the account list retains the filters and page size. If a status change removes the current page, the list reloads the last available page.
+
 Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Authentication mutations share a dedicated cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.
 
 ## Configuration

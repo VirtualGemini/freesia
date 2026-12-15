@@ -167,8 +167,7 @@
     resetSearchParams,
     handleSizeChange,
     handleCurrentChange,
-    refreshData,
-    refreshRemove
+    refreshData
   } = useTable({
     core: {
       apiFn: fetchGetAccountList,
@@ -285,7 +284,15 @@
         }
       ]
     },
-    performance: { enableCache: false }
+    performance: { enableCache: false },
+    hooks: {
+      onSuccess(rows, response) {
+        // useTable clamps the page number, but the empty rows still belong to the old page.
+        if (!rows.length && response.total && (response.current ?? 1) > pagination.current) {
+          void refreshData()
+        }
+      }
+    }
   })
 
   const handleSearch = (params: Api.SystemManage.AccountSearchParams) => {
@@ -370,8 +377,7 @@
   const handleLifecycleCompleted = async () => {
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
-    if (lifecycleAction.value === 'delete') await refreshRemove()
-    else await refreshData()
+    await refreshData()
   }
 
   const handleDialogSubmit = async (payload: Api.SystemManage.AccountSaveCommand) => {
