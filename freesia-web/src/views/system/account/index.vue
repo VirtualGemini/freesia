@@ -167,7 +167,9 @@
     resetSearchParams,
     handleSizeChange,
     handleCurrentChange,
-    refreshData
+    refreshData,
+    cancelRequest,
+    clearData
   } = useTable({
     core: {
       apiFn: fetchGetAccountList,
@@ -293,6 +295,19 @@
         }
       }
     }
+  })
+
+  // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
+  let reentering = false
+  onDeactivated(() => {
+    reentering = true
+    cancelRequest()
+    clearData()
+  })
+  onActivated(() => {
+    if (!reentering) return
+    reentering = false
+    void refreshData()
   })
 
   const handleSearch = (params: Api.SystemManage.AccountSearchParams) => {

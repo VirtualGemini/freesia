@@ -113,7 +113,7 @@ test('a menu switch lays out one page at a time and preserves only cached tabs',
 // Keep the real menu lifecycle, request state and empty slot. Only the network,
 // session, unrelated dialogs and column layout are replaced in this fixture.
 const configMenus = ['mail-record', 'mail-account', 'file-config', 'mail-template']
-function mountLists(t) {
+function mountLists(t, { cacheAccounts = false } = {}) {
   const sourceRoot = new URL('../../../../../', import.meta.url)
   const requests = []
   const request = (name) => (params) =>
@@ -226,7 +226,7 @@ function mountLists(t) {
   const routes = paths.map((path) => ({
     path: '/' + path,
     component: load(`views/${path}/index.vue`).default,
-    meta: { keepAlive: !['system/account', 'system/organization'].includes(path) }
+    meta: { keepAlive: path === 'system/account' ? cacheAccounts : path !== 'system/organization' }
   }))
   routes.push({ path: '/other', component: { render: () => h('div', 'Other menu') } })
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -349,8 +349,8 @@ test('switching between configuration lists or leaving them does not flash an em
   assert.equal(requests.length, 0)
 })
 
-test('refreshing a presence filter reloads the last available page when its only row leaves', async (t) => {
-  const { app, root, requests, router } = mountLists(t)
+test('cached account tabs requery the same presence filter and page, even if its last row left', async (t) => {
+  const { app, root, requests, router } = mountLists(t, { cacheAccounts: true })
   await router.push('/system/account')
   app.use(router).mount(root)
   await settle()
@@ -369,6 +369,12 @@ test('refreshing a presence filter reloads the last available page when its only
   await reply(1, 21, first)
   root.querySelector('.next').click()
   await reply(2, 21, [{ id: 20 }])
+  await router.push('/other')
+  await settle()
+  assert.equal(requests.length, 0)
+  await router.push('/system/account')
+  await settle()
+  await reply(2, 21, [{ id: 21 }])
   root.querySelector('.refresh').click()
   await reply(2, 20, [])
   await reply(1, 20, first)

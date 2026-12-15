@@ -9,10 +9,11 @@ function tab(session, send) {
     addEventListener: (event, callback) => listeners.set(event, callback),
     removeEventListener: (event) => listeners.delete(event)
   }
-  const stop = observeActivity(page, session, send)
+  const { stop, report } = observeActivity(page, session, send)
   return {
     page,
     stop,
+    report,
     fire: (type, isTrusted = true) => listeners.get(type)?.({ isTrusted, type })
   }
 }
@@ -50,6 +51,7 @@ test('only visible user actions report, with one slot per stable session across 
   session = 'first'
   one.page.visibilityState = 'hidden'
   await one.fire('keydown')
+  await one.report()
   await two.fire('click', false)
   await two.fire('visibilitychange')
   assert.deepEqual(calls, [])
@@ -65,7 +67,8 @@ test('only visible user actions report, with one slot per stable session across 
   await two.fire('keydown')
   now += 5 * 60_000
   assert.equal(calls.length, 2)
-  await one.fire('wheel')
+  await one.report()
+  await two.fire('wheel')
   assert.equal(calls.length, 3)
   session = 'second'
   await one.fire('click')

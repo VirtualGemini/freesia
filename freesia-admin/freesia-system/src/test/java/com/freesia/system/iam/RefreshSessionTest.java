@@ -10,16 +10,20 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.transaction.TransactionTimedOutException;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -108,7 +112,7 @@ class RefreshSessionTest {
                 "{\"sessionId\":\"other\",\"time\":0}").statusCode()).isEqualTo(200);
         assertThat(presence(token)).isEqualTo("1");
         clock.now = start.plusMillis(59_999);
-        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+        reportActivity(token);
         clock.now = start.plusMillis(299_999);
         assertThat(presence(token)).isEqualTo("1");
         var rotated = data(call("POST", "/api/auth/refresh", null, refresh(first), null));
@@ -122,7 +126,7 @@ class RefreshSessionTest {
         assertThat(data(away).path("records").get(0).path("activeStatus").asString()).isEqualTo("3");
         clock.now = start.plusSeconds(1800);
         assertThat(presence(token)).isEqualTo("2");
-        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+        reportActivity(token);
         assertThat(presence(token)).isEqualTo("1");
         assertThat(call("POST", "/api/auth/logout", token, null, null).statusCode()).isEqualTo(200);
     }
@@ -133,15 +137,15 @@ class RefreshSessionTest {
         String older = data(first).path("token").asString();
         Instant start = Instant.now();
         clock.now = start;
-        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        reportActivity(older);
         clock.now = start.plusSeconds(60);
-        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        reportActivity(older);
         clock.now = start.plusSeconds(359);
         assertThat(presence(older)).isEqualTo("1");
         clock.now = start.plusSeconds(360);
         String newer = data(login()).path("token").asString();
         assertThat(presence(newer)).isEqualTo("3");
-        assertThat(call("POST", "/api/session/activity", newer, null, null).statusCode()).isEqualTo(200);
+        reportActivity(newer);
         assertThat(presence(older)).isEqualTo("1");
         assertThat(call("POST", "/api/auth/logout", newer, null, null).statusCode()).isEqualTo(200);
         assertInvalid(call("POST", "/api/session/activity", newer, null, null));
@@ -149,14 +153,30 @@ class RefreshSessionTest {
         var observer = data(login()).path("token").asString();
         Instant deadline = Instant.parse(data(first).path("sessionExpiresAt").asString());
         clock.now = deadline.minusSeconds(1);
-        assertThat(call("POST", "/api/session/activity", older, null, null).statusCode()).isEqualTo(200);
+        reportActivity(older);
         assertThat(presence(observer)).isEqualTo("1");
         clock.now = deadline;
         assertThat(presence(observer)).isEqualTo("2");
         assertThat(call("POST", "/api/auth/logout", older, null, null).statusCode()).isEqualTo(200);
     }
 
-    String presence(String token) throws Exception {
+    @Test
+    void aLargeSetOfIdleDevicesCannotHideTheMostRecentValidAction() throws Exception {
+        // More than the compact-set threshold: aggregation must follow the session scan cursor.
+        String reporter = data(login()).path("token").asString();
+        String observer = null;
+        for (int i = 0; i < 130; i++) observer = data(login()).path("token").asString();
+        reportActivity(reporter);
+        assertThat(presence(observer)).isEqualTo("1");
+        assertThat(call("POST", "/api/auth/logout", reporter, null, null).statusCode()).isEqualTo(200);
+        assertThat(presence(observer)).isEqualTo("2");
+    }
+
+    private void reportActivity(String token) throws Exception {
+        assertThat(call("POST", "/api/session/activity", token, null, null).statusCode()).isEqualTo(200);
+    }
+
+    private String presence(String token) throws Exception {
         var result = call("GET", "/api/account/list?username=refresh-owner", token, null, null);
         assertThat(result.statusCode()).isEqualTo(200);
         var row = data(result).path("records").get(0);
@@ -534,6 +554,19 @@ class RefreshSessionTest {
     }
 
     @Test
+    void unavailableReadTransactionsReturn503WithoutInvalidatingTheSession() throws Exception {
+        String token = data(login()).path("token").asString();
+        for (String failure : java.util.List.of("start", "timeout")) {
+            var result = call("GET", "/test/refresh/read-failure?failure=" + failure, token, null, null);
+            assertThat(result.statusCode()).isEqualTo(503);
+            assertThat(json.readTree(result.body()).path("code").asInt()).isEqualTo(503);
+            assertThat(result.body()).doesNotContain("test database unavailable");
+            assertThat(result.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(call("GET", "/api/account/list?activeStatus=2", token, null, null).statusCode()).isEqualTo(200);
+        }
+    }
+
+    @Test
     void aTemporaryValkeyFailureIs503WithNoCookieMutationAndRefreshRecoveryKeepsTheSessionUsable() throws Exception {
         var first = login();
         var loggingOut = login();
@@ -578,11 +611,17 @@ class RefreshSessionTest {
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class MutationProbe {
-        @org.springframework.context.annotation.Bean ActivityClock activityClock() { return new ActivityClock(); }
+        @Bean ActivityClock activityClock() { return new ActivityClock(); }
         private final java.util.concurrent.atomic.AtomicInteger counter = new java.util.concurrent.atomic.AtomicInteger();
         @RequireAuthenticated
         @PostMapping("/test/refresh/mutate")
         R<Integer> mutate() { return R.ok(counter.incrementAndGet()); }
+        @RequireAuthenticated
+        @GetMapping("/test/refresh/read-failure")
+        R<Void> readFailure(@RequestParam String failure) {
+            if (failure.equals("start")) throw new CannotCreateTransactionException("test database unavailable");
+            throw new TransactionTimedOutException("test database unavailable");
+        }
         @RequireAuthenticated
         @GetMapping("/test/refresh/counter")
         R<Integer> counter() { return R.ok(counter.get()); }

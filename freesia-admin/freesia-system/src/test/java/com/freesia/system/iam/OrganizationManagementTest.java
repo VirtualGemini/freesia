@@ -623,10 +623,10 @@ class OrganizationManagementTest {
         assertThat(assign(token, actor, List.of(reader), List.of()).statusCode()).isEqualTo(200);
         var first = accountPage(viewer, path + "1");
         assertThat(first.path("total").asLong()).isEqualTo(2);
-        assertThat(first.path("records").get(0).path("accountId").asString()).isEqualTo(newest);
+        assertThat(first.at("/records/0/accountId").asString()).isEqualTo(newest);
         var second = accountPage(viewer, path + "1&current=2");
         assertThat(second.path("total").asLong()).isEqualTo(2);
-        assertThat(second.path("records").get(0).path("accountId").asString()).isEqualTo(oldest);
+        assertThat(second.at("/records/0/accountId").asString()).isEqualTo(oldest);
         assertThat(accountPage(viewer, path + "1&current=3").path("records").size()).isZero();
         var offline = accountPage(viewer, "/api/account/list?username=presence-&activeStatus=2&size=100&current=2");
         assertThat(offline.path("total").asLong()).isEqualTo(130);

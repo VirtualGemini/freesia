@@ -31,7 +31,9 @@ class AccountManagementController {
             @RequestParam(required=false)java.time.Instant createTimeStart,@RequestParam(required=false)java.time.Instant createTimeEnd,
             @RequestParam(required=false)java.time.Instant updateTimeStart,@RequestParam(required=false)java.time.Instant updateTimeEnd,
             @RequestParam(defaultValue="1")long current,@RequestParam(defaultValue="20")long size) {
-        return R.ok(accounts.list(sessions.authenticate(token),username,email,remark,status,activeStatus,current,size,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd));
+        var search = new AccountSearch(username, email, remark, status, activeStatus,
+                createTimeStart, createTimeEnd, updateTimeStart, updateTimeEnd);
+        return R.ok(accounts.list(sessions.authenticate(token), search, current, size));
     }
     @RequirePermission("system:account:query")
     @GetMapping("/api/account/{id}/detail-card")

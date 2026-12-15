@@ -4,6 +4,7 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.session.dto.PresenceAccount;
+import com.freesia.system.iam.internal.session.dto.PresenceStatus;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -22,9 +23,8 @@ import java.util.UUID;
 /** The activity timestamp lives and expires with its session. It never renews credentials. */
 @Component
 public class SessionActivity {
-    private static final String ONLINE = "1";
-    private static final String OFFLINE = "2";
-    private static final String AWAY = "3";
+    // Bound reads across all account/session batches, not just each individual Valkey call.
+    public static final int QUERY_SECONDS = 5;
     private static final long REPORT_INTERVAL_MS = Duration.ofMinutes(1).toMillis();
     private static final long AWAY_AFTER = Duration.ofMinutes(5).toMillis();
     private static final long OFFLINE_AFTER = Duration.ofMinutes(30).toMillis();
@@ -38,19 +38,22 @@ public class SessionActivity {
             return 1
             """, Long.class);
 
-    // The account index can outlive individual sessions. Only current, activated sessions count.
+    // One incremental scan per account. A long-lived index may still name expired sessions.
+    // Each key has three arguments: account ID, session generation and opaque scan cursor.
     private static final DefaultRedisScript<List> LATEST = new DefaultRedisScript<>("""
             local result = {}
             for i, index in ipairs(KEYS) do
+                local base = (i - 1) * 3 + 3
+                local batch = redis.call('sscan', index, ARGV[base+2], 'COUNT', 32)
                 local latest = 0
-                for _, sid in ipairs(redis.call('smembers', index)) do
+                for _, sid in ipairs(batch[2]) do
                     local s = redis.call('hmget', ARGV[1]..sid, 'active', 'account', 'version', 'deadline', 'lastActiveAt')
-                    if s[1] == '1' and s[2] == ARGV[2*i+1] and s[3] == ARGV[2*i+2]
+                    if s[1] == '1' and s[2] == ARGV[base] and s[3] == ARGV[base+1]
                         and s[4] and tonumber(s[4])*1000 > tonumber(ARGV[2]) and s[5] then
                         latest = math.max(latest, tonumber(s[5]))
                     end
                 end
-                result[i] = latest
+                result[i] = {batch[1], latest}
             end
             return result
             """, List.class);
@@ -64,43 +67,66 @@ public class SessionActivity {
     }
 
     public void report(Sessions.Session session) {
-        Long updated = valkey.execute(REPORT, List.of(Sessions.key(session.sessionId())),
+        Long accepted = valkey.execute(REPORT, List.of(Sessions.key(session.sessionId())),
                 session.accountId().toString(), Long.toString(clock.millis()), Long.toString(REPORT_INTERVAL_MS));
-        if (updated == null) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-        if (updated == 0) throw new ApiException(IamErrorCode.SESSION_INVALID);
-    }
-
-    public static boolean validFilter(String value) {
-        return value.isEmpty() || ONLINE.equals(value) || AWAY.equals(value) || OFFLINE.equals(value);
+        if (accepted == null) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        if (accepted == 0) throw new ApiException(IamErrorCode.SESSION_INVALID);
     }
 
     public Instant now() { return clock.instant(); }
 
-    public Map<UUID, String> statuses(List<PresenceAccount> accounts, Instant asOf) {
-        if (accounts.isEmpty()) return Map.of();
+    public Map<UUID, PresenceStatus> statuses(List<PresenceAccount> accounts, Instant asOf) {
+        var result = new HashMap<UUID, PresenceStatus>();
+        var pending = new ArrayList<Scan>();
+        for (var account : accounts) {
+            if (account.enabled()) pending.add(new Scan(account, "0", 0));
+            else result.put(account.id(), PresenceStatus.OFFLINE);
+        }
+        var deadline = asOf.plusSeconds(QUERY_SECONDS);
+        while (!pending.isEmpty()) {
+            checkDeadline(deadline);
+            var batches = scan(pending, asOf);
+            var remaining = new ArrayList<Scan>();
+            for (int i = 0; i < pending.size(); i++) {
+                Scan previous = pending.get(i);
+                var batch = (List<?>) batches.get(i);
+                String cursor = (String) batch.getFirst();
+                long last = Math.max(previous.latest(), (Long) batch.getLast());
+                if (cursor.equals("0")) result.put(previous.account().id(), status(last, asOf));
+                else remaining.add(new Scan(previous.account(), cursor, last));
+            }
+            pending = remaining;
+        }
+        checkDeadline(deadline);
+        return result;
+    }
+
+    private void checkDeadline(Instant deadline) {
+        if (!clock.instant().isBefore(deadline)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+    }
+
+    private record Scan(PresenceAccount account, String cursor, long latest) {}
+
+    private List<?> scan(List<Scan> pending, Instant asOf) {
         var keys = new ArrayList<String>();
         var args = new ArrayList<String>();
         args.add(Sessions.key(""));
         args.add(Long.toString(asOf.toEpochMilli()));
-        for (PresenceAccount account : accounts) {
+        for (var scan : pending) {
+            var account = scan.account();
             keys.add(Sessions.accountSessions(account.id()));
             args.add(account.id().toString());
             args.add(Long.toString(account.sessionVersion()));
+            args.add(scan.cursor());
         }
-        List<?> latest = valkey.execute(LATEST, keys, args.toArray());
-        if (latest == null || latest.size() != accounts.size()) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-        var result = new HashMap<UUID, String>();
-        for (int i = 0; i < accounts.size(); i++) {
-            PresenceAccount account = accounts.get(i);
-            result.put(account.id(), status(account, (Long) latest.get(i), asOf));
-        }
-        return result;
+        List<?> batches = valkey.execute(LATEST, keys, args.toArray());
+        if (batches == null || batches.size() != pending.size()) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        return batches;
     }
 
-    private static String status(PresenceAccount account, long last, Instant asOf) {
-        if (!account.enabled() || last == 0) return OFFLINE;
+    private static PresenceStatus status(long last, Instant asOf) {
         long age = asOf.toEpochMilli() - last;
-        if (age >= OFFLINE_AFTER) return OFFLINE;
-        return age >= AWAY_AFTER ? AWAY : ONLINE;
+        if (last == 0 || age >= OFFLINE_AFTER) return PresenceStatus.OFFLINE;
+        return age >= AWAY_AFTER ? PresenceStatus.AWAY : PresenceStatus.ONLINE;
     }
 }
