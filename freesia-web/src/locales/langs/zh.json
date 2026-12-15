@@ -1296,7 +1296,8 @@
           },
           "actions": {
             "detail": "详情",
-            "clean": "清空"
+            "clean": "清空",
+            "delete": "删除"
           },
           "search": {
             "username": "账号",
@@ -1311,7 +1312,9 @@
             "placeholders": {
               "startTime": "开始时间",
               "endTime": "结束时间"
-            }
+            },
+            "sessionId": "会话 ID",
+            "accountId": "账号ID"
           },
           "columns": {
             "username": "用户",
@@ -1333,16 +1336,14 @@
             "clientIp": "IP",
             "location": "位置",
             "isp": "运营商",
-            "userAgent": "User-Agent",
-            "javaMethod": "Java 方法",
-            "errorCode": "错误码",
-            "errorMessage": "错误信息",
             "costTime": "耗时",
             "logId": "日志ID",
             "createTime": "记录时间",
             "deviceType": "设备类型",
             "browser": "浏览器",
-            "os": "操作系统"
+            "os": "操作系统",
+            "organizationId": "事件发生时的组织 ID",
+            "sessionId": "会话 ID"
           },
           "result": {
             "success": "成功",
@@ -1357,8 +1358,14 @@
             "audit": "审计"
           },
           "messages": {
-            "cleanTitle": "清空确认",
-            "cleanSuccess": "清空成功"
+            "cleanTitle": "清空全部在线日志",
+            "deleteTitle": "确认删除日志",
+            "removed": "已删除 {count} 条日志。新日志仍会继续记录。"
+          },
+          "unknown": "未知",
+          "related": {
+            "sessionId": "同一会话 · {kind}",
+            "traceId": "同一 Trace · {kind}"
           }
         },
         "login": {
@@ -1366,14 +1373,13 @@
             "username": "账号",
             "eventType": "事件类型",
             "loginMethod": "登录方式",
-            "mfaType": "MFA 类型",
-            "failureCode": "失败码",
-            "eventTimeRange": "事件时间"
+            "eventTimeRange": "事件时间",
+            "stage": "验证阶段",
+            "outcomeCode": "结果码"
           },
           "columns": {
             "eventType": "事件",
             "loginMethod": "方式",
-            "failureMessage": "失败原因",
             "browserOs": "浏览器/系统",
             "eventTime": "事件时间"
           },
@@ -1381,40 +1387,32 @@
             "title": "登录日志详情",
             "eventType": "事件类型",
             "loginMethod": "登录方式",
-            "mfaType": "MFA 类型",
-            "failureCode": "失败码",
-            "failureMessage": "失败原因",
             "sessionId": "会话ID",
             "browser": "浏览器",
             "os": "操作系统",
             "eventTime": "事件时间",
-            "logoutTime": "登出会话时间",
-            "firstLogin": "是否首次登录",
-            "riskType": "登录风险评估"
+            "stage": "验证阶段",
+            "outcomeCode": "结果码"
           },
           "eventTypes": {
             "LOGIN": "登录",
-            "LOGOUT": "退出登录",
-            "MFA_VERIFY": "MFA 验证",
-            "REGISTER": "注册"
+            "LOGOUT": "退出登录"
           },
           "methods": {
-            "password": "密码登录",
-            "emailCode": "邮箱验证码",
-            "oauth": "第三方登录"
+            "password": "密码",
+            "email_code": "邮箱验证码",
+            "password_totp": "密码和动态码",
+            "password_email": "密码和邮箱验证码",
+            "password_recover": "密码和恢复码",
+            "password_mfa": "密码和多因素验证"
           },
           "messages": {
-            "confirmDelete": "确定删除选中的 {count} 条登录日志吗？此操作不可恢复。",
-            "confirmClean": "确定清空全部登录日志吗？此操作不可恢复。"
+            "confirmDelete": "确认永久删除选中的 {count} 条登录日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
+            "confirmClean": "确认永久清空全部在线登录日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
           },
           "sections": {
             "auth": "认证",
             "session": "会话"
-          },
-          "riskTypes": {
-            "NONE": "无风险",
-            "NEW_LOCATION": "异地登录",
-            "NEW_DEVICE": "异常设备"
           }
         },
         "operation": {
@@ -1422,13 +1420,15 @@
             "moduleName": "模块",
             "actionName": "操作",
             "operationType": "操作类型",
-            "operationTimeRange": "操作时间"
+            "operationTimeRange": "操作时间",
+            "targetType": "目标类型",
+            "targetId": "目标ID",
+            "outcomeCode": "结果码"
           },
           "columns": {
             "moduleName": "模块",
             "actionName": "操作",
             "operationType": "类型",
-            "requestUri": "URL",
             "operationTime": "操作时间"
           },
           "detail": {
@@ -1438,13 +1438,9 @@
             "operationType": "操作类型",
             "targetType": "目标类型",
             "targetId": "目标ID",
-            "requestMethod": "请求方法",
-            "requestUri": "请求地址",
-            "requestParams": "请求参数",
-            "responseSummary": "响应摘要",
             "operationTime": "操作时间",
-            "beforeData": "修改前数据",
-            "afterData": "修改后数据"
+            "correlationId": "关联 ID",
+            "outcomeCode": "结果码"
           },
           "types": {
             "OTHER": "其它",
@@ -1456,8 +1452,8 @@
             "FORCE": "强制"
           },
           "messages": {
-            "confirmDelete": "确定删除选中的 {count} 条操作日志吗？此操作不可恢复。",
-            "confirmClean": "确定清空全部操作日志吗？此操作不可恢复。"
+            "confirmDelete": "确认永久删除选中的 {count} 条操作日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
+            "confirmClean": "确认永久清空全部在线操作日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
           },
           "sections": {
             "operation": "操作",
@@ -1485,28 +1481,16 @@
             "title": "API 日志详情",
             "requestMethod": "请求方法",
             "requestUri": "请求路径",
-            "matchedPattern": "匹配路径",
             "httpStatus": "HTTP 状态",
             "businessCode": "业务码",
-            "businessMessage": "业务消息",
-            "requestQuery": "Query",
-            "requestBody": "Body",
-            "responseBody": "响应摘要",
             "requestSize": "请求大小",
             "responseSize": "响应大小",
             "apiTime": "请求时间",
-            "callerApp": "调用方应用",
-            "requestUrl": "接口完整地址",
-            "requestHeaders": "请求头",
-            "exceptionStack": "异常堆栈",
-            "serverIp": "服务器IP",
-            "serverNode": "服务节点",
-            "requestTime": "请求进入时间",
-            "responseTime": "响应返回时间"
+            "costTimeMs": "耗时"
           },
           "messages": {
-            "confirmDelete": "确定删除选中的 {count} 条 API 日志吗？此操作不可恢复。",
-            "confirmClean": "确定清空全部 API 日志吗？此操作不可恢复。"
+            "confirmDelete": "确认永久删除选中的 {count} 条API 日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
+            "confirmClean": "确认永久清空全部在线API 日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
           },
           "sections": {
             "caller": "调用方",

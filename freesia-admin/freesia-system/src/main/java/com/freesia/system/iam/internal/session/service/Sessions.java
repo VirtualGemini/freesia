@@ -6,6 +6,7 @@ import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.audit.api.AuditRequest;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.framework.security.AuthenticatedSessionSource;
@@ -178,7 +179,10 @@ public class Sessions implements AuthenticatedSessionSource {
                 valkey.execute(REVOKE, List.of(key(sid)), PREFIX, sid);
                 throw invalid();
             }
-            return rotate(refresh, oldDigest, sid, state, account);
+            var identity = accounts.identity(account).orElseThrow(Sessions::invalid);
+            var rotated = rotate(refresh, oldDigest, sid, state, account);
+            AuditRequest.authenticated(identity.subject(account, sid));
+            return rotated;
         });
     }
 
@@ -223,7 +227,8 @@ public class Sessions implements AuthenticatedSessionSource {
         long deadline = Long.parseLong((String) state.get("deadline"));
         if (Instant.now().getEpochSecond() >= deadline) throw invalid();
         UUID id = UUID.fromString((String) state.get("account"));
-        if (accounts.activeVersion(id) != version(state)) {
+        var identity = accounts.identity(id).orElse(null);
+        if (identity == null || !identity.active() || identity.version() != version(state)) {
             revoke(sid, token);
             throw invalid();
         }
@@ -232,6 +237,7 @@ public class Sessions implements AuthenticatedSessionSource {
             throw new ApiException(IamErrorCode.ACCESS_EXPIRED);
         }
         if (!expired && !id.toString().equals(String.valueOf(StpUtil.getStpLogic().getLoginIdByToken(token)))) throw invalid();
+        if (!expired) AuditRequest.authenticated(identity.subject(id, sid));
         return new Session(id, sid, Instant.ofEpochSecond(deadline));
     }
     public UUID authenticate(String token) { return current(token).accountId(); }

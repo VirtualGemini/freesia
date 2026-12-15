@@ -46,6 +46,7 @@ services:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE} # 默认 test，生产文件设为 prod
       FREESIA_FILE_ROOT: /var/lib/freesia/files # 私有数据卷，不挂到前端或静态资源路径
       FREESIA_FILE_MAX_SIZE: ${FREESIA_FILE_MAX_SIZE:-100MB} # 按实际字节限制，100 MiB
+      FREESIA_AUDIT_QUEUECAPACITY: ${FREESIA_AUDIT_QUEUECAPACITY:-5000} # API 访问日志有界异步队列
       FREESIA_MAIL_OWNERDIRECTORY: /var/lib/freesia/mail-owner # 同一 Docker 主机的独占卷；不可复制、热替换或删除锁文件
       FREESIA_PORT: '8080' # 容器内固定端口，与代理及就绪探针一致，不发布到宿主机
       FREESIA_DB_URL: jdbc:postgresql://postgres:5432/${FREESIA_DB_NAME}

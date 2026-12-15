@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.account.query;
 
+import com.freesia.system.audit.api.AuditAuthority.Subject;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.internal.account.dto.AccountCredential;
@@ -36,9 +37,16 @@ public class AccountQueries {
                 .param("id", id).query(Boolean.class).single();
     }
 
-    public long activeVersion(UUID id) {
-        return jdbc.sql("SELECT session_version FROM freesia.sys_account WHERE id=:id AND enabled AND NOT deleted")
-                .param("id", id).query(Long.class).optional().orElse(-1L);
+    public record Identity(String username, UUID organization, long version, boolean active) {
+        public Subject subject(UUID id, String session) { return new Subject(id, username, organization, session); }
+    }
+
+    public Optional<Identity> identity(UUID id) {
+        return jdbc.sql("""
+                SELECT username, organization_id, session_version, enabled AND NOT deleted
+                FROM freesia.sys_account WHERE id=:id
+                """).param("id", id).query((rs, row) -> new Identity(rs.getString(1), rs.getObject(2, UUID.class),
+                        rs.getLong(3), rs.getBoolean(4))).optional();
     }
 
     /** Serialize issuance/rotation with management writes; caller must hold a transaction. */

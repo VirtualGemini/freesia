@@ -6,10 +6,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  const { t } = useI18n()
   const UNKNOWN_TEXT = 'unknown'
 
   const props = defineProps<{
-    ipLocation?: string
     countryName?: string
     provinceName?: string
     cityName?: string
@@ -17,14 +18,11 @@
   }>()
 
   const locationText = computed(() => {
-    const location = normalizeLocationPart(props.ipLocation)
-    if (location) return location
-
     const parts = [props.countryName, props.provinceName, props.cityName]
       .map(normalizeLocationPart)
       .filter((part): part is string => !!part && part !== UNKNOWN_TEXT)
 
-    return parts.length > 0 ? parts.join(' / ') : UNKNOWN_TEXT
+    return parts.length > 0 ? parts.join(' / ') : t('pages.system.log.common.unknown')
   })
 
   const ispText = computed(() => normalizeLocationPart(props.isp))

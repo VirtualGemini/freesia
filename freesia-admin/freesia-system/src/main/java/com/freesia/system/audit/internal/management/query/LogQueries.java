@@ -1,0 +1,123 @@
+package com.freesia.system.audit.internal.management.query;
+
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.data.cursor.Cursor;
+import com.freesia.system.audit.api.AuditAuthority.Scope;
+import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.dto.LogPage;
+import com.freesia.system.audit.internal.management.dto.LogRecord;
+import com.freesia.system.audit.internal.operation.dto.OperationObservation;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Component;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.ZoneOffset;
+import java.util.*;
+
+@Component
+public class LogQueries {
+    private final JdbcClient jdbc;
+    public LogQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
+
+    public LogPage list(LogKind kind, Scope scope, Map<String, String> params) {
+        int size = positive(params.getOrDefault("size", "20"), 200);
+        int page = positive(params.getOrDefault("current", "1"), Integer.MAX_VALUE);
+        var filter = new LogConditions(kind, scope);
+        filter.filter(params);
+        String order = " ORDER BY " + kind.time + " DESC,id DESC LIMIT :limit";
+        var cursor = params.get("cursor");
+        var seek = cursor == null ? null : Cursor.decode(cursor);
+        String after = " AND (" + kind.time + ",id)<(:when,:atId)";
+        var query = filter.page(jdbc, fields(kind), seek == null ? order + " OFFSET :skip" : after + order);
+        if (seek == null) query.param("skip", (long) (page - 1) * size);
+        else query.param("when", seek.time().atOffset(ZoneOffset.UTC)).param("atId", seek.id());
+        return query.param("limit", size + 1).query(rs -> {
+            rs.next(); // COUNT with a left join always returns at least one row.
+            long total = rs.getLong("total");
+            List<LogRecord> rows = new ArrayList<>(size);
+            String next = null;
+            do {
+                if (rs.getObject("id") == null) break;
+                if (rows.size() == size) {
+                    var last = rows.getLast();
+                    next = new Cursor(last.event().time(), last.id()).encode();
+                    break;
+                }
+                rows.add(row(kind, rs));
+            } while (rs.next());
+            return new LogPage(rows, page, size, total, next);
+        });
+    }
+
+    private static int positive(String text, int maximum) {
+        try {
+            int value = Integer.parseInt(text);
+            if (value > 0 && value <= maximum) return value;
+        } catch (NumberFormatException invalid) { /* same response as an out-of-range number */ }
+        throw LogConditions.invalid();
+    }
+
+    public LogRecord detail(LogKind kind, Scope scope, UUID id) {
+        return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind), "")
+                .query((rs, n) -> row(kind, rs)).optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
+    }
+
+    /** Existing observation endpoint remains restricted to one's own actions, within the effective range. */
+    public List<OperationObservation> observations(Scope scope, UUID target) {
+        return new LogConditions(LogKind.OPERATION, scope).exact("actor_id", "actor", scope.actor())
+                .exact("target_id", "target", target.toString())
+                .select(jdbc, "action,target_type,target_id,result,outcome_code,trace_id,occurred_at,correlation_id,source_ip",
+                        " ORDER BY occurred_at DESC,id DESC LIMIT 100")
+                .query((rs,n) -> new OperationObservation(rs.getString("action"),rs.getString("target_type"),
+                        rs.getString("target_id"),rs.getInt("result")==1,rs.getString("outcome_code"),
+                        rs.getString("trace_id"),rs.getTimestamp("occurred_at").toInstant(),
+                        rs.getObject("correlation_id", UUID.class),rs.getString("source_ip"))).list();
+    }
+
+    public void lockSelection(LogKind kind, Scope scope, List<UUID> ids) {
+        var found = new LogConditions(kind, scope).select(jdbc, "id", " AND id IN (:ids) ORDER BY id FOR UPDATE")
+                .param("ids", ids).query(UUID.class).list();
+        // Same outcome for a stale selection and for records outside the delete scope.
+        if (found.size() != ids.size()) throw new ApiException(CommonErrorCode.CONFLICT);
+    }
+
+    public List<Integer> statuses(Scope scope) {
+        return new LogConditions(LogKind.API, scope).select(jdbc, "DISTINCT http_status", " ORDER BY http_status")
+                .query(Integer.class).list();
+    }
+
+    private static String fields(LogKind kind) {
+        return "id,username,organization_id,session_id,trace_id,result,country_name,province_name,city_name,isp,"
+                + "country_code,user_agent,created_at," + kind.owner + " AS subject_id," + kind.ip + " AS ip,"
+                + kind.time + " AS event_at," + switch (kind) {
+            case API -> "request_method,request_uri,http_status,business_code,cost_time_ms,request_size,response_size";
+            case LOGIN -> "event_type,login_method,stage,outcome_code";
+            case OPERATION -> "action,target_type,target_id,outcome_code,correlation_id," + LogConditions.MODULE
+                    + " AS module_name," + LogConditions.TYPE + " AS operation_type";
+        };
+    }
+
+    private static LogRecord row(LogKind kind, ResultSet rs) throws SQLException {
+        var time = rs.getTimestamp("event_at").toInstant();
+        LogRecord.Event event = switch (kind) {
+            case API -> new LogRecord.Access(time, rs.getString("request_method"), rs.getString("request_uri"),
+                    rs.getInt("http_status"), rs.getObject("business_code", Integer.class), rs.getLong("cost_time_ms"),
+                    rs.getObject("request_size", Long.class), rs.getObject("response_size", Long.class));
+            case LOGIN -> new LogRecord.Login(time, rs.getString("event_type"), rs.getString("login_method"),
+                    rs.getString("stage"), rs.getString("outcome_code"));
+            case OPERATION -> new LogRecord.Operation(time, rs.getString("module_name"), rs.getString("action"),
+                    rs.getString("operation_type"), rs.getString("target_type"), rs.getString("target_id"),
+                    rs.getString("outcome_code"), rs.getObject("correlation_id", UUID.class));
+        };
+        String agent = rs.getString("user_agent");
+        String[] categories = agent != null && agent.matches("[a-zA-Z]+/[a-zA-Z]+/[a-zA-Z]+")
+                ? agent.split("/") : new String[3];
+        return new LogRecord(rs.getObject("id", UUID.class), rs.getObject("subject_id", UUID.class),
+                rs.getString("username"), rs.getObject("organization_id", UUID.class), rs.getString("session_id"),
+                rs.getString("trace_id"), rs.getInt("result"), rs.getString("ip"), rs.getString("country_name"),
+                rs.getString("province_name"), rs.getString("city_name"), rs.getString("isp"), rs.getString("country_code"),
+                categories[0], categories[1], categories[2], rs.getTimestamp("created_at").toInstant(), event);
+    }
+}

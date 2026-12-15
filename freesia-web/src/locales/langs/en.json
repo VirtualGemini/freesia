@@ -1296,7 +1296,8 @@
           },
           "actions": {
             "detail": "Details",
-            "clean": "Clean"
+            "clean": "Clean",
+            "delete": "Delete"
           },
           "search": {
             "username": "Account",
@@ -1311,7 +1312,9 @@
             "placeholders": {
               "startTime": "Start Time",
               "endTime": "End Time"
-            }
+            },
+            "sessionId": "Session ID",
+            "accountId": "Account ID"
           },
           "columns": {
             "username": "User",
@@ -1333,16 +1336,14 @@
             "clientIp": "IP",
             "location": "Location",
             "isp": "ISP",
-            "userAgent": "User-Agent",
-            "javaMethod": "Java Method",
-            "errorCode": "Error Code",
-            "errorMessage": "Error Message",
             "costTime": "Cost",
             "logId": "Log ID",
             "createTime": "Record Time",
             "deviceType": "Device Type",
             "browser": "Browser",
-            "os": "OS"
+            "os": "OS",
+            "organizationId": "Organization ID at event time",
+            "sessionId": "Session ID"
           },
           "result": {
             "success": "Success",
@@ -1357,8 +1358,14 @@
             "audit": "Audit"
           },
           "messages": {
-            "cleanTitle": "Clean Confirmation",
-            "cleanSuccess": "Cleaned successfully"
+            "cleanTitle": "Clear all online records",
+            "deleteTitle": "Confirm log deletion",
+            "removed": "Deleted {count} records. New events will still be logged."
+          },
+          "unknown": "Unknown",
+          "related": {
+            "sessionId": "Session · {kind}",
+            "traceId": "Trace · {kind}"
           }
         },
         "login": {
@@ -1366,14 +1373,13 @@
             "username": "Account",
             "eventType": "Event Type",
             "loginMethod": "Login Method",
-            "mfaType": "MFA Type",
-            "failureCode": "Failure Code",
-            "eventTimeRange": "Event Time"
+            "eventTimeRange": "Event Time",
+            "stage": "Authentication stage",
+            "outcomeCode": "Outcome code"
           },
           "columns": {
             "eventType": "Event",
             "loginMethod": "Method",
-            "failureMessage": "Failure Reason",
             "browserOs": "Browser/OS",
             "eventTime": "Event Time"
           },
@@ -1381,40 +1387,32 @@
             "title": "Login Log Details",
             "eventType": "Event Type",
             "loginMethod": "Login Method",
-            "mfaType": "MFA Type",
-            "failureCode": "Failure Code",
-            "failureMessage": "Failure Reason",
             "sessionId": "Session ID",
             "browser": "Browser",
             "os": "OS",
             "eventTime": "Event Time",
-            "logoutTime": "Logout Session Time",
-            "firstLogin": "First Login",
-            "riskType": "Login Risk"
+            "stage": "Authentication stage",
+            "outcomeCode": "Outcome code"
           },
           "eventTypes": {
             "LOGIN": "Login",
-            "LOGOUT": "Logout",
-            "MFA_VERIFY": "MFA Verify",
-            "REGISTER": "Register"
+            "LOGOUT": "Logout"
           },
           "methods": {
             "password": "Password",
-            "emailCode": "Email Code",
-            "oauth": "OAuth"
+            "email_code": "Email code",
+            "password_totp": "Password and TOTP",
+            "password_email": "Password and email code",
+            "password_recover": "Password and recovery code",
+            "password_mfa": "Password and MFA"
           },
           "messages": {
-            "confirmDelete": "Delete the selected {count} login log(s)? This action cannot be undone.",
-            "confirmClean": "Clean all login logs? This action cannot be undone."
+            "confirmDelete": "Permanently delete {count} selected records from Login Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
+            "confirmClean": "Permanently clear all online records in Login Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
           },
           "sections": {
             "auth": "Auth",
             "session": "Session"
-          },
-          "riskTypes": {
-            "NONE": "No Risk",
-            "NEW_LOCATION": "New Location",
-            "NEW_DEVICE": "New Device"
           }
         },
         "operation": {
@@ -1422,13 +1420,15 @@
             "moduleName": "Module",
             "actionName": "Action",
             "operationType": "Operation Type",
-            "operationTimeRange": "Operation Time"
+            "operationTimeRange": "Operation Time",
+            "targetType": "Target Type",
+            "targetId": "Target ID",
+            "outcomeCode": "Outcome code"
           },
           "columns": {
             "moduleName": "Module",
             "actionName": "Action",
             "operationType": "Type",
-            "requestUri": "URL",
             "operationTime": "Operation Time"
           },
           "detail": {
@@ -1438,13 +1438,9 @@
             "operationType": "Operation Type",
             "targetType": "Target Type",
             "targetId": "Target ID",
-            "requestMethod": "Request Method",
-            "requestUri": "Request URL",
-            "requestParams": "Request Params",
-            "responseSummary": "Response Summary",
             "operationTime": "Operation Time",
-            "beforeData": "Before Data",
-            "afterData": "After Data"
+            "correlationId": "Correlation ID",
+            "outcomeCode": "Outcome code"
           },
           "types": {
             "OTHER": "Other",
@@ -1456,8 +1452,8 @@
             "FORCE": "Force"
           },
           "messages": {
-            "confirmDelete": "Delete the selected {count} operation log(s)? This action cannot be undone.",
-            "confirmClean": "Clean all operation logs? This action cannot be undone."
+            "confirmDelete": "Permanently delete {count} selected records from Operation Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
+            "confirmClean": "Permanently clear all online records in Operation Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
           },
           "sections": {
             "operation": "Operation",
@@ -1485,28 +1481,16 @@
             "title": "API Log Details",
             "requestMethod": "Request Method",
             "requestUri": "Request Path",
-            "matchedPattern": "Matched Pattern",
             "httpStatus": "HTTP Status",
             "businessCode": "Business Code",
-            "businessMessage": "Business Message",
-            "requestQuery": "Query",
-            "requestBody": "Body",
-            "responseBody": "Response Summary",
             "requestSize": "Request Size",
             "responseSize": "Response Size",
             "apiTime": "Request Time",
-            "callerApp": "Caller Application",
-            "requestUrl": "Full Request URL",
-            "requestHeaders": "Request Headers",
-            "exceptionStack": "Exception Stack",
-            "serverIp": "Server IP",
-            "serverNode": "Server Node",
-            "requestTime": "Request Time",
-            "responseTime": "Response Time"
+            "costTimeMs": "Cost"
           },
           "messages": {
-            "confirmDelete": "Delete the selected {count} API log(s)? This action cannot be undone.",
-            "confirmClean": "Clean all API logs? This action cannot be undone."
+            "confirmDelete": "Permanently delete {count} selected records from API Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
+            "confirmClean": "Permanently clear all online records in API Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
           },
           "sections": {
             "caller": "Caller",

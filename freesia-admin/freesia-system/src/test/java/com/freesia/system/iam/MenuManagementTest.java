@@ -53,6 +53,7 @@ class MenuManagementTest {
         registry.add("spring.data.redis.password", () -> "");
     }
 
+    @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
     @LocalServerPort int port;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
@@ -429,11 +430,15 @@ class MenuManagementTest {
 
     @Test
     void legacyRootButtonsCanStillChangeTheirLabelsSortingAndStatusWithoutBeingReparented() throws Exception {
-        String id = option("name", "OperationRead");
+        // Log query permissions now live on their pages. Reproduce a pre-existing root button explicitly.
+        String id = jdbc.sql("""
+                INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort)
+                VALUES ('LegacyRead','button','Legacy','legacy:read',true,169) RETURNING id
+                """).query(UUID.class).single().toString();
         var result = call("PUT", "/api/v3/system/menus/" + id, token,
                 "{\"title\":\"Existing root permission\",\"sort\":0}");
         assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
-        var node = named(data(call("GET", "/api/v3/system/menus", token, null)), "OperationRead");
+        var node = named(data(call("GET", "/api/v3/system/menus", token, null)), "LegacyRead");
         assertThat(node.path("parentId").isNull()).isTrue();
         assertThat(node.path("meta").path("title").asString()).isEqualTo("Existing root permission");
         assertThat(node.path("meta").path("sort").asInt()).isZero();

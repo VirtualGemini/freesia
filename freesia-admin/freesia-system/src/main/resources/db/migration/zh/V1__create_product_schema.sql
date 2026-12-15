@@ -371,8 +371,15 @@ INSERT INTO freesia.sys_menu(name, menu_type, title, path, component, icon, sort
 INSERT INTO freesia.sys_menu(parent_id, name, menu_type, title, path, component, fixed_tab, sort)
 SELECT id, 'Console', 'menu', '工作台', 'console', '/dashboard/console', true, 10
 FROM freesia.sys_menu WHERE name='Dashboard';
-INSERT INTO freesia.sys_menu(name, menu_type, title, path, component, auth_mark, sort) VALUES
-    ('LoginLog', 'menu', '登录日志', '/log/login', '/system/log/login', 'system:log:login:query', 90);
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
+    ('LogManagement','menu','日志管理','/log','/index/index','ri:file-list-3-line',90);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,auth_mark,keep_alive,sort)
+SELECT root.id,page.name,'menu',page.title,page.path,page.component,page.auth_mark,true,page.sort
+FROM freesia.sys_menu root CROSS JOIN (VALUES
+    ('LoginLog','登录日志','login','/system/log/login','system:log:login:query',1),
+    ('OperationLog','操作审计','operation','/system/log/operation','system:log:operation:query',2),
+    ('ApiLog','API 访问日志','api','/system/log/api','system:log:api:query',3)
+) AS page(name,title,path,component,auth_mark,sort) WHERE root.name='LogManagement';
 INSERT INTO freesia.sys_menu(name, menu_type, title, auth_mark, is_hide, sort) VALUES
     ('AccountRead', 'button', '账号读取', 'system:account:query', true, 100),
     ('RoleRead', 'button', '角色读取', 'system:role:query', true, 110),
@@ -404,8 +411,7 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleStatus','button','角色启停','system:role:status',true,166),
     ('RolePermission','button','角色授权','system:role:permission',true,167),
     ('RoleMembers','button','角色成员','system:role:members',true,168),
-    ('RoleDelete','button','删除角色','system:role:delete',true,169),
-    ('OperationRead','button','操作审计读取','system:log:operation:query',true,169);
+    ('RoleDelete','button','删除角色','system:role:delete',true,169);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','文件查询','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Menus','menu','菜单管理','menu','/system/menu',40 FROM freesia.sys_menu WHERE name='System';
@@ -451,6 +457,17 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('MailRecord','MailRecordQuery','查询发送记录','system:mail-record:query',16)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
+FROM freesia.sys_menu page JOIN (VALUES
+    ('LoginLog','LoginLogDelete','删除登录日志','system:log:login:delete',1),
+    ('LoginLog','LoginLogClean','全部清空登录日志','system:log:login:clean',2),
+    ('OperationLog','OperationLogDelete','删除操作审计','system:log:operation:delete',1),
+    ('OperationLog','OperationLogClean','全部清空操作审计','system:log:operation:clean',2),
+    ('ApiLog','ApiLogDelete','删除API 访问日志','system:log:api:delete',1),
+    ('ApiLog','ApiLogClean','全部清空API 访问日志','system:log:api:clean',2)
+) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
+
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
 WHERE role.role_code='R_SUPER';
@@ -478,9 +495,11 @@ CREATE TABLE freesia.sys_login_log (
     isp varchar(160),
     country_code varchar(8),
     event_time timestamptz NOT NULL,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    organization_id uuid
 );
 COMMENT ON TABLE freesia.sys_login_log IS '登录与退出审计快照；不关联账号外键，不保存密码或 Access/Refresh 凭据。';
+COMMENT ON COLUMN freesia.sys_login_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
 COMMENT ON COLUMN freesia.sys_login_log.id IS '审计主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_login_log.account_id IS '可空的账号主键快照；未知账号失败可为空，不因账号删除丢失审计。';
 COMMENT ON COLUMN freesia.sys_login_log.username IS '可空的登录名快照，最多 50 字符。';
@@ -492,7 +511,7 @@ COMMENT ON COLUMN freesia.sys_login_log.result IS '事件结果：1 为成功，
 COMMENT ON COLUMN freesia.sys_login_log.outcome_code IS '稳定的结果原因码，用于排查，不存本地化错误文案。';
 COMMENT ON COLUMN freesia.sys_login_log.client_ip IS '统一可信代理规则解析的客户端 IPv4/IPv6 字面量，禁止 DNS 解析。';
 COMMENT ON COLUMN freesia.sys_login_log.trace_id IS '可空的请求 Trace ID，关联应用日志。';
-COMMENT ON COLUMN freesia.sys_login_log.user_agent IS '可空的客户端 User-Agent 快照，最多 512 字符。';
+COMMENT ON COLUMN freesia.sys_login_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
 COMMENT ON COLUMN freesia.sys_login_log.country_name IS '可空的离线归属地国家名称，仅为历史数据排查信息。';
 COMMENT ON COLUMN freesia.sys_login_log.province_name IS '可空的离线归属地省/州名称。';
 COMMENT ON COLUMN freesia.sys_login_log.city_name IS '可空的离线归属地城市名称。';
@@ -502,7 +521,7 @@ COMMENT ON COLUMN freesia.sys_login_log.event_time IS '事件实际发生时间�
 COMMENT ON COLUMN freesia.sys_login_log.created_at IS '审计入库时间，带时区；默认当前事务时间。';
 CREATE INDEX ix_login_log_time ON freesia.sys_login_log(event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_time IS '按事件时间与 UUID 倒序查询审计；排序与数据库 UUID 顺序一致。';
-CREATE INDEX ix_login_log_session ON freesia.sys_login_log(session_id,event_time DESC);
+CREATE INDEX ix_login_log_session ON freesia.sys_login_log(session_id,event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_session IS '按会话标识查询事件，并按事件时间倒序读取。';
 
 -- 管理操作审计快照；账号与目标保留标识，不建立跨模块外键。
@@ -517,9 +536,29 @@ CREATE TABLE freesia.sys_operation_log (
     trace_id varchar(64),
     source_ip varchar(45),
     correlation_id uuid,
-    occurred_at timestamptz NOT NULL
+    occurred_at timestamptz NOT NULL,
+    username varchar(50),
+    organization_id uuid,
+    session_id varchar(64),
+    user_agent varchar(80),
+    country_name varchar(120),
+    province_name varchar(120),
+    city_name varchar(120),
+    isp varchar(160),
+    country_code varchar(8),
+    created_at timestamptz NOT NULL DEFAULT now()
 );
 COMMENT ON TABLE freesia.sys_operation_log IS '管理操作审计快照；账号与目标保留标识，不建立跨模块外键。';
+COMMENT ON COLUMN freesia.sys_operation_log.username IS '已识别账号的登录名快照，可空。';
+COMMENT ON COLUMN freesia.sys_operation_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
+COMMENT ON COLUMN freesia.sys_operation_log.session_id IS '经过服务端核验的会话标识，可空，不能用于认证。';
+COMMENT ON COLUMN freesia.sys_operation_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
+COMMENT ON COLUMN freesia.sys_operation_log.country_name IS '离线解析的国家名称，未知时为空。';
+COMMENT ON COLUMN freesia.sys_operation_log.province_name IS '离线解析的省或州，可空。';
+COMMENT ON COLUMN freesia.sys_operation_log.city_name IS '离线解析的城市，可空。';
+COMMENT ON COLUMN freesia.sys_operation_log.isp IS '离线解析的运营商，可空。';
+COMMENT ON COLUMN freesia.sys_operation_log.country_code IS '离线国家编码，可空。';
+COMMENT ON COLUMN freesia.sys_operation_log.created_at IS '入库时间，UTC。';
 COMMENT ON COLUMN freesia.sys_operation_log.id IS '操作审计主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_operation_log.actor_id IS '可空的操作者账号主键快照。';
 COMMENT ON COLUMN freesia.sys_operation_log.action IS '稳定的操作标识，不存本地化动作句子。';
@@ -535,8 +574,85 @@ CREATE UNIQUE INDEX uk_login_log_logout_session ON freesia.sys_login_log(session
 WHERE event_type='LOGOUT' AND session_id IS NOT NULL;
 COMMENT ON INDEX freesia.uk_login_log_logout_session IS '同一非空 session_id 最多一条 LOGOUT，保证退出重试审计不重复。';
 
-COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS '发信触发的可信客户端来源，系统任务不填写服务器 IP。';
+COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS '可信客户端来源，系统任务为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS '可空业务事实关联，独立于可复用的请求 Trace。';
+
+CREATE INDEX ix_login_log_trace ON freesia.sys_login_log(trace_id,event_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_login_log_trace IS 'trace_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_login_log_account ON freesia.sys_login_log(account_id,event_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_login_log_account IS 'account_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_login_log_org ON freesia.sys_login_log(organization_id,event_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_login_log_org IS 'organization_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_operation_log_time ON freesia.sys_operation_log(occurred_at DESC,id DESC);
+COMMENT ON INDEX freesia.ix_operation_log_time IS '按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_operation_log_session ON freesia.sys_operation_log(session_id,occurred_at DESC,id DESC);
+COMMENT ON INDEX freesia.ix_operation_log_session IS 'session_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_operation_log_trace ON freesia.sys_operation_log(trace_id,occurred_at DESC,id DESC);
+COMMENT ON INDEX freesia.ix_operation_log_trace IS 'trace_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_operation_log_account ON freesia.sys_operation_log(actor_id,occurred_at DESC,id DESC);
+COMMENT ON INDEX freesia.ix_operation_log_account IS 'actor_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_operation_log_org ON freesia.sys_operation_log(organization_id,occurred_at DESC,id DESC);
+COMMENT ON INDEX freesia.ix_operation_log_org IS 'organization_id 等值筛选后按事件时间、UUID 倒序翻页。';
+
+CREATE TABLE freesia.sys_api_log (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    account_id uuid,
+    username varchar(50),
+    organization_id uuid,
+    session_id varchar(64),
+    user_agent varchar(80),
+    country_name varchar(120),
+    province_name varchar(120),
+    city_name varchar(120),
+    isp varchar(160),
+    country_code varchar(8),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    trace_id varchar(64),
+    client_ip inet NOT NULL,
+    request_method varchar(12) NOT NULL,
+    request_uri varchar(512) NOT NULL,
+    http_status integer NOT NULL CHECK (http_status BETWEEN 100 AND 599),
+    business_code integer,
+    result integer NOT NULL CHECK (result IN (0,1)),
+    cost_time_ms bigint NOT NULL CHECK (cost_time_ms >= 0),
+    request_size bigint,
+    response_size bigint,
+    api_time timestamptz NOT NULL
+);
+COMMENT ON TABLE freesia.sys_api_log IS '异步采集的 API 访问快照，无请求或响应正文。';
+COMMENT ON COLUMN freesia.sys_api_log.id IS '数据库生成的 UUIDv7。';
+COMMENT ON COLUMN freesia.sys_api_log.account_id IS '可空账号标识，匿名请求不指定归属。';
+COMMENT ON COLUMN freesia.sys_api_log.username IS '已识别账号的登录名快照，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
+COMMENT ON COLUMN freesia.sys_api_log.session_id IS '经过服务端核验的会话标识，可空，不能用于认证。';
+COMMENT ON COLUMN freesia.sys_api_log.user_agent IS '浏览器、操作系统和设备分类，未保留原始请求头。';
+COMMENT ON COLUMN freesia.sys_api_log.country_name IS '离线解析的国家名称，未知时为空。';
+COMMENT ON COLUMN freesia.sys_api_log.province_name IS '离线解析的省或州，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.city_name IS '离线解析的城市，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.isp IS '离线解析的运营商，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.country_code IS '离线国家编码，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.created_at IS '入库时间，UTC。';
+COMMENT ON COLUMN freesia.sys_api_log.trace_id IS '请求的 Trace ID，可空。';
+COMMENT ON COLUMN freesia.sys_api_log.client_ip IS '按可信代理配置解析的 IP 字面量。';
+COMMENT ON COLUMN freesia.sys_api_log.request_method IS 'HTTP 方法，未识别时为 OTHER。';
+COMMENT ON COLUMN freesia.sys_api_log.request_uri IS '服务端路由模式，不含路径实参或查询串。';
+COMMENT ON COLUMN freesia.sys_api_log.http_status IS 'HTTP 响应状态码。';
+COMMENT ON COLUMN freesia.sys_api_log.business_code IS 'JSON 信封的业务码，非信封响应可空。';
+COMMENT ON COLUMN freesia.sys_api_log.result IS '成功为 1，错误为 0。';
+COMMENT ON COLUMN freesia.sys_api_log.cost_time_ms IS '单调时钟测量耗时，毫秒。';
+COMMENT ON COLUMN freesia.sys_api_log.request_size IS '已知的请求长度，字节，未知时为空。';
+COMMENT ON COLUMN freesia.sys_api_log.response_size IS '已知的响应长度，字节，未知时为空。';
+COMMENT ON COLUMN freesia.sys_api_log.api_time IS '请求开始时间，UTC。';
+CREATE INDEX ix_api_log_time ON freesia.sys_api_log(api_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_api_log_time IS '按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_api_log_session ON freesia.sys_api_log(session_id,api_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_api_log_session IS 'session_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_api_log_trace ON freesia.sys_api_log(trace_id,api_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_api_log_trace IS 'trace_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_api_log_account ON freesia.sys_api_log(account_id,api_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_api_log_account IS 'account_id 等值筛选后按事件时间、UUID 倒序翻页。';
+CREATE INDEX ix_api_log_org ON freesia.sys_api_log(organization_id,api_time DESC,id DESC);
+COMMENT ON INDEX freesia.ix_api_log_org IS 'organization_id 等值筛选后按事件时间、UUID 倒序翻页。';
 
 CREATE TABLE freesia.mail_group (
     id uuid PRIMARY KEY DEFAULT uuidv7(),

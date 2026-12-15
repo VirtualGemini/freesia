@@ -34,6 +34,21 @@
               <span class="detail-value">{{ formatRow(row) }}</span>
             </div>
           </div>
+          <ElSpace v-if="related.length" wrap class="related-links">
+            <ElButton
+              v-for="link in related"
+              :key="link.target + link.field"
+              type="primary"
+              link
+              @click="openRelated(link)"
+            >
+              {{
+                t(`pages.system.log.common.related.${link.field}`, {
+                  kind: t(`menus.log.${link.target}`)
+                })
+              }}
+            </ElButton>
+          </ElSpace>
         </section>
 
         <div
@@ -111,6 +126,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useAuth } from '@/hooks/core/useAuth'
+  import type { LogKind } from '@/api/log'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import type { TagProps } from 'element-plus'
@@ -142,6 +159,7 @@
 
   const props = withDefaults(
     defineProps<{
+      kind: LogKind
       title: string
       record?: Record<string, unknown>
       fields: DetailField[]
@@ -170,6 +188,23 @@
     if (width.value <= 960) return '86%'
     return '760px'
   })
+
+  const router = useRouter()
+  const { hasAuth } = useAuth()
+  const related = computed(() =>
+    ['traceId', 'sessionId'].flatMap((field) => {
+      const id = props.record?.[field]
+      if (typeof id !== 'string' || !id) return []
+      return ['login', 'operation', 'api']
+        .filter((target) => target !== props.kind && hasAuth(`system:log:${target}:query`))
+        .map((target) => ({ target, field, id }))
+    })
+  )
+
+  function openRelated(link: { target: string; field: string; id: string }) {
+    visible.value = false
+    router.push({ path: `/log/${link.target}`, query: { [link.field]: link.id } })
+  }
 
   const heroIcon = computed(() => props.icon)
   const heroTitle = computed(() =>
@@ -313,6 +348,10 @@
     padding: 20px 24px 28px;
     margin: 0 auto;
     overflow-y: auto;
+  }
+
+  .related-links {
+    margin-top: 12px;
   }
 
   .detail-hero {

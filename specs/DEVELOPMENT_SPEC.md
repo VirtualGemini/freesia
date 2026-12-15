@@ -50,14 +50,18 @@ com.freesia.system/
 │   ├── api/
 │   └── internal/
 │       ├── config/
-│       ├── login/{controller,dto,mapper,query,service}
-│       └── operation/{mapper,service}
+│       ├── access/{controller,dto,filter,mapper,service}
+│       ├── login/{mapper,service}
+│       ├── management/{controller,dto,mapper,query,service}
+│       └── operation/{dto,mapper,query,service}
 ├── dashboard/
 │   ├── api/
 │   └── internal/product/{controller,dto}
 ├── file/{api,internal/{config,management,metadata,storage}}
 └── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
+
+Split audit into login, operation, API capture, and log-management query/deletion capabilities. HTTP management routes belong to `management/controller`, and the access-capture filter to `access/filter`. Cross-module contracts use only `audit/api`. Login and successful management audits are synchronous and follow their owning transactions; only API access logs use a bounded asynchronous queue.
 
 | Responsibility package | Contents |
 | --- | --- |
