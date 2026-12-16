@@ -66,7 +66,7 @@ function loadLock(store, bus, messages) {
 
 test('manual lock only covers the page and releases it on a matching local password', async (t) => {
   const { createScreenLock } = require('../../../../../store/modules/screen-lock.ts')
-  const screen = createScreenLock(window.sessionStorage)
+  const screen = createScreenLock(() => window.sessionStorage)
   screen.restore('session-a')
   let pending
   const store = vue.reactive({

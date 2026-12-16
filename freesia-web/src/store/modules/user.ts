@@ -38,7 +38,7 @@ export const useAccountStore = defineStore(
     // This controls only the entry's visibility, not the account's selected time zone.
     const showTimeZone = useStorage('freesia-admin:show-time-zone', true)
     const isLogin = ref(false)
-    const screen = createScreenLock(sessionStorage)
+    const screen = createScreenLock()
     const info = ref<Partial<Api.Auth.AccountInfo>>({})
     const activeUserId = ref('')
     const isPostLoginNavigating = ref(false)

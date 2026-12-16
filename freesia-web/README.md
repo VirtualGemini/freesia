@@ -29,7 +29,7 @@ Real clicks, key presses and wheel events on visible, unlocked pages trigger act
 
 A successful user unlock shares the same cooldown; failed unlocks do not report.
 
-Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. The cover survives reloads in the same session. Only a salted verifier for the local lock is held in tab storage, not the password. Unlocking, signing out or switching sessions clears it. Sign out before leaving the device unattended.
+Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. The cover survives reloads in the same session. Tab storage (`freesia-admin:screen-lock:v1`) holds the session identifier and a salted lock verifier, never the password. Unlocking, signing out or switching sessions clears it. Sign out before leaving the device unattended.
 
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 

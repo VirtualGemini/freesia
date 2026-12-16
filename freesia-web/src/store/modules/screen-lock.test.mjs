@@ -14,15 +14,16 @@ function tab() {
 
 test('the local cover survives reload only for its original tab and session', async () => {
   const storage = tab()
-  const original = createScreenLock(storage)
+  const original = createScreenLock(() => storage)
   original.restore('session-a')
   await original.lock('local-demo')
   assert.equal(original.isLock.value, true)
+  assert.deepEqual([...storage.entries.keys()], ['freesia-admin:screen-lock:v1'])
   assert.equal([...storage.entries.values()].join('').includes('local-demo'), false)
-  const otherTab = createScreenLock(tab())
+  const otherTab = createScreenLock(tab)
   otherTab.restore('session-a')
   assert.equal(otherTab.isLock.value, false)
-  const restored = createScreenLock(storage)
+  const restored = createScreenLock(() => storage)
   restored.restore('session-a')
   assert.equal(restored.isLock.value, true)
   assert.equal(await restored.unlock('wrong'), false)
@@ -38,7 +39,7 @@ test('the local cover survives reload only for its original tab and session', as
 
 test('logout discards the local cover and an unfinished lock cannot recreate it', async () => {
   const storage = tab()
-  const screen = createScreenLock(storage)
+  const screen = createScreenLock(() => storage)
   screen.restore('session-a')
   const pending = screen.lock('local-demo')
   screen.clear()
@@ -51,11 +52,7 @@ test('unavailable tab storage does not break account restoration or logout', asy
   const unavailable = () => {
     throw new Error('unavailable')
   }
-  const screen = createScreenLock({
-    getItem: unavailable,
-    setItem: unavailable,
-    removeItem: unavailable
-  })
+  const screen = createScreenLock(unavailable)
   screen.restore('session-a')
   await assert.rejects(screen.lock('local-demo'), /unavailable/)
   assert.equal(screen.isLock.value, false)

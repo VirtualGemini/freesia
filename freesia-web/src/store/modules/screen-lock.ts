@@ -1,6 +1,6 @@
 import { computed, shallowRef } from 'vue'
 
-const SCREEN_LOCK_KEY = 'freesia:screen-lock:v1'
+const SCREEN_LOCK_KEY = 'freesia-admin:screen-lock:v1'
 type Cover = { session: string; salt: string; verifier: string }
 
 // A UI cover only. The session identifier scopes it, never authorizes a request.
@@ -17,7 +17,9 @@ async function derive(password: string, salt: string) {
   return btoa(String.fromCharCode(...new Uint8Array(bits)))
 }
 
-export function createScreenLock(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>) {
+type TabStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+export function createScreenLock(storage: () => TabStorage = () => sessionStorage) {
   const cover = shallowRef<Cover>()
   const isLock = computed(() => !!cover.value)
   let session = ''
@@ -30,7 +32,7 @@ export function createScreenLock(storage: Pick<Storage, 'getItem' | 'setItem' | 
 
   function discardSavedCover() {
     try {
-      storage.removeItem(SCREEN_LOCK_KEY)
+      storage().removeItem(SCREEN_LOCK_KEY)
     } catch {
       // Browser storage failures must not interrupt logout or account changes.
     }
@@ -41,7 +43,7 @@ export function createScreenLock(storage: Pick<Storage, 'getItem' | 'setItem' | 
     cover.value = undefined
     session = owner
     try {
-      const saved = storage.getItem(SCREEN_LOCK_KEY)
+      const saved = storage().getItem(SCREEN_LOCK_KEY)
       if (!saved) return
       const value: unknown = JSON.parse(saved)
       if (
@@ -72,7 +74,7 @@ export function createScreenLock(storage: Pick<Storage, 'getItem' | 'setItem' | 
     const verifier = await derive(password, salt)
     if (owner !== session || cover.value) return
     const value = { session, salt, verifier }
-    storage.setItem(SCREEN_LOCK_KEY, JSON.stringify(value))
+    storage().setItem(SCREEN_LOCK_KEY, JSON.stringify(value))
     cover.value = value
   }
 
@@ -81,7 +83,7 @@ export function createScreenLock(storage: Pick<Storage, 'getItem' | 'setItem' | 
     if (!current) return false
     const verifier = await derive(password, current.salt)
     if (cover.value !== current || verifier !== current.verifier) return false
-    storage.removeItem(SCREEN_LOCK_KEY)
+    storage().removeItem(SCREEN_LOCK_KEY)
     cover.value = undefined
     return true
   }
