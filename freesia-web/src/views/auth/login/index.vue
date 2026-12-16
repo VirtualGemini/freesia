@@ -110,7 +110,7 @@
   import { HttpError } from '@/utils/http/error'
   import { logger, logText } from '@/utils/sys/logger'
   import { fetchLogin } from '@/api/auth'
-  import { ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
+  import type { FormInstance, FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
   import { useAccessConfig } from '../shared/useAccessConfig'
   import { completeLogin } from '../shared/completeLogin'
@@ -161,11 +161,7 @@
     const reason = mfaNotice.value
     if (!reason) return
     mfaNotice.value = null
-    void ElMessageBox.alert(t(`login.mfaChallenge.${reason}`), t('common.tips'), {
-      type: 'warning',
-      confirmButtonText: t('common.confirm'),
-      showClose: false
-    })
+    ElMessage.warning(t(`login.mfaChallenge.${reason}`))
   })
 
   onBeforeUnmount(() => {
