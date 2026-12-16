@@ -151,8 +151,6 @@
   "imageUpload": "图片上传失败:",
   "editorFull": "编辑器进入全屏模式",
   "editorToolbar": "工具栏渲染超时，无法应用自定义图标 - 编辑器实例:",
-  "lockPassword": "密码解密失败:",
-  "lockValidation": "表单验证失败:",
   "lockStore": "更新锁屏状态失败：",
   "excel": "Excel 导出错误:",
   "breadcrumb": "导航失败:",

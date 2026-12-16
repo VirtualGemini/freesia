@@ -145,7 +145,6 @@ export default async ({ mode }: { mode: string }) => {
         'echarts/renderers',
         'xlsx',
         'xgplayer',
-        'crypto-js',
         'file-saver',
         'vue-img-cutter',
         'element-plus/es',

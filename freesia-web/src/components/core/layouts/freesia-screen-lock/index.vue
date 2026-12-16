@@ -7,7 +7,8 @@
         v-model="visible"
         width="min(370px, 94vw)"
         :show-close="false"
-        @open="handleDialogOpen"
+        @opened="lockInputRef?.focus()"
+        @closed="formData.password = ''"
       >
         <div class="flex-c flex-col">
           <img class="w-16 h-16 rounded-full" src="@imgs/user/avatar.webp" alt="用户头像" />
@@ -36,7 +37,13 @@
                 </template>
               </ElInput>
             </ElFormItem>
-            <ElButton type="primary" class="w-full mt-0.5" @click="handleLock" v-ripple>
+            <ElButton
+              :loading="submitting"
+              type="primary"
+              class="w-full mt-0.5"
+              @click="handleLock"
+              v-ripple
+            >
               {{ $t('lockScreen.lock.btnText') }}
             </ElButton>
           </ElForm>
@@ -76,7 +83,13 @@
             </ElInput>
           </ElFormItem>
 
-          <ElButton type="primary" class="w-full mt-2" @click="handleUnlock" v-ripple>
+          <ElButton
+            :loading="submitting"
+            type="primary"
+            class="w-full mt-2"
+            @click="handleUnlock"
+            v-ripple
+          >
             {{ $t('lockScreen.unlock.btnText') }}
           </ElButton>
           <div class="w-full text-center">
@@ -99,22 +112,19 @@
   import { Lock, Unlock } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules, InputInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import CryptoJS from 'crypto-js'
   import { useUserStore } from '@/store/modules/user'
   import { mittBus } from '@/utils/sys'
 
   // 国际化
   const { t } = useI18n()
 
-  // 环境变量
-  const ENCRYPT_KEY = import.meta.env.VITE_LOCK_ENCRYPT_KEY
-
   // Store
   const userStore = useUserStore()
-  const { info: userInfo, lockPassword, isLock } = storeToRefs(userStore)
+  const { info: userInfo, isLock } = storeToRefs(userStore)
 
   // 响应式数据
-  const visible = ref<boolean>(false)
+  const visible = ref(false)
+  const submitting = ref(false)
   const lockInputRef = ref<InputInstance>()
   const unlockInputRef = ref<InputInstance>()
 
@@ -141,19 +151,6 @@
     ]
   }))
 
-  // 工具函数
-  const verifyPassword = (inputPassword: string, storedPassword: string): boolean => {
-    try {
-      const decryptedPassword = CryptoJS.AES.decrypt(storedPassword, ENCRYPT_KEY).toString(
-        CryptoJS.enc.Utf8
-      )
-      return inputPassword === decryptedPassword
-    } catch (error) {
-      logger.error('lockPassword', error)
-      return false
-    }
-  }
-
   // 事件处理函数
   const handleKeydown = (event: KeyboardEvent) => {
     if (!isLock.value && event.altKey && event.key.toLowerCase() === '¬') {
@@ -162,62 +159,44 @@
     }
   }
 
-  const handleDialogOpen = () => {
-    setTimeout(() => {
-      lockInputRef.value?.focus()
-    }, 100)
-  }
-
   const handleLock = async () => {
-    if (!formRef.value) return
-
-    await formRef.value.validate((valid, fields) => {
-      if (valid) {
-        const encryptedPassword = CryptoJS.AES.encrypt(formData.password, ENCRYPT_KEY).toString()
-        userStore.setLockStatus(true)
-        userStore.setLockPassword(encryptedPassword)
-        visible.value = false
-        formData.password = ''
-      } else {
-        logger.error('lockValidation', Object.keys(fields ?? {}))
-      }
-    })
+    if (!formRef.value || submitting.value) return
+    submitting.value = true
+    try {
+      if (!(await formRef.value.validate().catch(() => false))) return
+      await userStore.lockScreen(formData.password)
+      visible.value = false
+      formData.password = ''
+    } catch {
+      logger.error('lockStore')
+      ElMessage.error(t('lockScreen.failed'))
+    } finally {
+      submitting.value = false
+    }
   }
 
   const handleUnlock = async (event: Event) => {
-    if (!unlockFormRef.value) return
+    if (!unlockFormRef.value || submitting.value) return
     const visibleAction = event.isTrusted && document.visibilityState === 'visible'
-
-    await unlockFormRef.value.validate((valid, fields) => {
-      if (valid) {
-        const isValid = verifyPassword(unlockForm.password, lockPassword.value)
-
-        if (isValid) {
-          try {
-            userStore.setLockStatus(false)
-            userStore.setLockPassword('')
-            unlockForm.password = ''
-            visible.value = false
-            if (visibleAction) mittBus.emit('screenUnlocked')
-          } catch (error) {
-            logger.error('lockStore', error)
-          }
-        } else {
-          // 触发抖动动画
-          const inputElement = unlockInputRef.value?.$el
-          if (inputElement) {
-            inputElement.classList.add('shake-animation')
-            setTimeout(() => {
-              inputElement.classList.remove('shake-animation')
-            }, 300)
-          }
-          ElMessage.error(t('lockScreen.pwdError'))
-          unlockForm.password = ''
-        }
-      } else {
-        logger.error('lockValidation', Object.keys(fields ?? {}))
+    submitting.value = true
+    try {
+      if (!(await unlockFormRef.value.validate().catch(() => false))) return
+      const unlocked = await userStore.unlockScreen(unlockForm.password)
+      unlockForm.password = ''
+      if (unlocked) {
+        if (visibleAction && document.visibilityState === 'visible') mittBus.emit('screenUnlocked')
+      } else if (isLock.value) {
+        const input = unlockInputRef.value?.$el
+        input?.classList.add('shake-animation')
+        setTimeout(() => input?.classList.remove('shake-animation'), 300)
+        ElMessage.error(t('lockScreen.pwdError'))
       }
-    })
+    } catch {
+      logger.error('lockStore')
+      ElMessage.error(t('lockScreen.failed'))
+    } finally {
+      submitting.value = false
+    }
   }
 
   const toLogin = () => {

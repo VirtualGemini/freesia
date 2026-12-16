@@ -4,6 +4,7 @@ import { ref, computed } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { LanguageEnum } from '@/enums/appEnum'
 import { router } from '@/router'
+import { createScreenLock } from './screen-lock'
 import { useSettingStore } from './setting'
 import { useWorktabStore } from './worktab'
 import type { AppRouteRecord } from '@/types/router'
@@ -37,8 +38,7 @@ export const useAccountStore = defineStore(
     // This controls only the entry's visibility, not the account's selected time zone.
     const showTimeZone = useStorage('freesia-admin:show-time-zone', true)
     const isLogin = ref(false)
-    const isLock = ref(false)
-    const lockPassword = ref('')
+    const screen = createScreenLock(sessionStorage)
     const info = ref<Partial<Api.Auth.AccountInfo>>({})
     const activeUserId = ref('')
     const isPostLoginNavigating = ref(false)
@@ -97,12 +97,6 @@ export const useAccountStore = defineStore(
     const setSearchHistory = (list: AppRouteRecord[]) => {
       searchHistory.value = list
     }
-    const setLockStatus = (status: boolean) => {
-      isLock.value = status
-    }
-    const setLockPassword = (password: string) => {
-      lockPassword.value = password
-    }
     // Compatibility with existing optional auth screens: only accept an already-issued
     // in-memory credential. A string/snapshot can never create a browser session.
     const setToken = (token: string) => {
@@ -151,6 +145,7 @@ export const useAccountStore = defineStore(
         else info.value.timeZone = timeZone.value
         const unchangedLanguage = languageRevision === languageAtStart
         if (!unchangedLanguage) info.value.language = language.value
+        screen.restore(snapshot.sessionId)
         activeUserId.value = data.accountId
         checkAndClearWorktabs()
         const remoteLang = data.language as LanguageEnum | undefined
@@ -177,8 +172,7 @@ export const useAccountStore = defineStore(
       info.value = {}
       setTimeZone(null)
       activeUserId.value = ''
-      isLock.value = false
-      lockPassword.value = ''
+      screen.clear()
       isPostLoginNavigating.value = false
       pendingDeletionLogin.value = null
       searchHistory.value = []
@@ -270,8 +264,7 @@ export const useAccountStore = defineStore(
       timeZone,
       showTimeZone,
       isLogin,
-      isLock,
-      lockPassword,
+      isLock: screen.isLock,
       info,
       activeUserId,
       isPostLoginNavigating,
@@ -291,8 +284,8 @@ export const useAccountStore = defineStore(
       setLoginStatus,
       setLanguage,
       setSearchHistory,
-      setLockStatus,
-      setLockPassword,
+      lockScreen: screen.lock,
+      unlockScreen: screen.unlock,
       setToken,
       hydrateAccountInfo,
       hydrateUserInfo,

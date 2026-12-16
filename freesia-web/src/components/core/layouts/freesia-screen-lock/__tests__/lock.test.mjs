@@ -6,7 +6,10 @@ import { compileFunction } from 'node:vm'
 
 const require = createRequire(import.meta.url)
 const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
-const { window } = new JSDOM('<main></main>', { pretendToBeVisual: true })
+const { window } = new JSDOM('<main></main>', {
+  pretendToBeVisual: true,
+  url: 'https://app.invalid/'
+})
 for (const key of [
   'window',
   'document',
@@ -29,10 +32,7 @@ const { ElForm, ElFormItem, ElButton, ElInput, ElIcon } = require('element-plus'
 
 function loadLock(store, bus, messages) {
   const url = new URL('../index.vue', import.meta.url)
-  const source = readFileSync(url, 'utf8').replace(
-    'import.meta.env.VITE_LOCK_ENCRYPT_KEY',
-    "'test-only'"
-  )
+  const source = readFileSync(url, 'utf8')
   const { descriptor } = parse(source, { filename: url.pathname })
   const script = compileScript(descriptor, {
     id: 'lock',
@@ -65,16 +65,15 @@ function loadLock(store, bus, messages) {
 }
 
 test('manual lock only covers the page and releases it on a matching local password', async (t) => {
+  const { createScreenLock } = require('../../../../../store/modules/screen-lock.ts')
+  const screen = createScreenLock(window.sessionStorage)
+  screen.restore('session-a')
+  let pending
   const store = vue.reactive({
     info: { userName: 'Example' },
-    isLock: false,
-    lockPassword: '',
-    setLockStatus(value) {
-      this.isLock = value
-    },
-    setLockPassword(value) {
-      this.lockPassword = value
-    },
+    isLock: screen.isLock,
+    lockScreen: (password) => (pending = screen.lock(password)),
+    unlockScreen: (password) => (pending = screen.unlock(password)),
     logOut: assert.fail
   })
   const messages = []
@@ -96,6 +95,8 @@ test('manual lock only covers the page and releases it on a matching local passw
     await vue.nextTick()
     document.querySelector('form').dispatchEvent(new window.Event('submit', { cancelable: true }))
     await new Promise((resolve) => setImmediate(resolve))
+    await pending
+    await vue.nextTick()
   }
   bus.emit('openLockScreen')
   await vue.nextTick()
@@ -122,6 +123,6 @@ test('manual lock only covers the page and releases it on a matching local passw
   assert.equal(store.isLock, false)
   // Synthetic events may exercise the UI but must not report real activity.
   assert.equal(onUnlock.mock.callCount(), 0)
-  assert.equal(store.lockPassword, '')
+  assert.equal(window.sessionStorage.length, 0)
   assert.equal(document.querySelector('form'), null)
 })

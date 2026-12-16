@@ -151,8 +151,6 @@
   "imageUpload": "Image upload failed:",
   "editorFull": "Editor entered full screen",
   "editorToolbar": "Toolbar render timeout. Could not apply custom icons. Editor:",
-  "lockPassword": "Password decryption failed:",
-  "lockValidation": "Form validation failed:",
   "lockStore": "Failed to update lock state:",
   "excel": "Excel export failed:",
   "breadcrumb": "Navigation failed:",
