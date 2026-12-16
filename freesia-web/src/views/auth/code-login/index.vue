@@ -13,7 +13,16 @@
             <p class="sub-title">{{ $t('login.channel.subTitle') }}</p>
 
             <div class="mt-7.5 flex flex-col gap-3">
-              <div v-if="emailEnabled" class="channel-card" @click="selectChannel('email')">
+              <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
+              <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
+                {{ $t('login.accessRetry') }}
+              </ElButton>
+              <p
+                v-else-if="!config?.loginMethods.includes('email_code')"
+                class="text-sm text-g-600"
+                >{{ $t('login.noChannel') }}</p
+              >
+              <div v-else class="channel-card" @click="selectChannel('email')">
                 <div class="channel-icon channel-icon--bare">
                   <img
                     :src="emailIcon"
@@ -45,7 +54,7 @@
   import gmailCleanerLightIcon from '@/assets/images/svg/gmail-cleaner-light.svg'
   import { useSettingStore } from '@/store/modules/setting'
   import { grantAuthRouteAccess } from '../shared/routeAccess'
-  import { fetchGetAccessConfig } from '@/api/auth'
+  import { useAccessConfig } from '../shared/useAccessConfig'
 
   defineOptions({ name: 'CodeLogin' })
 
@@ -54,15 +63,7 @@
   const router = useRouter()
   const route = useRoute()
 
-  const emailEnabled = ref(false)
-  onMounted(async () => {
-    try {
-      const config = await fetchGetAccessConfig()
-      emailEnabled.value = config.loginMethods.includes('email_code')
-    } catch {
-      emailEnabled.value = false
-    }
-  })
+  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
 
   const emailIcon = computed(() => (isDark.value ? gmailCleanerLightIcon : gmailCleanerDarkIcon))
 

@@ -277,6 +277,73 @@ class PersonalSecurityMailHttpTest {
         });
     }
 
+    @Test void recoveryAuditsTheMailboxOwnerAsTargetNotActor() throws Exception {
+        withMailSender(2, peer -> {
+            String actor = activateForRecovery("recover-audit-log", peer);
+            String id = data(call("GET", "/api/account/info", actor, null)).path("accountId").asString();
+            String email = "recover-audit-log@example.test";
+            var sent = call("POST", SEND, null, Map.of("email", email));
+            data(sent);
+            assertAnonymousAudit(sent, id, "iam:security:recovery-send", 1);
+            String wrong = code(peer.message()).equals("000000") ? "111111" : "000000";
+            var rejected = call("POST", RESET, null, reset(email, wrong));
+            assertCodeRejectedWithoutCredentials(rejected, 10102);
+            assertAnonymousAudit(rejected, id, "iam:security:password-recovery", 0);
+        });
+    }
+
+    private void assertAnonymousAudit(HttpResponse<String> response, String id, String action, int result) throws Exception {
+        String trace = response.headers().firstValue("X-Trace-Id").orElseThrow();
+        var records = data(call("GET", "/api/log/operation/list?traceId=" + trace + "&actionName=" + action, owner, null)).path("records");
+        assertThat(records.size()).isOne();
+        var entry = records.get(0);
+        assertThat(entry.path("actionName").asString()).isEqualTo(action);
+        assertThat(entry.path("targetId").asString()).isEqualTo(id);
+        assertThat(entry.path("result").asInt()).isEqualTo(result);
+        assertThat(entry.path("accountId").isNull()).isTrue();
+    }
+
+    @Test void recoveryRejectsPasswordReuseOnlyAfterConsumingTheCode() throws Exception {
+        withMailSender(2, peer -> {
+            String actor = activateForRecovery("recover-same", peer);
+            long version = securityVersion(actor);
+            String email = "recover-same@example.test";
+            data(call("POST", SEND, null, Map.of("email", email)));
+            String correct = code(peer.message());
+            var request = new java.util.HashMap<>(reset(email, correct));
+            request.put("newPassword", "password");
+            request.put("confirmPassword", "password");
+            request.put("code", correct.equals("000000") ? "111111" : "000000");
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, request), 10102);
+            request.put("code", correct);
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, request), 10114);
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, reset(email, correct)), 10102);
+            assertThat(securityVersion(actor)).isEqualTo(version);
+            login(email, "password");
+        });
+    }
+
+    @Test void recoveryAllowsRetryOnlyAfterDefiniteRejectionWithoutRevealingTheDeliveryOutcome() throws Exception {
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 3, (attempt, script) -> {
+            if (attempt == 2) script.mailReply = 550;
+            if (attempt == 3) script.finalReply = null;
+        })) {
+            String sender = sender(peer);
+            try {
+                activateForRecovery("recover-retry", peer);
+                var request = Map.of("email", "recover-retry@example.test");
+                var neutral = data(call("POST", SEND, null, Map.of("email", "unknown@example.test")));
+                for (int expected : List.of(2, 3, 3)) {
+                    assertThat(data(call("POST", SEND, null, request))).isEqualTo(neutral);
+                    assertThat(peer.connections.get()).isEqualTo(expected);
+                }
+                peer.await();
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
     @Test void recoveryNoticeFailureDoesNotRollBackOrReplay() throws Exception {
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);

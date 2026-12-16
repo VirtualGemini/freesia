@@ -2,9 +2,9 @@ package com.freesia.system.iam.internal.auth.controller;
 
 import com.freesia.common.result.R;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
+import com.freesia.system.iam.internal.security.dto.SecurityChange;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.service.PasswordRecovery;
-import com.freesia.system.iam.internal.security.service.PersonalSecurity;
 import com.freesia.system.notification.api.MailSource;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +26,7 @@ class PublicRecoveryController {
     }
 
     @PostMapping("/api/auth/forgot-password/reset")
-    R<PersonalSecurity.Changed> reset(@RequestBody SecurityInputs.Reset input, HttpServletRequest request) {
+    R<SecurityChange> reset(@RequestBody SecurityInputs.Reset input, HttpServletRequest request) {
         return R.ok(recovery.reset(input, source(request)));
     }
 

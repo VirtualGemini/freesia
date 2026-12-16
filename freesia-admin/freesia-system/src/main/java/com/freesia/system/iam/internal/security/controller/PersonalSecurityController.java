@@ -63,7 +63,7 @@ class PersonalSecurityController {
     }
     @RequireAuthenticated
     @PutMapping("/mfa/totp/disable")
-    R<PersonalSecurity.Changed> disable(@RequestHeader("Authorization") String token,
+    R<SecurityChange> disable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.disableTotp(owner, token, input, source.traceId())));
@@ -108,7 +108,7 @@ class PersonalSecurityController {
     }
     @RequireAuthenticated
     @PutMapping("/email/rebind")
-    R<PersonalSecurity.Changed> bindEmail(@RequestHeader("Authorization") String token,
+    R<SecurityChange> bindEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.BindEmail input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.bindEmail(owner, token, input, mailSource(owner, source))));
@@ -122,7 +122,7 @@ class PersonalSecurityController {
     }
     @RequireAuthenticated
     @PutMapping("/email/qualification")
-    R<PersonalSecurity.Changed> qualify(@RequestHeader("Authorization") String token,
+    R<SecurityChange> qualify(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.qualifyEmail(owner, token, input.code(),
@@ -137,14 +137,14 @@ class PersonalSecurityController {
     }
     @RequireAuthenticated
     @PutMapping("/mfa/email")
-    R<PersonalSecurity.Changed> emailFactor(@RequestHeader("Authorization") String token,
+    R<SecurityChange> emailFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailFactor input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.emailFactor(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @PutMapping("/password")
-    R<PersonalSecurity.Changed> password(@RequestHeader("Authorization") String token,
+    R<SecurityChange> password(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.ChangePassword input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.changePassword(owner, token, input, mailSource(owner, source))));

@@ -1,7 +1,7 @@
 // Only accept the code/status pairs published by IAM, personal security, mail and files.
 // In particular, a 10002 in an unrelated response must never authorize replay.
 const businessCodes: Record<number, readonly number[]> = {
-  400: [10001, 10015, 10101, 10102, 10103, 10106, 10109, 12001, 12006, 12012, 12013, 13001],
+  400: [10001, 10015, 10101, 10102, 10103, 10106, 10109, 10114, 12001, 12006, 12012, 12013, 13001],
   401: [10002, 10003],
   403: [10112, 10010, 10011, 10020, 12007],
   404: [12002, 13002],

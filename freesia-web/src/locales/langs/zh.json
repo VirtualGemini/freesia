@@ -215,6 +215,8 @@
     "rememberPwd": "记住密码",
     "forgetPwd": "忘记密码",
     "btnText": "登录",
+    "accessRetry": "登录选项加载失败，点击重试",
+    "noChannel": "暂无其他可用的登录方式。",
     "otherLogin": "使用其它方式登录",
     "passwordLogin": "使用密码登录",
     "channel": {
@@ -256,7 +258,8 @@
     "submitBtnText": "提交",
     "backBtnText": "返回",
     "emailInvalid": "邮箱格式不正确",
-    "codeSent": "若该安全邮箱已激活，请查收找回验证码。",
+    "resend": "重发（{seconds} 秒）",
+    "codeSent": "若该安全邮箱已激活，请查收找回验证码。通常需间隔 60 秒才能再次发送。",
     "passwordMismatch": "两次输入的新密码不一致",
     "resetSuccess": "密码重置成功",
     "disabled": "密码找回暂不可用，请联系管理员。",

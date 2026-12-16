@@ -22,6 +22,7 @@ import java.util.UUID;
 /** Adapted from the old Lua code store. Every code is bound to one account, purpose and security generation. */
 @Component
 public class EmailCodes {
+    private static final String RECOVERY = "PASSWORD_RESET";
     private static final String PREFIX = "freesia:iam:security-email:";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
@@ -65,7 +66,7 @@ public class EmailCodes {
         return prepare(account, email, purpose, mailPurpose, generation(account));
     }
     Pending prepareRecovery(SecurityRecord account, String email, long policyVersion) {
-        return prepare(account, email, "PASSWORD_RESET", MailPurpose.PASSWORD_RESET_CODE, generation(account) + ":" + policyVersion);
+        return prepare(account, email, RECOVERY, MailPurpose.PASSWORD_RESET_CODE, recoveryGeneration(account, policyVersion));
     }
     private Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose, String version) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
@@ -125,7 +126,7 @@ public class EmailCodes {
         verify(account, email, purpose, code, generation(account));
     }
     void verifyRecovery(SecurityRecord account, String email, String code, long policyVersion) {
-        verify(account, email, "PASSWORD_RESET", code, generation(account) + ":" + policyVersion);
+        verify(account, email, RECOVERY, code, recoveryGeneration(account, policyVersion));
     }
     private void verify(SecurityRecord account, String email, String purpose, String code, String version) {
         String key = key(email, purpose);
@@ -170,6 +171,9 @@ public class EmailCodes {
                     purpose, outcome, failure instanceof ApiException api ? api.errorCode().i18nKey() : failure.getClass().getSimpleName()));
             return outcome;
         }
+    }
+    private static String recoveryGeneration(SecurityRecord account, long policyVersion) {
+        return generation(account) + ":" + policyVersion;
     }
     private static String generation(SecurityRecord record) {
         return record.accountId() + ":" + record.sessionVersion() + ":" + record.state().securityVersion();

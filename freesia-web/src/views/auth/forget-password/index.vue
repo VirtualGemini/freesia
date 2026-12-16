@@ -11,8 +11,17 @@
             <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
             <p class="sub-title">{{ $t('forgetPassword.subTitle') }}</p>
 
+            <div v-if="!available" class="mt-7.5 text-sm">
+              <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
+              <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
+                {{ $t('login.accessRetry') }}
+              </ElButton>
+              <ElButton class="w-full custom-height mt-5" plain @click="toLogin">
+                {{ $t('forgetPassword.backBtnText') }}
+              </ElButton>
+            </div>
             <ElForm
-              v-if="available"
+              v-else
               ref="formRef"
               :model="formData"
               :rules="rules"
@@ -36,11 +45,15 @@
                   />
                   <ElButton
                     class="custom-height code-send-btn"
-                    :disabled="countdown > 0 || sendingCode || loading"
+                    :disabled="sendingCode || loading"
                     :aria-busy="sendingCode"
                     @click="sendCode"
                   >
-                    {{ countdown > 0 ? `${countdown}s` : $t('forgetPassword.sendCodeBtnText') }}
+                    {{
+                      countdown > 0
+                        ? $t('forgetPassword.resend', { seconds: countdown })
+                        : $t('forgetPassword.sendCodeBtnText')
+                    }}
                   </ElButton>
                 </div>
               </ElFormItem>
@@ -97,7 +110,8 @@
 <script setup lang="ts">
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { fetchResetPassword, fetchSendResetPasswordCode, fetchGetAccessConfig } from '@/api/auth'
+  import { useAccessConfig } from '../shared/useAccessConfig'
+  import { fetchResetPassword, fetchSendResetPasswordCode } from '@/api/auth'
 
   defineOptions({ name: 'ForgetPassword' })
 
@@ -110,14 +124,10 @@
   const timer = ref<number | null>(null)
   let disposed = false
 
-  const available = ref(false)
-  onMounted(async () => {
-    try {
-      available.value = (await fetchGetAccessConfig()).forgotPasswordEnabled
-    } catch {
-      available.value = false
-    }
-    if (!disposed && !available.value && router.currentRoute.value.name === 'ForgetPassword') {
+  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
+  const available = computed(() => config.value?.forgotPasswordEnabled)
+  watch(available, (enabled) => {
+    if (enabled === false && router.currentRoute.value.name === 'ForgetPassword') {
       ElMessage.warning(t('forgetPassword.disabled'))
       router.replace({ name: 'Login' })
     }
@@ -150,6 +160,7 @@
   }))
 
   const startCountdown = () => {
+    if (timer.value !== null) window.clearInterval(timer.value)
     countdown.value = 60
     timer.value = window.setInterval(() => {
       countdown.value -= 1
@@ -161,7 +172,7 @@
   }
 
   const sendCode = async () => {
-    if (!available.value || loading.value || sendingCode.value || countdown.value > 0) return
+    if (!available.value || loading.value || sendingCode.value) return
     sendingCode.value = true
     try {
       if (!(await formRef.value?.validateField('email').catch(() => false))) return

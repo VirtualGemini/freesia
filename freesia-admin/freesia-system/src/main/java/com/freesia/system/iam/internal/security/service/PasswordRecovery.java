@@ -4,12 +4,12 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.availability.service.ValkeyAvailability;
+import com.freesia.system.iam.internal.security.dto.SecurityChange;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.verification.service.RecoveryPolicy;
-import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
@@ -40,7 +40,7 @@ public class PasswordRecovery {
         return PersonalSecurity.normalizeEmail(input);
     }
 
-    private long check(SecurityRecord current, String email) {
+    private long lockRecoveryGeneration(SecurityRecord current, String email) {
         long generation = policy.lockAvailable();
         if (!email.equals(current.state().securityEmail()) || current.state().emailVerifiedAt() == null)
             throw invalid();
@@ -52,8 +52,8 @@ public class PasswordRecovery {
         var account = queries.recoveryAccount(email);
         if (account.isEmpty()) return;
         try {
-            var pending = actions.run(account.get(), null, "iam:security:recovery-send", source.traceId(),
-                    current -> codes.prepareRecovery(current, email, check(current, email)));
+            var pending = actions.runAnonymous(account.get(), "iam:security:recovery-send", source.traceId(),
+                    current -> codes.prepareRecovery(current, email, lockRecoveryGeneration(current, email)));
             codes.deliver(pending, source);
         } catch (ApiException failure) {
             // A public response cannot disclose mailbox eligibility, cooldown or provider outcome.
@@ -64,28 +64,28 @@ public class PasswordRecovery {
         }
     }
 
-    public PersonalSecurity.Changed reset(SecurityInputs.Reset input, MailSource source) {
+    public SecurityChange reset(SecurityInputs.Reset input, MailSource source) {
         String email = availableEmail(input.email());
-        if (input.newPassword() == null || input.newPassword().isBlank() || !input.newPassword().equals(input.confirmPassword()))
-            throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        PersonalSecurity.validatePassword(input.newPassword(), input.confirmPassword());
         var owner = queries.recoveryAccount(email).orElseThrow(PasswordRecovery::invalid);
         SecurityRecord account;
         try {
-            account = actions.run(owner, null, "iam:security:password-recovery", source.traceId(), current -> {
-                codes.verifyRecovery(current, email, input.code(), check(current, email));
-                security.replacePassword(owner, input.newPassword());
+            account = actions.runAnonymous(owner, "iam:security:password-recovery", source.traceId(), current -> {
+                codes.verifyRecovery(current, email, input.code(), lockRecoveryGeneration(current, email));
+                security.replaceRecoveredPassword(current, input.newPassword());
                 return current;
             });
         } catch (ApiException failure) {
-            if (failure.errorCode() == SecurityError.RECOVERY_DISABLED) throw failure;
             if (failure.errorCode() == IamErrorCode.SESSION_INVALID || failure.errorCode() == SecurityError.CODE_EXHAUSTED
                     || failure.errorCode() == SecurityError.VERIFICATION_FAILED) throw invalid();
-            throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
+            if (failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE || failure.errorCode() == SecurityError.STATE_CHANGED)
+                throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
+            throw failure;
         } catch (RuntimeException uncertain) {
             // The one-time proof and any revoked sessions stay spent, including after an unknown commit result.
             throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
         }
-        return new PersonalSecurity.Changed(true, true, codes.notify(account, email, MailPurpose.PASSWORD_CHANGED_NOTICE, source));
+        return security.passwordChanged(account, source);
     }
 
     private static ApiException invalid() { return new ApiException(SecurityError.VERIFICATION_FAILED); }

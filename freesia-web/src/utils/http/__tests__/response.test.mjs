@@ -16,6 +16,7 @@ test('only an application rejection can supply a business message or authorize t
     [409, 13017],
     [403, 10112],
     [503, 10113],
+    [400, 10114],
     [410, 13016],
     [503, 12010]
   ]) {

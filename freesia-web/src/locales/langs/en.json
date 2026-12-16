@@ -215,6 +215,8 @@
     "rememberPwd": "Remember password",
     "forgetPwd": "Forgot password",
     "btnText": "Login",
+    "accessRetry": "Could not load sign-in options. Retry",
+    "noChannel": "No other sign-in methods are available.",
     "otherLogin": "Sign in with another method",
     "passwordLogin": "Sign in with password",
     "channel": {
@@ -256,7 +258,8 @@
     "submitBtnText": "Submit",
     "backBtnText": "Back",
     "emailInvalid": "Invalid email format",
-    "codeSent": "If this security email is active, check your inbox for a reset code.",
+    "resend": "Resend ({seconds}s)",
+    "codeSent": "If this security email is active, check your inbox. You usually need to wait 60 seconds between sends.",
     "passwordMismatch": "The two new passwords do not match",
     "resetSuccess": "Password reset successful",
     "disabled": "Password recovery is unavailable. Contact an administrator.",

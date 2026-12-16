@@ -63,8 +63,12 @@
               </div>
 
               <div class="flex-cb mt-2 text-sm">
+                <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
+                <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
+                  {{ $t('login.accessRetry') }}
+                </ElButton>
                 <RouterLink
-                  v-if="forgotPasswordEnabled"
+                  v-else-if="config?.forgotPasswordEnabled"
                   class="text-theme"
                   :to="{ name: 'ForgetPassword' }"
                   >{{ $t('login.forgetPwd') }}</RouterLink
@@ -84,7 +88,10 @@
                 </ElButton>
               </div>
 
-              <div v-if="otherLoginEnabled" class="mt-5 flex-cb text-sm text-gray-600">
+              <div
+                v-if="config?.loginMethods.includes('email_code')"
+                class="mt-5 flex-cb text-sm text-gray-600"
+              >
                 <RouterLink class="text-theme" :to="{ name: 'CodeLogin' }">{{
                   $t('login.otherLogin')
                 }}</RouterLink>
@@ -108,9 +115,10 @@
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
   import { logger, logText } from '@/utils/sys/logger'
-  import { fetchLogin, fetchGetAccessConfig } from '@/api/auth'
+  import { fetchLogin } from '@/api/auth'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useAccessConfig } from '../shared/useAccessConfig'
   import { completeLogin } from '../shared/completeLogin'
   import { grantAuthRouteAccess } from '../shared/routeAccess'
   import { pendingMfa } from '../shared/pendingMfa'
@@ -123,21 +131,7 @@
   const { t, locale } = useI18n()
   const formKey = ref(0)
 
-  // 访问控制：决定登录页展示哪些入口（密码表单始终显示）
-  const forgotPasswordEnabled = ref(false)
-  const otherLoginEnabled = ref(false)
-
-  const loadAccessConfig = async () => {
-    try {
-      const config = await fetchGetAccessConfig()
-      forgotPasswordEnabled.value = config.forgotPasswordEnabled
-      otherLoginEnabled.value = config.loginMethods.includes('email_code')
-    } catch {
-      // 拉取失败时保持入口隐藏（最小暴露），不阻塞密码登录
-    }
-  }
-
-  onMounted(loadAccessConfig)
+  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
 
   // 监听语言切换，重置表单
   watch(locale, () => {
