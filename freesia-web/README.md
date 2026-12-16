@@ -15,7 +15,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Self-registration, password recovery and backup orchestration are not connected.
+Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Self-registration is not supported. Backup orchestration is not connected. Access control manages password recovery separately. With recovery enabled and mail available, check the Forgot password link, neutral send feedback, 60-second countdown and input retention on failure.
 
 The login slider is local interaction, not server-side protection; no captcha ticket or password is persisted. Access stays in memory, never browser storage. Refresh is a persistent HttpOnly cookie, not response JSON or a JavaScript-readable credential. A reload/reopen restores only a server-validated session and reloads account/menu permissions.
 

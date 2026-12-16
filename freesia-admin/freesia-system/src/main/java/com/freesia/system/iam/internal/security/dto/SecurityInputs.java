@@ -6,6 +6,14 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /** Passwords are preserved verbatim; all sensitive input diagnostics are redacted. */
 public final class SecurityInputs {
     private SecurityInputs() {}
+    public record RecoveryEmail(String email) {
+        @JsonAnySetter public void unknown(String key, Object value) { throw new IllegalArgumentException("Unexpected field"); }
+        @Override public String toString() { return "RecoveryEmail[redacted]"; }
+    }
+    public record Reset(String email, String code, String newPassword, String confirmPassword) {
+        @JsonAnySetter public void unknown(String key, Object value) { throw new IllegalArgumentException("Unexpected field"); }
+        @Override public String toString() { return "Reset[redacted]"; }
+    }
     public record Proof(String currentPassword, String factor, String code, String purpose) {
         @Override public String toString() { return "Proof[redacted]"; }
     }

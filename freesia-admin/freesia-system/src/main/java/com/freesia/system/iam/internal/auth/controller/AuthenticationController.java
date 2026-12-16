@@ -12,9 +12,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Map;
-
 @RestController
 class AuthenticationController {
     private final PasswordLogin login;
@@ -106,11 +103,6 @@ class AuthenticationController {
     @PostMapping("/api/auth/refresh")
     R<SessionCredentials.Access> refresh(HttpServletRequest http, HttpServletResponse response) {
         return R.ok(browser.install(sessions.refresh(browser.refresh(http), browser.expectedSession(http)), response));
-    }
-    @GetMapping("/api/auth/access-config")
-    R<Map<String,Object>> accessConfig() {
-        return R.ok(Map.of("generalRegisterEnabled", false, "forgotPasswordEnabled", false,
-                "loginMethods", List.of("password", "email_code"), "thirdPartyLoginChannels", List.of(), "thirdPartyRegisterChannels", List.of()));
     }
     @PostMapping("/api/auth/logout")
     R<Void> logout(@RequestHeader(value = "Authorization", required = false) String token, HttpServletRequest http,

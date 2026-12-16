@@ -137,28 +137,18 @@ export const fetchUpdateUserProfile = fetchUpdateAccountProfile
 export const fetchUpdateUserPassword = fetchUpdateAccountPassword
 export const fetchUpdateUserAvatar = fetchUpdateAccountAvatar
 
-/**
- * 注册
- * @param params 注册参数
- * @returns 注册响应
- */
-export function fetchRegister(params: Api.Auth.RegisterParams) {
-  return request.post<void>({
-    url: '/api/auth/register',
-    params
-  })
-}
-
 export function fetchSendResetPasswordCode(data: Api.Auth.ForgotPasswordCodeParams) {
   return request.post<void>({
     url: '/api/auth/forgot-password/code',
+    headers: { 'X-Freesia-CSRF': '1' },
     data
   })
 }
 
 export function fetchResetPassword(data: Api.Auth.ResetPasswordParams) {
-  return request.post<void>({
+  return request.post<Api.SecurityV2.Changed>({
     url: '/api/auth/forgot-password/reset',
+    headers: { 'X-Freesia-CSRF': '1' },
     data
   })
 }

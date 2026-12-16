@@ -62,6 +62,12 @@ public class EmailCodes {
     }
     /** Called within the short account-locked transaction; SMTP only starts in deliver after it commits. */
     Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose) {
+        return prepare(account, email, purpose, mailPurpose, generation(account));
+    }
+    Pending prepareRecovery(SecurityRecord account, String email, long policyVersion) {
+        return prepare(account, email, "PASSWORD_RESET", MailPurpose.PASSWORD_RESET_CODE, generation(account) + ":" + policyVersion);
+    }
+    private Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose, String version) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Code preparation requires a short account-locked transaction");
         String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
@@ -70,7 +76,7 @@ public class EmailCodes {
         String digest = salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
         String key = key(email, purpose);
         final Long reserved;
-        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, generation(account)); }
+        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version); }
         catch (RuntimeException uncertain) {
             releaseBeforeSmtp(key, digest);
             throw uncertain;
@@ -83,7 +89,7 @@ public class EmailCodes {
                 if (status != STATUS_COMMITTED) releaseBeforeSmtp(key, digest);
             }
         });
-        return new Pending(account.accountId(), email, purpose, generation(account), digest,
+        return new Pending(account.accountId(), email, purpose, version, digest,
                 code, account.language(), account.username(), mailPurpose);
     }
     MailResult deliver(Pending pending, MailSource source) {
@@ -116,6 +122,12 @@ public class EmailCodes {
         return result;
     }
     public void verify(SecurityRecord account, String email, String purpose, String code) {
+        verify(account, email, purpose, code, generation(account));
+    }
+    void verifyRecovery(SecurityRecord account, String email, String code, long policyVersion) {
+        verify(account, email, "PASSWORD_RESET", code, generation(account) + ":" + policyVersion);
+    }
+    private void verify(SecurityRecord account, String email, String purpose, String code, String version) {
         String key = key(email, purpose);
         Object saved = valkey.opsForHash().get(key, "digest");
         if (!(saved instanceof String stored) || !stored.contains(":")) throw new ApiException(SecurityError.CODE_EXHAUSTED);
@@ -125,7 +137,7 @@ public class EmailCodes {
                 ? salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
                 : "invalid-format";
         Long result = policies.withPolicy("email-code", snapshot -> valkey.execute(
-                VERIFY, List.of(key), candidate, generation(account), "" + snapshot.policy().maxAttempts()));
+                VERIFY, List.of(key), candidate, version, "" + snapshot.policy().maxAttempts()));
         if (Long.valueOf(2).equals(result)) return;
         if (Long.valueOf(0).equals(result) || Long.valueOf(3).equals(result)) throw new ApiException(SecurityError.CODE_EXHAUSTED);
         throw new ApiException(SecurityError.VERIFICATION_FAILED);

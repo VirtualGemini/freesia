@@ -26,7 +26,8 @@
     "actionUnknown": "We couldn’t confirm the result. Check the latest details first.",
     "codeUnknown": "We couldn’t confirm whether the code was sent. Check your inbox first.",
     "conflict": "This action could not be completed. Refresh the page and try again.",
-    "tooLarge": "The submitted content is too large. Reduce its size and try again."
+    "tooLarge": "The submitted content is too large. Reduce its size and try again.",
+    "recoveryUnknown": "Password reset could not be confirmed. Try signing in with your new password before requesting another code."
   },
   "topBar": {
     "search": {
@@ -214,17 +215,12 @@
     "rememberPwd": "Remember password",
     "forgetPwd": "Forgot password",
     "btnText": "Login",
-    "noAccount": "No account yet?",
-    "register": "Register",
     "otherLogin": "Sign in with another method",
     "passwordLogin": "Sign in with password",
     "channel": {
       "title": "Choose a sign-in method",
       "subTitle": "Receive a sign-in code at your verified security email",
-      "email": "Email code",
-      "github": "GitHub",
-      "linuxdo": "LinuxDO",
-      "comingSoon": "Coming soon"
+      "email": "Email code"
     },
     "code": {
       "emailTitle": "Sign in with email code",
@@ -251,8 +247,8 @@
   },
   "forgetPassword": {
     "title": "Forgot password?",
-    "subTitle": "Enter your email to reset your password",
-    "placeholder": "Please enter your email",
+    "subTitle": "Reset your password with your activated security email.",
+    "placeholder": "Enter your security email",
     "codePlaceholder": "Please enter the verification code",
     "newPasswordPlaceholder": "Please enter a new password",
     "confirmPasswordPlaceholder": "Please enter the new password again",
@@ -260,33 +256,11 @@
     "submitBtnText": "Submit",
     "backBtnText": "Back",
     "emailInvalid": "Invalid email format",
-    "codeSent": "Verification code sent, please check your email",
+    "codeSent": "If this security email is active, check your inbox for a reset code.",
     "passwordMismatch": "The two new passwords do not match",
     "resetSuccess": "Password reset successful",
-    "disabled": "Password recovery is disabled"
-  },
-  "register": {
-    "title": "Create account",
-    "subTitle": "Welcome to join us, please fill in the following information to complete the registration",
-    "placeholder": {
-      "username": "Please enter your account",
-      "password": "Please enter your password",
-      "confirmPassword": "Please enter your password again"
-    },
-    "rule": {
-      "confirmPasswordRequired": "Please enter your password again",
-      "passwordMismatch": "The two passwords are inconsistent!",
-      "usernameLength": "The length is 3 to 20 characters",
-      "passwordLength": "The password length cannot be less than 6 digits",
-      "agreementRequired": "Please agree to the privacy policy"
-    },
-    "agreeText": "I agree",
-    "privacyPolicy": "Privacy policy",
-    "submitBtnText": "Register",
-    "success": "Registration successful",
-    "hasAccount": "Already have an account?",
-    "toLogin": "To login",
-    "disabled": "Registration is disabled"
+    "disabled": "Password recovery is unavailable. Contact an administrator.",
+    "noticeUnconfirmed": "Your password was reset, but the security notice was not confirmed. Sign in with the new password."
   },
   "lockScreen": {
     "pwdError": "Password error",
@@ -315,9 +289,6 @@
   "menus": {
     "login": {
       "title": "Login"
-    },
-    "register": {
-      "title": "Register"
     },
     "forgetPassword": {
       "title": "Forget Password"
@@ -403,8 +374,7 @@
           "sections": {
             "profile": "Profile",
             "account": "Account Settings",
-            "security": "Account Security",
-            "thirdParty": "Third-Party Sign-In"
+            "security": "Account Security"
           },
           "profile": {
             "realName": "Full Name",
@@ -438,13 +408,6 @@
             "emailVerifiedAt": "Security Email Verified At",
             "lastPasswordChangeAt": "Last Password Change"
           },
-          "thirdParty": {
-            "provider": "Provider",
-            "providerKey": "Provider Key",
-            "status": "Status",
-            "bound": "Bound",
-            "unbound": "Unbound"
-          },
           "gender": {
             "male": "Male",
             "female": "Female",
@@ -475,7 +438,6 @@
             "profile": "Profile",
             "account": "Account",
             "security": "Security",
-            "thirdParty": "Third-party",
             "other": "Other"
           },
           "fields": {
@@ -515,13 +477,6 @@
               "disableConfirmTitle": "Disable TOTP MFA"
             }
           },
-          "thirdParty": {
-            "desc": "Manage this account's third-party login channels: enable or disable a channel. Disabled channels cannot be enabled or used by the user.",
-            "channelEnabled": "Enabled",
-            "unbind": "Unbind",
-            "unbindConfirm": "Unbind this third-party login channel?",
-            "unbindConfirmTitle": "Unbind Channel"
-          },
           "messages": {
             "success": "Saved",
             "passwordReset": "Password has been reset",
@@ -530,7 +485,6 @@
             "emailCleared": "Security email cleared",
             "mfaUpdated": "Email MFA updated",
             "totpDisabled": "TOTP MFA disabled",
-            "channelUpdated": "Channel status updated",
             "unbound": "Unbound",
             "passwordRequired": "Enter a new password",
             "passwordBlank": "Your password can’t consist only of spaces.",
@@ -853,8 +807,7 @@
         "tabs": {
           "profile": "Profile",
           "account": "Account Settings",
-          "security": "Account Security",
-          "thirdParty": "Third-Party Login"
+          "security": "Account Security"
         },
         "actions": {
           "edit": "Edit",
@@ -1174,18 +1127,6 @@
               "usernameMismatch": "The account name does not match"
             }
           }
-        },
-        "thirdParty": {
-          "title": "Third-Party Accounts",
-          "desc": "Bind a third-party account to sign in with it",
-          "providers": {
-            "github": "GitHub",
-            "linuxdo": "LinuxDo"
-          },
-          "actions": {
-            "bind": "Bind"
-          },
-          "comingSoon": "Coming soon"
         },
         "sex": {
           "unknown": "Unknown",
@@ -2041,40 +1982,17 @@
     "settings": {
       "accessControl": {
         "title": "Access Control",
-        "description": "Centrally manage global switches for pages accessible before login. Disabled features hide their entry on the corresponding page and are rejected by the backend.",
+        "description": "Manage password recovery on the sign-in page.",
         "saveSuccess": "Saved successfully",
         "loadFailed": "Failed to load access control config",
         "sections": {
-          "generalRegister": {
-            "title": "General Registration",
-            "description": "When disabled, the login page hides the registration entry and the register API is rejected."
-          },
           "forgotPassword": {
             "title": "Forgot Password",
-            "description": "When disabled, the login page hides the \"Forgot password\" entry and the recovery API is rejected."
-          },
-          "loginMethod": {
-            "title": "Login Methods",
-            "description": "Controls available login methods. Even if password is disabled, the login page still shows the full form, but submission is rejected by the backend.",
-            "atLeastOne": "Keep at least one login method"
-          },
-          "thirdPartyLogin": {
-            "title": "Third-party Login",
-            "description": "Controls available third-party login channels. Disabled channels hide their entry on the login page."
-          },
-          "thirdPartyRegister": {
-            "title": "Third-party Registration",
-            "description": "Controls available third-party registration channels. Third-party registration reuses the third-party login entry; disabling only affects registration."
+            "description": "When enabled and mail is available, users can reset their password with an activated security email. Turning this off invalidates outstanding reset codes."
           }
         },
-        "methods": {
-          "password": "Password",
-          "email_code": "Email Code"
-        },
-        "channels": {
-          "github": "GitHub",
-          "linuxdo": "LinuxDo"
-        }
+        "unsaved": "Save not confirmed. Try again.",
+        "retry": "Retry save"
       },
       "verificationSettings": {
         "title": "Verification Settings",

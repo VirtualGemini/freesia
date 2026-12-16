@@ -4,8 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-public record AccountDetailCard(Snapshot header, Profile profile, Snapshot account, Security security,
-                                List<String> thirdPartyProviders) {
+public record AccountDetailCard(Snapshot header, Profile profile, Snapshot account, Security security) {
     public record AssignedRole(UUID roleId, String roleCode, String roleName) {}
     public record Snapshot(UUID accountId, String username, String nickname, String realName, String remark, UUID organizationId,
                            String organizationName, String avatar, String status, String activeStatus,

@@ -9,7 +9,8 @@ public enum MailPurpose {
     EMAIL_LOGIN_ENABLE_CODE, SENSITIVE_OPERATION_CODE, EMAIL_CHANGED_NOTICE, PASSWORD_CHANGED_NOTICE,
     NOTIFICATION, ACCOUNT_TEST;
 
-    public boolean isTemplate() { return this != NOTIFICATION && this != ACCOUNT_TEST; }
+    // REGISTER_CODE remains readable only in historical mail records.
+    public boolean isTemplate() { return this != REGISTER_CODE && this != NOTIFICATION && this != ACCOUNT_TEST; }
     public boolean isCode() { return isTemplate() && this != EMAIL_CHANGED_NOTICE && this != PASSWORD_CHANGED_NOTICE; }
 
     public static MailPurpose require(String code) {

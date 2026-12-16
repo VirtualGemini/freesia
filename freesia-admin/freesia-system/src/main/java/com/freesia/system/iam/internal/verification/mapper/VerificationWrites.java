@@ -7,6 +7,14 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface VerificationWrites {
+    @Update("""
+            UPDATE freesia.sys_access_control
+            SET forgot_password_enabled=#{enabled},
+                recovery_generation=recovery_generation + CASE WHEN forgot_password_enabled AND NOT #{enabled} THEN 1 ELSE 0 END
+            WHERE scope_key='global'
+            """)
+    int setRecovery(@Param("enabled") boolean enabled);
+
     @Update("UPDATE freesia.sys_login_ip_policy SET max_requests=#{input.maxRequests},window_seconds=#{input.windowSeconds},version=version+1 WHERE scope_key='global'")
     int updateIp(@Param("input") com.freesia.system.iam.internal.verification.dto.IpPolicyChange input);
 

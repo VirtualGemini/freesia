@@ -35,12 +35,6 @@
       hover:border-[var(--main-color)] hover:shadow-[0_4px_18px_-8px_var(--main-color)];
   }
 
-  /* 占位卡片：不可点击，无 hover 效果 */
-  .channel-card--disabled {
-    @apply cursor-not-allowed opacity-60
-      hover:border-g-200 hover:shadow-none;
-  }
-
   .channel-icon {
     @apply flex shrink-0 items-center justify-center size-9 rounded-lg
       bg-[color-mix(in_oklab,var(--main-color)_12%,transparent)]
@@ -52,14 +46,6 @@
       text-[var(--main-color)];
   }
 
-  .channel-card--disabled .channel-icon {
-    @apply bg-g-100 text-g-500;
-  }
-
-  .channel-card--disabled .channel-icon--bare {
-    @apply bg-transparent;
-  }
-
   .channel-text {
     @apply flex-1 min-w-0;
   }
@@ -68,19 +54,11 @@
     @apply text-[15px] font-medium text-g-900;
   }
 
-  .channel-desc {
-    @apply mt-1 text-xs text-g-600;
-  }
-
-  .channel-tag {
-    @apply text-[13px] text-g-500;
-  }
-
   .channel-arrow {
     @apply shrink-0 text-g-500 text-lg transition-transform duration-200;
   }
 
-  .channel-card:not(.channel-card--disabled):hover .channel-arrow {
+  .channel-card:hover .channel-arrow {
     @apply translate-x-1 text-[var(--main-color)];
   }
 

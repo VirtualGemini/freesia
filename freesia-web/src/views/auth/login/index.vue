@@ -84,22 +84,10 @@
                 </ElButton>
               </div>
 
-              <div
-                v-if="generalRegisterEnabled || otherLoginEnabled"
-                class="mt-5 flex-cb text-sm text-gray-600"
-              >
-                <div v-if="generalRegisterEnabled">
-                  <span>{{ $t('login.noAccount') }}</span>
-                  <RouterLink class="text-theme" :to="{ name: 'Register' }">{{
-                    $t('login.register')
-                  }}</RouterLink>
-                </div>
-                <RouterLink
-                  v-if="otherLoginEnabled"
-                  class="text-theme"
-                  :to="{ name: 'CodeLogin' }"
-                  >{{ $t('login.otherLogin') }}</RouterLink
-                >
+              <div v-if="otherLoginEnabled" class="mt-5 flex-cb text-sm text-gray-600">
+                <RouterLink class="text-theme" :to="{ name: 'CodeLogin' }">{{
+                  $t('login.otherLogin')
+                }}</RouterLink>
               </div>
               <div class="mt-5 text-sm">
                 <ElButton link type="primary" @click="lostVisible = true">{{
@@ -136,19 +124,14 @@
   const formKey = ref(0)
 
   // 访问控制：决定登录页展示哪些入口（密码表单始终显示）
-  const generalRegisterEnabled = ref(false)
   const forgotPasswordEnabled = ref(false)
   const otherLoginEnabled = ref(false)
 
   const loadAccessConfig = async () => {
     try {
       const config = await fetchGetAccessConfig()
-      generalRegisterEnabled.value = config.generalRegisterEnabled
       forgotPasswordEnabled.value = config.forgotPasswordEnabled
-      // “使用其它方式登录”入口：邮箱验证码或任一第三方登录渠道开启时显示
-      otherLoginEnabled.value =
-        (config.loginMethods?.includes('email_code') ?? false) ||
-        (config.thirdPartyLoginChannels?.length ?? 0) > 0
+      otherLoginEnabled.value = config.loginMethods.includes('email_code')
     } catch {
       // 拉取失败时保持入口隐藏（最小暴露），不阻塞密码登录
     }

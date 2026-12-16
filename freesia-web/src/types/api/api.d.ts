@@ -125,13 +125,6 @@ declare namespace Api {
       code: string
     }
 
-    /** 注册参数 */
-    interface RegisterParams {
-      username: string
-      password: string
-      confirmPassword: string
-    }
-
     interface ForgotPasswordCodeParams {
       email: string
     }
@@ -145,11 +138,8 @@ declare namespace Api {
 
     /** 登录页访问控制配置（匿名读取） */
     interface AccessConfig {
-      generalRegisterEnabled: boolean
       forgotPasswordEnabled: boolean
       loginMethods: string[]
-      thirdPartyLoginChannels: string[]
-      thirdPartyRegisterChannels: string[]
     }
 
     /** 用户基础信息（仅保留支撑系统运行所需字段） */
@@ -310,12 +300,6 @@ declare namespace Api {
         emailVerifiedAt: string | null
         lastPasswordChangeAt?: string
       }
-      thirdPartyProviders: Array<{
-        key: string
-        name: string
-        bound: boolean
-        disabled: boolean
-      }>
     }
 
     /** 账号搜索参数 */
@@ -366,11 +350,6 @@ declare namespace Api {
     /** 管理员开启/关闭邮箱二次验证命令 */
     interface AdminMfaEmailCommand {
       enabled: boolean
-    }
-
-    /** 管理员开启/禁用第三方渠道命令 */
-    interface AdminOauthChannelCommand {
-      disabled: boolean
     }
 
     /** 角色列表 */

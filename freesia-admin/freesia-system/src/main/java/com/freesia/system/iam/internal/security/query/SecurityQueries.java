@@ -55,6 +55,14 @@ public class SecurityQueries {
                         rs.getBoolean(3), rs.getLong(4), rs.getString(5))).single();
     }
 
+    public Optional<UUID> recoveryAccount(String normalized) {
+        return jdbc.sql("""
+                SELECT s.account_id FROM freesia.sys_account_security s
+                JOIN freesia.sys_account a ON a.id=s.account_id
+                WHERE s.security_email=:email AND s.email_verified_at IS NOT NULL AND a.enabled AND NOT a.deleted
+                """).param("email", normalized).query(UUID.class).optional();
+    }
+
     public Optional<UUID> emailLoginAccount(String normalized) {
         return jdbc.sql("""
                 SELECT s.account_id FROM freesia.sys_account_security s

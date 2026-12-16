@@ -26,7 +26,8 @@
     "actionUnknown": "暂时无法确认操作是否成功，请先查看最新结果。",
     "codeUnknown": "暂时无法确认验证码是否已发出，请先查看邮箱。",
     "conflict": "当前无法完成操作，请刷新页面后重试。",
-    "tooLarge": "提交的内容太大，请减小后再试。"
+    "tooLarge": "提交的内容太大，请减小后再试。",
+    "recoveryUnknown": "无法确认密码是否已重置。请先尝试使用新密码登录，必要时重新获取验证码。"
   },
   "topBar": {
     "search": {
@@ -214,17 +215,12 @@
     "rememberPwd": "记住密码",
     "forgetPwd": "忘记密码",
     "btnText": "登录",
-    "noAccount": "还没有账号？",
-    "register": "注册",
     "otherLogin": "使用其它方式登录",
     "passwordLogin": "使用密码登录",
     "channel": {
       "title": "选择登录方式",
       "subTitle": "使用已完成验证的安全邮箱接收登录验证码",
-      "email": "邮箱验证码",
-      "github": "GitHub",
-      "linuxdo": "LinuxDO",
-      "comingSoon": "敬请期待"
+      "email": "邮箱验证码"
     },
     "code": {
       "emailTitle": "邮箱验证码登录",
@@ -251,8 +247,8 @@
   },
   "forgetPassword": {
     "title": "忘记密码？",
-    "subTitle": "输入您的电子邮件来重置您的密码",
-    "placeholder": "请输入您的电子邮件",
+    "subTitle": "使用已激活的安全邮箱重置密码",
+    "placeholder": "请输入安全邮箱",
     "codePlaceholder": "请输入验证码",
     "newPasswordPlaceholder": "请输入新密码",
     "confirmPasswordPlaceholder": "请再次输入新密码",
@@ -260,33 +256,11 @@
     "submitBtnText": "提交",
     "backBtnText": "返回",
     "emailInvalid": "邮箱格式不正确",
-    "codeSent": "验证码已发送，请查收邮件",
+    "codeSent": "若该安全邮箱已激活，请查收找回验证码。",
     "passwordMismatch": "两次输入的新密码不一致",
     "resetSuccess": "密码重置成功",
-    "disabled": "忘记密码功能已关闭"
-  },
-  "register": {
-    "title": "创建账号",
-    "subTitle": "欢迎加入我们，请填写以下信息完成注册",
-    "placeholder": {
-      "username": "请输入账号",
-      "password": "请输入密码",
-      "confirmPassword": "请再次输入密码"
-    },
-    "rule": {
-      "confirmPasswordRequired": "请再次输入密码",
-      "passwordMismatch": "两次输入密码不一致!",
-      "usernameLength": "长度在 3 到 20 个字符",
-      "passwordLength": "密码长度不能小于6位",
-      "agreementRequired": "请同意隐私协议"
-    },
-    "agreeText": "我同意",
-    "privacyPolicy": "《隐私政策》",
-    "submitBtnText": "注册",
-    "success": "注册成功",
-    "hasAccount": "已有账号？",
-    "toLogin": "去登录",
-    "disabled": "注册功能已关闭"
+    "disabled": "密码找回暂不可用，请联系管理员。",
+    "noticeUnconfirmed": "密码已重置，但无法确认安全通知是否发出。请使用新密码登录。"
   },
   "lockScreen": {
     "pwdError": "密码错误",
@@ -315,9 +289,6 @@
   "menus": {
     "login": {
       "title": "登录"
-    },
-    "register": {
-      "title": "注册"
     },
     "forgetPassword": {
       "title": "忘记密码"
@@ -403,8 +374,7 @@
           "sections": {
             "profile": "个人资料",
             "account": "账号设置",
-            "security": "账号安全",
-            "thirdParty": "第三方登录"
+            "security": "账号安全"
           },
           "profile": {
             "realName": "姓名",
@@ -438,13 +408,6 @@
             "emailVerifiedAt": "安全邮箱验证时间",
             "lastPasswordChangeAt": "最近改密时间"
           },
-          "thirdParty": {
-            "provider": "登录方式",
-            "providerKey": "登录标识",
-            "status": "状态",
-            "bound": "已绑定",
-            "unbound": "未绑定"
-          },
           "gender": {
             "male": "男",
             "female": "女",
@@ -475,7 +438,6 @@
             "profile": "个人资料",
             "account": "账号设置",
             "security": "账号安全",
-            "thirdParty": "第三方登录",
             "other": "其它"
           },
           "fields": {
@@ -515,13 +477,6 @@
               "disableConfirmTitle": "关闭 TOTP 二次验证"
             }
           },
-          "thirdParty": {
-            "desc": "管理该账号的第三方登录渠道：可启用或禁用渠道，被禁用的渠道该用户不可开启或使用。",
-            "channelEnabled": "启用渠道",
-            "unbind": "解绑",
-            "unbindConfirm": "确定解绑该第三方登录渠道吗？",
-            "unbindConfirmTitle": "解绑第三方渠道"
-          },
           "messages": {
             "success": "保存成功",
             "passwordReset": "密码已重置",
@@ -530,7 +485,6 @@
             "emailCleared": "安全邮箱已清除",
             "mfaUpdated": "邮箱二次验证已更新",
             "totpDisabled": "TOTP 二次验证已关闭",
-            "channelUpdated": "渠道状态已更新",
             "unbound": "已解绑",
             "passwordRequired": "请输入新密码",
             "passwordBlank": "密码不能全是空格。",
@@ -853,8 +807,7 @@
         "tabs": {
           "profile": "个人资料",
           "account": "账号设置",
-          "security": "账号安全",
-          "thirdParty": "第三方登录"
+          "security": "账号安全"
         },
         "actions": {
           "edit": "编辑",
@@ -1174,18 +1127,6 @@
               "usernameMismatch": "输入的账号名不正确"
             }
           }
-        },
-        "thirdParty": {
-          "title": "第三方账号绑定",
-          "desc": "绑定第三方账号后可使用其登录",
-          "providers": {
-            "github": "GitHub",
-            "linuxdo": "LinuxDo"
-          },
-          "actions": {
-            "bind": "绑定"
-          },
-          "comingSoon": "敬请期待"
         },
         "sex": {
           "unknown": "未知",
@@ -2041,40 +1982,17 @@
     "settings": {
       "accessControl": {
         "title": "访问控制",
-        "description": "统一管理系统未登录可访问页面的全局开关。被关闭的功能将在对应页面隐藏入口，并由后端拒绝相关请求。",
+        "description": "管理登录页的密码找回入口。",
         "saveSuccess": "保存成功",
         "loadFailed": "加载访问控制配置失败",
         "sections": {
-          "generalRegister": {
-            "title": "通用注册",
-            "description": "关闭后，登录页将不再显示注册入口，且注册接口被拒绝。"
-          },
           "forgotPassword": {
             "title": "忘记密码",
-            "description": "关闭后，登录页将不再显示'忘记密码'入口，且找回密码接口被拒绝。"
-          },
-          "loginMethod": {
-            "title": "普通登录方式",
-            "description": "控制可用的普通登录方式。密码方式即使关闭，登录页仍显示完整表单，但提交会被后端拒绝。",
-            "atLeastOne": "请至少保留一种登录方式"
-          },
-          "thirdPartyLogin": {
-            "title": "第三方登录方式",
-            "description": "控制可用的第三方登录渠道。关闭的渠道将在登录页隐藏对应入口。"
-          },
-          "thirdPartyRegister": {
-            "title": "第三方注册方式",
-            "description": "控制可用的第三方注册渠道。第三方注册沿用第三方登录入口，关闭仅影响注册行为。"
+            "description": "开启且邮件服务可用时，用户可以通过已激活的安全邮箱重置密码。关闭后，已发送的找回验证码立即失效。"
           }
         },
-        "methods": {
-          "password": "账号密码",
-          "email_code": "邮箱验证码"
-        },
-        "channels": {
-          "github": "GitHub",
-          "linuxdo": "LinuxDo"
-        }
+        "unsaved": "尚未确认保存，请重试。",
+        "retry": "重新保存"
       },
       "verificationSettings": {
         "title": "验证设置",

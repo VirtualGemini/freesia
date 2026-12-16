@@ -15,7 +15,7 @@ import java.util.*;
 import java.util.function.Consumer;
 
 @Component
-final class AttemptSelection {
+final class AttemptSelection implements com.freesia.system.notification.api.MailAvailability {
     private final MailManagement management;
     private final GlobalResourceAccess access;
     private final MailAccounts accounts;
@@ -29,6 +29,18 @@ final class AttemptSelection {
                      DeliveryQueries queries, MailHealthWrites health, DeliveryLedger ledger, MailExecutionOwner owner) {
         this.management = management; this.access = access; this.accounts = accounts; this.credentials = credentials;
         this.queries = queries; this.health = health; this.ledger = ledger; this.owner = owner.id();
+    }
+
+    @Override public boolean available() {
+        for (var candidate : accounts.availableCandidates()) {
+            try {
+                credentials.decrypt(candidate);
+                return true;
+            } catch (ApiException failure) {
+                if (failure.errorCode() != MailErrorCode.SECRET_UNAVAILABLE) throw failure;
+            }
+        }
+        return false;
     }
 
     record Prepared(DeliveryLedger.Attempt ticket, SenderAccount account, String password) {

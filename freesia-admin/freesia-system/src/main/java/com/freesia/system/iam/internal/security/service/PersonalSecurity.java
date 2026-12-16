@@ -228,14 +228,20 @@ public class PersonalSecurity {
                 password(current, input.currentPassword());
                 if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "PASSWORD_CHANGE");
             }
-            String hash = passwords.hash(input.newPassword());
-            sessions.revokeAll(owner);
-            accounts.resetPassword(owner, hash);
-            writes.ensure(owner); writes.advance(owner);
+            replacePassword(owner, input.newPassword());
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), true);
         });
         return new Changed(true, true, codes.notify(notice.account(), notice.email(), MailPurpose.PASSWORD_CHANGED_NOTICE, source));
     }
+    /** Caller has verified identity under the account lock. Never restore revoked sessions on rollback. */
+    void replacePassword(UUID owner, String password) {
+        String hash = passwords.hash(password);
+        sessions.revokeAll(owner);
+        writes.ensure(owner);
+        if (accounts.resetPassword(owner, hash) != 1 || writes.advance(owner) != 1)
+            throw new ApiException(SecurityError.STATE_CHANGED);
+    }
+
     /** Called by auth after its neutral eligibility check. Does not establish a session. */
     public MailResult sendDirectLogin(UUID owner, MailSource source) {
         var pending = actions.run(owner, null, "iam:security:email-login-send", source.traceId(), current -> {

@@ -32,6 +32,7 @@ final class MailInputs {
     MailTransport.Envelope prepare(MailRequest request, boolean test, boolean async) {
         if (request == null || request.source() == null || request.purpose() == null
                 || !("zh".equals(request.language()) || "en".equals(request.language()))
+                || request.purpose() == MailPurpose.REGISTER_CODE
                 || (request.purpose() == MailPurpose.ACCOUNT_TEST) != test
                 || (test && request.source().actorId() == null)
                 || (async && request.purpose().isCode())) throw invalid();

@@ -109,6 +109,246 @@ class PersonalSecurityMailHttpTest {
                 Map.of("userName", "security-mail-owner", "password", "security-mail-owner-password"))).path("token").asString();
     }
 
+    private static final String CONTROL = "/api/settings/access-control";
+    private static final String SEND = "/api/auth/forgot-password/code";
+    private static final String RESET = "/api/auth/forgot-password/reset";
+
+    private boolean recoveryAvailable() throws Exception {
+        var config = data(call("GET", "/api/auth/access-config", null, null));
+        assertThat(config.propertyNames()).containsExactlyInAnyOrder("loginMethods", "forgotPasswordEnabled");
+        return config.path("forgotPasswordEnabled").asBoolean();
+    }
+
+    @Test void recoveryPolicyIsIndependentOfMailAvailabilityAndRegistrationIsAbsent() throws Exception {
+        assertThat(data(call("GET", CONTROL, owner, null)).path("forgotPasswordEnabled").asBoolean()).isTrue();
+        assertThat(recoveryAvailable()).isFalse();
+        var request = Map.of("email", "unknown@example.test");
+        assertThat(call("POST", SEND, null, request).statusCode()).isEqualTo(403);
+        for (String path : List.of("/api/auth/register/code", "/api/auth/register", "/api/auth/register/send-code"))
+            assertThat(call("POST", path, null, request).statusCode()).isIn(404, 405);
+        var before = data(call("GET", "/api/settings/verification-settings", owner, null));
+        withMailSender(1, peer -> {
+            assertThat(recoveryAvailable()).isTrue();
+            try {
+                data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", false)));
+                assertThat(recoveryAvailable()).isFalse();
+                assertThat(call("POST", SEND, null, request).statusCode()).isEqualTo(403);
+                assertThat(call("POST", RESET, null, request).statusCode()).isEqualTo(403);
+                assertThat(data(call("GET", "/api/settings/verification-settings", owner, null))).isEqualTo(before);
+            } finally { data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", true))); }
+            assertThat(peer.connections.get()).isZero();
+        });
+    }
+
+    private static Map<String, String> reset(String email, String code) {
+        return Map.of("email", email, "code", code, "newPassword", " replacement ", "confirmPassword", " replacement ");
+    }
+
+    @Test void recoveryAcceptsOnlyActivatedEmailConsumesOnceAndEndsAllSessions() throws Exception {
+        String address = "recover@example.test";
+        createWithPendingEmail("recover", address);
+        var login = Map.of("userName", "recover", "password", "password");
+        var first = call("POST", "/api/auth/login", null, login);
+        var second = call("POST", "/api/auth/login", null, login);
+        String actor = data(first).path("token").asString();
+        var email = Map.of("email", " RECOVER@example.test ");
+        withMailSender(3, peer -> {
+            data(call("PUT", "/api/account/profile", actor, Map.of("email", "recover-profile@example.test")));
+            var unknown = data(call("POST", SEND, null, Map.of("email", "unknown@example.test")));
+            assertThat(data(call("POST", SEND, null, Map.of("email", "recover-profile@example.test")))).isEqualTo(unknown);
+            assertThat(data(call("POST", SEND, null, email))).isEqualTo(unknown);
+            assertThat(peer.connections.get()).isZero();
+            var version = securityVersion(actor);
+            data(call("POST", "/api/account/security/email/qualification/send-code", actor, Map.of("securityVersion", version)));
+            String activation = code(peer.message());
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, reset(address, activation)), 10102);
+            data(call("PUT", "/api/account/security/email/qualification", actor, Map.of("code", activation, "securityVersion", version)));
+            assertThat(data(call("POST", SEND, null, email))).isEqualTo(unknown);
+            String correct = code(peer.message());
+            assertThat(data(call("POST", SEND, null, email))).isEqualTo(unknown);
+            assertThat(peer.submissions).isEqualTo(2);
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, reset(address, "bad")), 10102);
+            var request = reset(address, correct);
+            try (var pool = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+                var a = pool.submit(() -> call("POST", RESET, null, request));
+                var b = pool.submit(() -> call("POST", RESET, null, request));
+                assertThat(List.of(a.get().statusCode(), b.get().statusCode())).containsExactlyInAnyOrder(200, 400);
+            }
+            assertThat(text(peer.message(), "text/plain")).doesNotContain(correct, " replacement ");
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, request), 10102);
+            assertSessionRevoked(first);
+            assertSessionRevoked(second);
+            assertThat(call("POST", "/api/auth/login", null, login).statusCode()).isNotEqualTo(200);
+            login(address, " replacement ");
+            data(call("GET", "/api/account/info", owner, null));
+        });
+    }
+
+    private String activateForRecovery(String username, LoopbackSmtp peer) throws Exception {
+        String address = username + "@example.test";
+        createWithPendingEmail(username, address);
+        String actor = login(username, "password");
+        long version = securityVersion(actor);
+        data(call("POST", "/api/account/security/email/qualification/send-code", actor, Map.of("securityVersion", version)));
+        data(call("PUT", "/api/account/security/email/qualification", actor,
+                Map.of("code", code(peer.message()), "securityVersion", version)));
+        return actor;
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"email", "totp", "both"})
+    void recoveryPreservesFactorsAndInvalidatesChallenges(String mode) throws Exception {
+        String username = "recover-" + mode;
+        String address = username + "@example.test";
+        withMailSender(3, peer -> {
+            String actor = activateForRecovery(username, peer);
+            if (!mode.equals("email")) {
+                var provision = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
+                        Map.of("currentPassword", "password", "mode", "enable")));
+                var recovery = data(call("PUT", "/api/account/security/mfa/totp/enable", actor,
+                        Map.of("proofTicket", provision.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes");
+                var initial = data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", "password")));
+                actor = data(call("POST", "/api/auth/mfa/challenge/verify", null, Map.of("factor", "recovery",
+                        "challenge", initial.path("mfaChallenge").asString(), "code", recovery.get(0).asString()))).path("token").asString();
+            }
+            if (!mode.equals("totp")) {
+                data(call("PUT", "/api/account/security/mfa/email", actor, Map.of(
+                        "enabled", true, "currentPassword", "password", "factor", "totp", "code", "755224")));
+            }
+            var previous = data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", "password")));
+            data(call("POST", SEND, null, Map.of("email", address)));
+            var request = reset(address, code(peer.message()));
+            assertThat(data(call("POST", RESET, null, request)).path("notification").asString()).isEqualTo("SMTP_ACCEPTED");
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/mfa/challenge/verify", null,
+                    Map.of("challenge", previous.path("mfaChallenge").asString(), "factor", "totp", "code", "755224")), 10101);
+            var next = data(call("POST", "/api/auth/login", null, Map.of("userName", address, "password", " replacement ")));
+            assertThat(next.has("token")).isFalse();
+            assertThat(next.path("mfaMethods")).isEqualTo(previous.path("mfaMethods"));
+            assertThat(next.path("mfaChallenge").asString()).isNotEqualTo(previous.path("mfaChallenge").asString());
+        });
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"toggle", "expiry", "attempts", "audit", "email"})
+    void recoveryNeverRevivesAnInvalidatedCode(String reason) throws Exception {
+        String username = "recover-invalid-" + reason;
+        String address = username + "@example.test";
+        withMailSender(3, peer -> {
+            String actor = activateForRecovery(username, peer);
+            String id = data(call("GET", "/api/account/info", actor, null)).path("accountId").asString();
+            data(call("POST", SEND, null, Map.of("email", address)));
+            String correct = code(peer.message());
+            var request = reset(address, correct);
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null,
+                    Map.of("email", address, "code", correct)), 10109);
+            switch (reason) {
+                case "toggle" -> {
+                    try {
+                        data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", false)));
+                        assertThat(call("POST", RESET, null, request).statusCode()).isEqualTo(403);
+                    } finally { data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", true))); }
+                }
+                case "expiry" -> {
+                    String key = "freesia:iam:security-email:" + java.util.HexFormat.of().formatHex(
+                            java.security.MessageDigest.getInstance("SHA-256")
+                                    .digest(("PASSWORD_RESET\0" + address).getBytes(StandardCharsets.UTF_8)));
+                    assertThat(valkey.getExpire(key)).isBetween(290L, 300L);
+                    assertThat(valkey.getExpire(key + ":sent")).isBetween(50L, 60L);
+                    valkey.expire(key, Duration.ofMillis(5));
+                    await().until(() -> !valkey.hasKey(key));
+                }
+                case "attempts" -> {
+                    for (int n = 0; n < 5; n++)
+                        assertCodeRejectedWithoutCredentials(call("POST", RESET, null, reset(address, "invalid")), 10102);
+                }
+                case "audit" -> {
+                    Faults.target = id;
+                    Faults.action = "iam:security:password-recovery";
+                    try {
+                        var failure = call("POST", RESET, null, request);
+                        assertThat(failure.statusCode()).isEqualTo(503);
+                        assertThat(json.readTree(failure.body()).path("code").asInt()).isEqualTo(10113);
+                    } finally { Faults.target = null; Faults.action = "iam:security:email-send"; }
+                    assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(401);
+                }
+                case "email" -> data(call("PUT", "/api/account/" + id + "/security/email", owner,
+                        Map.of("email", "new-" + address, "securityVersion", securityVersion(actor))));
+            }
+            assertCodeRejectedWithoutCredentials(call("POST", RESET, null, request), 10102);
+            login(username, "password");
+        });
+    }
+
+    @Test void recoveryNoticeFailureDoesNotRollBackOrReplay() throws Exception {
+        var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
+        SSLContext old = trust(identity);
+        try (var peer = new LoopbackSmtp(identity, true, 3, (attempt, script) -> {
+            if (attempt == 3) script.mailReply = 550;
+        })) {
+            String sender = sender(peer);
+            try {
+                activateForRecovery("recover-notice", peer);
+                String address = "recover-notice@example.test";
+                data(call("POST", SEND, null, Map.of("email", address)));
+                var request = reset(address, code(peer.message()));
+                var changed = data(call("POST", RESET, null, request));
+                assertThat(changed.path("notification").asString()).isEqualTo("NOT_ACCEPTED_PERMANENT");
+                assertCodeRejectedWithoutCredentials(call("POST", RESET, null, request), 10102);
+                login(address, " replacement ");
+            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+        } finally { SSLContext.setDefault(old); }
+    }
+
+    @Test void concurrentRefreshAndLoginCannotRestoreSessionsAcrossRecovery() throws Exception {
+        withMailSender(3, peer -> {
+            String actor = activateForRecovery("recover-race", peer);
+            String id = data(call("GET", "/api/account/info", actor, null)).path("accountId").asString();
+            var login = Map.of("userName", "recover-race", "password", "password");
+            var device = call("POST", "/api/auth/login", null, login);
+            String cookie = device.headers().firstValue("Set-Cookie").orElseThrow().split(";", 2)[0];
+            String email = "recover-race@example.test";
+            data(call("POST", SEND, null, Map.of("email", email)));
+            var request = reset(email, code(peer.message()));
+            try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+                 var connection = POSTGRES.createConnection("")) {
+                connection.setAutoCommit(false);
+                try (var lock = connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                    lock.setString(1, id);
+                    lock.executeQuery().close();
+                }
+                var rotating = executor.submit(() -> refresh(cookie));
+                awaitAccountWaiters(1);
+                var recovering = executor.submit(() -> call("POST", RESET, null, request));
+                awaitAccountWaiters(2);
+                var signingIn = executor.submit(() -> call("POST", "/api/auth/login", null, login));
+                awaitAccountWaiters(3);
+                connection.commit();
+                var rotated = rotating.get();
+                data(rotated);
+                data(recovering.get());
+                assertCodeRejectedWithoutCredentials(signingIn.get(), 10001);
+                assertSessionRevoked(device);
+                assertSessionRevoked(rotated);
+                login(email, " replacement ");
+            }
+        });
+    }
+
+    private void awaitAccountWaiters(int expected) {
+        await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.sql("""
+                SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock'
+                  AND query LIKE '%FROM freesia.sys_account WHERE id=%FOR UPDATE%'
+                """).query(Integer.class).single() >= expected);
+    }
+
+    @Test void recoverySwitchAuditFailureRollsBackAndRejectsObsoleteFields() throws Exception {
+        String path = CONTROL + "/forgot-password";
+        assertThat(call("PUT", path, owner, Map.of("enabled", false, "generalRegisterEnabled", true)).statusCode()).isEqualTo(400);
+        Faults.target = "forgot-password";
+        Faults.action = "settings:access-control:forgot-password";
+        try { assertThat(call("PUT", path, owner, Map.of("enabled", false)).statusCode()).isEqualTo(503); }
+        finally { Faults.target = null; Faults.action = "iam:security:email-send"; }
+        assertThat(data(call("GET", CONTROL, owner, null)).path("forgotPasswordEnabled").asBoolean()).isTrue();
+    }
+
     @Test void uncommittedPreparationDoesNotSendOrConsumeTheRetryIntervalAndSuccessfulBindingGrantsQualification() throws Exception {
         String id = data(call("POST", "/api/account", owner,
                 Map.of("username", "mail-bind", "password", "original password ", "roleIds", List.of()))).asString();
@@ -1159,9 +1399,13 @@ class PersonalSecurityMailHttpTest {
     void assertSessionRevoked(HttpResponse<String> device) throws Exception {
         assertThat(call("GET","/api/account/info",data(device).path("token").asString(),null).statusCode()).isEqualTo(401);
         String refresh=device.headers().firstValue("Set-Cookie").orElseThrow().split(";",2)[0];
-        assertThat(client.send(HttpRequest.newBuilder(URI.create("http://localhost:"+port+"/api/auth/refresh"))
-                .timeout(Duration.ofSeconds(30)).header("Cookie",refresh).header("X-Freesia-CSRF","1")
-                .POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(401);
+        assertThat(refresh(refresh).statusCode()).isEqualTo(401);
+    }
+
+    private HttpResponse<String> refresh(String cookie) throws Exception {
+        return client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/auth/refresh"))
+                .timeout(Duration.ofSeconds(30)).header("Cookie", cookie).header("X-Freesia-CSRF", "1")
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     void assertCodeRejectedWithoutCredentials(HttpResponse<String> response, int expectedCode) {
