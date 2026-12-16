@@ -26,9 +26,16 @@ public class AccountQueries {
         this.permissions = permissions;
     }
 
-    public Optional<AccountCredential> credential(String username) {
-        return jdbc.sql("SELECT id, username, password_hash, enabled, deleted FROM freesia.sys_account WHERE username=:username AND NOT deleted")
-                .param("username", username).query((rs, row) -> new AccountCredential(rs.getObject("id", UUID.class),
+    /** A username can itself look like an email. Resolve exactly one account before checking its password. */
+    public Optional<AccountCredential> credential(String identifier, String normalizedEmail) {
+        return jdbc.sql("""
+                SELECT id, username, password_hash, enabled, deleted FROM freesia.sys_account
+                WHERE NOT deleted AND id = COALESCE(
+                    (SELECT id FROM freesia.sys_account WHERE username=:identifier AND NOT deleted),
+                    (SELECT account_id FROM freesia.sys_account_security
+                     WHERE security_email=:email AND email_verified_at IS NOT NULL))
+                """).param("identifier", identifier).param("email", normalizedEmail)
+                .query((rs, row) -> new AccountCredential(rs.getObject("id", UUID.class),
                         rs.getString("username"), rs.getString("password_hash"), rs.getBoolean("enabled"), rs.getBoolean("deleted"))).optional();
     }
 

@@ -17,7 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -37,18 +36,15 @@ class PersonalSecurityController {
     @ModelAttribute void protectResponse(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
     record Mfa(boolean email, boolean totp) {}
     record Status(String email, String emailMasked, Instant emailVerifiedAt, Instant lastPasswordChangeAt,
-                  Mfa mfa, boolean emailLoginEligible, int recoveryRemaining, long securityVersion,
-                  List<String> loginMethods, List<String> effectiveLoginMethods, List<String> allowedLoginMethods,
-                  List<String> adminDisabledLoginMethods, boolean passwordRequired) {}
+                  Mfa mfa, boolean emailLoginEligible, int recoveryRemaining, long securityVersion) {}
 
     @RequireAuthenticated
     @GetMapping("/status")
     R<Status> status(@RequestHeader("Authorization") String token) {
         var state = queries.state(sessions.authenticate(token));
-        List<String> methods = state.emailLoginEligible() ? List.of("password", "email_code") : List.of("password");
         return R.ok(new Status(state.securityEmail(), mask(state.securityEmail()), state.emailVerifiedAt(), state.lastPasswordChangeAt(),
                 new Mfa(state.emailMfa(), state.totpEnabled()), state.emailLoginEligible(), state.recoveryRemaining(),
-                state.securityVersion(), methods, methods, List.of("password", "email_code"), List.of(), true));
+                state.securityVersion()));
     }
 
     @RequireAuthenticated

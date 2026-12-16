@@ -168,18 +168,9 @@
               name="security"
             >
               <div class="detail-list">
-                <div
-                  v-for="row in securityRows"
-                  :key="row.label"
-                  class="detail-field"
-                  :class="{ 'detail-field--full': row.full }"
-                >
+                <div v-for="row in securityRows" :key="row.label" class="detail-field">
                   <span class="detail-label">{{ row.label }}</span>
-                  <div v-if="row.kind === 'tags'" class="detail-value tag-list">
-                    <ElTag v-for="tag in row.tags" :key="tag" effect="plain">{{ tag }}</ElTag>
-                    <span v-if="!row.tags?.length">-</span>
-                  </div>
-                  <span v-else class="detail-value">{{ row.value || '-' }}</span>
+                  <span class="detail-value">{{ row.value || '-' }}</span>
                 </div>
               </div>
             </ElTabPane>
@@ -377,14 +368,6 @@
     return t('pages.system.account.detailCard.gender.unknown')
   }
 
-  const resolveLoginMethod = (method: string) => {
-    const mapping: Record<string, string> = {
-      password: 'pages.system.account.detailCard.loginMethods.password',
-      email_code: 'pages.system.account.detailCard.loginMethods.emailCode'
-    }
-    return t(mapping[method] || 'common.status.unknown')
-  }
-
   const profileRows = computed<DetailRow[]>(() => {
     const profile = props.detail?.profile
     if (!profile) return []
@@ -499,12 +482,6 @@
       {
         label: t('pages.system.account.detailCard.security.totpMfaEnabled'),
         value: security.totpMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
-      },
-      {
-        label: t('pages.system.account.detailCard.security.loginMethods'),
-        kind: 'tags',
-        tags: (security.loginMethods || []).map(resolveLoginMethod),
-        full: true
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),

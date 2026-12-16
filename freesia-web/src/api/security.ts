@@ -1,11 +1,5 @@
 import request from '@/utils/http'
 
-export function fetchSecurityStatus() {
-  return request.get<Api.User.Security.SecurityStatus>({
-    url: '/api/account/security/status'
-  })
-}
-
 export function fetchPersonalSecurityStatus() {
   return request.get<Api.SecurityV2.Status>({ url: '/api/account/security/status' })
 }

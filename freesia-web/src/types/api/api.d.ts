@@ -306,9 +306,6 @@ declare namespace Api {
         securityEmail: string | null
         emailMfaEnabled: boolean
         totpMfaEnabled: boolean
-        loginMethods: string[]
-        disabledLoginMethods: string[]
-        allowedLoginMethods: string[]
         emailVerifiedAt: string | null
         lastPasswordChangeAt?: string
       }
@@ -361,12 +358,6 @@ declare namespace Api {
     /** 管理员开启/关闭邮箱二次验证命令 */
     interface AdminMfaEmailCommand {
       enabled: boolean
-    }
-
-    /** 管理员设置登录方式命令 */
-    interface AdminLoginMethodsCommand {
-      enabledMethods: string[]
-      disabledMethods: string[]
     }
 
     /** 管理员开启/禁用第三方渠道命令 */
@@ -450,28 +441,6 @@ declare namespace Api {
 
   namespace User {
     namespace Security {
-      interface MfaStatus {
-        email: boolean
-        totp: boolean
-      }
-
-      interface SecurityStatus {
-        email: string
-        emailMasked: string
-        loginMethods: string[]
-        effectiveLoginMethods: string[]
-        allowedLoginMethods: string[]
-        adminDisabledLoginMethods: string[]
-        passwordRequired: boolean
-        mfa: MfaStatus
-        emailVerifiedAt?: string
-        lastPasswordChangeAt?: string
-      }
-
-      interface LoginMethodsUpdateCommand {
-        methods: string[]
-      }
-
       type EmailRebindProofType = 'current_email_code' | 'totp' | 'password'
 
       interface EmailRebindProofVerifyCommand {

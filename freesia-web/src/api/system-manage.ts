@@ -202,18 +202,6 @@ export function fetchAdminDisableTotp(
   })
 }
 
-// 设置登录方式（enabledMethods 已开启，disabledMethods 管理员禁用）
-export function fetchAdminUpdateLoginMethods(
-  accountId: string,
-  data: Api.SystemManage.AdminLoginMethodsCommand
-) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/security/login-methods`,
-    data
-  })
-}
-
 // 开启 / 禁用第三方登录渠道
 export function fetchAdminToggleOauthChannel(
   accountId: string,

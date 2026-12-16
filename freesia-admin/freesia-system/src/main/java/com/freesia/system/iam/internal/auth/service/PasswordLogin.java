@@ -1,32 +1,31 @@
 package com.freesia.system.iam.internal.auth.service;
 
-import com.freesia.framework.web.RuntimeLogMessages;
-import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.mapper.AccountWrites;
-import com.freesia.system.iam.internal.account.dto.AccountCredential;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
-import com.freesia.system.iam.internal.password.service.Passwords;
-import com.freesia.system.iam.internal.auth.dto.LoginResult;
-import com.freesia.system.iam.internal.security.dto.SecurityRecord;
-import com.freesia.system.iam.internal.security.service.SecurityProofs;
-import com.freesia.system.iam.internal.security.service.SecurityActions;
-import com.freesia.system.iam.internal.security.service.PersonalSecurity;
-import com.freesia.system.iam.internal.verification.service.VerificationFailures;
-import com.freesia.system.iam.internal.verification.service.PasswordRequestLimit;
-import com.freesia.system.iam.internal.security.dto.SecurityError;
-import com.freesia.common.audit.OperationAudit;
-import java.util.ArrayList;
-import com.freesia.system.iam.internal.session.query.SessionPolicyQueries;
-import com.freesia.system.iam.internal.session.service.Sessions;
-import com.freesia.common.error.ApiException;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.iam.internal.account.dto.AccountCredential;
+import com.freesia.system.iam.internal.account.mapper.AccountWrites;
+import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.auth.dto.LoginResult;
+import com.freesia.system.iam.internal.password.service.Passwords;
+import com.freesia.system.iam.internal.security.dto.SecurityError;
+import com.freesia.system.iam.internal.security.dto.SecurityRecord;
+import com.freesia.system.iam.internal.security.service.PersonalSecurity;
+import com.freesia.system.iam.internal.security.service.SecurityActions;
+import com.freesia.system.iam.internal.security.service.SecurityProofs;
+import com.freesia.system.iam.internal.verification.service.PasswordRequestLimit;
+import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import org.springframework.context.ApplicationEventPublisher;
-import java.time.Instant;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Locale;
+import java.util.UUID;
 
 @Component
 public class PasswordLogin {
@@ -51,42 +50,61 @@ public class PasswordLogin {
         this.failures=failures; this.requestLimit=requestLimit; this.completion=completion;
         this.proofs=proofs; this.actions=actions; this.security=security; this.secondFactorFailures=secondFactorFailures;
     }
-    private record Verified(AccountCredential account, String upgraded) {
+
+    private record Verified(AccountCredential account, String upgraded, String matchedEmail) {
         @Override public String toString() { return "Verified[redacted]"; }
     }
-    private Verified verify(String username, String password, ClientOrigin origin) {
-        try { requestLimit.request(origin.clientIp()); failures.check(username, origin.clientIp()); }
-        catch (ApiException paused) {
-            failure(null, username, origin, "PASSWORD_PAUSED");
+
+    private Verified verify(String input, String password, ClientOrigin origin) {
+        String ip = origin.clientIp();
+        try {
+            requestLimit.request(ip);
+        } catch (ApiException paused) {
+            failure(null, null, origin, "PASSWORD_PAUSED");
             throw paused;
         }
-        var account = accounts.credential(username);
+        String identifier = input.trim();
+        String email = identifier.contains("@") ? identifier.toLowerCase(Locale.ROOT) : null;
+        var account = accounts.credential(identifier, email);
+        UUID id = account.map(AccountCredential::id).orElse(null);
+        String username = account.map(AccountCredential::username).orElse(null);
+        // Keep the existing username + IP failure budget for both ways of identifying the account.
+        String subject = username != null ? username : (email != null ? email : identifier);
+        try {
+            failures.check(subject, ip);
+        } catch (ApiException paused) {
+            failure(id, username, origin, "PASSWORD_PAUSED");
+            throw paused;
+        }
         String upgraded = passwords.verifyAndUpgrade(password, account.map(AccountCredential::passwordHash).orElse(null));
-        if (upgraded == null || account.isEmpty() || !account.get().enabled() || account.get().deleted()) {
-            try { failures.failed(username, origin.clientIp()); }
-            catch (ApiException paused) {
-                failure(account.map(AccountCredential::id).orElse(null), username, origin, "PASSWORD_PAUSED");
-                throw paused;
-            }
-            failure(account.map(AccountCredential::id).orElse(null), username, origin, "INVALID_CREDENTIALS");
+        boolean valid = upgraded != null && account.isPresent() && account.get().enabled() && !account.get().deleted();
+        try {
+            if (valid) failures.succeeded(subject, ip);
+            else failures.failed(subject, ip);
+        } catch (ApiException paused) {
+            failure(id, username, origin, "PASSWORD_PAUSED");
+            throw paused;
+        }
+        if (!valid) {
+            failure(id, username, origin, "INVALID_CREDENTIALS");
             throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         }
-        var valid = account.get();
-        try { failures.succeeded(username, origin.clientIp()); }
-        catch (ApiException paused) {
-            failure(valid.id(), username, origin, "PASSWORD_PAUSED");
-            throw paused;
-        }
-        return new Verified(valid,upgraded);
+        return new Verified(account.orElseThrow(), upgraded, identifier.equals(username) ? null : email);
     }
+
     private void recheck(Verified verified, String password, SecurityRecord current) {
+        // The name or security mailbox may have changed while password verification ran outside the lock.
+        boolean stillBound = verified.matchedEmail() == null
+                ? current.username().equals(verified.account().username())
+                : current.state().emailVerifiedAt() != null && verified.matchedEmail().equals(current.state().securityEmail());
+        if (!stillBound) throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         String replacement=current.passwordHash().equals(verified.account().passwordHash())
                 ? verified.upgraded() : passwords.verifyAndUpgrade(password,current.passwordHash());
         if (replacement==null) throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         if (!replacement.equals(current.passwordHash())) writes.upgradePassword(current.accountId(),current.passwordHash(),replacement);
     }
-    public LoginResult login(String username, String password, ClientOrigin origin) {
-        var verified=verify(username,password,origin);
+    public LoginResult login(String identifier, String password, ClientOrigin origin) {
+        var verified = verify(identifier, password, origin);
         try {
             return completion.complete(verified.account().id(),origin,"password","password",current -> {
                 recheck(verified,password,current);
@@ -102,12 +120,12 @@ public class PasswordLogin {
             });
         } catch (ApiException failed) {
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
-                failure(verified.account().id(),username,origin,"INVALID_CREDENTIALS");
+                failure(verified.account().id(), verified.account().username(), origin, "INVALID_CREDENTIALS");
             throw failed;
         }
     }
-    public PersonalSecurity.ProvisionResult lost(String username, String password, String recoveryCode, ClientOrigin origin) {
-        var verified=verify(username,password,origin);
+    public PersonalSecurity.ProvisionResult lost(String identifier, String password, String recoveryCode, ClientOrigin origin) {
+        var verified = verify(identifier, password, origin);
         String account=verified.account().id().toString();
         secondFactorFailures.check("login-mfa",account,origin.clientIp());
         try {
@@ -126,7 +144,7 @@ public class PasswordLogin {
         int at=email.indexOf('@');
         return email.substring(0,1)+"***"+email.substring(at);
     }
-    private void failure(java.util.UUID account, String username, ClientOrigin origin, String outcome) {
+    private void failure(UUID account, String username, ClientOrigin origin, String outcome) {
         try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN",
                 "password", "password", false, outcome, origin, Instant.now())); }
         catch (RuntimeException auditFailure) {

@@ -69,14 +69,15 @@
   <ElDialog
     v-model="visible"
     :title="t('security.qualify')"
-    width="480px"
+    width="min(480px, 92vw)"
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
     :show-close="!saving"
     :close-on-press-escape="!saving"
   >
-    <p class="mb-4 text-sm text-g-600">{{ t('security.qualifyHint') }} {{ email }}</p>
+    <p class="text-sm text-g-600">{{ t('security.qualifyHint') }}</p>
+    <p class="mb-4 text-sm break-all">{{ email }}</p>
     <ElForm label-position="top" @submit.prevent="submit">
       <ElFormItem
         :error="attempted && !sixDigits.test(code) ? t('security.codeFormat') : ''"

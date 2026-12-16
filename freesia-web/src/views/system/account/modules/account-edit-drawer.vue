@@ -449,27 +449,6 @@
                     >
                   </div>
                 </div>
-
-                <!-- 登录方式 -->
-                <div class="setting-section setting-section--column">
-                  <div class="setting-head">
-                    <h3 class="setting-title">{{
-                      t('pages.system.account.editDrawer.security.loginMethods.title')
-                    }}</h3>
-                    <p class="setting-desc">{{
-                      t('pages.system.account.editDrawer.security.loginMethods.desc')
-                    }}</p>
-                  </div>
-                  <div class="login-method-list">
-                    <div v-for="method in loginMethodKeys" :key="method" class="login-method-row">
-                      <span class="login-method-name">{{ resolveLoginMethod(method) }}</span>
-                      <ElSwitch
-                        :model-value="localDetail.security.loginMethods.includes(method)"
-                        disabled
-                      />
-                    </div>
-                  </div>
-                </div>
               </div>
             </ElTabPane>
 
@@ -802,16 +781,6 @@
       }
     )
   })
-
-  const loginMethodKeys = computed(() => localDetail.value?.security.allowedLoginMethods || [])
-
-  const resolveLoginMethod = (method: string) => {
-    const mapping: Record<string, string> = {
-      password: 'pages.system.account.detailCard.loginMethods.password',
-      email_code: 'pages.system.account.detailCard.loginMethods.emailCode'
-    }
-    return t(mapping[method] || 'common.status.unknown')
-  }
 
   const accountId = computed(() => localDetail.value?.account.accountId || '')
 
@@ -1384,25 +1353,6 @@
      min-width 预留出 spinner 占位，文字保持居中，宽度在 loading 前后保持一致。 */
   .setting-email-btn {
     min-width: 96px;
-  }
-
-  .login-method-list {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    margin-top: 12px;
-  }
-
-  .login-method-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 0;
-  }
-
-  .login-method-name {
-    line-height: 22px;
-    color: var(--freesia-text-color);
   }
 
   /* ===== Tab 横向拖拽滚动（与账号信息抽屉一致） ===== */
