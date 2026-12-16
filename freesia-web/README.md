@@ -85,7 +85,7 @@ pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
 
 ### Password sign-in and email verification regression
 
-With TOTP enabled, check that the recovery code count and regeneration action appear directly below TOTP. Disabling TOTP hides that row. Switching MFA methods should clear the field and prior errors without validating an empty form. On timeout, the user should see a prompt to sign in again and keep the original destination.
+With TOTP enabled, check that the recovery code count and regeneration action appear directly below TOTP. Disabling TOTP hides that row. Switching MFA methods should clear the field and prior errors without validating an empty form. After timeout, leaving the form idle or returning to the tab must not navigate or display a message. The next form action returns to sign-in with the original destination. Only then should a one-time dialog explain the timeout, without moving the sign-in form.
 
 With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer password changes, security email actions and MFA controls, not sign-in method switches.
 

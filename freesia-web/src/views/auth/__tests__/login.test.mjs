@@ -27,6 +27,7 @@ const ts = require('typescript')
 const options = { config: ref(null), loadingConfig: ref(true), configFailed: ref(false) }
 const api = {}
 const messages = []
+const dialogs = []
 const replacements = []
 const listeners = new Set()
 class HttpError extends Error {
@@ -44,7 +45,12 @@ const store = {
 const modules = {
   vue,
   'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
-  'element-plus': { ElNotification() {} },
+  'element-plus': {
+    ElNotification() {},
+    ElMessageBox: {
+      alert: async (message, title, options) => dialogs.push({ message, title, options })
+    }
+  },
   '@/store/modules/user': { useUserStore: () => store },
   '@/store/modules/setting': { useSettingStore: () => ({ isDark: ref(false) }) },
   '@/utils/sys/logger': { logger: { error: assert.fail } },
@@ -292,6 +298,7 @@ const { pendingMfa, mfaNotice } = modules['../shared/pendingMfa']
 function challengePage(t, lifetime = 300000) {
   messages.length = 0
   replacements.length = 0
+  dialogs.length = 0
   mfaNotice.value = null
   pendingMfa.value = {
     mfaChallenge: 'pending',
@@ -322,29 +329,33 @@ test('switching MFA factors clears stale input and validation, but submit still 
   await switchTo(1)
 })
 
-test('MFA expiration warns once, clears the challenge and keeps the original destination', async (t) => {
-  let fire
-  const now = Date.now()
-  t.mock.method(Date, 'now', () => now)
-  t.mock.method(win, 'setTimeout', (callback, delay) => {
-    if (delay === 42000) fire = callback
-    return 123
-  })
-  challengePage(t, 42000)
-  assert.deepEqual(messages, [])
-  Date.now.mock.mockImplementation(() => now + 42000)
-  fire()
+test('an idle MFA timeout stays silent until submit, then shows one dialog on login', async (t) => {
+  const root = challengePage(t, 42000)
+  const verify = t.mock.fn()
+  api.fetchVerifyMfaChallenge = verify
+  input(root.querySelector('input:not([type=radio])'), '123456')
+  pendingMfa.value.expiresAt = Date.now()
   document.dispatchEvent(new win.Event('visibilitychange'))
+  assert.equal(mfaNotice.value, null)
+  assert.deepEqual(replacements, [])
+  assert.deepEqual(dialogs, [])
+
+  await submit(root)
+  assert.equal(verify.mock.callCount(), 0)
   assert.equal(pendingMfa.value, null)
-  assert.deepEqual(messages, [])
-  const login = mount(Login)
-  t.after(login.close)
-  const alert = login.root.querySelector('aside')
-  assert.equal(alert.textContent, 'login.mfaChallenge.timeout')
-  alert.click()
-  await nextTick()
-  assert.equal(login.root.querySelector('aside'), null)
   assert.deepEqual(replacements, [{ name: 'Login', query: { redirect: '/log/login' } }])
+  assert.deepEqual(messages, [])
+  assert.deepEqual(dialogs, [])
+  const login = mount(Login)
+  assert.equal(login.root.querySelector('aside'), null)
+  assert.deepEqual(
+    dialogs.map((dialog) => dialog.message),
+    ['login.mfaChallenge.timeout']
+  )
+  assert.equal(mfaNotice.value, null)
+  login.close()
+  mount(Login).close()
+  assert.equal(dialogs.length, 1)
 })
 
 test('a rejected MFA code can be retried; an invalid challenge returns to login without a duplicate toast', async (t) => {
@@ -372,22 +383,30 @@ test('a change in another tab is distinguished from a timed-out challenge', (t) 
   assert.equal(replacements.length, 1)
 })
 
-test('a suspended MFA tab checks the deadline when it resumes', (t) => {
-  const now = Date.now()
-  t.mock.method(Date, 'now', () => now)
-  challengePage(t)
-  Date.now.mock.mockImplementation(() => now + 300001)
-  document.dispatchEvent(new win.Event('visibilitychange'))
+test('switching methods after expiry returns to login without showing a dialog on MFA', async (t) => {
+  const root = challengePage(t)
+  await nextTick()
+  pendingMfa.value.expiresAt = Date.now() - 1
+  root.querySelectorAll('input[type=radio]')[1].click()
   assert.equal(mfaNotice.value, 'timeout')
   assert.equal(replacements.length, 1)
+  assert.deepEqual(dialogs, [])
+})
+
+test('typing after expiry leaves the MFA form instead of accepting more input', async (t) => {
+  const root = challengePage(t)
+  await nextTick()
+  pendingMfa.value.expiresAt = Date.now() - 1
+  input(root.querySelector('input:not([type=radio])'), '1')
+  assert.equal(mfaNotice.value, 'timeout')
+  assert.equal(replacements.length, 1)
+  assert.deepEqual(dialogs, [])
 })
 
 test('a verification submitted before expiry may complete without a timeout notice', async (t) => {
-  const now = Date.now()
-  t.mock.method(Date, 'now', () => now)
   const root = challengePage(t)
   api.fetchVerifyMfaChallenge = async () => {
-    Date.now.mock.mockImplementation(() => now + 300001)
+    pendingMfa.value.expiresAt = Date.now() - 1
     document.dispatchEvent(new win.Event('visibilitychange'))
     return { token: 'test-session' }
   }

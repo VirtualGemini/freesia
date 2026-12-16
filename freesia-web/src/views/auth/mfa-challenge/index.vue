@@ -7,7 +7,7 @@
       <AuthTopBar />
 
       <div class="auth-right-wrap">
-        <div class="form">
+        <div ref="challengePanel" class="form">
           <AuthLoggedInGuard>
             <h3 class="title">{{ $t('login.mfaChallenge.title') }}</h3>
             <p class="sub-title">
@@ -78,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useEventListener } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchSendMfaChallengeCode, fetchVerifyMfaChallenge } from '@/api/auth'
@@ -95,6 +96,7 @@
   const route = useRoute()
   const userStore = useUserStore()
 
+  const challengePanel = ref<HTMLElement>()
   const formRef = ref<FormInstance>()
   const formKey = ref(0)
   const loading = ref(false)
@@ -105,7 +107,6 @@
   const pending = pendingMfa.value
   const challenge = pending?.mfaChallenge || ''
   const loginRoute = { name: 'Login', query: { redirect: route.query.redirect } }
-  let expiryTimer: number | undefined
   let finished = false
   const target = ref(pending?.mfaEmailMasked || '')
   const methods = ref(pending?.mfaMethods || [])
@@ -181,7 +182,6 @@
     finished = true
     if (pendingMfa.value === pending) pendingMfa.value = null
     formData.code = ''
-    window.clearTimeout(expiryTimer)
     if (timer.value !== null) window.clearInterval(timer.value)
   }
 
@@ -199,11 +199,17 @@
     return !finished
   }
 
-  // A background tab may throttle timers. Check the same deadline when the page returns.
-  // Let the server decide a verification already in flight at the deadline.
-  const checkDeadline = () => {
-    if (!loading.value) ensureChallenge()
-  }
+  // Idle expiry must not navigate. Block the first stale form action, including method changes.
+  useEventListener(
+    challengePanel,
+    ['click', 'input'],
+    (event) => {
+      if (loading.value || ensureChallenge()) return
+      event.preventDefault()
+      event.stopPropagation()
+    },
+    { capture: true }
+  )
 
   const handleFailure = (error: unknown, action: 'mfaSend' | 'mfaVerify') => {
     if (!ensureChallenge()) return
@@ -263,14 +269,11 @@
       else if (!(error instanceof HttpError)) logger.error('mfaVerify', error)
     } finally {
       loading.value = false
-      checkDeadline()
     }
   }
 
   onMounted(() => {
-    if (!ensureChallenge() || !pending) return
-    expiryTimer = window.setTimeout(checkDeadline, pending.expiresAt - Date.now())
-    document.addEventListener('visibilitychange', checkDeadline)
+    ensureChallenge()
   })
 
   const unsubscribe = subscribeBrowserSession((event) => {
@@ -278,7 +281,6 @@
   })
   onBeforeUnmount(() => {
     unsubscribe()
-    document.removeEventListener('visibilitychange', checkDeadline)
     finish()
   })
 </script>

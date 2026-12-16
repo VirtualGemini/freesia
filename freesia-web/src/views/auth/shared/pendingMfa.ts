@@ -5,6 +5,6 @@ export const pendingMfa = shallowRef<
   (Api.Auth.LoginResponse & { accountToRemember?: string; expiresAt: number }) | null
 >(null)
 
-// Keep the reason on the login form until dismissal or the next attempt, not in the URL.
+// The login page consumes this reason once, after navigation.
 export type MfaNotice = 'missingChallenge' | 'timeout' | 'sessionChanged'
 export const mfaNotice = shallowRef<MfaNotice | null>(null)

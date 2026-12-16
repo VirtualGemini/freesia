@@ -11,14 +11,6 @@
           <AuthLoggedInGuard>
             <h3 class="title">{{ $t('login.title') }}</h3>
             <p class="sub-title">{{ $t('login.subTitle') }}</p>
-            <ElAlert
-              v-if="mfaNotice"
-              class="mt-4"
-              type="warning"
-              show-icon
-              :title="t(`login.mfaChallenge.${mfaNotice}`)"
-              @close="mfaNotice = null"
-            />
             <ElForm
               ref="formRef"
               :model="formData"
@@ -118,7 +110,7 @@
   import { HttpError } from '@/utils/http/error'
   import { logger, logText } from '@/utils/sys/logger'
   import { fetchLogin } from '@/api/auth'
-  import type { FormInstance, FormRules } from 'element-plus'
+  import { ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
   import { useAccessConfig } from '../shared/useAccessConfig'
   import { completeLogin } from '../shared/completeLogin'
@@ -165,15 +157,24 @@
   }))
 
   const loading = ref(false)
-  onBeforeUnmount(() => {
+  onMounted(() => {
+    const reason = mfaNotice.value
+    if (!reason) return
     mfaNotice.value = null
+    void ElMessageBox.alert(t(`login.mfaChallenge.${reason}`), t('common.tips'), {
+      type: 'warning',
+      confirmButtonText: t('common.confirm'),
+      showClose: false
+    })
+  })
+
+  onBeforeUnmount(() => {
     formData.password = ''
   })
 
   // 登录
   const handleSubmit = async () => {
     if (loading.value || !formRef.value) return
-    mfaNotice.value = null
     loading.value = true
 
     try {
