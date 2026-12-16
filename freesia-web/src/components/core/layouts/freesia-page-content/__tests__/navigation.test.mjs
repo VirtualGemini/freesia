@@ -429,3 +429,29 @@ test('rapid page changes fetch the last selection and ignore late results', asyn
   await respond(requests.shift(), 20)
   assert.equal(root.querySelectorAll('.el-table__row').length, 20)
 })
+
+test('refreshing a vanished page loads the last available page, including custom page keys', async (t) => {
+  const { app, root, requests, router } = mountLists(t)
+  await router.push('/config/mail-record')
+  app.use(router).mount(root)
+  await settle()
+  const answer = async (page, total, count) => {
+    const request = requests.shift()
+    assert.equal(request?.params.page, page)
+    request.resolve({
+      records: Array.from({ length: count }, (_, id) => ({ id })),
+      total,
+      page,
+      size: 20
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await answer(1, 41, 20)
+  root.querySelector('.page-3').click()
+  await answer(3, 41, 1)
+  root.querySelector('.refresh').click()
+  await answer(3, 15, 0)
+  await answer(1, 15, 15)
+  assert.equal(root.querySelectorAll('.el-table__row').length, 15)
+  assert.equal(requests.length, 0)
+})

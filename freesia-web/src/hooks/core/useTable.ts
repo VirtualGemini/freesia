@@ -254,8 +254,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         tableData = dataTransformer(tableData)
       }
 
-      // 更新状态
-      data.value = tableData
+      const requestedPage = Number((requestParams as Record<string, unknown>)[pageKey])
       updatePaginationFromResponse(pagination, standardResponse)
 
       // 修复：避免重复设置相同的值，防止响应式循环更新
@@ -267,6 +266,12 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         paramsRecord[sizeKey] = pagination.size
       }
 
+      // 总数缩小时，空行属于已消失的页。只向更小的有效页补查，不重放搜索审计。
+      if (!tableData.length && pagination.total > 0 && pagination.current < requestedPage) {
+        return getData(Object.assign({}, params, { [pageKey]: pagination.current }))
+      }
+
+      data.value = tableData
       // 状态机：请求成功，进入 success 状态
       loadingState.value = 'success'
 
@@ -384,59 +389,28 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     await getData()
   }
 
-  // 处理当前页变化
+  const loadPage = async (page: number): Promise<void> => {
+    debouncedGetDataByPage.cancel()
+    pagination.current = page
+    ;(searchParams as Record<string, unknown>)[pageKey] = page
+    await getData()
+  }
+
   const handleCurrentChange = async (newCurrent: number): Promise<void> => {
     if (newCurrent <= 0) return
-
-    // 修复：如果当前页没有变化，不需要重新请求
     if (pagination.current === newCurrent) {
       if (enableLog) logger.debug('tableSamePage')
       return
     }
+    await loadPage(newCurrent)
+  }
 
-    debouncedGetDataByPage.cancel()
-    pagination.current = newCurrent
-    ;(searchParams as Record<string, unknown>)[pageKey] = newCurrent
+  const refreshCurrentPage = async (): Promise<void> => {
     await getData()
   }
 
-  // 针对不同业务场景的刷新方法
-
-  // 新增后刷新：回到第一页（适用于新增数据后）
-  const refreshCreate = async (): Promise<void> => {
-    debouncedGetDataByPage.cancel()
-    pagination.current = 1
-    ;(searchParams as Record<string, unknown>)[pageKey] = 1
-    await getData()
-  }
-
-  // 更新后刷新：保持当前页（适用于更新数据后）
-  const refreshUpdate = async (): Promise<void> => {
-    await getData()
-  }
-
-  // 删除后刷新：智能处理页码，避免空页面（适用于删除数据后）
-  const refreshRemove = async (): Promise<void> => {
-    const { current } = pagination
-
-    const response = await getData()
-
-    // 如果当前页为空且不是第一页，回到上一页
-    if (response && data.value.length === 0 && current > 1) {
-      pagination.current = current - 1
-      ;(searchParams as Record<string, unknown>)[pageKey] = current - 1
-      await getData()
-    }
-  }
-
-  // 手动刷新：取消待执行的搜索并重新请求当前页（适用于手动刷新按钮）
   const refreshData = async (): Promise<void> => {
     debouncedGetDataByPage.cancel()
-    await getData()
-  }
-
-  // 轻量刷新：重新请求当前页（适用于定时刷新）
-  const refreshSoft = async (): Promise<void> => {
     await getData()
   }
 
@@ -509,16 +483,14 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     clearData,
 
     // 刷新策略
-    /** 手动刷新：取消待执行的搜索并重新请求当前页（适用于手动刷新按钮） */
+    /** 手动刷新：取消待执行的搜索并重新请求当前页 */
     refreshData,
-    /** 轻量刷新：重新请求当前页（适用于定时刷新） */
-    refreshSoft,
-    /** 新增后刷新：回到第一页（适用于新增数据后） */
-    refreshCreate,
-    /** 更新后刷新：保持当前页（适用于更新数据后） */
-    refreshUpdate,
-    /** 删除后刷新：智能处理页码，避免空页面（适用于删除数据后） */
-    refreshRemove,
+    /** 新增后回到第一页 */
+    refreshCreate: () => loadPage(1),
+    /** 更新、删除和定时刷新都请求当前页，并自动修正超出范围的页码 */
+    refreshUpdate: refreshCurrentPage,
+    refreshRemove: refreshCurrentPage,
+    refreshSoft: refreshCurrentPage,
 
     // 请求控制
     /** 取消当前请求 */
