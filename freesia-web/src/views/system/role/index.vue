@@ -238,7 +238,6 @@
         }
       ]
     },
-    performance: { enableCache: false },
     hooks: {
       onSuccess: () => {
         void permissionDialogRef.value?.prepare(true).catch(() => {

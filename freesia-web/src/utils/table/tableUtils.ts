@@ -38,9 +38,18 @@
  * @module utils/table/tableUtils
  */
 
-import type { ApiResponse } from './tableCache'
 import { tableConfig } from './tableConfig'
 import { logger } from '@/utils/sys/logger'
+
+// 通用 API 响应接口（兼容不同的后端响应格式）
+export interface ApiResponse<T = unknown> {
+  records?: T[]
+  data?: T[]
+  total?: number
+  current?: number
+  size?: number
+  [key: string]: unknown
+}
 
 // 请求参数基础接口，扩展分页参数
 export interface BaseRequestParams extends Api.Common.PaginationParams {

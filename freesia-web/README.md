@@ -31,6 +31,8 @@ A successful user unlock shares the same cooldown; failed unlocks do not report.
 
 Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. Reloading removes the cover. Sign out before leaving the device unattended.
 
+Tables request fresh data on search, page changes and refresh. When requests overlap, only the latest response updates the table. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
+
 Refreshing or returning to a cached account list fetches fresh results and retains the filters and page size. If a status change removes the current page, the list reloads the last available page.
 
 Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Authentication mutations share a dedicated cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.

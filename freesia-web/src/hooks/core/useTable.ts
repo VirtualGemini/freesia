@@ -9,9 +9,8 @@
  * 1. 数据管理 - 自动处理 API 请求、响应转换、加载状态和错误处理
  * 2. 分页控制 - 自动同步分页状态、移动端适配、智能页码边界处理
  * 3. 搜索功能 - 防抖搜索优化、参数管理、一键重置、参数过滤
- * 4. 缓存系统 - 智能请求缓存、多种清理策略、自动过期管理、统计信息
- * 5. 刷新策略 - 提供 5 种刷新方法适配不同业务场景（新增/更新/删除/手动/定时）
- * 6. 列配置管理 - 动态显示/隐藏列、列排序、配置持久化、批量操作（可选）
+ * 4. 刷新策略 - 提供 5 种刷新方法适配不同业务场景（新增/更新/删除/手动/定时）
+ * 5. 列配置管理 - 动态显示/隐藏列、列排序、配置持久化、批量操作（可选）
  *
  * @module useTable
  */
@@ -21,11 +20,7 @@ import { useWindowSize } from '@vueuse/core'
 import { useTableColumns } from './useTableColumns'
 import type { ColumnOption } from '@/types/component'
 import {
-  TableCache,
-  CacheInvalidationStrategy,
-  type ApiResponse
-} from '../../utils/table/tableCache'
-import {
+  type ApiResponse,
   type TableError,
   defaultResponseAdapter,
   extractTableData,
@@ -84,14 +79,8 @@ export interface UseTableConfig<
 
   // 性能优化
   performance?: {
-    /** 是否启用缓存 */
-    enableCache?: boolean
-    /** 缓存时间（毫秒） */
-    cacheTime?: number
     /** 防抖延迟时间（毫秒） */
     debounceTime?: number
-    /** 最大缓存条数限制 */
-    maxCacheSize?: number
   }
 
   // 生命周期钩子
@@ -100,8 +89,6 @@ export interface UseTableConfig<
     onSuccess?: (data: TRecord[], response: ApiResponse<TRecord>) => void
     /** 错误处理回调 */
     onError?: (error: TableError) => void
-    /** 缓存命中回调（从缓存获取数据时触发） */
-    onCacheHit?: (data: TRecord[], response: ApiResponse<TRecord>) => void
     /** 加载状态变化回调 */
     onLoading?: (loading: boolean) => void
     /** 重置表单回调函数 */
@@ -127,7 +114,7 @@ export function useTable<TApiFn extends (params: any) => Promise<any>>(
  * useTable 的核心实现 - 强大的表格数据管理 Hook
  *
  * 提供完整的表格解决方案，包括：
- * - 数据获取与缓存
+ * - 每次查询都请求后端，页面状态与查询结果分开管理
  * - 分页控制
  * - 搜索功能
  * - 智能刷新策略
@@ -149,25 +136,14 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       paginationKey
     },
     transform: { dataTransformer, responseAdapter = defaultResponseAdapter } = {},
-    performance: {
-      enableCache = false,
-      cacheTime = 5 * 60 * 1000,
-      debounceTime = 300,
-      maxCacheSize = 50
-    } = {},
-    hooks: { onSuccess, onError, onCacheHit, resetFormCallback } = {},
+    performance: { debounceTime = 300 } = {},
+    hooks: { onSuccess, onError, resetFormCallback } = {},
     debug: { enableLog = false } = {}
   } = config
 
   // 分页字段名配置：优先使用传入的配置，否则使用全局配置
   const pageKey = paginationKey?.current || tableConfig.paginationKey.current
   const sizeKey = paginationKey?.size || tableConfig.paginationKey.size
-
-  // 响应式触发器，用于手动更新缓存统计信息
-  const cacheUpdateTrigger = ref(0)
-
-  // 缓存实例
-  const cache = enableCache ? new TableCache<TRecord>(cacheTime, maxCacheSize, enableLog) : null
 
   // 加载状态机
   type LoadingState = 'idle' | 'loading' | 'success' | 'error'
@@ -182,9 +158,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
   // 请求取消控制器
   let abortController: AbortController | null = null
-
-  // 缓存清理定时器
-  let cacheCleanupTimer: NodeJS.Timeout | null = null
 
   // 搜索参数
   const searchParams = reactive(
@@ -219,54 +192,13 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   // 是否有数据
   const hasData = computed(() => data.value.length > 0)
 
-  // 缓存统计信息
-  const cacheInfo = computed(() => {
-    // 依赖触发器，确保缓存变化时重新计算
-    void cacheUpdateTrigger.value
-    if (!cache) return { total: 0, size: '0KB', hitRate: '0 avg hits' }
-    return cache.getStats()
-  })
-
   // 错误处理函数
   const handleError = createErrorHandler(onError, enableLog)
 
-  // 清理缓存，根据不同的业务场景选择性地清理缓存
-  const clearCache = (strategy: CacheInvalidationStrategy, context?: string): void => {
-    if (!cache) return
-
-    let clearedCount = 0
-
-    switch (strategy) {
-      case CacheInvalidationStrategy.CLEAR_ALL:
-        cache.clear()
-        if (enableLog) logger.debug('tableAll', context)
-        break
-
-      case CacheInvalidationStrategy.CLEAR_CURRENT:
-        clearedCount = cache.clearCurrentSearch(searchParams)
-        if (enableLog) logger.debug('tableSearch', clearedCount, context)
-        break
-
-      case CacheInvalidationStrategy.CLEAR_PAGINATION:
-        clearedCount = cache.clearPagination()
-        if (enableLog) logger.debug('tablePagination', clearedCount, context)
-        break
-
-      case CacheInvalidationStrategy.KEEP_ALL:
-      default:
-        if (enableLog) logger.debug('tableKeep', context)
-        break
-    }
-    // 手动触发缓存状态更新
-    cacheUpdateTrigger.value++
-  }
-
-  // 获取数据的核心方法
-  const fetchData = async (
+  const getData = async (
     params?: Partial<TParams>,
-    useCache = enableCache,
     options?: FetchDataOptions
-  ): Promise<ApiResponse<TRecord>> => {
+  ): Promise<ApiResponse<TRecord> | void> => {
     // 取消上一个请求
     if (abortController) {
       abortController.abort()
@@ -304,40 +236,11 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         ;(requestParams as Record<string, unknown>)[OPERATION_LOG_QUERY_PARAM] = 'true'
       }
 
-      // 检查缓存
-      if (useCache && cache) {
-        const cachedItem = cache.get(requestParams)
-        if (cachedItem) {
-          data.value = cachedItem.data
-          updatePaginationFromResponse(pagination, cachedItem.response)
-
-          // 修复：避免重复设置相同的值，防止响应式循环更新
-          const paramsRecord = searchParams as Record<string, unknown>
-          if (paramsRecord[pageKey] !== pagination.current) {
-            paramsRecord[pageKey] = pagination.current
-          }
-          if (paramsRecord[sizeKey] !== pagination.size) {
-            paramsRecord[sizeKey] = pagination.size
-          }
-
-          // 状态机：缓存命中，进入 success 状态
-          loadingState.value = 'success'
-
-          // 缓存命中时触发专门的回调，而不是 onSuccess
-          if (onCacheHit) {
-            onCacheHit(cachedItem.data, cachedItem.response)
-          }
-
-          if (enableLog) logger.debug('tableHit')
-          return cachedItem.response
-        }
-      }
-
       const response = await apiFn(requestParams)
 
       // 切回缓存页时可能已有新请求，旧响应不能修改当前列表或加载状态。
       if (currentController.signal.aborted) {
-        return { records: [], total: 0, current: 1, size: 10 }
+        return
       }
 
       // 使用响应适配器转换为标准格式
@@ -364,14 +267,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
         paramsRecord[sizeKey] = pagination.size
       }
 
-      // 缓存数据
-      if (useCache && cache) {
-        cache.set(requestParams, tableData, standardResponse)
-        // 手动触发缓存状态更新
-        cacheUpdateTrigger.value++
-        if (enableLog) logger.debug('tableSaved')
-      }
-
       // 状态机：请求成功，进入 success 状态
       loadingState.value = 'success'
 
@@ -383,33 +278,19 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
       return standardResponse
     } catch (err) {
       if (currentController.signal.aborted) {
-        return { records: [], total: 0, current: 1, size: 10 }
+        return
       }
 
       // 状态机：请求失败，进入 error 状态
       loadingState.value = 'error'
       data.value = []
-      const tableError = handleError(err, logText('tableLoad'))
-      throw tableError
+      error.value = handleError(err, logText('tableLoad'))
     } finally {
       // 只有当前控制器是活跃的才清空
       if (abortController === currentController) {
         if (currentController.signal.aborted) loadingState.value = 'idle'
         abortController = null
       }
-    }
-  }
-
-  // 获取数据 (保持当前页)
-  const getData = async (
-    params?: Partial<TParams>,
-    options?: FetchDataOptions
-  ): Promise<ApiResponse<TRecord> | void> => {
-    try {
-      return await fetchData(params, enableCache, options)
-    } catch {
-      // 错误已在 fetchData 中处理
-      return Promise.resolve()
     }
   }
 
@@ -421,15 +302,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     pagination.current = 1
     ;(searchParams as Record<string, unknown>)[pageKey] = 1
 
-    // 搜索时清空当前搜索条件的缓存，确保获取最新数据
-    clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, logText('search'))
-
-    try {
-      return await fetchData(params, false, options) // 搜索时不使用缓存
-    } catch {
-      // 错误已在 fetchData 中处理
-      return Promise.resolve()
-    }
+    return getData(params, options)
   }
 
   // 智能防抖搜索函数
@@ -461,9 +334,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
 
     // 清空错误状态
     error.value = null
-
-    // 清空缓存
-    clearCache(CacheInvalidationStrategy.CLEAR_ALL, logText('reset'))
 
     // 重新获取数据
     await getData()
@@ -499,9 +369,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     pagination.size = currentSize
   }
 
-  // 防重复调用的标志
-  let isCurrentChanging = false
-
   // 处理分页大小变化
   const handleSizeChange = async (newSize: number): Promise<void> => {
     if (newSize <= 0) return
@@ -514,8 +381,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     paramsRecord[sizeKey] = newSize
     paramsRecord[pageKey] = 1
 
-    clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, logText('pageSize'))
-
     await getData()
   }
 
@@ -523,48 +388,30 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   const handleCurrentChange = async (newCurrent: number): Promise<void> => {
     if (newCurrent <= 0) return
 
-    // 修复：防止重复调用
-    if (isCurrentChanging) {
-      return
-    }
-
     // 修复：如果当前页没有变化，不需要重新请求
     if (pagination.current === newCurrent) {
       if (enableLog) logger.debug('tableSamePage')
       return
     }
 
-    try {
-      isCurrentChanging = true
-
-      // 修复：只更新必要的状态
-      const paramsRecord = searchParams as Record<string, unknown>
-      pagination.current = newCurrent
-      // 只有当 searchParams 的分页字段与新值不同时才更新
-      if (paramsRecord[pageKey] !== newCurrent) {
-        paramsRecord[pageKey] = newCurrent
-      }
-
-      await getData()
-    } finally {
-      isCurrentChanging = false
-    }
+    debouncedGetDataByPage.cancel()
+    pagination.current = newCurrent
+    ;(searchParams as Record<string, unknown>)[pageKey] = newCurrent
+    await getData()
   }
 
   // 针对不同业务场景的刷新方法
 
-  // 新增后刷新：回到第一页并清空分页缓存（适用于新增数据后）
+  // 新增后刷新：回到第一页（适用于新增数据后）
   const refreshCreate = async (): Promise<void> => {
     debouncedGetDataByPage.cancel()
     pagination.current = 1
     ;(searchParams as Record<string, unknown>)[pageKey] = 1
-    clearCache(CacheInvalidationStrategy.CLEAR_PAGINATION, logText('create'))
     await getData()
   }
 
-  // 更新后刷新：保持当前页，仅清空当前搜索缓存（适用于更新数据后）
+  // 更新后刷新：保持当前页（适用于更新数据后）
   const refreshUpdate = async (): Promise<void> => {
-    clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, logText('edit'))
     await getData()
   }
 
@@ -572,28 +419,24 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   const refreshRemove = async (): Promise<void> => {
     const { current } = pagination
 
-    // 清除缓存并获取最新数据
-    clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, logText('delete'))
-    await getData()
+    const response = await getData()
 
     // 如果当前页为空且不是第一页，回到上一页
-    if (data.value.length === 0 && current > 1) {
+    if (response && data.value.length === 0 && current > 1) {
       pagination.current = current - 1
       ;(searchParams as Record<string, unknown>)[pageKey] = current - 1
       await getData()
     }
   }
 
-  // 全量刷新：清空所有缓存，重新获取数据（适用于手动刷新按钮）
+  // 手动刷新：取消待执行的搜索并重新请求当前页（适用于手动刷新按钮）
   const refreshData = async (): Promise<void> => {
     debouncedGetDataByPage.cancel()
-    clearCache(CacheInvalidationStrategy.CLEAR_ALL, logText('refresh'))
     await getData()
   }
 
-  // 轻量刷新：仅清空当前搜索条件的缓存，保持分页状态（适用于定时刷新）
+  // 轻量刷新：重新请求当前页（适用于定时刷新）
   const refreshSoft = async (): Promise<void> => {
-    clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, logText('softRefresh'))
     await getData()
   }
 
@@ -609,30 +452,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   const clearData = (): void => {
     data.value = []
     error.value = null
-    clearCache(CacheInvalidationStrategy.CLEAR_ALL, logText('clear'))
-  }
-
-  // 清理已过期的缓存条目，释放内存空间
-  const clearExpiredCache = (): number => {
-    if (!cache) return 0
-    const cleanedCount = cache.cleanupExpired()
-    if (cleanedCount > 0) {
-      // 手动触发缓存状态更新
-      cacheUpdateTrigger.value++
-    }
-    return cleanedCount
-  }
-
-  // 设置定期清理过期缓存
-  if (enableCache && cache) {
-    cacheCleanupTimer = setInterval(() => {
-      const cleanedCount = cache.cleanupExpired()
-      if (cleanedCount > 0) {
-        if (enableLog) logger.debug('tableExpired', cleanedCount)
-        // 手动触发缓存状态更新
-        cacheUpdateTrigger.value++
-      }
-    }, cacheTime / 2) // 每半个缓存周期清理一次
   }
 
   // 挂载时自动加载数据
@@ -645,12 +464,6 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   // 组件卸载时彻底清理
   onUnmounted(() => {
     cancelRequest()
-    if (cache) {
-      cache.clear()
-    }
-    if (cacheCleanupTimer) {
-      clearInterval(cacheCleanupTimer)
-    }
   })
 
   // 优化的返回值结构
@@ -696,29 +509,16 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
     clearData,
 
     // 刷新策略
-    /** 全量刷新：清空所有缓存，重新获取数据（适用于手动刷新按钮） */
+    /** 手动刷新：取消待执行的搜索并重新请求当前页（适用于手动刷新按钮） */
     refreshData,
-    /** 轻量刷新：仅清空当前搜索条件的缓存，保持分页状态（适用于定时刷新） */
+    /** 轻量刷新：重新请求当前页（适用于定时刷新） */
     refreshSoft,
-    /** 新增后刷新：回到第一页并清空分页缓存（适用于新增数据后） */
+    /** 新增后刷新：回到第一页（适用于新增数据后） */
     refreshCreate,
-    /** 更新后刷新：保持当前页，仅清空当前搜索缓存（适用于更新数据后） */
+    /** 更新后刷新：保持当前页（适用于更新数据后） */
     refreshUpdate,
     /** 删除后刷新：智能处理页码，避免空页面（适用于删除数据后） */
     refreshRemove,
-
-    // 缓存控制
-    /** 缓存统计信息 */
-    cacheInfo,
-    /** 清除缓存，根据不同的业务场景选择性地清理缓存： */
-    clearCache,
-    // 支持4种清理策略
-    // clearCache(CacheInvalidationStrategy.CLEAR_ALL, '手动刷新')     // 清空所有缓存
-    // clearCache(CacheInvalidationStrategy.CLEAR_CURRENT, '搜索数据') // 只清空当前搜索条件的缓存
-    // clearCache(CacheInvalidationStrategy.CLEAR_PAGINATION, '新增数据') // 清空分页相关缓存
-    // clearCache(CacheInvalidationStrategy.KEEP_ALL, '保持缓存')      // 不清理任何缓存
-    /** 清理已过期的缓存条目，释放内存空间 */
-    clearExpiredCache,
 
     // 请求控制
     /** 取消当前请求 */
@@ -752,7 +552,4 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   }
 }
 
-// 重新导出类型和枚举，方便使用
-export { CacheInvalidationStrategy } from '../../utils/table/tableCache'
-export type { ApiResponse, CacheItem } from '../../utils/table/tableCache'
-export type { BaseRequestParams, TableError } from '../../utils/table/tableUtils'
+export type { ApiResponse, BaseRequestParams, TableError } from '../../utils/table/tableUtils'

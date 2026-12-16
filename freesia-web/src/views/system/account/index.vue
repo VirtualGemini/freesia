@@ -299,7 +299,6 @@
         }
       ]
     },
-    performance: { enableCache: false },
     hooks: {
       onSuccess(rows, response) {
         // useTable clamps the page number, but the empty rows still belong to the old page.

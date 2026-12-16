@@ -7,6 +7,8 @@ import { compileFunction } from 'node:vm'
 const require = createRequire(import.meta.url)
 const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 const { window } = new JSDOM('<main></main>', { url: 'https://app.invalid/' })
+// jsdom does not implement canvas. Use the table's normal text-width fallback.
+window.HTMLCanvasElement.prototype.getContext = () => null
 const frames = []
 Object.assign(globalThis, {
   window,
@@ -255,7 +257,9 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     h('button', { class: 'refresh', onClick: () => onRefresh() })
   )
   app.component('ElPagination', ({ onCurrentChange }) =>
-    h('button', { class: 'next', onClick: () => onCurrentChange(2) })
+    [2, 3].map((page) =>
+      h('button', { class: `page-${page}`, onClick: () => onCurrentChange(page) })
+    )
   )
   app.component('FreesiaSearchBar', () => h('section'))
   app.component('ElCard', (_, { slots }) => h('div', slots.default?.()))
@@ -367,7 +371,7 @@ test('cached account tabs requery the same presence filter and page, even if its
   await reply(1, 21, first, null)
   root.querySelector('.offline').click()
   await reply(1, 21, first)
-  root.querySelector('.next').click()
+  root.querySelector('.page-2').click()
   await reply(2, 21, [{ id: 20 }])
   await router.push('/other')
   await settle()
@@ -382,4 +386,46 @@ test('cached account tabs requery the same presence filter and page, even if its
   root.querySelector('.refresh').click()
   await reply(1, 0, [])
   assert.equal(requests.length, 0)
+})
+
+test('rapid page changes fetch the last selection and ignore late results', async (t) => {
+  const { app, root, requests, router } = mountLists(t)
+  await router.push('/system/account')
+  app.use(router).mount(root)
+  await settle()
+  const respond = async (request, count) => {
+    request.resolve({
+      records: Array.from({ length: count }, (_, id) => ({ id })),
+      total: 42,
+      current: request.params.current,
+      size: 20
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await respond(requests.shift(), 20)
+  root.querySelector('.offline').click()
+  await respond(requests.shift(), 20)
+  root.querySelector('.page-2').click()
+  await nextTick()
+  root.querySelector('.page-3').click()
+  assert.deepEqual(
+    requests.map(({ params }) => [params.current, params.activeStatus]),
+    [
+      [2, '2'],
+      [3, '2']
+    ]
+  )
+  await respond(requests.pop(), 2)
+  await respond(requests.pop(), 20)
+  assert.equal(root.querySelectorAll('.el-table__row').length, 2)
+  root.querySelector('.page-2').click()
+  const retry = requests.shift()
+  assert.equal(retry?.params.current, 2)
+  retry.reject(new Error('temporary failure'))
+  await new Promise((resolve) => setImmediate(resolve))
+  root.querySelector('.refresh').click()
+  assert.equal(requests[0]?.params.current, 2)
+  assert.equal(requests[0]?.params.activeStatus, '2')
+  await respond(requests.shift(), 20)
+  assert.equal(root.querySelectorAll('.el-table__row').length, 20)
 })
