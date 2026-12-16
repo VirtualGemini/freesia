@@ -136,6 +136,7 @@
 
   // 键盘快捷键处理
   const handleKeydown = (event: KeyboardEvent) => {
+    if (userStore.isLock) return
     const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0
     const isCommandKey = isMac ? event.metaKey : event.ctrlKey
 
