@@ -497,7 +497,7 @@
               "mfaWarning": "Changing or clearing this email disables email MFA and signs the account out on all devices.",
               "noticeUnconfirmed": "Security email updated. We could not confirm delivery of the notification.",
               "failed": "We could not confirm the change. Reopen the account editor to check the saved address.",
-              "concurrentChange": "Someone else changed the security email. Check the new address before editing it again.",
+              "concurrentChange": "Security settings changed. Check the current address before editing it again.",
               "placeholder": "No security email linked.",
               "save": "Save",
               "clear": "Clear",

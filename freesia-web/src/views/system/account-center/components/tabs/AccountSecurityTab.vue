@@ -9,6 +9,7 @@
   import DisableMfaTotpDialog from './dialogs/DisableMfaTotpDialog.vue'
   import ResetPasswordDialog from './dialogs/ResetPasswordDialog.vue'
   import { fetchPersonalSecurityStatus } from '@/api/security'
+  import { isPendingEmail } from '@/views/system/security-email'
   import { browserSessionId, subscribeBrowserSession } from '@/utils/http/browser-session'
   import { securityMessages } from './dialogs/security-messages'
   import { formatDisplayTime } from '@/utils/time'
@@ -29,9 +30,20 @@
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
   const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
-  const emailPending = computed(() => Boolean(status.value?.email && !status.value.emailVerifiedAt))
+  const emailPending = computed(() =>
+    isPendingEmail(status.value?.email, status.value?.emailVerifiedAt)
+  )
   const emailMfaOn = computed(() => status.value?.mfa.email ?? false)
   const totpMfaOn = computed(() => status.value?.mfa.totp ?? false)
+  const dialogOpen = computed(
+    () =>
+      qualificationVisible.value ||
+      rebindEmailVisible.value ||
+      resetPasswordVisible.value ||
+      mfaDialogVisible.value ||
+      mfaTotpEnableVisible.value ||
+      mfaTotpDisableVisible.value
+  )
   let generation = 0
   let loadedSession = ''
   const refresh = async (background = false) => {
@@ -43,7 +55,7 @@
     }
     try {
       const fresh = await fetchPersonalSecurityStatus()
-      if (current === generation) status.value = fresh
+      if (current === generation && (!background || !dialogOpen.value)) status.value = fresh
     } finally {
       if (current === generation) loading.value = false
     }
@@ -71,16 +83,7 @@
   })
   // The address may have changed in another tab while this session stayed signed in.
   const refreshOnFocus = () => {
-    if (
-      loading.value ||
-      qualificationVisible.value ||
-      rebindEmailVisible.value ||
-      resetPasswordVisible.value ||
-      mfaDialogVisible.value ||
-      mfaTotpEnableVisible.value ||
-      mfaTotpDisableVisible.value
-    )
-      return
+    if (loading.value || dialogOpen.value) return
     void refresh(true).catch(() => {})
   }
   window.addEventListener('focus', refreshOnFocus)

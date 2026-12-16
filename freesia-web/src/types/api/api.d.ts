@@ -360,7 +360,7 @@ declare namespace Api {
     interface AdminSecurityEmailResult {
       changed: boolean
       securityVersion: number
-      notification: string
+      notification: Api.SecurityV2.NotificationResult
     }
 
     /** 管理员开启/关闭邮箱二次验证命令 */

@@ -143,7 +143,7 @@ public class PersonalSecurity {
     public MailResult sendBindCode(UUID owner, String access, SecurityInputs.EmailCode input, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-send", source.traceId(), current -> {
             proofs.require(input.proofTicket(), current, "EMAIL_BIND");
-            String email = normalizeEmail(input.newEmail());
+            String email = bindingEmail(input.newEmail());
             if (email.equals(current.state().securityEmail()) || !queries.emailAvailable(owner, email))
                 throw new ApiException(SecurityError.EMAIL_USED);
             return codes.prepare(current, email, "EMAIL_BIND",
@@ -154,7 +154,7 @@ public class PersonalSecurity {
     public Changed bindEmail(UUID owner, String access, SecurityInputs.BindEmail input, MailSource source) {
         var notice = actions.run(owner, access, "iam:security:email-bind", source.traceId(), current -> {
             var proof = proofs.require(input.proofTicket(), current, "EMAIL_BIND");
-            String email = normalizeEmail(input.newEmail());
+            String email = bindingEmail(input.newEmail());
             if (email.equals(current.state().securityEmail()) || !queries.emailAvailable(owner, email))
                 throw new ApiException(SecurityError.EMAIL_USED);
             codes.verify(current, email, "EMAIL_BIND", input.newEmailCode());
@@ -166,18 +166,18 @@ public class PersonalSecurity {
         });
         return new Changed(true, notice.requiresLogin(), codes.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
     }
-    private static void requirePendingEmail(SecurityState state, Long version) {
-        if (version != null && version != state.securityVersion()) throw changed();
+    private static void requirePendingEmail(SecurityState state, long version) {
+        if (version != state.securityVersion()) throw changed();
         if (state.securityEmail() == null || state.emailVerifiedAt() != null) throw unavailable();
     }
-    public MailResult sendQualificationCode(UUID owner, String access, Long version, MailSource source) {
+    public MailResult sendQualificationCode(UUID owner, String access, long version, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-qualify-send", source.traceId(), current -> {
             requirePendingEmail(current.state(), version);
             return codes.prepare(current, current.state().securityEmail(), "EMAIL_QUALIFY", MailPurpose.EMAIL_LOGIN_ENABLE_CODE);
         });
         return codes.deliver(pending, source);
     }
-    public Changed qualifyEmail(UUID owner, String access, String code, Long version, String trace) {
+    public Changed qualifyEmail(UUID owner, String access, String code, long version, String trace) {
         return actions.run(owner, access, "iam:security:email-qualify", trace, current -> {
             requirePendingEmail(current.state(), version);
             codes.verify(current, current.state().securityEmail(), "EMAIL_QUALIFY", code);
@@ -270,6 +270,18 @@ public class PersonalSecurity {
         return List.copyOf(unique);
     }
     private void revoke(UUID owner) { sessions.revokeAll(owner); writes.revokeGeneration(owner); }
+    /** Reject undeliverable mailbox syntax before saving a new address, without changing existing sign-in aliases. */
+    static String bindingEmail(String value) {
+        String email = normalizeEmail(value);
+        int at = email.indexOf('@');
+        if (at > 64 || email.startsWith(".") || email.contains("..") || email.charAt(at - 1) == '.')
+            throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        for (String label : email.substring(at + 1).split("\\.")) {
+            if (label.isEmpty() || label.length() > 63 || label.startsWith("-") || label.endsWith("-"))
+                throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        }
+        return email;
+    }
     public static String normalizeEmail(String value) {
         if (value == null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
         String email = value.trim().toLowerCase(Locale.ROOT);

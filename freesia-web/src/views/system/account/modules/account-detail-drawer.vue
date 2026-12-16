@@ -193,6 +193,7 @@
 
 <script setup lang="ts">
   import { getActiveStatusConfig } from '../active-status'
+  import { isPendingEmail } from '@/views/system/security-email'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -485,10 +486,9 @@
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),
-        value:
-          security.securityEmail && !security.emailVerifiedAt
-            ? t('pages.system.accountCenter.security.email.pending')
-            : formatDisplayTime(security.emailVerifiedAt)
+        value: isPendingEmail(security.securityEmail, security.emailVerifiedAt)
+          ? t('pages.system.accountCenter.security.email.pending')
+          : formatDisplayTime(security.emailVerifiedAt)
       },
       {
         label: t('pages.system.account.detailCard.security.lastPasswordChangeAt'),

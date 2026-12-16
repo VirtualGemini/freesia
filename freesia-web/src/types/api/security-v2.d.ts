@@ -41,10 +41,14 @@ declare namespace Api {
       recoveryCodes: string[]
       requiresLogin: boolean
     }
+    type NotificationResult =
+      | import('@/api/mailRecord').MailExecutionResult
+      | 'NOT_REQUIRED'
+      | 'UNCONFIRMED'
     interface Changed {
       changed: boolean
       requiresLogin: boolean
-      notification: string
+      notification: NotificationResult
     }
     interface EmailFactor extends ProofInput {
       enabled: boolean

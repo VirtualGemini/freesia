@@ -3,6 +3,8 @@ package com.freesia.system.iam.internal.security.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
+import com.freesia.system.iam.internal.security.dto.ManagedEmail;
+import com.freesia.system.iam.internal.security.dto.ManagedEmailResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -36,16 +38,15 @@ public class ManageSecurityEmail {
         this.codes = codes;
     }
 
-    public record Result(boolean changed, long securityVersion, String notification) {}
-    private record Outcome(boolean changed, String username, SecurityQueries.ManagedEmail previous) {}
+    private record Outcome(boolean changed, String username, ManagedEmail previous) {}
 
-    public Result change(UUID target, String input, Long version, MailSource source) {
+    public ManagedEmailResult change(UUID target, String input, long version, MailSource source) {
         var actor = source.actorId();
         var result = actions.run(actor, PERMISSION, "account", target.toString(), source.traceId(), () -> {
             var account = accounts.lock(actor, PERMISSION, List.of(target)).getFirst();
             var before = queries.managedEmail(target);
-            if (version != null && version != before.version()) throw new ApiException(SecurityError.STATE_CHANGED);
-            String email = input == null ? null : PersonalSecurity.normalizeEmail(input);
+            if (version != before.version()) throw new ApiException(SecurityError.STATE_CHANGED);
+            String email = input == null ? null : PersonalSecurity.bindingEmail(input);
             if (Objects.equals(email, before.email())) return new Outcome(false, account.username(), before);
 
             writes.ensure(target);
@@ -65,6 +66,6 @@ public class ManageSecurityEmail {
         String notification = result.changed() && previous.verified()
                 ? codes.notify(result.username(), previous.language(), previous.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source)
                 : "NOT_REQUIRED";
-        return new Result(result.changed(), previous.version() + (result.changed() ? 1 : 0), notification);
+        return new ManagedEmailResult(result.changed(), previous.version() + (result.changed() ? 1 : 0), notification);
     }
 }

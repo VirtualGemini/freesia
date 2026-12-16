@@ -338,16 +338,18 @@ class PersonalSecurityHttpTest {
         String outside = account("email-outside", other, List.of());
         String manager = login("email-manager", "password"), profile = login("email-editor", "password");
         String path = "/api/account/" + id + "/security/email";
-        var input = Map.of("email", "managed@example.test");
+        var input = Map.of("email", "managed@example.test", "securityVersion", 0);
         assertThat(call("PUT", path, profile, input).statusCode()).isEqualTo(403);
         assertThat(call("PUT", "/api/account/" + outside + "/security/email", manager, input).statusCode()).isEqualTo(403);
         String ownerId = data(call("GET", "/api/account/info", owner, null)).path("accountId").asString();
         assertThat(call("PUT", "/api/account/" + ownerId + "/security/email", owner, input).statusCode()).isEqualTo(403);
         data(call("PUT", "/api/account/" + id + "/status", owner, Map.of("enabled", false)));
-        data(call("PUT", path, manager, input));
+        var saved = call("PUT", path, manager, input);
+        assertThat(saved.headers().firstValue("Cache-Control")).contains("no-store");
+        long version = data(saved).path("securityVersion").asLong();
         assertThat(data(call("GET", "/api/account/" + id + "/detail-card", owner, null)).path("security")
                 .path("securityEmail").asString()).isEqualTo("managed@example.test");
-        data(call("PUT", path, manager, java.util.Collections.singletonMap("email", null)));
+        data(call("PUT", path, manager, json.createObjectNode().putNull("email").put("securityVersion", version)));
     }
 
     String permission(String code) throws Exception {

@@ -113,21 +113,17 @@ class PersonalSecurityController {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.bindEmail(owner, token, input, mailSource(owner, source))));
     }
-    record Activation(String code, Long securityVersion) {
-        @Override public String toString() { return "Activation[redacted]"; }
-    }
     @RequireAuthenticated
     @PostMapping("/email/qualification/send-code")
     R<MailResult> qualificationCode(@RequestHeader("Authorization") String token,
-            @RequestBody(required = false) Activation input, HttpServletRequest request) {
+            @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        return R.ok(security.sendQualificationCode(owner, token, input == null ? null : input.securityVersion(),
-                mailSource(owner, request)));
+        return R.ok(security.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
     }
     @RequireAuthenticated
     @PutMapping("/email/qualification")
     R<PersonalSecurity.Changed> qualify(@RequestHeader("Authorization") String token,
-            @RequestBody Activation input, HttpServletRequest request) {
+            @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         return R.ok(verify(owner, source, () -> security.qualifyEmail(owner, token, input.code(),
                 input.securityVersion(), source.traceId())));

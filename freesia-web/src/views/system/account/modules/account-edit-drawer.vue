@@ -583,6 +583,7 @@
 
 <script setup lang="ts">
   import { isAvatarPath } from '@/api/profile'
+  import { validSecurityEmail } from '@/views/system/security-email'
   import { profileLengthRule } from '../../profile-fields'
   import { accountPatch, applyAccountPatch, profileDraft } from '../account-profile'
   import AvatarEditor from '@/views/system/account-center/components/AvatarEditor.vue'
@@ -1084,12 +1085,27 @@
     return unconfirmed
   }
 
+  // Refresh the security snapshot only. Never rebase a stale email edit or reset unrelated drafts.
+  async function reloadSecurity(target: string, current: number, conflict = false) {
+    const detail = await fetchGetAccountDetailCard(target)
+    const card = localDetail.value
+    if (!card || current !== generation || accountId.value !== target) return
+    if (
+      conflict ||
+      (emailDraft.value !== null && card.security.securityEmail !== detail.security.securityEmail)
+    ) {
+      emailDraft.value = null
+      ElMessage.warning(t('pages.system.account.editDrawer.security.email.concurrentChange'))
+    }
+    card.security = detail.security
+  }
+
   async function saveSecurityEmail(clear = false) {
     const security = localDetail.value?.security
     if (!security || pending.value || !canManageSecurityEmail.value) return
     const email = clear ? null : normalizedEmail.value
     if (email === security.securityEmail) return
-    if (email && (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))) {
+    if (email && !validSecurityEmail(email)) {
       ElMessage.error(t('pages.system.accountCenter.security.email.dialog.emailInvalid'))
       return
     }
@@ -1137,6 +1153,15 @@
     } catch (error) {
       if (!isCurrent()) return
       dirty.value = true
+      if (error instanceof HttpError && error.code === 10104) {
+        try {
+          await reloadSecurity(target, current, true)
+          return
+        } catch {
+          // The read failed. Keep the draft and original version until the editor can reload.
+          if (!isCurrent()) return
+        }
+      }
       ElMessage.error(
         securityFailure(error, t('pages.system.account.editDrawer.security.email.failed'))
       )
@@ -1245,28 +1270,17 @@
     )
       return
     const kind = recoveryKind.value
+    const current = generation
     const target = accountId.value
     pending.value = 'factor-recovery'
     try {
       const declaration = { reason: recoveryReason.value, identityVerified: identityVerified.value }
       if (kind === 'totp') await fetchAdminDisableTotp(target, declaration)
       else await fetchAdminDisableEmailMfa(target, declaration)
-      if (target !== accountId.value) return
+      if (current !== generation || target !== accountId.value) return
       recoveryKind.value = null
       dirty.value = true
-      // Security recovery is independent of the unsaved profile, assignment and status drafts.
-      const detail = await fetchGetAccountDetailCard(target)
-      if (target === accountId.value && localDetail.value) {
-        // Never rebase an edited address onto a different, concurrently saved address.
-        if (
-          emailDraft.value !== null &&
-          localDetail.value.security.securityEmail !== detail.security.securityEmail
-        ) {
-          emailDraft.value = null
-          ElMessage.warning(t('pages.system.account.editDrawer.security.email.concurrentChange'))
-        }
-        localDetail.value.security = detail.security
-      }
+      await reloadSecurity(target, current)
     } catch (error) {
       if (target === accountId.value && recoveryKind.value === kind) {
         ElMessage.error(securityFailure(error, recoveryText.value.failed))

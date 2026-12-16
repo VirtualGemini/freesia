@@ -1,14 +1,15 @@
 package com.freesia.system.iam.internal.account.controller;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
+import com.freesia.system.iam.internal.security.dto.ManagedEmailResult;
+import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.service.ManageSecurityEmail;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.notification.api.MailSource;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -25,18 +26,12 @@ class AccountEmailController {
         this.origins = origins;
     }
 
-    /** Only an explicit JSON null clears the email. Omission is never a clear command. */
-    record Change(@JsonProperty(required = true) String email, Long securityVersion) {
-        @JsonAnySetter public void rejectUnknown(String key, Object value) {
-            throw new IllegalArgumentException("Unsupported security email field");
-        }
-        @Override public String toString() { return "Change[redacted]"; }
-    }
+    @ModelAttribute void protectResponse(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
 
     @RequireAuthenticated
     @PutMapping("/api/account/{id}/security/email")
-    R<ManageSecurityEmail.Result> change(@RequestHeader("Authorization") String token, @PathVariable UUID id,
-                                        @RequestBody Change input, HttpServletRequest request) {
+    R<ManagedEmailResult> change(@RequestHeader("Authorization") String token, @PathVariable UUID id,
+                                 @RequestBody SecurityInputs.ManagedEmailChange input, HttpServletRequest request) {
         UUID actor = sessions.authenticate(token);
         var origin = origins.from(request);
         return R.ok(emails.change(id, input.email(), input.securityVersion(),
