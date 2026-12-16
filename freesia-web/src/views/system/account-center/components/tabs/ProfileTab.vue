@@ -3,6 +3,7 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import { editableProfile, profileChanges, profileLengthRule } from '../../../profile-fields'
   import { HttpError } from '@/utils/http/error'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import AvatarEditor from '../AvatarEditor.vue'
@@ -18,7 +19,6 @@
     messages: {
       zh: {
         profileValidation: {
-          length: '最多 {max} 个字符',
           email: '请输入有效的联系邮箱',
           phone: '请输入有效的手机号码',
           failed: '资料未保存，请重试。'
@@ -26,7 +26,6 @@
       },
       en: {
         profileValidation: {
-          length: 'Use at most {max} characters',
           email: 'Enter a valid contact email',
           phone: 'Enter a valid mobile phone number',
           failed: 'Profile was not saved. Please try again.'
@@ -36,33 +35,9 @@
   })
   const ruleFormRef = ref<FormInstance>()
   const submitting = ref(false)
-  const form = reactive({
-    realName: '',
-    nickname: '',
-    email: '',
-    mobile: '',
-    address: '',
-    sex: null as number | null,
-    des: '',
-    signature: '',
-    position: '',
-    company: '',
-    tags: [] as string[]
-  })
+  const form = reactive(editableProfile())
   const baseline = ref('')
-  const original = shallowRef<Api.Profile.Fields>({
-    realName: null,
-    nickname: null,
-    email: null,
-    phone: null,
-    gender: null,
-    address: null,
-    introduction: null,
-    signature: null,
-    position: null,
-    company: null,
-    tags: []
-  })
+  const original = shallowRef(editableProfile())
   let owner = ''
   let mounted = true
   onBeforeUnmount(() => {
@@ -71,32 +46,8 @@
   const dirty = computed(() => JSON.stringify(form) !== baseline.value)
 
   const syncForm = () => {
-    original.value = {
-      realName: props.detail.realName,
-      nickname: props.detail.nickname,
-      email: props.detail.email,
-      phone: props.detail.phone,
-      address: props.detail.address,
-      gender: props.detail.gender,
-      introduction: props.detail.introduction,
-      signature: props.detail.signature,
-      position: props.detail.position,
-      company: props.detail.company,
-      tags: [...props.detail.tags]
-    }
-    Object.assign(form, {
-      realName: original.value.realName ?? '',
-      nickname: original.value.nickname ?? '',
-      email: original.value.email ?? '',
-      mobile: original.value.phone ?? '',
-      address: original.value.address ?? '',
-      sex: original.value.gender,
-      des: original.value.introduction ?? '',
-      signature: original.value.signature ?? '',
-      position: original.value.position ?? '',
-      company: original.value.company ?? '',
-      tags: [...original.value.tags]
-    })
+    original.value = editableProfile(props.detail)
+    Object.assign(form, editableProfile(props.detail))
     owner = props.detail.accountId
     baseline.value = JSON.stringify(form)
   }
@@ -114,17 +65,12 @@
     { value: 2, label: t('pages.system.accountCenter.sex.female') },
     { value: 3, label: t('pages.system.accountCenter.sex.other') }
   ])
-  const lengthRule = (max: number) => ({
-    max,
-    transform: (value: unknown) => (typeof value === 'string' ? value.trim() : value),
-    message: t('profileValidation.length', { max }),
-    trigger: 'blur'
-  })
+  const lengthRule = (max: number) => profileLengthRule(max, t)
   const rules = computed<FormRules>(() => ({
-    realName: form.realName === (original.value.realName ?? '') ? [] : [lengthRule(50)],
-    nickname: form.nickname === (original.value.nickname ?? '') ? [] : [lengthRule(50)],
+    realName: form.realName === original.value.realName ? [] : [lengthRule(50)],
+    nickname: form.nickname === original.value.nickname ? [] : [lengthRule(50)],
     email:
-      form.email === (original.value.email ?? '')
+      form.email === original.value.email
         ? []
         : [
             lengthRule(100),
@@ -135,8 +81,8 @@
               trigger: 'blur'
             }
           ],
-    mobile:
-      form.mobile === (original.value.phone ?? '')
+    phone:
+      form.phone === original.value.phone
         ? []
         : [
             {
@@ -147,7 +93,7 @@
             }
           ],
     address: [lengthRule(255)],
-    des: [lengthRule(1000)],
+    introduction: [lengthRule(1000)],
     signature: [lengthRule(255)],
     position: [lengthRule(50)],
     company: [lengthRule(100)]
@@ -163,8 +109,6 @@
     }
     return true
   }
-  const text = (value: string, previous: string | null) =>
-    value === (previous ?? '') ? previous : value.trim() || null
   const save = async () => {
     if (submitting.value) return
     const session = captureSession()
@@ -181,34 +125,13 @@
         !validateTags()
       )
         return
-      const values: Api.Profile.Fields = {
-        realName: text(form.realName, original.value.realName),
-        nickname: text(form.nickname, original.value.nickname),
-        email: text(form.email, original.value.email),
-        phone: text(form.mobile, original.value.phone),
-        address: text(form.address, original.value.address),
-        gender: form.sex ?? null,
-        introduction: text(form.des, original.value.introduction),
-        signature: text(form.signature, original.value.signature),
-        position: text(form.position, original.value.position),
-        company: text(form.company, original.value.company),
-        tags:
-          JSON.stringify(form.tags) === JSON.stringify(original.value.tags)
-            ? original.value.tags
-            : [...new Set(form.tags.map((tag) => tag.trim()).filter(Boolean))]
-      }
-      const payload: Api.Profile.Update = Object.fromEntries(
-        Object.entries(values).filter(
-          ([key, value]) =>
-            JSON.stringify(value) !==
-            JSON.stringify(original.value[key as keyof Api.Profile.Fields])
-        )
-      )
+      const payload = profileChanges(original.value, form)
       if (!Object.keys(payload).length) return
       const saved = await savePersonalProfile(payload)
       if (!mounted || !isSameSession(session) || props.detail.accountId !== accountId) return
       if (!saved) throw new Error(t('profileValidation.failed'))
-      original.value = values
+      original.value = editableProfile({ ...original.value, ...payload })
+      Object.assign(form, editableProfile(original.value))
       baseline.value = JSON.stringify(form)
       emit('saved', payload)
       ElMessage.success(t('pages.system.accountCenter.messages.profileSaveSuccess'))
@@ -271,9 +194,9 @@
 
           <ElFormItem
             :label="t('pages.system.accountCenter.basicSettings.fields.description')"
-            prop="des"
+            prop="introduction"
           >
-            <ElInput type="textarea" :rows="5" v-model="form.des" />
+            <ElInput type="textarea" :rows="5" v-model="form.introduction" />
           </ElFormItem>
 
           <ElFormItem
@@ -297,12 +220,17 @@
           <h2 class="mb-3 text-base font-medium leading-6 text-g-900">
             {{ t('pages.system.accountCenter.profile.avatar.title') }}
           </h2>
-          <FreesiaAccountAvatar
-            class="profile-avatar size-50 rounded-full text-6xl"
-            :path="detail.avatar"
-            :label="detail.nickname || detail.userName"
-          />
-          <AvatarEditor @saved="emit('avatar', $event)" />
+          <div class="profile-avatar relative size-50 rounded-full ring-1 ring-g-300">
+            <AvatarEditor :disabled="submitting" @saved="emit('avatar', $event)" />
+            <FreesiaAccountAvatar
+              class="avatar-edit-image size-full rounded-full text-6xl"
+              :path="detail.avatar"
+              :label="detail.nickname || detail.userName"
+            />
+          </div>
+          <p class="mt-3 text-xs leading-5 text-g-600">
+            {{ t('pages.system.accountCenter.profile.avatar.desc') }}
+          </p>
         </aside>
       </section>
 
@@ -320,9 +248,12 @@
           >
             <ElInput v-model="form.realName" />
           </ElFormItem>
-          <ElFormItem :label="t('pages.system.accountCenter.basicSettings.fields.sex')" prop="sex">
+          <ElFormItem
+            :label="t('pages.system.accountCenter.basicSettings.fields.sex')"
+            prop="gender"
+          >
             <ElSelect
-              v-model="form.sex"
+              v-model="form.gender"
               clearable
               :value-on-clear="null"
               :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.sex')"
@@ -344,9 +275,9 @@
           </ElFormItem>
           <ElFormItem
             :label="t('pages.system.accountCenter.basicSettings.fields.mobile')"
-            prop="mobile"
+            prop="phone"
           >
-            <ElInput v-model="form.mobile" />
+            <ElInput v-model="form.phone" />
           </ElFormItem>
 
           <ElFormItem

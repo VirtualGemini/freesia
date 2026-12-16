@@ -5,7 +5,7 @@ import com.freesia.common.error.ErrorCode;
 
 /** Stable authentication outcomes shared with clients, independent of translated messages. */
 public enum IamErrorCode implements ErrorCode {
-    INVALID_CREDENTIALS(10001, 400, "iam.error.invalid-credentials", "Invalid username or password"),
+    INVALID_CREDENTIALS(10001, 400, "iam.error.invalid-credentials", "Incorrect username, security email or password"),
     ACCESS_EXPIRED(10002, 401, "iam.error.access-expired", "Access credential expired before the request was executed"),
     SESSION_INVALID(10003, 401, "iam.error.session-invalid", "Session is no longer valid"),
     PASSWORD_PAUSED(10004, 429, "iam.error.password-paused", "Too many failed password attempts; try again later"),

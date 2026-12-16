@@ -49,8 +49,8 @@ class AuthenticationController {
         @Override public String toString() { return "EmailLogin[redacted]"; }
     }
     record Lost(
-            @jakarta.validation.constraints.NotBlank(message="{iam.validation.username-required}")
-            @jakarta.validation.constraints.Size(max=50,message="{iam.validation.username-length}") String userName,
+            @jakarta.validation.constraints.NotBlank(message="{iam.validation.login-identifier-required}")
+            @jakarta.validation.constraints.Size(max = LoginRequest.MAX_IDENTIFIER_LENGTH, message = "{iam.validation.login-identifier-length}") String userName,
             @jakarta.validation.constraints.NotBlank(message="{iam.validation.password-required}") String password,
             String recoveryCode) {
         @Override public String toString() { return "LostInput[redacted]"; }

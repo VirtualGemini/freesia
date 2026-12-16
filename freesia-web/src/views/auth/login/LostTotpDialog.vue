@@ -61,7 +61,7 @@
       zh: {
         title: '验证器丢失后换绑',
         description: '输入当前密码和一个未用过的恢复码，验证后可更换验证器。',
-        username: '账号',
+        username: '账号或安全邮箱',
         password: '当前密码',
         recovery: '恢复码',
         next: '继续',
@@ -77,7 +77,7 @@
         title: 'Replace a lost authenticator',
         description:
           'Enter your current password and an unused recovery code to replace your authenticator.',
-        username: 'Account',
+        username: 'Username or security email',
         password: 'Current password',
         recovery: 'Recovery code',
         next: 'Continue',

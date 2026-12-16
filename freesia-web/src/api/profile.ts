@@ -37,9 +37,12 @@ export function avatarAvailable() {
   return request.get<boolean>({ url: '/api/account/avatar/available', showErrorMessage: false })
 }
 
-export function saveAvatar(image: Blob) {
+export function saveAvatar(image: Blob, accountId?: string) {
   return request.post<string>({
-    url: '/api/account/avatar',
+    url:
+      accountId === undefined
+        ? '/api/account/avatar'
+        : `/api/account/${encodeURIComponent(accountId)}/avatar`,
     data: image,
     headers: { 'Content-Type': 'application/octet-stream' },
     timeout: 60000
@@ -49,8 +52,12 @@ export function saveAvatar(image: Blob) {
 const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
 const avatarPath = new RegExp(`^/api/account/avatar/${uuid}/${uuid}$`)
 
-export function isAvatarPath(path: unknown): path is string {
-  return typeof path === 'string' && avatarPath.test(path)
+export function isAvatarPath(path: unknown, accountId?: string): path is string {
+  return (
+    typeof path === 'string' &&
+    avatarPath.test(path) &&
+    (accountId === undefined || path.startsWith(`/api/account/avatar/${accountId}/`))
+  )
 }
 
 export function readAvatar(path: string, signal: AbortSignal) {

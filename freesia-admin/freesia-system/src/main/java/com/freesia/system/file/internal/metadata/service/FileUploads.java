@@ -43,11 +43,11 @@ public final class FileUploads implements AvatarFiles {
         return upload(actions.actor(token), token, name, input, length, null);
     }
     @Override public boolean available() { return limit > 0 && storage.current().filter(objects::writable).isPresent(); }
-    @Override public InputStream openAvatar(UUID owner, UUID fileId) {
-        return reads.open(queries.avatar(owner, fileId));
+    @Override public InputStream openAvatar(UUID fileId) {
+        return reads.open(queries.avatar(fileId));
     }
-    @Override public UUID saveAvatar(UUID owner, InputStream png, long length, Consumer<UUID> bind) {
-        return upload(owner, null, "avatar.png", png, length, Objects.requireNonNull(bind)).id();
+    @Override public UUID saveAvatar(UUID uploader, InputStream png, long length, Consumer<UUID> bind) {
+        return upload(uploader, null, "avatar.png", png, length, Objects.requireNonNull(bind)).id();
     }
     static void validateName(String name) {
         if (name == null || name.isBlank() || name.length() > 255 || name.contains("/") || name.contains("\\")
@@ -115,14 +115,14 @@ public final class FileUploads implements AvatarFiles {
                     throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
                 }
                 if (avatar) {
-                    var result = queries.avatar(actor, id).file();
+                    var result = queries.avatar(id).file();
                     bind.accept(id);
                     return result;
                 }
                 return queries.get(id, scope).file();
             });
         } catch (RuntimeException failure) {
-            if (!(failure instanceof ApiException api && api.errorCode() == FileError.UNCERTAIN)) discard(actor, object);
+            if (!AvatarFiles.unconfirmed(failure)) discard(actor, object);
             throw failure;
         }
     }

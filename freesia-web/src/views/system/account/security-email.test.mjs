@@ -1,0 +1,376 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { test } from 'node:test'
+import { compileFunction } from 'node:vm'
+
+const require = createRequire(import.meta.url)
+const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const win = new JSDOM('').window
+for (const key of ['window', 'document', 'Node', 'Element', 'SVGElement', 'HTMLElement']) {
+  Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
+}
+const vue = require('vue')
+const { createApp, h, ref, nextTick } = vue
+const { parse, compileScript } = require('@vue/compiler-sfc')
+const ts = require('typescript')
+const flush = () => new Promise((resolve) => setImmediate(resolve))
+const source = (file) => readFileSync(new URL(file, import.meta.url), 'utf8')
+
+function load(text, imports = {}) {
+  const { outputText } = ts.transpileModule(text, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
+  })
+  const exports = {}
+  compileFunction(outputText, ['require', 'exports'])(
+    (key) => imports[key] ?? { default: () => null },
+    exports
+  )
+  return exports
+}
+
+function loadComponent(filename, imports) {
+  imports['@/views/system/security-email'] = load(source('../security-email.ts'))
+  const script = compileScript(parse(source(filename), { filename }).descriptor, {
+    id: 'security-email',
+    inlineTemplate: true
+  }).content
+  return load(script, imports).default
+}
+
+async function mountDrawer(
+  t,
+  { email = null, allowed = true, protectedAccount = false, conflict = false } = {}
+) {
+  const calls = [],
+    confirmations = [],
+    warnings = [],
+    errors = []
+  const security = {
+    securityEmail: email,
+    emailVerifiedAt: email && '2026-01-01',
+    securityVersion: 7,
+    emailMfaEnabled: !!email,
+    totpMfaEnabled: true
+  }
+  const account = {
+    accountId: 'target',
+    username: 'target',
+    status: '1',
+    organizationId: null,
+    roles: [],
+    roleCodes: protectedAccount ? ['R_SUPER'] : []
+  }
+  const detail = { account, header: { ...account }, security, profile: { tags: [] } }
+  const permissions = ['system:account:update']
+  if (allowed) permissions.push('system:account:manage-security-email')
+  const imports = {
+    vue,
+    'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
+    '@vueuse/core': { useWindowSize: () => ({ width: ref(1280) }) },
+    'element-plus': {
+      ElMessage: { error: (s) => errors.push(s), success() {}, warning: (s) => warnings.push(s) },
+      ElMessageBox: {
+        async confirm() {
+          if (!confirmations.shift()) throw new Error('cancel')
+          return 'confirm'
+        }
+      }
+    },
+    '@/hooks/core/useAuth': {
+      useAuth: () => ({ hasAuth: (permission) => permissions.includes(permission) })
+    },
+    '@/store/modules/user': { useAccountStore: () => ({ activeUserId: 'editor' }) },
+    '@/hooks': { useHorizontalDragScroll: () => ({ isDragging: ref(false) }) },
+    '@/utils/http/error': { HttpError: Error },
+    '@/api/system-manage': {
+      async fetchGetAccountDetailCard(id) {
+        calls.push(['read', id])
+        if (conflict === 'offline') throw new Error('offline')
+        return {
+          ...detail,
+          profile: { nickname: 'Server', tags: [] },
+          security: { ...security, securityEmail: 'saved@example.test', securityVersion: 9 }
+        }
+      },
+      async fetchAdminSetSecurityEmail(id, change) {
+        calls.push([id, change])
+        if (conflict && change.securityVersion === 7) {
+          throw Object.assign(new Error('Changed'), { code: 10104, httpStatus: 409 })
+        }
+        return {
+          changed: true,
+          securityVersion: change.securityVersion + 1,
+          notification: 'NOT_REQUIRED'
+        }
+      },
+      async fetchUpdateAccountProfile(id, patch) {
+        calls.push([id, patch])
+        return true
+      }
+    }
+  }
+  imports['../profile-fields'] = imports['../../profile-fields'] = load(
+    source('../profile-fields.ts')
+  )
+  imports['../account-profile'] = load(source('./account-profile.ts'), imports)
+  const app = createApp(loadComponent('./modules/account-edit-drawer.vue', imports), {
+    visible: true,
+    detail
+  })
+  const box = (_, { slots }) => h('section', [slots.default?.(), slots.footer?.()])
+  for (const name of ['ElTabs', 'ElDrawer', 'ElFormItem', 'ElTabPane', 'ElTag'])
+    app.component(name, box)
+  for (const name of ['ElAlert', 'ElDialog', 'ElCheckbox', 'ElSwitch', 'ElSelect', 'ElOption'])
+    app.component(name, () => null)
+  app.component('ElForm', {
+    setup: (_, { slots, expose }) => {
+      expose({
+        clearValidate() {},
+        async validate() {
+          return true
+        }
+      })
+      return () => h('section', slots.default())
+    }
+  })
+  app.component('ElInput', (p) =>
+    h('input', {
+      value: p.modelValue,
+      placeholder: p.placeholder,
+      readOnly: p.readonly !== undefined && p.readonly !== false,
+      onInput: (e) => p['onUpdate:modelValue']?.(e.target.value)
+    })
+  )
+  app.component('ElButton', (p, { slots }) =>
+    h(
+      'button',
+      { type: p['native-type'] ?? 'button', disabled: p.disabled, onClick: p.onClick },
+      slots.default?.()
+    )
+  )
+  const root = document.createElement('main')
+  document.body.append(root)
+  t.after(() => {
+    app.unmount()
+    root.remove()
+  })
+  app.mount(root)
+  await flush()
+  const button = (key) =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent.endsWith('.' + key))
+  const input = root.querySelector('input[placeholder*="security.email."]')
+  const type = async (field, value) => {
+    field.value = value
+    field.dispatchEvent(new win.Event('input'))
+    await nextTick()
+  }
+  return {
+    input,
+    nickname: root.querySelector('input'),
+    button,
+    security,
+    calls,
+    errors,
+    warnings,
+    confirmations,
+    type
+  }
+}
+
+test('inline save never submits a profile draft and the footer never submits an email draft', async (t) => {
+  const { input, nickname, button, security, calls, errors, type } = await mountDrawer(t)
+  assert.equal(input.readOnly, false)
+  assert.match(input.placeholder, /email.placeholder$/)
+  assert.equal(button('email.clear').disabled, true)
+  await type(input, 'x')
+  await type(input, '')
+  assert.match(input.placeholder, /email.prompt$/)
+  await type(input, 'invalid')
+  button('email.save').click()
+  await flush()
+  assert.equal(errors.length, 1)
+  assert.equal(calls.length, 0)
+  await type(nickname, 'Draft')
+  await type(input, ' New@Example.test ')
+  button('email.save').click()
+  await flush()
+  assert.deepEqual(calls, [['target', { email: 'new@example.test', securityVersion: 7 }]])
+  assert.equal(nickname.value, 'Draft')
+  assert.equal(input.value, 'new@example.test')
+  assert.equal(security.emailVerifiedAt, null)
+  assert.equal(security.totpMfaEnabled, true)
+  await type(input, 'different@example.test')
+  button('editDrawer.save').click()
+  await flush()
+  assert.deepEqual(calls.slice(1), [['target', { nickname: 'Draft' }]])
+  assert.equal(input.value, 'different@example.test')
+})
+
+test('empty Save and Clear both require confirmation; a cancelled draft is preserved', async (t) => {
+  for (const action of ['email.save', 'email.clear']) {
+    const { input, button, security, calls, confirmations, type } = await mountDrawer(t, {
+      email: 'old@example.test'
+    })
+    await type(input, ' OLD@Example.test ')
+    assert.equal(button('email.save').disabled, true)
+    const draft = action === 'email.save' ? '' : 'unsaved@example.test'
+    await type(input, draft)
+    button(action).click()
+    await flush()
+    assert.equal(input.value, draft)
+    assert.equal(security.emailMfaEnabled, true)
+    assert.equal(calls.length, 0)
+    confirmations.push(true)
+    button(action).click()
+    await flush()
+    assert.deepEqual(calls, [['target', { email: null, securityVersion: 7 }]])
+    assert.equal(input.value, '')
+    assert.match(input.placeholder, /email.placeholder$/)
+    assert.equal(security.emailMfaEnabled, false)
+    assert.equal(security.totpMfaEnabled, true)
+    assert.equal(button('email.clear').disabled, true)
+  }
+})
+
+test('profile editing alone and protected accounts cannot change the security email', async (t) => {
+  for (const options of [{ allowed: false }, { protectedAccount: true }]) {
+    const { input, button } = await mountDrawer(t, options)
+    assert.equal(input.readOnly, true)
+    assert.equal(button('email.clear'), undefined)
+    assert.equal(button('email.save'), undefined)
+  }
+})
+
+test('a stale save refreshes security only and never overwrites the other editor automatically', async (t) => {
+  const { input, nickname, button, calls, warnings, type } = await mountDrawer(t, {
+    conflict: true
+  })
+  await type(nickname, 'Draft')
+  await type(input, 'lost@example.test')
+  button('email.save').click()
+  await flush()
+  assert.deepEqual(calls, [
+    ['target', { email: 'lost@example.test', securityVersion: 7 }],
+    ['read', 'target']
+  ])
+  assert.equal(input.value, 'saved@example.test')
+  assert.equal(nickname.value, 'Draft')
+  assert.equal(button('email.save').disabled, true)
+  assert.match(warnings[0], /email.concurrentChange$/)
+  await type(input, 'checked@example.test')
+  button('email.save').click()
+  await flush()
+  assert.deepEqual(calls.slice(2), [
+    ['target', { email: 'checked@example.test', securityVersion: 9 }]
+  ])
+})
+
+test('a failed conflict refresh leaves all drafts intact', async (t) => {
+  const { input, nickname, button, calls, errors, type } = await mountDrawer(t, {
+    conflict: 'offline'
+  })
+  await type(nickname, 'Draft')
+  await type(input, 'unsaved@example.test')
+  button('email.save').click()
+  await flush()
+  assert.deepEqual(calls.slice(1), [['read', 'target']])
+  assert.equal(input.value, 'unsaved@example.test')
+  assert.equal(nickname.value, 'Draft')
+  assert.equal(errors.length, 1)
+})
+
+test('inline save rejects invalid mailbox segments and accepts a 64-character local part', async (t) => {
+  const { input, button, errors, calls, type } = await mountDrawer(t)
+  const invalid = [
+    'a'.repeat(65) + '@example.test',
+    'two..dots@example.test',
+    '.a@example.test',
+    'a.@example.test',
+    'a@.example.test',
+    'a@example..test',
+    'a@-bad.test',
+    'a@bad-.test',
+    'a@' + 'b'.repeat(64) + '.test'
+  ]
+  for (const email of invalid) {
+    await type(input, email)
+    button('email.save').click()
+    await flush()
+  }
+  assert.equal(errors.length, invalid.length)
+  assert.equal(calls.length, 0)
+  const email = 'a'.repeat(64) + '@example.test'
+  await type(input, email)
+  button('email.save').click()
+  await flush()
+  assert.deepEqual(calls, [['target', { email, securityVersion: 7 }]])
+})
+
+test('a delayed focus response cannot change an open activation dialog to a different mailbox', async (t) => {
+  let resolveRefresh
+  const first = {
+    email: 'initial@example.test',
+    emailVerifiedAt: null,
+    securityVersion: 2,
+    mfa: {}
+  }
+  const next = { ...first, email: 'changed@example.test', securityVersion: 3 }
+  const statuses = [
+    first,
+    new Promise((resolve) => {
+      resolveRefresh = resolve
+    }),
+    next
+  ]
+  const app = createApp(
+    loadComponent('../account-center/components/tabs/AccountSecurityTab.vue', {
+      vue,
+      'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
+      '@/utils/http/browser-session': {
+        browserSessionId: ref('sample'),
+        subscribeBrowserSession: () => () => {}
+      },
+      '@/api/security': { fetchPersonalSecurityStatus: () => statuses.shift() },
+      './dialogs/QualifyEmailDialog.vue': {
+        default: (p) =>
+          p.visible
+            ? h(
+                'button',
+                { id: 'activation', onClick: () => p['onUpdate:visible'](false) },
+                `${p.email}:${p['security-version']}`
+              )
+            : null
+      }
+    }),
+    { detail: {} }
+  )
+  app.directive('loading', () => {})
+  for (const name of ['ElSpace', 'ElTag'])
+    app.component(name, (_, { slots }) => h('div', slots.default?.()))
+  app.component('ElButton', (p, { slots }) =>
+    h('button', { onClick: p.onClick }, slots.default?.())
+  )
+  app.component('ElSwitch', () => null)
+  const root = document.createElement('main')
+  t.after(() => app.unmount())
+  app.mount(root)
+  await flush()
+  const focus = () => win.dispatchEvent(new win.Event('focus'))
+  focus()
+  const activate = [...root.querySelectorAll('button')].find(
+    (b) => b.textContent === 'security.qualify'
+  )
+  activate.click()
+  await nextTick()
+  const dialog = () => root.querySelector('#activation')
+  assert.equal(dialog().textContent, 'initial@example.test:2')
+  resolveRefresh(next)
+  await flush()
+  assert.equal(dialog().textContent, 'initial@example.test:2')
+  dialog().click()
+  await nextTick()
+  focus()
+  await flush()
+  assert.match(root.textContent, /changed@example.test/)
+})

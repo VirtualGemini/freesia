@@ -8,6 +8,7 @@
   import { logger } from '@/utils/sys/logger'
   import FreesiaCutterImg from '@/components/core/media/freesia-cutter-img/index.vue'
 
+  const props = defineProps<{ accountId?: string; disabled?: boolean }>()
   const emit = defineEmits<{ saved: [path: string] }>()
   const { t } = useI18n()
   const { width } = useWindowSize()
@@ -34,7 +35,8 @@
     window.removeEventListener('focus', refresh)
   })
   async function upload(image: Blob) {
-    if (!owner || !mounted || !isSameSession(owner) || saving.value) return
+    if (!owner || !mounted || !isSameSession(owner) || saving.value || props.disabled) return
+    const target = props.accountId
     if (image.size >= 2 * 1024 * 1024) {
       ElMessage.error(t('pages.system.accountCenter.messages.imageSizeLimit'))
       return
@@ -42,9 +44,10 @@
     saving.value = true
     pending.value = image
     try {
-      const path = await saveAvatar(image)
+      const path = await saveAvatar(image, target)
       if (!mounted || !isSameSession(owner)) return
-      if (!isAvatarPath(path)) {
+      if (target !== props.accountId) return
+      if (!isAvatarPath(path, target)) {
         logger.error('invalidAvatarPath')
         ElMessage.error(t('httpMsg.saveUnknown'))
         return
@@ -63,9 +66,18 @@
   }
 </script>
 <template>
-  <ElButton v-if="available" plain class="mt-4" @click="visible = true">{{
-    t('pages.system.fileManage.editAvatar')
-  }}</ElButton>
+  <button
+    v-if="available"
+    type="button"
+    class="avatar-edit-trigger"
+    :class="{ 'avatar-edit-trigger--compact': accountId }"
+    :aria-label="t('pages.system.fileManage.editAvatar')"
+    aria-haspopup="dialog"
+    :disabled="disabled || saving"
+    @click="visible = true"
+  >
+    <FreesiaSvgIcon icon="ri:edit-line" />
+  </button>
   <ElDialog
     v-model="visible"
     append-to-body
@@ -101,6 +113,47 @@
 </template>
 
 <style scoped lang="scss">
+  .avatar-edit-trigger {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 24px;
+    color: #fff;
+    cursor: pointer;
+    background: rgb(0 0 0 / 18%);
+    border: 0;
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+
+    &--compact {
+      font-size: 22px;
+      background: rgb(0 0 0 / 35%);
+    }
+
+    &:enabled:is(:hover, :focus-visible, :active) {
+      opacity: 1;
+
+      // Hide the fallback initial under the pencil without fading a saved photo.
+      & + :deep(.avatar-edit-image) {
+        color: transparent;
+      }
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--el-color-primary);
+      outline-offset: 3px;
+    }
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+
   .freesia-avatar-cutter {
     :deep(.dockMain) {
       top: calc(100% + 8px);

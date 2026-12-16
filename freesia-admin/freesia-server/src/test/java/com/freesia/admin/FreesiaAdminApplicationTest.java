@@ -58,7 +58,7 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
                         .POST(HttpRequest.BodyPublishers.ofString("{\"userName\":\"unknown-assembly-account\",\"password\":\"not-a-real-password\"}")).build(),
                 HttpResponse.BodyHandlers.ofString());
         assertThat(login.statusCode()).isEqualTo(400);
-        assertThat(login.body()).isEqualTo("{\"code\":10001,\"msg\":\"Invalid username or password\",\"data\":null}");
+        assertThat(login.body()).isEqualTo("{\"code\":10001,\"msg\":\"Incorrect username, security email or password\",\"data\":null}");
         assertThat(login.headers().firstValue("X-Trace-Id")).isPresent();
     }
 

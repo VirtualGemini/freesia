@@ -129,9 +129,13 @@ for formal releases and use versioned incremental migrations thereafter.
 
 Every signed-in account can open the existing personal center from the avatar menu without management-menu grants. It saves optional profile fields and account language/timezone preferences. Contact email is separate from security email. The timezone selector sits to the left of language; hiding it keeps the selected preference. With an enabled default storage target, users can crop and save their own private avatar without file-management permissions. The server accepts a PNG smaller than 2 MiB and no larger than 2048 × 2048 pixels. The upload control is hidden if no default target is available. Reload the personal center after restoring storage to check again. Missing, deleted or unreadable avatars fall back to the first character of the nickname or username locally.
 
+Choose password or email-code sign-in on the login page. Neither administrators nor users need to configure sign-in methods per account. With a password, enter a username or a security email (pending or activated). An exact username takes precedence; otherwise the server looks up the security email case-insensitively. Contact email is never used for authentication. Both identifiers share the account's password failure count and MFA rules.
+
 Accounts may enable TOTP and email MFA together. Enabling requires the current password and an existing other factor, then revokes all devices. TOTP uses SHA1, six digits, 30-second steps and a ±1 window, with each binding/step accepted once. Successful binding shows 12 recovery codes once; later reads expose only the remaining count. Password verification returns a restricted 300-second challenge until MFA succeeds, without Access or Refresh credentials. Login accepts any enabled factor or a recovery code. Normal replacement verifies the old and new authenticators; disabling and recovery-code regeneration require password plus TOTP. Regeneration preserves sessions and invalidates old codes and pending proofs. The login-page lost-authenticator flow uses the password plus one recovery code, authorizes only replacement, and revokes all sessions after confirmation.
 
-Personal-center security-email verification grants separate direct-email-login eligibility; direct email login does not add MFA. Email replacement verifies an enabled factor, or the current password when none exists, without requiring the old mailbox. Codes are purpose-bound, expire in five minutes, require 60 seconds between sends and default to five errors before invalidation. Sending attempts once; only definite non-acceptance releases the interval, and uncertain acceptance is never automatically resent. When SMTP accepts a code but the delivery record cannot be confirmed, the server logs a warning. The page reports success, the resend interval stays in effect and the code remains valid. Public send responses are identical for unknown and ineligible mailboxes, including a shared 503 when Valkey is unavailable. Self-service password changes preserve input verbatim, use current Argon2id settings and revoke all sessions. Notification failure does not roll back a completed security change and is shown separately. Login audits distinguish password, password with TOTP/email/recovery, and direct email code, including the stage and failure outcome.
+An address set by an administrator is **Pending activation**. You can use it with a password, but not for email-code sign-in, email MFA or password recovery. Password recovery is not yet available. Under **Personal Center → Account Security → Security email**, choose **Activate email** and enter the code sent to the displayed address. Activation also qualifies the address for email-code sign-in. If the address is incorrect, choose **Change Email** instead. Verifying an address when linking or replacing it yourself activates it immediately. Direct email-code sign-in does not prompt for MFA.
+
+Email replacement verifies an enabled factor, or the current password when none exists, without requiring the old mailbox. Codes are purpose-bound, expire in five minutes, require 60 seconds between sends and default to five errors before invalidation. Sending attempts once; only definite non-acceptance releases the interval, and uncertain acceptance is never automatically resent. When SMTP accepts a code but the delivery record cannot be confirmed, the server logs a warning. The page reports success, the resend interval stays in effect and the code remains valid. Public send responses are identical for unknown and ineligible mailboxes, including a shared 503 when Valkey is unavailable. Self-service password changes preserve input verbatim, use current Argon2id settings and revoke all sessions. Notification failure does not roll back a completed security change and is shown separately. Login audits distinguish password, password with TOTP/email/recovery, and direct email code, including the stage and failure outcome.
 
 Verification-rule reads and writes require their own use permission and all-data scope. Password and MFA each default to five failures per account/trusted IP over 900 seconds, paused for 900 seconds; the independent IP-wide password request cap defaults to unlimited. Changes reevaluate retained live facts without resurrecting expired or consumed state. Administrator TOTP reset and email-MFA disable use `system:account:reset-totp` and `system:account:disable-email-mfa` with their own target scope, require a reason and identity-verification declaration, persist both audit and declaration, and revoke all devices. Ordinary administrators cannot operate on the unique owner.
 
@@ -149,6 +153,10 @@ The command locks each account, re-encrypts and audits without changing bindings
 System management provides organization trees, real account queries/creation/profile editing, role configuration and independent organization transfer. Organizations have no status. Each role has one data scope, separate usable menu permissions and grantable permissions, six scope choices and per-function unions. The single built-in owner role and exclusive root cannot be assigned again; ordinary roles have neither levels nor organization ownership.
 
 Administrators enter an initial nonblank password preserved verbatim, without a mandatory first-login change; accounts may start with no roles. Role member lists show only query-visible identities and the visible count.
+
+Open **System → Accounts → Edit Account** to change the username, note and all profile fields for an account within your edit scope. Save sends only changes; clearing an optional field removes its value. With writable default storage, you can crop and save an avatar independently of the form. Changing the contact email does not replace the security email or enable email login. Transfers, role additions/removals, status changes and security recovery require separate permissions. A later failure does not undo earlier saves.
+
+In **Account Security**, administrators with `system:account:manage-security-email` and scope over the target can use **Save** or **Clear** beside the email field without an owner code. These controls are independent of the footer. If security settings have changed in another window, review the refreshed address and edit it again. Unsaved profile fields are preserved. Clearing the field and saving requires the same confirmation as **Clear**. A change invalidates the old address immediately and leaves the new one pending activation. Clearing requires a new binding. Only accounts with email MFA enabled lose that factor and all active sessions. Authenticator bindings and recovery codes stay intact. The sole super administrator manages their own address in the personal center.
 
 Administrator password reset uses `system:account:reset-password` M plus that operation's target D, without target-grant containment; super administrator accounts are protected. In the existing account-security password row, an authorized administrator enters a nonblank new password, preserved verbatim without a 6–32 character limit. Saving makes it the normal login password immediately and revokes every target Access/Refresh session; authorized self-reset follows the same rules. No temporary password, forced-change flow, mail delivery or factor reset is added.
 
@@ -200,6 +208,8 @@ Configure Argon2id costs/concurrency under `freesia.iam.password`. Password fail
 are limited per username/IP. Configure `freesia.web.trusted-proxies` only for known
 proxies; forwarded headers are ignored by default.
 
+Argon2id defaults to 65536 KiB, three iterations and four lanes per computation. Each backend instance accepts up to four concurrent computations by default; at capacity, new requests for computation return `503` / `10005`. The roughly 256 MiB of working memory for four hashes is not a JVM or container memory limit. Measure latency, peak memory and busy responses under the intended CPU, memory and login load before deployment.
+
 The browser keeps Access only in memory. Login and refresh return Access and
 session metadata, never Refresh plaintext; the persistent, host-only
 `freesia_refresh` HttpOnly cookie uses `SameSite=Strict` and `Path=/api/auth`.
@@ -237,9 +247,11 @@ third-party licenses are under `META-INF/licenses/`. Trusted local `file:`
 resources can replace them through `freesia.iam.ip-location`. No automatic
 download or update is performed.
 
-The project is under development. `/api/product` provides product information;
-account/role/menu editing and other management capabilities are being connected
-incrementally. Existing dashboard demos remain demos, not live metrics.
+### Connected workflows and demos
+
+`/api/product` provides product information. After initialization, use dedicated test accounts to check password login and independent sessions, configure organizations, accounts, roles, menus and button grants, then verify grants and revocations in an existing session. Filter accounts by activity and correlate login and operation logs by session ID. Verification settings control password throttling. See the [frontend regression steps](./freesia-web/README.md). The personal center, email and TOTP, file management and access logs are also connected, with their own configuration and permission requirements.
+
+Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. There is no self-registration service. Password recovery and backup orchestration are not connected.
 
 ### Files and storage
 
@@ -282,6 +294,7 @@ Callers of `notification.api.MailSender` supply a purpose, `zh` or `en`, source 
 
 ```sh
 make check
+make check-test-docker
 make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 ```
 
@@ -290,7 +303,7 @@ Backend tests explicitly use the `test` environment and temporary PostgreSQL/Val
 Security HTTP regressions exercise LOST audit rollback, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
 Lifecycle coverage verifies fresh MFA login while an account is abnormal and checks that re-enabling an account preserves its factors without restoring old Access, Refresh, or pending challenges.
 Response-loss regressions discard committed binding and recovery-code responses at an HTTP proxy, then verify that replay cannot retrieve the codes and a fresh authenticator proof can replace them. Administrator reset regressions pause Valkey after authorization for email-only and combined MFA accounts, check that no credentials escape during the outage, and verify recovery and explicit reset without restoring old sessions.
-Email regressions separately verify qualification of an existing security email, code expiry in Valkey, and single consumption under concurrent direct logins. Verification-policy tests use two application instances to check that extending a live window retains earlier failures and applies the new threshold on both instances.
+Email regressions cover administrator changes and clears, owner activation, password sign-in and MFA while pending, code expiry in Valkey, and single consumption under concurrent direct logins. Verification-policy tests use two application instances to check that extending a live window retains earlier failures and applies the new threshold on both instances.
 
 ## Documentation
 

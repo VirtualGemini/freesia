@@ -168,18 +168,9 @@
               name="security"
             >
               <div class="detail-list">
-                <div
-                  v-for="row in securityRows"
-                  :key="row.label"
-                  class="detail-field"
-                  :class="{ 'detail-field--full': row.full }"
-                >
+                <div v-for="row in securityRows" :key="row.label" class="detail-field">
                   <span class="detail-label">{{ row.label }}</span>
-                  <div v-if="row.kind === 'tags'" class="detail-value tag-list">
-                    <ElTag v-for="tag in row.tags" :key="tag" effect="plain">{{ tag }}</ElTag>
-                    <span v-if="!row.tags?.length">-</span>
-                  </div>
-                  <span v-else class="detail-value">{{ row.value || '-' }}</span>
+                  <span class="detail-value">{{ row.value || '-' }}</span>
                 </div>
               </div>
             </ElTabPane>
@@ -202,6 +193,7 @@
 
 <script setup lang="ts">
   import { getActiveStatusConfig } from '../active-status'
+  import { isPendingEmail } from '@/views/system/security-email'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
@@ -370,19 +362,11 @@
 
   const activeStatusTag = computed(() => getActiveStatusConfig(props.detail?.header?.activeStatus))
 
-  const resolveGender = (gender?: number) => {
+  const resolveGender = (gender: number | null) => {
     if (gender === 1) return t('pages.system.account.detailCard.gender.male')
     if (gender === 2) return t('pages.system.account.detailCard.gender.female')
     if (gender === 3) return t('pages.system.account.detailCard.gender.other')
     return t('pages.system.account.detailCard.gender.unknown')
-  }
-
-  const resolveLoginMethod = (method: string) => {
-    const mapping: Record<string, string> = {
-      password: 'pages.system.account.detailCard.loginMethods.password',
-      email_code: 'pages.system.account.detailCard.loginMethods.emailCode'
-    }
-    return t(mapping[method] || 'common.status.unknown')
   }
 
   const profileRows = computed<DetailRow[]>(() => {
@@ -501,14 +485,10 @@
         value: security.totpMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
       },
       {
-        label: t('pages.system.account.detailCard.security.loginMethods'),
-        kind: 'tags',
-        tags: (security.loginMethods || []).map(resolveLoginMethod),
-        full: true
-      },
-      {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),
-        value: formatDisplayTime(security.emailVerifiedAt)
+        value: isPendingEmail(security.securityEmail, security.emailVerifiedAt)
+          ? t('pages.system.accountCenter.security.email.pending')
+          : formatDisplayTime(security.emailVerifiedAt)
       },
       {
         label: t('pages.system.account.detailCard.security.lastPasswordChangeAt'),

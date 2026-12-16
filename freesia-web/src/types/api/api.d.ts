@@ -273,56 +273,41 @@ declare namespace Api {
       organizationName?: string | null
     }
 
+    interface AccountSnapshot {
+      accountId: string
+      username: string
+      nickname: string | null
+      realName: string | null
+      remark: string | null
+      organizationId: string | null
+      organizationName: string | null
+      avatar: string | null
+      status: string
+      activeStatus: string | null
+      createTime: string
+      updateTime: string
+      roles: RoleOption[]
+      roleCodes: string[]
+      pendingDeletion: boolean
+      deletionRequestedAt?: string
+      deletionExpiresAt?: string
+      loginFailCount?: number
+      loginFailTime?: string
+    }
+
     interface AccountDetailCard {
-      header: {
-        avatar: string | null
-        username: string
-        nickname?: string
-        realName?: string
-        status: string
-        activeStatus: string | null
-        remark?: string
-        roleCodes: string[]
-        createTime?: string
-        updateTime?: string
-      }
-      profile: {
-        nickname?: string
-        gender?: number
-        realName?: string
-        displayEmail?: string
-        displayMobile?: string
-        address?: string
-        position?: string
-        company?: string
-        signature?: string
-        introduction?: string
-        tags: string[]
-      }
-      account: {
-        accountId: string
-        username: string
-        remark?: string
-        status: string
-        activeStatus: string | null
-        pendingDeletion: boolean
-        deletionRequestedAt?: string
-        deletionExpiresAt?: string
-        loginFailCount?: number
-        loginFailTime?: string
-        roleCodes: string[]
-        organizationId: string | null
-        organizationName: string | null
-        roles: Array<{ roleId: string; roleCode: string; roleName: string }>
+      header: AccountSnapshot
+      account: AccountSnapshot
+      profile: Omit<Api.Profile.Fields, 'email' | 'phone'> & {
+        displayEmail: string | null
+        displayMobile: string | null
       }
       security: {
-        securityEmail?: string
+        securityEmail: string | null
+        securityVersion: number
         emailMfaEnabled: boolean
         totpMfaEnabled: boolean
-        loginMethods: string[]
-        disabledLoginMethods: string[]
-        allowedLoginMethods: string[]
-        emailVerifiedAt?: string
+        emailVerifiedAt: string | null
         lastPasswordChangeAt?: string
       }
       thirdPartyProviders: Array<{
@@ -355,28 +340,10 @@ declare namespace Api {
       roleIds?: string[]
     }
 
-    interface AccountProfileUpdateCommand {
-      username: string
-      remark: string | null
-      nickname: string | null
-      email: string | null
-      phone: string | null
-    }
-
-    /** 管理员编辑账号资料命令（含头像，全部可选） */
-    interface AdminProfileUpdateCommand {
-      realName?: string
-      nickname?: string
-      email?: string
-      phone?: string
-      address?: string
-      gender?: number
-      introduction?: string
-      signature?: string
-      position?: string
-      company?: string
-      avatar?: string
-      tags?: string[]
+    /** Only changed fields are sent; explicit null clears an optional field. */
+    type AccountProfileUpdateCommand = Api.Profile.Update & {
+      username?: string
+      remark?: string | null
     }
 
     /** 管理员重置密码命令 */
@@ -384,20 +351,21 @@ declare namespace Api {
       newPassword: string
     }
 
-    /** 管理员设置/清除安全邮箱命令（email 为空表示清除） */
+    /** Only an explicit null clears the saved address. */
     interface AdminSecurityEmailCommand {
-      email?: string
+      email: string | null
+      securityVersion: number
+    }
+
+    interface AdminSecurityEmailResult {
+      changed: boolean
+      securityVersion: number
+      notification: Api.SecurityV2.NotificationResult
     }
 
     /** 管理员开启/关闭邮箱二次验证命令 */
     interface AdminMfaEmailCommand {
       enabled: boolean
-    }
-
-    /** 管理员设置登录方式命令 */
-    interface AdminLoginMethodsCommand {
-      enabledMethods: string[]
-      disabledMethods: string[]
     }
 
     /** 管理员开启/禁用第三方渠道命令 */
@@ -481,28 +449,6 @@ declare namespace Api {
 
   namespace User {
     namespace Security {
-      interface MfaStatus {
-        email: boolean
-        totp: boolean
-      }
-
-      interface SecurityStatus {
-        email: string
-        emailMasked: string
-        loginMethods: string[]
-        effectiveLoginMethods: string[]
-        allowedLoginMethods: string[]
-        adminDisabledLoginMethods: string[]
-        passwordRequired: boolean
-        mfa: MfaStatus
-        emailVerifiedAt?: string
-        lastPasswordChangeAt?: string
-      }
-
-      interface LoginMethodsUpdateCommand {
-        methods: string[]
-      }
-
       type EmailRebindProofType = 'current_email_code' | 'totp' | 'password'
 
       interface EmailRebindProofVerifyCommand {

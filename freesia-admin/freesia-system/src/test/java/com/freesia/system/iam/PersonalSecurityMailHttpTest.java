@@ -49,6 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** S1/S3: public security HTTP, real notification interface and an isolated TLS SMTP peer. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -176,53 +177,400 @@ class PersonalSecurityMailHttpTest {
         }
     }
 
-    @Test void aVerifiedSecurityEmailNeedsIndependentQualificationBeforeDirectLogin() throws Exception {
-        String address = "qualification@example.test";
+    @Test void pendingSecurityEmailIsAPasswordAliasWithoutGrantingActivation() throws Exception {
+        String address = "a".repeat(52) + "+work@example.test";
+        createWithPendingEmail("mail-alias", address, " original password ");
+        var signed = call("POST", "/api/auth/login", null,
+                Map.of("userName", "  " + address.toUpperCase(Locale.ROOT) + "  ", "password", " original password "));
+        String token = data(signed).path("token").asString();
+        assertThat(data(call("GET", "/api/account/info", token, null)).path("userName").asString()).isEqualTo("mail-alias");
+        var pending = data(call("GET", "/api/account/security/status", token, null));
+        assertThat(pending.path("emailLoginEligible").asBoolean()).isFalse();
+        assertThat(pending.path("emailVerifiedAt").isNull()).isTrue();
+        assertLoginAudit(signed, "password", "password", true);
+    }
+
+    @Test void passwordLoginPrefersAnExactUsernameAndNeverConsultsContactEmail() throws Exception {
+        String address = "shared-name@example.test";
+        String emailOwner = createWithPendingEmail("mail-collision", address);
+        String token = login(address, "password");
+        data(call("PUT", "/api/account/profile", token, Map.of("email", "contact-only@example.test")));
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                Map.of("userName", "contact-only@example.test", "password", "password")), 10001);
+        String named = data(call("POST", "/api/account", owner,
+                Map.of("username", address, "password", "other password", "roleIds", List.of()))).asString();
+        assertThat(named).isNotEqualTo(emailOwner);
+        String exact = login(address, "other password");
+        assertThat(data(call("GET", "/api/account/info", exact, null)).path("accountId").asString()).isEqualTo(named);
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                Map.of("userName", address, "password", "password")), 10001);
+    }
+
+    @Test void aNewExactUsernameTakesPrecedenceWhileEmailSignInWaitsForTheAccountLock() throws Exception {
+        String address = "mail-race@example.test", input = address.toUpperCase(Locale.ROOT);
+        String mailboxOwner = createWithPendingEmail("mail-race", address);
+        String renamed = data(call("POST", "/api/account", owner,
+                Map.of("username", "before-rename", "password", "other password", "roleIds", List.of()))).asString();
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+             var connection = POSTGRES.createConnection("")) {
+            connection.setAutoCommit(false);
+            int blocker;
+            try (var lock = connection.prepareStatement("SELECT pg_backend_pid() FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                lock.setString(1, mailboxOwner);
+                try (var row = lock.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    blocker = row.getInt(1);
+                }
+            }
+            var inFlight = executor.submit(() -> call("POST", "/api/auth/login", null,
+                    Map.of("userName", input, "password", "password")));
+            await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.sql("""
+                    SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE :blocker = ANY(pg_blocking_pids(pid)))
+                    """).param("blocker", blocker).query(Boolean.class).single());
+            try (var rename = connection.prepareStatement("UPDATE freesia.sys_account SET username=? WHERE id=?::uuid")) {
+                rename.setString(1, input);
+                rename.setString(2, renamed);
+                assertThat(rename.executeUpdate()).isOne();
+            }
+            connection.commit();
+            assertCodeRejectedWithoutCredentials(inFlight.get(10, java.util.concurrent.TimeUnit.SECONDS), 10001);
+        }
+        assertThat(login(input, "other password")).isNotBlank();
+        assertThat(login(address, "password")).isNotBlank();
+    }
+
+    @Test void anUnmatchedIdentifierDoesNotChargeACaseSensitiveUsername() throws Exception {
+        String username = "exact-only@example.test";
+        data(call("POST", "/api/account", owner, Map.of("username", username, "password", "password", "roleIds", List.of())));
+        var unmatched = Map.of("userName", username.toUpperCase(Locale.ROOT), "password", "incorrect");
+        for (int i = 0; i < 5; i++) {
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null, unmatched), 10001);
+        }
+        assertThat(login(username, "password")).isNotBlank();
+    }
+
+    @Test void disabledAndDeletedAccountsCannotSignInWithTheirSecurityEmail() throws Exception {
+        String address = "inactive@example.test";
+        String id = createWithPendingEmail("mail-inactive", address);
+        var input = Map.of("userName", address, "password", "password");
+        data(call("PUT", "/api/account/" + id + "/status", owner, Map.of("enabled", false)));
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null, input), 10001);
+        var preview = data(call("GET", "/api/account/deletion-preview?ids=" + id, owner, null));
+        data(call("DELETE", "/api/account/" + id, owner,
+                Map.of("confirmationToken", preview.path("confirmationToken").asString())));
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null, input), 10001);
+    }
+
+    @Test void signInChoicesBelongToTheLoginPageNotAccountSettings() throws Exception {
+        String id = createWithPendingEmail("mail-settings", "settings@example.test");
+        String actor = login("mail-settings", "password");
+        var security = data(call("GET", "/api/account/" + id + "/detail-card", owner, null)).path("security");
+        var status = data(call("GET", "/api/account/security/status", actor, null));
+        for (String field : List.of("loginMethods", "disabledLoginMethods", "allowedLoginMethods",
+                "effectiveLoginMethods", "adminDisabledLoginMethods", "passwordRequired")) {
+            assertThat(security.has(field)).as("detail-card: %s", field).isFalse();
+            assertThat(status.has(field)).as("security status: %s", field).isFalse();
+        }
+        assertThat(security.path("securityEmail").asString()).isEqualTo("settings@example.test");
+        assertThat(security.has("emailMfaEnabled")).isTrue();
+        assertThat(security.has("totpMfaEnabled")).isTrue();
+        assertThat(status.has("emailLoginEligible")).isTrue();
+        assertThat(status.has("mfa")).isTrue();
+        var config = data(call("GET", "/api/auth/access-config", null, null));
+        assertThat(config.path("loginMethods").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("password", "email_code");
+    }
+
+    @Test void lostAuthenticatorAcceptsTheSameEmailAliasButOnlyIssuesAReplacementProof() throws Exception {
+        String address = "lost-authenticator@example.test";
+        createWithPendingEmail("mail-lost", address);
+        String actor = login("mail-lost", "password");
+        var setup = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
+                Map.of("currentPassword", "password", "mode", "enable")));
+        var codes = data(call("PUT", "/api/account/security/mfa/totp/enable", actor,
+                Map.of("proofTicket", setup.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes");
+        var pending = call("POST", "/api/auth/mfa/totp/lost/provision", null,
+                Map.of("userName", address, "password", "password", "recoveryCode", codes.get(0).asString()));
+        assertThat(data(pending).path("proofTicket").asString()).isNotBlank();
+        assertThat(data(pending).has("token")).isFalse();
+        assertThat(pending.headers().allValues("Set-Cookie")).isEmpty();
+    }
+
+    @Test void pendingEmailChangesPreserveTotpAndSessionsButInvalidateEarlierChallenges() throws Exception {
+        String username = "mail-pending-totp", first = "pending-totp@example.test", next = "next-totp@example.test";
+        String id = createWithPendingEmail(username, first);
+        String actor = login(first, "password");
+        var setup = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
+                Map.of("currentPassword", "password", "mode", "enable")));
+        var recovery = data(call("PUT", "/api/account/security/mfa/totp/enable", actor,
+                Map.of("proofTicket", setup.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes");
+        String initial = data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", "password")))
+                .path("mfaChallenge").asString();
+        String device = data(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", initial, "factor", "totp", "code", "755224"))).path("token").asString();
+        String old = data(call("POST", "/api/auth/login", null, Map.of("userName", first, "password", "password")))
+                .path("mfaChallenge").asString();
+        data(call("PUT", "/api/account/" + id + "/security/email", owner,
+                Map.of("email", next, "securityVersion", securityVersion(device))));
+        var status = data(call("GET", "/api/account/security/status", device, null));
+        assertThat(status.path("mfa").path("totp").asBoolean()).isTrue();
+        assertThat(status.path("recoveryRemaining").asInt()).isEqualTo(recovery.size());
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", old, "factor", "recovery", "code", recovery.get(0).asString())), 10101);
+        for (String alias : List.of(username, next)) {
+            var response = call("POST", "/api/auth/login", null, Map.of("userName", alias, "password", "password"));
+            var challenge = data(response);
+            assertThat(challenge.has("token")).isFalse();
+            assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+            assertThat(challenge.path("mfaMethods").valueStream().map(JsonNode::asString).toList())
+                    .containsExactlyInAnyOrder("totp", "recovery");
+            if (alias.equals(next)) {
+                var signed = data(call("POST", "/api/auth/mfa/challenge/verify", null, Map.of("challenge",
+                        challenge.path("mfaChallenge").asString(), "factor", "recovery", "code", recovery.get(0).asString())));
+                assertThat(signed.path("token").asString()).isNotBlank();
+            }
+        }
+    }
+
+    @Test void usernameAndSecurityEmailShareOnePasswordFailureBudget() throws Exception {
+        String name = "mail-budget", email = "budget@example.test";
+        createWithPendingEmail(name, email);
+        for (String alias : List.of(name, email, name, email.toUpperCase(Locale.ROOT), name)) {
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                    Map.of("userName", alias, "password", "incorrect")), 10001);
+        }
+        for (String alias : List.of(name, email)) {
+            var paused = call("POST", "/api/auth/login", null, Map.of("userName", alias, "password", "password"));
+            assertThat(paused.statusCode()).isEqualTo(429);
+            assertThat(json.readTree(paused.body()).path("code").asInt()).isEqualTo(10004);
+            assertThat(paused.headers().allValues("Set-Cookie")).isEmpty();
+        }
+    }
+
+    String createWithPendingEmail(String username, String address) throws Exception {
+        return createWithPendingEmail(username, address, "password");
+    }
+
+    String createWithPendingEmail(String username, String address, String password) throws Exception {
         String id = data(call("POST", "/api/account", owner,
-                Map.of("username", "mail-qualification", "password", "password", "roleIds", List.of()))).asString();
-        // Set up the pre-existing ownership fact; qualification is exercised only through HTTP.
-        jdbc.sql("""
-                INSERT INTO freesia.sys_account_security(account_id,security_email,email_verified_at,email_login_verified_at)
-                VALUES (:id::uuid,:email,now(),NULL)
-                """).param("id", id).param("email", address).update();
-        String actor = login("mail-qualification", "password");
-        var before = data(call("GET", "/api/account/security/status", actor, null));
-        assertThat(before.path("email").asString()).isEqualTo(address);
-        assertThat(before.path("emailVerifiedAt").asString()).isNotBlank();
-        assertThat(before.path("emailLoginEligible").asBoolean()).isFalse();
+                Map.of("username", username, "password", password, "roleIds", List.of()))).asString();
+        data(call("PUT", "/api/account/" + id + "/security/email", owner, Map.of("email", address, "securityVersion", 0)));
+        return id;
+    }
+
+    @FunctionalInterface
+    interface MailScenario { void run(LoopbackSmtp peer) throws Exception; }
+
+    private void withMailSender(int submissions, MailScenario scenario) throws Exception {
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);
-        try (var peer = new LoopbackSmtp(identity, true, 2, (attempt, script) -> {})) {
+        try (var peer = new LoopbackSmtp(identity, true, submissions, (attempt, script) -> {})) {
             String sender = sender(peer);
-            try {
-                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
-                assertThat(peer.connections.get()).isZero();
-                data(call("POST", "/api/account/security/email/qualification/send-code", actor, null));
-                String correct = code(peer.message());
-                String incorrect = "000000".equals(correct) ? "000001" : "000000";
-                assertCodeRejectedWithoutCredentials(call("PUT", "/api/account/security/email/qualification", actor,
-                        Map.of("code", incorrect)), 10102);
-                assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(before);
-                assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null,
-                        Map.of("email", address, "code", correct)), 10102);
-                data(call("PUT", "/api/account/security/email/qualification", actor, Map.of("code", correct)));
-                var qualified = data(call("GET", "/api/account/security/status", actor, null));
-                assertThat(qualified.path("email").asString()).isEqualTo(address);
-                assertThat(qualified.path("emailLoginEligible").asBoolean()).isTrue();
-                assertThat(qualified.path("mfa")).isEqualTo(before.path("mfa"));
-                data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
-                var signed = call("POST", "/api/auth/login-code/login", null,
-                        Map.of("email", address, "code", code(peer.message())));
-                var credentials = data(signed);
-                assertThat(credentials.path("sessionId").asString()).isNotBlank();
-                assertThat(credentials.path("mfaChallenge").isMissingNode()).isTrue();
-                assertThat(signed.headers().allValues("Set-Cookie").toString()).contains("HttpOnly");
-                assertThat(data(call("GET", "/api/account/info", credentials.path("token").asString(), null))
-                        .path("accountId").asString()).isEqualTo(id);
-                peer.await();
-                assertThat(peer.submissions).isEqualTo(2);
-            } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
+            try { scenario.run(peer); }
+            finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
         } finally { SSLContext.setDefault(old); }
+    }
+
+    private long securityVersion(String actor) throws Exception {
+        return data(call("GET", "/api/account/security/status", actor, null)).path("securityVersion").asLong();
+    }
+
+    @Test void securityEmailWritesAndActivationRequireTheObservedVersion() throws Exception {
+        String email = "versioned-address@example.test";
+        String id = createWithPendingEmail("mail-versioned", email);
+        String actor = login(email, "password");
+        String manage = "/api/account/" + id + "/security/email";
+        String activate = "/api/account/security/email/qualification";
+        var before = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(call("POST", activate + "/send-code", actor, null).statusCode()).isEqualTo(400);
+        for (var body : List.of(json.createObjectNode(), json.createObjectNode().putNull("securityVersion"),
+                json.createObjectNode().put("securityVersion", -1))) {
+            assertThat(call("POST", activate + "/send-code", actor, body).statusCode()).isEqualTo(400);
+            assertThat(call("PUT", activate, actor, body.deepCopy().put("code", "123456")).statusCode()).isEqualTo(400);
+            assertThat(call("PUT", manage, owner, body.deepCopy().putNull("email")).statusCode()).isEqualTo(400);
+        }
+        assertThat(call("PUT", activate, actor, Map.of("securityVersion", 0, "code", "123456")).statusCode()).isEqualTo(409);
+        assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(before);
+    }
+
+    @Test void managedEmailMustBeSuitableForActivationBeforeSaving() throws Exception {
+        String id = data(call("POST", "/api/account", owner,
+                Map.of("username", "managed-format", "password", "password", "roleIds", List.of()))).asString();
+        String path = "/api/account/" + id + "/security/email";
+        for (String invalid : List.of("a".repeat(65) + "@example.test", "two..dots@example.test", ".a@example.test",
+                "a.@example.test", "a@.example.test", "a@example..test", "a@-bad.test", "a@bad-.test",
+                "a@" + "b".repeat(64) + ".test")) {
+            assertThat(call("PUT", path, owner, Map.of("email", invalid, "securityVersion", 0)).statusCode()).isEqualTo(400);
+        }
+        data(call("PUT", path, owner, Map.of("email", "a".repeat(64) + "@example.test", "securityVersion", 0)));
+    }
+
+    @Test void onePersonalActivationVerifiesOwnershipAndQualifiesForDirectLogin() throws Exception {
+        String address = "qualification@example.test";
+        String id = createWithPendingEmail("mail-qualification", address);
+        String actor = login("mail-qualification", "password");
+        var before = data(call("GET", "/api/account/security/status", actor, null));
+        long version = before.path("securityVersion").asLong();
+        assertThat(before.path("email").asString()).isEqualTo(address);
+        assertThat(before.path("emailVerifiedAt").isNull()).isTrue();
+        assertCodeRejectedWithoutCredentials(call("PUT", "/api/account/security/mfa/email", actor,
+                Map.of("enabled", true, "currentPassword", "password")), 10103);
+        assertThat(before.path("emailLoginEligible").asBoolean()).isFalse();
+        withMailSender(2, peer -> {
+            data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+            assertThat(peer.connections.get()).isZero();
+            data(call("POST", "/api/account/security/email/qualification/send-code", actor, Map.of("securityVersion", version)));
+            String correct = code(peer.message());
+            String incorrect = "000000".equals(correct) ? "000001" : "000000";
+            assertCodeRejectedWithoutCredentials(call("PUT", "/api/account/security/email/qualification", actor,
+                    Map.of("code", incorrect, "securityVersion", version)), 10102);
+            assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(before);
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login-code/login", null,
+                    Map.of("email", address, "code", correct)), 10102);
+            data(call("PUT", "/api/account/security/email/qualification", actor,
+                    Map.of("code", correct, "securityVersion", version)));
+            var qualified = data(call("GET", "/api/account/security/status", actor, null));
+            assertThat(qualified.path("email").asString()).isEqualTo(address);
+            assertThat(qualified.path("emailLoginEligible").asBoolean()).isTrue();
+            assertThat(qualified.path("emailVerifiedAt").asString()).isNotBlank();
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/account/security/email/qualification/send-code", actor,
+                    Map.of("securityVersion", qualified.path("securityVersion").asLong())), 10103);
+            assertThat(qualified.path("mfa")).isEqualTo(before.path("mfa"));
+            data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+            var signed = call("POST", "/api/auth/login-code/login", null,
+                    Map.of("email", address, "code", code(peer.message())));
+            var credentials = data(signed);
+            assertThat(credentials.path("sessionId").asString()).isNotBlank();
+            assertThat(credentials.path("mfaChallenge").isMissingNode()).isTrue();
+            assertThat(signed.headers().allValues("Set-Cookie").toString()).contains("HttpOnly");
+            assertThat(data(call("GET", "/api/account/info", credentials.path("token").asString(), null))
+                    .path("accountId").asString()).isEqualTo(id);
+            peer.await();
+            assertThat(peer.submissions).isEqualTo(2);
+        });
+    }
+
+    @Test void managementRequiresExplicitChangesAndDoesNotResetUnrelatedStateOrReplayOldProofs() throws Exception {
+        String address = "managed-one@example.test";
+        String id = createWithPendingEmail("mail-managed", address);
+        String path = "/api/account/" + id + "/security/email";
+        String actor = login(address, "password");
+        var initial = data(call("GET", "/api/account/security/status", actor, null));
+        String proof = identity(actor, "password");
+        long version = initial.path("securityVersion").asLong();
+        var same = data(call("PUT", path, owner, Map.of("email", "  MANAGED-one@EXAMPLE.test  ", "securityVersion", version)));
+        assertThat(same.path("changed").asBoolean()).isFalse();
+        for (var bad : List.of(Map.of("securityVersion", version), Map.of("email", " ", "securityVersion", version),
+                Map.of("email", "not-an-address", "securityVersion", version),
+                Map.of("email", address, "emailVerifiedAt", "now", "securityVersion", version))) {
+            assertThat(call("PUT", path, owner, bad).statusCode()).isEqualTo(400);
+        }
+        String taken = "other-managed@example.test";
+        createWithPendingEmail("mail-taken", taken);
+        var collision = call("PUT", path, owner, Map.of("email", taken.toUpperCase(Locale.ROOT), "securityVersion", version));
+        assertThat(collision.statusCode()).isEqualTo(409);
+        assertThat(json.readTree(collision.body()).path("code").asInt()).isEqualTo(10107);
+        assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(initial);
+        String replacement = "managed-two@example.test";
+        Faults.action = "system:account:manage-security-email";
+        Faults.target = id;
+        try {
+            assertThat(call("PUT", path, owner, Map.of("email", replacement, "securityVersion", version)).statusCode()).isEqualTo(503);
+        } finally {
+            Faults.target = null;
+            Faults.action = "iam:security:email-send";
+        }
+        assertThat(data(call("GET", "/api/account/security/status", actor, null))).isEqualTo(initial);
+        data(call("PUT", path, owner, Map.of("email", replacement, "securityVersion", version)));
+        assertThat(call("PUT", path, owner, Map.of("email", address, "securityVersion", version)).statusCode()).isEqualTo(409);
+        assertThat(call("POST", "/api/account/security/email/qualification/send-code", actor,
+                Map.of("securityVersion", version)).statusCode()).isEqualTo(409);
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/account/security/email/rebind/send-code", actor,
+                Map.of("proofTicket", proof, "newEmail", address)), 10101);
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                Map.of("userName", address, "password", "password")), 10001);
+        var updated = data(call("GET", "/api/account/" + id + "/detail-card", owner, null)).path("security");
+        assertThat(updated.path("securityEmail").asString()).isEqualTo(replacement);
+        assertThat(updated.path("securityVersion").asLong()).isEqualTo(version + 1);
+        assertThat(updated.path("emailVerifiedAt").isNull()).isTrue();
+        assertThat(login(replacement, "password")).isNotBlank();
+        data(call("PUT", path, owner, json.createObjectNode().putNull("email")
+                .put("securityVersion", updated.path("securityVersion").asLong())));
+        var cleared = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(cleared.path("email").isNull()).isTrue();
+        assertThat(cleared.path("emailLoginEligible").asBoolean()).isFalse();
+        assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                Map.of("userName", replacement, "password", "password")), 10001);
+        assertThat(login("mail-managed", "password")).isNotBlank();
+    }
+
+    @Test void pendingMailCanBeReplacedByItsOwnerWithoutSendingNoticesToAnUnverifiedAddress() throws Exception {
+        String first = "misspelled@example.test", last = "corrected@example.test";
+        String id = createWithPendingEmail("mail-correct", first);
+        String actor = login(first, "password");
+        String path = "/api/account/" + id + "/security/email";
+        withMailSender(2, peer -> {
+            long version = securityVersion(actor);
+            data(call("POST", "/api/account/security/email/qualification/send-code", actor, Map.of("securityVersion", version)));
+            String oldCode = code(peer.message());
+            for (String email : List.of("temporary@example.test", first)) {
+                var change = data(call("PUT", path, owner, Map.of("email", email, "securityVersion", version)));
+                version = change.path("securityVersion").asLong();
+                assertThat(change.path("notification").asString()).isEqualTo("NOT_REQUIRED");
+            }
+            assertCodeRejectedWithoutCredentials(call("PUT", "/api/account/security/email/qualification", actor,
+                    Map.of("code", oldCode, "securityVersion", version)), 10109);
+            String proof = identity(actor, "password");
+            data(call("POST", "/api/account/security/email/rebind/send-code", actor,
+                    Map.of("proofTicket", proof, "newEmail", last)));
+            var result = data(call("PUT", "/api/account/security/email/rebind", actor,
+                    Map.of("proofTicket", proof, "newEmail", last, "newEmailCode", code(peer.message()))));
+            assertThat(result.path("notification").asString()).isEqualTo("NOT_REQUIRED");
+            var state = data(call("GET", "/api/account/security/status", actor, null));
+            assertThat(state.path("email").asString()).isEqualTo(last);
+            assertThat(state.path("emailLoginEligible").asBoolean()).isTrue();
+            assertThat(state.path("emailVerifiedAt").asString()).isNotBlank();
+            peer.await();
+            assertThat(peer.submissions).isEqualTo(2);
+        });
+    }
+
+    @ParameterizedTest @ValueSource(booleans = {true, false})
+    void replacingOrClearingAnEmailFactorRevokesSessionsAndDoesNotTransferTrust(boolean clear) throws Exception {
+        String address = "admin-factor-" + clear + "@example.test", name = "mail-admin-factor-" + clear;
+        String id = createWithPendingEmail(name, address);
+        String actor = login(name, "password"), path = "/api/account/" + id + "/security/email";
+        long version = securityVersion(actor);
+        withMailSender(3, peer -> {
+            data(call("POST", "/api/account/security/email/qualification/send-code", actor, Map.of("securityVersion", version)));
+            data(call("PUT", "/api/account/security/email/qualification", actor,
+                    Map.of("code", code(peer.message()), "securityVersion", version)));
+            data(call("PUT", "/api/account/security/mfa/email", actor, Map.of("enabled", true, "currentPassword", "password")));
+            data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+            var device = call("POST", "/api/auth/login-code/login", null, Map.of("email", address, "code", code(peer.message())));
+            String current = data(device).path("token").asString();
+            var same = data(call("PUT", path, owner, Map.of("email", address.toUpperCase(Locale.ROOT),
+                    "securityVersion", securityVersion(current))));
+            assertThat(same.path("changed").asBoolean()).isFalse();
+            var state = data(call("GET", "/api/account/security/status", current, null));
+            assertThat(state.path("mfa").path("email").asBoolean()).isTrue();
+            String challenge = data(call("POST", "/api/auth/login", null, Map.of("userName", address, "password", "password")))
+                    .path("mfaChallenge").asString();
+            String next = clear ? null : "admin-replacement@example.test";
+            var change = data(call("PUT", path, owner, json.createObjectNode().put("email", next)
+                    .put("securityVersion", state.path("securityVersion").asLong())));
+            assertThat(change.path("notification").asString()).isEqualTo("SMTP_ACCEPTED");
+            peer.await();
+            assertThat(text(peer.message(), "text/plain")).doesNotContain("admin-replacement@example.test");
+            assertSessionRevoked(device);
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/mfa/challenge/send-code", null,
+                    Map.of("challenge", challenge)), 10101);
+            var fresh = data(call("GET", "/api/account/security/status", login(clear ? name : next, "password"), null));
+            assertThat(fresh.path("email").isNull()).isEqualTo(clear);
+            assertThat(fresh.path("mfa").path("email").asBoolean()).isFalse();
+            assertThat(fresh.path("emailVerifiedAt").isNull()).isTrue();
+            assertThat(fresh.path("emailLoginEligible").asBoolean()).isFalse();
+        });
     }
 
     @Test void aDirectLoginCodeHasAFiveMinuteValkeyLifetimeAndRejectsTheCorrectCodeAfterExpiry() throws Exception {
@@ -530,7 +878,9 @@ class PersonalSecurityMailHttpTest {
                 data(call("PUT", "/api/account/security/mfa/email", actor,
                         Map.of("enabled", true, "currentPassword", "password", "factor", "totp", "code", "755224")));
                 assertThat(peer.connections.get()).isOne();
-                var pending = data(call("POST", "/api/auth/login", null, Map.of("userName", "mail-both", "password", "password")));
+                var byEmail = call("POST", "/api/auth/login", null, Map.of("userName", "both@example.test", "password", "password"));
+                assertThat(byEmail.headers().allValues("Set-Cookie")).isEmpty();
+                var pending = data(byEmail);
                 assertThat(pending.path("token").isMissingNode()).isTrue();
                 assertThat(pending.path("mfaMethods").toString()).contains("totp", "email", "recovery");
                 String challenge = pending.path("mfaChallenge").asString();
@@ -599,6 +949,9 @@ class PersonalSecurityMailHttpTest {
                 assertThat(changed.path("notification").asString()).isEqualTo("NOT_ACCEPTED_PERMANENT");
                 var state = data(call("GET", "/api/account/security/status", actor, null));
                 assertThat(state.path("email").asString()).isEqualTo("notice-new@example.test");
+                assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
+                        Map.of("userName", "notice-old@example.test", "password", "password")), 10001);
+                assertThat(login("notice-new@example.test", "password")).isNotBlank();
                 assertThat(state.path("emailLoginEligible").asBoolean()).isTrue();
                 var password = data(call("PUT", "/api/account/security/password", actor,
                         Map.of("currentPassword", "password", "newPassword", " new password ", "confirmPassword", " new password ")));
@@ -812,7 +1165,7 @@ class PersonalSecurityMailHttpTest {
     }
 
     void assertCodeRejectedWithoutCredentials(HttpResponse<String> response, int expectedCode) {
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(response.statusCode()).isEqualTo(400);
         var error = json.readTree(response.body());
         assertThat(error.path("code").asInt()).isEqualTo(expectedCode);
         assertThat(error.path("data").isNull()).isTrue();

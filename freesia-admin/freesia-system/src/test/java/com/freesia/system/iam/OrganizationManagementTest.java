@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -51,6 +52,7 @@ class OrganizationManagementTest {
         registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
         registry.add("spring.data.redis.password", () -> "");
     }
+    @Autowired JdbcClient database;
     @LocalServerPort int port;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
@@ -60,12 +62,13 @@ class OrganizationManagementTest {
     static class AuditFault {
         static volatile boolean failSuccess;
         static volatile boolean failFailure;
+        static volatile String heldAction;
         static volatile java.util.concurrent.CountDownLatch entered;
         static volatile java.util.concurrent.CountDownLatch release;
         @EventListener
         void audit(OperationAudit event) {
             if(event.success()&&failSuccess||!event.success()&&failFailure)throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-            if(event.success()&&event.action().equals("system:role:status")&&entered!=null) {
+            if(event.success()&&event.action().equals(heldAction)&&entered!=null) {
                 entered.countDown();
                 try {
                     if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("Audit test timeout");
@@ -138,6 +141,13 @@ class OrganizationManagementTest {
         String owner = json.readTree(call("GET", "/api/account/info", token, null).body())
                 .path("data").path("accountId").asString();
         assertThat(assign(token, owner, List.of(), List.of(roleId)).statusCode()).isEqualTo(403);
+        String ordinary = createRole("OWNER_OPTIONAL", "SELF", List.of("system:organization:query"), List.of());
+        assertThat(accountPage(token, "/api/role/options?accountId=" + owner).toString())
+                .contains(ordinary).doesNotContain(roleId);
+        assertThat(assign(token, owner, List.of(ordinary), List.of()).statusCode()).isEqualTo(200);
+        assertThat(assign(token, owner, List.of(), List.of(ordinary)).statusCode()).isEqualTo(200);
+        assertThat(accountPage(token, "/api/account/" + owner + "/detail-card").at("/account/roleCodes"))
+                .isEqualTo(json.readTree("[\"R_SUPER\"]"));
     }
 
     @Test
@@ -422,6 +432,123 @@ class OrganizationManagementTest {
     }
 
     @Test
+    void grantOnlyHrCanDelegateAndSelfBindButOnlyTheCurrentAssignmentEnablesNavigationAndUse() throws Exception {
+        String root = accountPage(token, "/api/organization/tree").get(0).path("id").asString();
+        String team = createOrganization(root, "HR_BRANCH", "HR branch");
+        String hr = createAccount("delegation-officer", team);
+        String view = "system:organization:view";
+        String read = "system:organization:query";
+        String authority = createRole("HR_DELEGATE", "ORG", List.of("system:account:query", "system:account:assign-role",
+                "system:role:create", "system:role:query"), List.of(view, read));
+        assertThat(assign(token, hr, List.of(authority), List.of()).statusCode()).isEqualTo(200);
+        String signedIn = access("delegation-officer", "x");
+        String navigation = "/api/v3/system/menus/simple";
+        String tree = "/api/organization/tree";
+        String update = permission("system:organization:update");
+        for (String excess : List.of(roleInput("TOO_MUCH_USE", "ORG", List.of(update), List.of()),
+                roleInput("TOO_MUCH_GRANT", "ORG", List.of(), List.of(update)))) {
+            assertThat(call("POST", "/api/role", signedIn, excess).statusCode()).isEqualTo(403);
+        }
+        var created = call("POST", "/api/role", signedIn,
+                roleInput("HR_BRANCH_READ", "ORG", List.of(permission(view), permission(read)), List.of()));
+        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
+        String reader = json.readTree(created.body()).path("data").asString();
+        assertThat(accountPage(signedIn, navigation).toString()).doesNotContain("/system/organization");
+        assertThat(accountPage(signedIn, "/api/account/" + hr + "/detail-card").toString()).doesNotContain(reader);
+        assertThat(call("GET", tree, signedIn, null).statusCode()).isEqualTo(403);
+        assertThat(assign(signedIn, hr, List.of(reader), List.of()).statusCode()).isEqualTo(200);
+        assertThat(accountPage(signedIn, navigation).toString()).contains("/system/organization");
+        assertThat(accountPage(signedIn, "/api/account/info").path("buttons").toString()).contains(read);
+        assertThat(accountPage(signedIn, tree).toString()).contains(team).doesNotContain(root);
+        assertThat(assign(signedIn, hr, List.of(), List.of(reader)).statusCode()).isEqualTo(200);
+        assertThat(accountPage(signedIn, navigation).toString()).doesNotContain("/system/organization");
+        assertThat(call("GET", tree, signedIn, null).statusCode()).isEqualTo(403);
+        assertThat(assign(signedIn, hr, List.of(reader), List.of()).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", "/api/role/" + reader + "/status", token, "{\"enabled\":false}").statusCode()).isEqualTo(200);
+        assertThat(accountPage(signedIn, navigation).toString()).doesNotContain("/system/organization");
+        assertThat(accountPage(signedIn, "/api/account/info").path("buttons").toString()).doesNotContain(read);
+        assertThat(call("GET", tree, signedIn, null).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void invalidUnauthorizedAndUnauditedProfileChangesLeaveBothAccountAndProfileIntact() throws Exception {
+        String root = accountPage(token, "/api/organization/tree").get(0).path("id").asString();
+        String team = createOrganization(root, "PROFILE_GUARD", "Local");
+        String editor = createAccount("limited-profile-editor", team);
+        String view = createRole("ALL_PROFILE_READ", "ALL", List.of("system:account:query"), List.of());
+        String edit = createRole("LOCAL_PROFILE_WRITE", "ORG", List.of("system:account:update"), List.of());
+        assertThat(assign(token, editor, List.of(view, edit), List.of()).statusCode()).isEqualTo(200);
+        String access = access("limited-profile-editor", "x");
+        String owner = accountPage(token, "/api/account/info").path("accountId").asString();
+        String other = createAccount("outside-profile", null);
+        String changes = "{\"username\":\"unsaved-name\",\"remark\":\"unsaved\",\"company\":\"unsaved\"}";
+        for (String id : List.of(owner, other)) {
+            assertThat(call("GET", "/api/account/" + id + "/detail-card", access, null).statusCode()).isEqualTo(200);
+            assertThat(call("PUT", "/api/account/" + id, access, changes).statusCode()).isEqualTo(403);
+        }
+        String path = "/api/account/" + createAccount("guarded-profile", team);
+        var before = accountPage(access, path + "/detail-card");
+        for (String bad : List.of("{}", "{\"username\":null}", "{\"gender\":4}", "{\"tags\":[\"12345678901234567\"]}",
+                "{\"tags\":[\"1\",\"2\",\"3\",\"4\",\"5\",\"6\",\"7\",\"8\",\"9\",\"10\",\"11\"]}",
+                "{\"company\":\"" + "x".repeat(101) + "\",\"remark\":\"changed\"}",
+                "{\"avatar\":\"arbitrary\"}", "{\"securityEmail\":\"unknown@example.test\"}", "{\"timeZone\":\"UTC\"}")) {
+            assertThat(call("PUT", path, access, bad).statusCode()).as(bad).isEqualTo(400);
+        }
+        AuditFault.failSuccess = true;
+        try {
+            assertThat(call("PUT", path, access, changes).statusCode()).isEqualTo(503);
+        } finally {
+            AuditFault.failSuccess = false;
+        }
+        assertThat(accountPage(access, path + "/detail-card")).isEqualTo(before);
+    }
+
+    @Test
+    void aScopedEditorCanMaintainTheWholeProfileWithoutReplacingOtherFieldsOrRoles() throws Exception {
+        String root = accountPage(token, "/api/organization/tree").get(0).path("id").asString();
+        String team = createOrganization(root, "PROFILE_TEAM", "Support");
+        String editor = createAccount("team-profile-editor", team);
+        String role = createRole("TEAM_EDITOR", "ORG", List.of("system:account:query", "system:account:update"), List.of());
+        assertThat(assign(token, editor, List.of(role), List.of()).statusCode()).isEqualTo(200);
+        String access = access("team-profile-editor", "x");
+        String target = createAccount("team-colleague", team);
+        String unrelated = createRole("OTHER_RIGHTS", "ALL", List.of("system:organization:query"), List.of());
+        assertThat(assign(token, target, List.of(unrelated), List.of()).statusCode()).isEqualTo(200);
+        String path = "/api/account/" + target;
+        var update = call("PUT", path, access, """
+                {"username":"colleague-new","remark":"office","nickname":"路","realName":"林路",
+                 "email":"lin@example.test","phone":"office desk","address":"杭州","gender":2,
+                 "introduction":" Maintains docs. ","signature":"你好","company":"Freesia","position":"编辑",
+                 "tags":[" 写作 ","写作","","资料"]}
+                """);
+        assertThat(update.statusCode()).as(update.body()).isEqualTo(200);
+        var card = accountPage(access, path + "/detail-card");
+        assertThat(card.path("header").path("realName").asString()).isEqualTo("林路");
+        assertThat(card.path("profile")).isEqualTo(json.readTree("""
+                {"nickname":"路","realName":"林路","displayEmail":"lin@example.test","displayMobile":"office desk",
+                 "address":"杭州","gender":2,"introduction":"Maintains docs.","signature":"你好",
+                 "company":"Freesia","position":"编辑","tags":["写作","资料"]}
+                """));
+        String colleague = access("colleague-new", "x");
+        var own = accountPage(colleague, "/api/account/detail");
+        assertThat(own.path("realName").asString()).isEqualTo("林路");
+        assertThat(own.path("tags")).isEqualTo(json.readTree("[\"写作\",\"资料\"]"));
+        assertThat(own.path("securityEmail").isNull()).isTrue();
+        assertThat(call("PUT", "/api/account/profile", colleague, "{\"company\":\"New company\"}").statusCode()).isEqualTo(200);
+        assertThat(call("PUT", path, access, """
+                {"username":"colleague-new","gender":null,"tags":[],"address":"  ","signature":null}
+                """).statusCode()).isEqualTo(200);
+        var reread = accountPage(access, path + "/detail-card");
+        assertThat(reread.path("account").path("remark").asString()).isEqualTo("office");
+        assertThat(reread.path("account").path("roles").get(0).path("roleId").asString()).isEqualTo(unrelated);
+        var profile = reread.path("profile");
+        assertThat(profile.path("company").asString()).isEqualTo("New company");
+        assertThat(profile.path("nickname").asString()).isEqualTo("路");
+        assertThat(profile.path("tags")).isEqualTo(json.readTree("[]"));
+        for (String field : List.of("address", "gender", "signature")) assertThat(profile.path(field).isNull()).as(field).isTrue();
+    }
+
+    @Test
     void failedSuccessAuditRollsBackTheBusinessChangeAndFailureAuditPreservesTheOriginalError() throws Exception {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String organization=createOrganization(root,"AUDIT","Before");
@@ -510,6 +637,53 @@ class OrganizationManagementTest {
     }
 
     @Test
+    void existingRelativeGrantsFollowHierarchyAndTransfersWithoutImplicitRoleChanges() throws Exception {
+        String root = accountPage(token, "/api/organization/tree").get(0).path("id").asString();
+        String a = createOrganization(root, "MOVING_A", "A");
+        String b = createOrganization(root, "MOVING_B", "B");
+        String branch = createOrganization(a, "SWITCH_BRANCH", "Subteam");
+        String detached = createAccount("no-relative-roles", null);
+        String member = createAccount("relative-branch-reader", a);
+        String access = access("relative-branch-reader", "x");
+        String path = "/api/account/" + member;
+        for (String scope : List.of("ORG", "SUB_ORG", "ORG_AND_SUB")) {
+            String role = createRole("TREE_" + scope, scope, List.of("system:organization:query"), List.of());
+            assertThat(assign(token, detached, List.of(role), List.of()).statusCode()).as(scope).isEqualTo(409);
+            assertThat(assign(token, member, List.of(role), List.of()).statusCode()).isEqualTo(200);
+            assertThat(call("PUT", path + "/organization", token, "{\"organizationId\":null}").statusCode()).as(scope).isEqualTo(409);
+            if (!scope.equals("ORG_AND_SUB")) {
+                assertThat(assign(token, member, List.of(), List.of(role)).statusCode()).isEqualTo(200);
+            }
+        }
+        String tree = "/api/organization/tree";
+        assertThat(accountPage(access, tree).toString()).contains(a, branch).doesNotContain(b);
+        String reparent = json.writeValueAsString(java.util.Map.of("parentId", b, "code", "SWITCH_BRANCH", "name", "Subteam", "sort", 0));
+        assertThat(call("PUT", "/api/organization/" + branch, token, reparent).statusCode()).isEqualTo(200);
+        assertThat(accountPage(access, tree).toString()).contains(a).doesNotContain(branch, b);
+        String move = json.writeValueAsString(java.util.Map.of("organizationId", b));
+        assertThat(call("PUT", path + "/organization", token, move).statusCode()).isEqualTo(200);
+        assertThat(accountPage(access, tree).toString()).contains(b, branch).doesNotContain(a);
+        assertThat(accountPage(token, path + "/detail-card").at("/account/roleCodes")).isEqualTo(json.readTree("[\"TREE_ORG_AND_SUB\"]"));
+    }
+
+    @Test
+    void assigningAChangedRoleRechecksItsNewContentsInsteadOfTrustingTheOldOptions() throws Exception {
+        String authority = createRole("RACE_DELEGATOR", "ALL", List.of("system:account:assign-role", "system:account:query"),
+                List.of("system:organization:query"));
+        String officer = createAccount("race-delegator", null);
+        String recipient = createAccount("race-recipient", null);
+        assertThat(assign(token, officer, List.of(authority), List.of()).statusCode()).isEqualTo(200);
+        String signedIn = access("race-delegator", "x");
+        String role = createRole("CHANGING_RIGHTS", "ALL", List.of("system:organization:query"), List.of());
+        assertThat(accountPage(signedIn, "/api/role/options?accountId=" + recipient).toString()).contains(role);
+        String replacement = roleInput("CHANGING_RIGHTS", "ALL", List.of(permission("system:organization:update")), List.of());
+        assertWriteRejectedAfter("system:role:update",
+                () -> call("PUT", "/api/role/" + role, token, replacement),
+                () -> assign(signedIn, recipient, List.of(role), List.of()));
+        assertThat(accountPage(signedIn, "/api/account/" + recipient + "/detail-card").at("/account/roles").size()).isZero();
+    }
+
+    @Test
     void aManagementWriteWaitingBehindRevocationMustRecheckTheNewPermissions() throws Exception {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String org=createOrganization(root,"RACE","Race");
@@ -517,22 +691,39 @@ class OrganizationManagementTest {
         String actor=createAccount("racing-creator",org);
         assertThat(assign(token,actor,List.of(role),List.of()).statusCode()).isEqualTo(200);
         String access=access("racing-creator","x");
-        AuditFault.entered=new java.util.concurrent.CountDownLatch(1);
-        AuditFault.release=new java.util.concurrent.CountDownLatch(1);
-        try(var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-            var revoke=executor.submit(()->call("PUT","/api/role/"+role+"/status",token,"{\"enabled\":false}"));
-            assertThat(AuditFault.entered.await(10,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
-            var mutate=executor.submit(()->call("POST","/api/organization",access,
-                    "{\"parentId\":\""+org+"\",\"code\":\"RACE_FORBIDDEN\",\"name\":\"Must not exist\",\"sort\":0}"));
-            Thread.sleep(100);
-            assertThat(mutate.isDone()).isFalse();
-            AuditFault.release.countDown();
-            assertThat(revoke.get().statusCode()).isEqualTo(200);
-            assertThat(mutate.get().statusCode()).isEqualTo(403);
-        } finally {
-            AuditFault.release.countDown();AuditFault.entered=null;AuditFault.release=null;
-        }
+        assertWriteRejectedAfter("system:role:status",
+                () -> call("PUT", "/api/role/" + role + "/status", token, "{\"enabled\":false}"),
+                () -> call("POST", "/api/organization", access,
+                        "{\"parentId\":\"" + org + "\",\"code\":\"RACE_FORBIDDEN\",\"name\":\"Must not exist\",\"sort\":0}"));
         assertThat(call("GET","/api/organization/tree",token,null).body()).doesNotContain("RACE_FORBIDDEN");
+    }
+
+    private void assertWriteRejectedAfter(String action, java.util.concurrent.Callable<HttpResponse<String>> first,
+                                          java.util.concurrent.Callable<HttpResponse<String>> second) throws Exception {
+        AuditFault.heldAction = action;
+        AuditFault.entered = new java.util.concurrent.CountDownLatch(1);
+        AuditFault.release = new java.util.concurrent.CountDownLatch(1);
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var change = executor.submit(first);
+            assertThat(AuditFault.entered.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            var waiting = executor.submit(second);
+            try {
+                // Observe contention only to synchronize the requests; assertions use their HTTP results.
+                await().atMost(Duration.ofSeconds(5)).until(() -> database.sql("""
+                        SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
+                            AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%')
+                        """).query(Boolean.class).single());
+            } finally {
+                AuditFault.release.countDown();
+            }
+            assertThat(change.get().statusCode()).isEqualTo(200);
+            assertThat(waiting.get().statusCode()).isEqualTo(403);
+        } finally {
+            AuditFault.heldAction = null;
+            AuditFault.release.countDown();
+            AuditFault.entered = null;
+            AuditFault.release = null;
+        }
     }
 
     @Test

@@ -4,6 +4,7 @@
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
+  import { validSecurityEmail } from '@/views/system/security-email'
   import {
     fetchRebindEmail,
     fetchSendEmailRebindCode,
@@ -122,7 +123,7 @@
         trigger: 'blur'
       },
       {
-        type: 'email',
+        validator: (_, value: string) => validSecurityEmail(value),
         message: t('pages.system.accountCenter.security.email.dialog.emailInvalid'),
         trigger: 'blur'
       }

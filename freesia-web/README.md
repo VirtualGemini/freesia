@@ -15,7 +15,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Password login and current-session logout use the real backend; initialize the first administrator as described in the root README. Management capabilities are being connected incrementally.
+Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Self-registration, password recovery and backup orchestration are not connected.
 
 The login slider is local interaction, not server-side protection; no captcha ticket or password is persisted. Access stays in memory, never browser storage. Refresh is a persistent HttpOnly cookie, not response JSON or a JavaScript-readable credential. A reload/reopen restores only a server-validated session and reloads account/menu permissions.
 
@@ -72,12 +72,31 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 
 ### Upload and avatar regression
 
+In the personal center and account edit drawer, the circular avatar opens the crop dialog without a separate text button. Hover or focus it with the keyboard to reveal the shaded overlay and white pencil. Check both initials and saved images: clicking, tapping or pressing Enter or Space opens only the crop dialog, not an image preview. Hide the edit action when writable default storage or edit permission is unavailable.
+
 With S3 direct upload enabled, retry an unconfirmed registration. The same file should require just one PUT. Selecting another file should replace the selection and start a new upload when submitted. An ordinary upload without a file ID or an avatar save without a valid path must leave the dialog open. The avatar editor should keep the crop for a manual retry.
 
 ```sh
 pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
   src/views/system/account-center/components/__tests__/avatar.test.mjs
 ```
+
+### Password sign-in and email verification regression
+
+With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer password changes, security email actions and MFA controls, not sign-in method switches.
+
+Keep a profile draft open in the account editor. With permission to manage the security email, save a new address using the inline **Save** button. The profile draft should remain intact and the footer must not submit email edits. Check the unbound placeholder before editing and the input prompt after erasing a draft. Both saving an empty address and **Clear** must ask for confirmation. Cancel to keep the draft. Profile editing alone must not enable these controls. In two editors, change the same address. The second save should show the latest security settings without resubmitting or resetting the profile draft. An activation dialog must keep the displayed address even if a background refresh finishes while it is open.
+
+Check that **Pending activation**, **Activate email** and **Change Email** appear together in the personal center. The address should work with a password but not for direct code sign-in or enabling email MFA. The activation dialog sends a code only to the displayed address. After confirmation, only **Change Email** remains. Sign out and use **Sign in with another method → Email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
+
+### Account editing and authorization regression
+
+Use dedicated ordinary accounts in an isolated environment. Sign in as an editor with organization-scoped access and as a target in that organization in separate browser sessions. Keep a query-only account for comparison.
+
+1. Open **System → Accounts → Edit Account**. Change nickname, real name, gender, contact email and phone, address, job title, company, signature, introduction and tags (press Enter to create one). Edit the username and note on the other tabs. Try a duplicate username and verify the draft survives the error. Save a unique name and check the profile in the reopened details and the target's personal center. Clear optional fields and verify that untouched values remain.
+2. With writable default storage, crop and save an avatar while the form has unsaved input. Also check upload and readback through the same-origin proxy using a valid PNG between 1 and 2 MiB for both self-service and administrator replacement. The avatar should update immediately without replacing the draft. Without available default storage the entry is hidden. Contact email must not change security email, login eligibility or MFA. Query alone offers no edit action; adding only recovery rights opens the security tab without enabling profile changes.
+3. Grant role assignment, transfer and status permissions separately. Verify that only role additions and removals are sent and other unmanageable bindings survive. The owner may change their ordinary role assignments but cannot remove `R_SUPER`. If role or organization options fail to load, retry just that selection and verify the profile draft survives. Grant a page and button to a role and try them in the target's existing session. Revoke access and retry the query, restored work tab and direct route. None should bypass authorization. Trigger activity with a real interaction and refresh the filtered account list to check totals and pagination.
+4. Copy the session ID from login details into the operation log filter to find the edit. Use a trace ID to find the same request in access logs. Check each log's own visibility scope. Recheck the drawer, table controls and work tabs on a narrow viewport and in dark mode.
 
 ### Role deletion regression
 
@@ -87,7 +106,7 @@ Use Computer Use in a real browser against an isolated test environment. Open si
 
 Use the actual test Compose environment and native-browser Computer Use with dedicated test accounts. Change single-account status through **Edit account → Account settings → Account Status → Save**, saving the chosen status directly without a status-confirmation dialog; there is no separate row enable/disable icon. Enabled/abnormal use enable permission and disabled uses disable permission; editing, display and search offer these three states without cancellation, and the initial owner's status is read-only. Profile, organization, role and status saves remain separate requests; if a later request fails, the drawer reports that earlier changes may already be saved rather than claiming atomic success.
 
-Check original buttons without spinners and stable form feedback, a toast for enabled single-delete attempts, confirmation before disabled single deletion, hidden delete buttons and disabled selection for super administrator accounts, batch-disable and batch-delete account tables, structured enabled-account refusal lists, disabled-only deletion preview, cancellation, mixed-batch refusal, stale-preview retry, current-list refresh and cleared selection in Chinese/English and a narrow viewport. Keep another device signed in: disabling must reject its next request/refresh, and enabling must not restore old credentials. Preserve existing fixtures; create isolated QA accounts for destructive checks. On 503 or uncertain results, retain the page and show the error rather than reporting completion; already revoked sessions may require a fresh login. Unconnected security and recovery controls remain outside this capability.
+Check original buttons without spinners and stable form feedback, a toast for enabled single-delete attempts, confirmation before disabled single deletion, hidden delete buttons and disabled selection for super administrator accounts, batch-disable and batch-delete account tables, structured enabled-account refusal lists, disabled-only deletion preview, cancellation, mixed-batch refusal, stale-preview retry, current-list refresh and cleared selection in Chinese/English and a narrow viewport. Keep another device signed in: disabling must reject its next request/refresh, and enabling must not restore old credentials. Preserve existing fixtures; create isolated QA accounts for destructive checks. On 503 or uncertain results, retain the page and show the error rather than reporting completion; already revoked sessions may require a fresh login. Status changes do not replace separately authorized security recovery actions.
 
 Account and role confirmations reuse the original MessageBox appearance and transitions. Single-account deletion has no table; account batch disable/delete and role single/batch deletion show content-sized tables without the warning icon. Confirmation width is capped at 1280px and table height at 600px, shrinking with the available viewport. Long headers and values wrap, short tables reserve no fixed height, and longer tables scroll internally. Check that wide content does not create an unnecessary page-edge scrollbar and that table scrolling still reaches the final row.
 
@@ -95,7 +114,7 @@ Account and role confirmations reuse the original MessageBox appearance and tran
 
 Use the actual test Compose environment with Chrome Computer Use and dedicated fixtures. In the existing account editor security tab, enter a nonblank new password and use the original Reset Password button, without an extra confirmation. Check unchanged draft/layout and no button spinner; failure retains input and success clears only the password field. A real second device must lose Access/Refresh while an unrelated account remains signed in.
 
-Only the verbatim new password should support normal login; there is no temporary or forced-change page. Check repeated resets, own-operation M/D denial, protected targets, login/refresh races and failed-reset recovery separately over HTTP. Distinguish automated checks, actual HTTP, Computer Use and uncovered evidence. MFA binding is not implemented, so enabled-factor bypass protection cannot be reported as browser-verified. Preserve all earlier fixtures.
+Only the verbatim new password should support normal login; there is no temporary or forced-change page. Check repeated resets, own-operation M/D denial, protected targets, login/refresh races and failed-reset recovery separately over HTTP. With MFA enabled, signing in with the new password still requires a current factor. Password reset must not clear TOTP or recovery codes. Record automated checks, HTTP, Computer Use and gaps separately. Preserve all earlier fixtures.
 
 ## License
 

@@ -189,7 +189,7 @@
       "subTitle": "美观实用的界面，经过视觉优化，确保卓越的用户体验"
     },
     "title": "欢迎回来",
-    "subTitle": "输入您的账号和密码登录",
+    "subTitle": "输入账号或安全邮箱，再输入密码",
     "loggedIn": {
       "title": "欢迎回来",
       "subTitle": "继续使用已登录账号，或退出后切换其它账号登录。",
@@ -202,7 +202,7 @@
       "pendingDeletionConfirmError": "输入的账号名不正确"
     },
     "placeholder": {
-      "username": "请输入账号或邮箱",
+      "username": "请输入账号或安全邮箱",
       "password": "请输入密码",
       "slider": "请拖动滑块完成验证",
       "email": "请输入邮箱",
@@ -220,7 +220,7 @@
     "passwordLogin": "使用密码登录",
     "channel": {
       "title": "选择登录方式",
-      "subTitle": "选择第三方授权或邮箱接收验证码",
+      "subTitle": "使用已完成验证的安全邮箱接收登录验证码",
       "email": "邮箱验证码",
       "github": "GitHub",
       "linuxdo": "LinuxDO",
@@ -435,7 +435,6 @@
             "securityEmail": "安全邮箱",
             "emailMfaEnabled": "邮箱二次验证",
             "totpMfaEnabled": "TOTP 二次验证",
-            "loginMethods": "登录方式",
             "emailVerifiedAt": "安全邮箱验证时间",
             "lastPasswordChangeAt": "最近改密时间"
           },
@@ -451,10 +450,6 @@
             "female": "女",
             "other": "其它",
             "unknown": "未知"
-          },
-          "loginMethods": {
-            "password": "密码登录",
-            "emailCode": "邮箱验证码"
           }
         },
         "status": {
@@ -474,6 +469,8 @@
         "editDrawer": {
           "title": "编辑账号",
           "save": "保存",
+          "retryRoles": "角色加载失败，点击重试",
+          "retryOrganizations": "组织加载失败，点击重试",
           "tabs": {
             "profile": "个人资料",
             "account": "账号设置",
@@ -495,11 +492,16 @@
             },
             "email": {
               "title": "安全邮箱",
-              "desc": "只有账号本人可以更换安全邮箱。",
+              "desc": "清空安全邮箱后该账号需要重新绑定。修改安全邮箱后该账号的安全邮箱会被标记为待激活。",
+              "prompt": "请输入安全邮箱",
+              "mfaWarning": "修改或清除后，邮箱二次验证将关闭，该账号会在所有设备上退出登录。",
+              "noticeUnconfirmed": "安全邮箱变更已生效，但无法确认通知邮件是否已发出。",
+              "failed": "暂时无法确认安全邮箱是否已变更，请重新打开账号编辑查看。",
+              "concurrentChange": "账号安全设置已变更，请核对当前安全邮箱后重新编辑。",
               "placeholder": "未绑定安全邮箱",
               "save": "保存",
               "clear": "清除",
-              "clearConfirm": "清除安全邮箱后将同时关闭邮箱二次验证，确定继续吗？",
+              "clearConfirm": "确定清除该账号的安全邮箱吗？",
               "clearConfirmTitle": "清除安全邮箱"
             },
             "emailMfa": {
@@ -511,10 +513,6 @@
               "desc": "管理员可以关闭验证器，但只有账号本人可以重新开启。",
               "disableConfirm": "确定关闭该账号的 TOTP 二次验证吗？",
               "disableConfirmTitle": "关闭 TOTP 二次验证"
-            },
-            "loginMethods": {
-              "title": "登录方式",
-              "desc": "如需用邮箱验证码登录，请让账号本人在个人中心验证安全邮箱。"
             }
           },
           "thirdParty": {
@@ -532,7 +530,6 @@
             "emailCleared": "安全邮箱已清除",
             "mfaUpdated": "邮箱二次验证已更新",
             "totpDisabled": "TOTP 二次验证已关闭",
-            "loginMethodsUpdated": "登录方式已更新",
             "channelUpdated": "渠道状态已更新",
             "unbound": "已解绑",
             "passwordRequired": "请输入新密码",
@@ -926,6 +923,7 @@
             "signatureLength": "个性签名不能超过 255 个字符",
             "positionLength": "职位不能超过 50 个字符",
             "companyLength": "公司不能超过 100 个字符",
+            "fieldLength": "最多 {max} 个字符",
             "tagLength": "单个标签不能超过 16 个字符",
             "tagsLimit": "标签数量最多 10 个"
           }
@@ -947,7 +945,7 @@
         },
         "security": {
           "title": "账号安全",
-          "desc": "维护你的密码、登录方式和多因子认证设置，保护账号访问安全。",
+          "desc": "管理密码、安全邮箱和多因子认证。",
           "loading": "加载中…",
           "passwordReset": {
             "entryTitle": "密码",
@@ -975,8 +973,9 @@
             }
           },
           "email": {
-            "title": "邮箱",
-            "desc": "用于接收安全通知；完成验证后可使用邮箱验证码登录",
+            "title": "安全邮箱",
+            "desc": "用于接收安全通知。登录时可输入安全邮箱和密码。",
+            "pending": "待激活",
             "unbound": "尚未绑定邮箱",
             "rebind": "更换邮箱",
             "bind": "绑定邮箱",
@@ -1057,19 +1056,6 @@
               "codeRequired": "请输入验证码",
               "success": "手机号换绑成功"
             }
-          },
-          "loginMethods": {
-            "title": "登录方式",
-            "desc": "选择允许的账号登录方式，至少保留一种；超出全局策略的方式会被禁用",
-            "globalDisabled": "全局策略未开放该方式",
-            "adminDisabled": "该方式已被管理员禁用，暂时无法使用",
-            "atLeastOne": "至少需要保留一种登录方式",
-            "items": {
-              "password": "密码登录",
-              "email_code": "邮箱验证码登录",
-              "phone_code": "手机验证码登录"
-            },
-            "saveSuccess": "登录方式已更新"
           },
           "mfa": {
             "title": "多因子认证（MFA）",

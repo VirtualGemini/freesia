@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.security.query;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.iam.internal.security.dto.ManagedEmail;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.dto.SecurityState;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -41,6 +42,17 @@ public class SecurityQueries {
                     rs.getString("password_hash"), rs.getLong("session_version"), state,
                     rs.getString("totp_cipher"), rs.getString("key_version"));
         }).optional().orElseThrow(() -> new ApiException(IamErrorCode.SESSION_INVALID));
+    }
+
+    /** The management path also supports disabled targets. Never use it to authenticate a user. */
+    public ManagedEmail managedEmail(UUID id) {
+        return jdbc.sql("""
+                SELECT s.security_email, s.email_verified_at IS NOT NULL, s.email_mfa, s.security_version,
+                       COALESCE(p.language,'zh')
+                FROM freesia.sys_account a LEFT JOIN freesia.sys_account_security s ON s.account_id=a.id
+                LEFT JOIN freesia.sys_profile p ON p.account_id=a.id WHERE a.id=:id AND NOT a.deleted
+                """).param("id", id).query((rs, row) -> new ManagedEmail(rs.getString(1), rs.getBoolean(2),
+                        rs.getBoolean(3), rs.getLong(4), rs.getString(5))).single();
     }
 
     public Optional<UUID> emailLoginAccount(String normalized) {

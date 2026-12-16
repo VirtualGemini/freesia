@@ -17,7 +17,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -37,18 +36,15 @@ class PersonalSecurityController {
     @ModelAttribute void protectResponse(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
     record Mfa(boolean email, boolean totp) {}
     record Status(String email, String emailMasked, Instant emailVerifiedAt, Instant lastPasswordChangeAt,
-                  Mfa mfa, boolean emailLoginEligible, int recoveryRemaining, long securityVersion,
-                  List<String> loginMethods, List<String> effectiveLoginMethods, List<String> allowedLoginMethods,
-                  List<String> adminDisabledLoginMethods, boolean passwordRequired) {}
+                  Mfa mfa, boolean emailLoginEligible, int recoveryRemaining, long securityVersion) {}
 
     @RequireAuthenticated
     @GetMapping("/status")
     R<Status> status(@RequestHeader("Authorization") String token) {
         var state = queries.state(sessions.authenticate(token));
-        List<String> methods = state.emailLoginEligible() ? List.of("password", "email_code") : List.of("password");
         return R.ok(new Status(state.securityEmail(), mask(state.securityEmail()), state.emailVerifiedAt(), state.lastPasswordChangeAt(),
                 new Mfa(state.emailMfa(), state.totpEnabled()), state.emailLoginEligible(), state.recoveryRemaining(),
-                state.securityVersion(), methods, methods, List.of("password", "email_code"), List.of(), true));
+                state.securityVersion()));
     }
 
     @RequireAuthenticated
@@ -119,16 +115,18 @@ class PersonalSecurityController {
     }
     @RequireAuthenticated
     @PostMapping("/email/qualification/send-code")
-    R<MailResult> qualificationCode(@RequestHeader("Authorization") String token, HttpServletRequest request) {
+    R<MailResult> qualificationCode(@RequestHeader("Authorization") String token,
+            @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        return R.ok(security.sendQualificationCode(owner, token, mailSource(owner, request)));
+        return R.ok(security.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
     }
     @RequireAuthenticated
     @PutMapping("/email/qualification")
     R<PersonalSecurity.Changed> qualify(@RequestHeader("Authorization") String token,
-            @RequestBody SecurityInputs.Confirm input, HttpServletRequest request) {
+            @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.qualifyEmail(owner, token, input.code(), source.traceId())));
+        return R.ok(verify(owner, source, () -> security.qualifyEmail(owner, token, input.code(),
+                input.securityVersion(), source.traceId())));
     }
     @RequireAuthenticated
     @PostMapping("/mfa/email/send-code")

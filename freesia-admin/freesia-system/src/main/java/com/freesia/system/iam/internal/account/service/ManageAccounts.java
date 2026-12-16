@@ -9,6 +9,8 @@ import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.password.service.Passwords;
+import com.freesia.system.iam.internal.profile.service.SaveProfile;
+import jakarta.validation.Validator;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -22,8 +24,12 @@ public class ManageAccounts {
     private final AuthorizationQueries authorization;
     private final ManagementActions actions;
     private final AssignAccountRoles assignments;
+    private final SaveProfile profiles;
+    private final Validator validator;
     public ManageAccounts(JdbcClient jdbc,AccountWrites writes,Passwords passwords,AuthorizationQueries authorization,ManagementActions actions,
-                          AssignAccountRoles assignments) {
+                          AssignAccountRoles assignments, SaveProfile profiles, Validator validator) {
+        this.profiles = profiles;
+        this.validator = validator;
         this.jdbc=jdbc;this.writes=writes;this.passwords=passwords;this.authorization=authorization;this.actions=actions;this.assignments=assignments;
     }
     public UUID create(UUID actor,CreateAccountInput input,String trace) {
@@ -61,12 +67,15 @@ public class ManageAccounts {
     public boolean profile(UUID actor,UUID target,AccountProfileInput input,String trace) {
         return actions.run(actor,"system:account:update","account",target.toString(),trace,()->{
             authorization.account(actor,"system:account:update",target);
-            if(input.username()==null||!input.username().matches("[\\p{L}\\p{N}_.@-]{3,50}")
-                    || input.remark()!=null&&input.remark().length()>500 || input.nickname()!=null&&input.nickname().length()>100
-                    || input.email()!=null&&input.email().length()>254 || input.phone()!=null&&input.phone().length()>32) {
+            if ((input.hasUsername() && input.getUsername() == null)
+                    || (!input.hasUsername() && !input.hasRemark() && !input.hasProfileFields())
+                    || !validator.validate(input).isEmpty()) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
-            ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.changeBasic(target,input));writes.changeProfile(target,input);
+            int changed = ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.changeBasic(target, input));
+            if (changed != 1 || (input.hasProfileFields() && !profiles.apply(target, input))) {
+                throw new ApiException(CommonErrorCode.NOT_FOUND);
+            }
             return true;
         });
     }

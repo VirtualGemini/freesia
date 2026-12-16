@@ -189,7 +189,7 @@
       "subTitle": "A sleek and practical interface for a great user experience"
     },
     "title": "Welcome back",
-    "subTitle": "Please enter your account and password to login",
+    "subTitle": "Enter your username or security email, then your password",
     "loggedIn": {
       "title": "Welcome back",
       "subTitle": "Continue with the signed-in account, or sign out to switch to another one.",
@@ -202,7 +202,7 @@
       "pendingDeletionConfirmError": "The account name does not match"
     },
     "placeholder": {
-      "username": "Please enter account or email",
+      "username": "Enter your username or security email",
       "password": "Please enter your password",
       "slider": "Please slide to verify",
       "email": "Please enter your email",
@@ -220,7 +220,7 @@
     "passwordLogin": "Sign in with password",
     "channel": {
       "title": "Choose a sign-in method",
-      "subTitle": "Use a third-party provider or receive a code by email",
+      "subTitle": "Receive a sign-in code at your verified security email",
       "email": "Email code",
       "github": "GitHub",
       "linuxdo": "LinuxDO",
@@ -435,7 +435,6 @@
             "securityEmail": "Security Email",
             "emailMfaEnabled": "Email MFA",
             "totpMfaEnabled": "TOTP MFA",
-            "loginMethods": "Login Methods",
             "emailVerifiedAt": "Security Email Verified At",
             "lastPasswordChangeAt": "Last Password Change"
           },
@@ -451,10 +450,6 @@
             "female": "Female",
             "other": "Other",
             "unknown": "Unknown"
-          },
-          "loginMethods": {
-            "password": "Password",
-            "emailCode": "Email Code"
           }
         },
         "status": {
@@ -474,6 +469,8 @@
         "editDrawer": {
           "title": "Edit Account",
           "save": "Save",
+          "retryRoles": "Could not load roles. Retry",
+          "retryOrganizations": "Could not load organizations. Retry",
           "tabs": {
             "profile": "Profile",
             "account": "Account",
@@ -495,11 +492,16 @@
             },
             "email": {
               "title": "Security Email",
-              "desc": "Only the account owner can change the security email.",
+              "desc": "After you clear the security email, the account owner must link an address again. A new or changed address is pending activation.",
+              "prompt": "Enter a security email",
+              "mfaWarning": "Changing or clearing this email disables email MFA and signs the account out on all devices.",
+              "noticeUnconfirmed": "Security email updated. We could not confirm delivery of the notification.",
+              "failed": "We could not confirm the change. Reopen the account editor to check the saved address.",
+              "concurrentChange": "Security settings changed. Check the current address before editing it again.",
               "placeholder": "No security email linked.",
               "save": "Save",
               "clear": "Clear",
-              "clearConfirm": "Clearing the security email will also disable email MFA. Continue?",
+              "clearConfirm": "Clear the security email for this account?",
               "clearConfirmTitle": "Clear Security Email"
             },
             "emailMfa": {
@@ -511,10 +513,6 @@
               "desc": "Administrators can turn the authenticator off. Only the account owner can turn it back on.",
               "disableConfirm": "Disable TOTP MFA for this account?",
               "disableConfirmTitle": "Disable TOTP MFA"
-            },
-            "loginMethods": {
-              "title": "Login Methods",
-              "desc": "To sign in with an email code, the account owner needs to verify their security email in Account Center."
             }
           },
           "thirdParty": {
@@ -532,7 +530,6 @@
             "emailCleared": "Security email cleared",
             "mfaUpdated": "Email MFA updated",
             "totpDisabled": "TOTP MFA disabled",
-            "loginMethodsUpdated": "Login methods updated",
             "channelUpdated": "Channel status updated",
             "unbound": "Unbound",
             "passwordRequired": "Enter a new password",
@@ -926,6 +923,7 @@
             "signatureLength": "Signature must be 255 characters or fewer",
             "positionLength": "Position must be 50 characters or fewer",
             "companyLength": "Company must be 100 characters or fewer",
+            "fieldLength": "Use at most {max} characters",
             "tagLength": "Each tag must be 16 characters or fewer",
             "tagsLimit": "Up to 10 tags are allowed"
           }
@@ -947,7 +945,7 @@
         },
         "security": {
           "title": "Account Security",
-          "desc": "Maintain your password, login methods and multi-factor authentication settings to protect account access.",
+          "desc": "Manage your password, security email and multi-factor authentication.",
           "loading": "Loading…",
           "passwordReset": {
             "entryTitle": "Password",
@@ -975,8 +973,9 @@
             }
           },
           "email": {
-            "title": "Email",
-            "desc": "Used for security notices and email-code login after verification",
+            "title": "Security email",
+            "desc": "Receive security notices and sign in with this address and your password.",
+            "pending": "Pending activation",
             "unbound": "No email bound",
             "rebind": "Change Email",
             "bind": "Bind Email",
@@ -1057,19 +1056,6 @@
               "codeRequired": "Please enter the code",
               "success": "Phone changed successfully"
             }
-          },
-          "loginMethods": {
-            "title": "Login Methods",
-            "desc": "Choose allowed login methods; keep at least one. Methods outside the global policy are disabled.",
-            "globalDisabled": "Disabled by global policy",
-            "adminDisabled": "Disabled by an administrator, temporarily unavailable",
-            "atLeastOne": "At least one login method must remain",
-            "items": {
-              "password": "Password",
-              "email_code": "Email Code",
-              "phone_code": "Phone Code"
-            },
-            "saveSuccess": "Login methods updated"
           },
           "mfa": {
             "title": "Multi-Factor Authentication (MFA)",

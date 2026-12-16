@@ -14,19 +14,28 @@ import java.util.UUID;
 
 @RestController
 @RequireAuthenticated
-@RequestMapping("/api/account/avatar")
+@RequestMapping("/api/account")
 class AvatarController {
     private final PersonalAvatars avatars;
     AvatarController(PersonalAvatars avatars) { this.avatars = avatars; }
 
-    @GetMapping("/available") R<Boolean> available() { return R.ok(avatars.available()); }
+    @GetMapping("/avatar/available") R<Boolean> available() { return R.ok(avatars.available()); }
 
-    @PostMapping(consumes = "application/octet-stream")
+    @PostMapping(path = "/avatar", consumes = "application/octet-stream")
     R<String> upload(@RequestHeader("Authorization") String token, HttpServletRequest request) throws IOException {
         if (request.getQueryString() != null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
         return R.ok(avatars.upload(token, request.getInputStream(), request.getContentLengthLong()));
     }
-    @GetMapping("/{account}/{file}")
+
+    @PostMapping(path = "/{account}/avatar", consumes = "application/octet-stream")
+    R<String> replace(@RequestHeader("Authorization") String token, @PathVariable UUID account,
+                      HttpServletRequest request) throws IOException {
+        if (request.getQueryString() != null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        return R.ok(avatars.replace(token, account, request.getInputStream(), request.getContentLengthLong(),
+                org.slf4j.MDC.get("traceId")));
+    }
+
+    @GetMapping("/avatar/{account}/{file}")
     void read(@RequestHeader("Authorization") String token, @PathVariable UUID account, @PathVariable UUID file,
               HttpServletResponse response) throws IOException {
         try (var content = avatars.read(token, account, file)) {

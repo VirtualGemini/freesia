@@ -152,18 +152,6 @@ export function fetchGetAccountDetailCard(accountId: string) {
 
 // ===== 管理员编辑账号：资料 / 安全 / 第三方 =====
 
-// 编辑账号资料（含头像）
-export function fetchAdminUpdateProfile(
-  accountId: string,
-  data: Api.SystemManage.AdminProfileUpdateCommand
-) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/profile`,
-    data
-  })
-}
-
 // 重置密码
 export function fetchAdminResetPassword(
   accountId: string,
@@ -177,15 +165,16 @@ export function fetchAdminResetPassword(
   })
 }
 
-// 设置 / 清除安全邮箱（email 为空表示清除）
+// 设置 / 清除安全邮箱（仅显式 null 表示清除）
 export function fetchAdminSetSecurityEmail(
   accountId: string,
   data: Api.SystemManage.AdminSecurityEmailCommand
 ) {
   const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
+  return request.put<Api.SystemManage.AdminSecurityEmailResult>({
     url: `/api/account/${normalizedAccountId}/security/email`,
-    data
+    data,
+    showErrorMessage: false
   })
 }
 
@@ -211,18 +200,6 @@ export function fetchAdminDisableTotp(
     url: `/api/account/${normalizedAccountId}/security/mfa/totp/disable`,
     data,
     showErrorMessage: false
-  })
-}
-
-// 设置登录方式（enabledMethods 已开启，disabledMethods 管理员禁用）
-export function fetchAdminUpdateLoginMethods(
-  accountId: string,
-  data: Api.SystemManage.AdminLoginMethodsCommand
-) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/security/login-methods`,
-    data
   })
 }
 

@@ -25,10 +25,7 @@ function load(source, imports) {
   return exports
 }
 
-test('an unconfirmed avatar save keeps the crop until a retry returns a usable path', async (t) => {
-  const id = '019ba000-0000-7000-8000-000000000047'
-  const path = `/api/account/avatar/${id}/${id}`
-  const replies = [null, '/invalid', path]
+async function mountEditor(t, { props = {}, available = true, replies = [] } = {}) {
   const saved = [],
     messages = [],
     uploads = []
@@ -44,7 +41,7 @@ test('an unconfirmed avatar save keeps the crop until a retry returns a usable p
     '@/utils/sys/logger': { logger: { error() {} } },
     '@/utils/http': {
       default: {
-        get: async () => true,
+        get: async () => available,
         post: async ({ data }) => {
           uploads.push(data)
           return replies.shift()
@@ -62,13 +59,54 @@ test('an unconfirmed avatar save keeps the crop until a retry returns a usable p
   const url = new URL('../AvatarEditor.vue', import.meta.url)
   const { descriptor } = parse(readFileSync(url, 'utf8'), { filename: url.pathname })
   const script = compileScript(descriptor, { id: 'avatar', inlineTemplate: true }).content
-  const app = createApp(load(script, imports).default, { onSaved: (value) => saved.push(value) })
-  app.component('ElButton', (p, { slots }) => h('button', { onClick: p.onClick }, slots.default()))
+  const app = createApp(load(script, imports).default, {
+    ...props,
+    onSaved: (value) => saved.push(value)
+  })
+  app.component('FreesiaSvgIcon', () => h('svg'))
+  app.component('ElButton', (p, { slots }) =>
+    h('button', { onClick: p.onClick, disabled: p.disabled }, slots.default())
+  )
   app.component('ElDialog', (p, { slots }) => (p.modelValue ? h('aside', slots.default()) : null))
   const root = document.createElement('main')
   t.after(() => app.unmount())
   app.mount(root)
   await flush()
+  return { root, image, messages, uploads, saved }
+}
+
+const id = '019ba000-0000-7000-8000-000000000047'
+
+test('the avatar is an icon-only dialog trigger in both forms, never a separate text action', async (t) => {
+  for (const props of [{}, { accountId: id }]) {
+    const { root } = await mountEditor(t, { props })
+    const trigger = root.querySelector('button')
+    assert.equal(trigger.textContent.trim(), '')
+    assert.equal(trigger.type, 'button')
+    assert.equal(trigger.getAttribute('aria-haspopup'), 'dialog')
+    assert.ok(trigger.getAttribute('aria-label'))
+    trigger.click()
+    await nextTick()
+    assert.ok(root.querySelector('aside'))
+  }
+})
+
+test('unavailable storage hides the trigger and pending edits prevent opening it', async (t) => {
+  const unavailable = await mountEditor(t, { available: false })
+  assert.equal(unavailable.root.querySelector('button'), null)
+  const { root } = await mountEditor(t, { props: { accountId: id, disabled: true } })
+  const trigger = root.querySelector('button')
+  assert.equal(trigger.disabled, true)
+  trigger.click()
+  await nextTick()
+  assert.equal(root.querySelector('aside'), null)
+})
+
+test('an unconfirmed avatar save keeps the crop until a retry returns a usable path', async (t) => {
+  const path = `/api/account/avatar/${id}/${id}`
+  const { root, image, messages, uploads, saved } = await mountEditor(t, {
+    replies: [null, '/invalid', path]
+  })
   root.querySelector('button').click()
   await nextTick()
   root.querySelector('aside button').click()
@@ -86,4 +124,17 @@ test('an unconfirmed avatar save keeps the crop until a retry returns a usable p
   assert.equal(root.querySelector('aside'), null)
   assert.equal(uploads.length, 3)
   assert.ok(uploads.every((upload) => upload === image))
+})
+
+test('a target avatar response must match the account being edited', () => {
+  const { isAvatarPath } = load(
+    readFileSync(new URL('../../../../../api/profile.ts', import.meta.url), 'utf8'),
+    {}
+  )
+  const account = '019ba000-0000-7000-8000-000000000047'
+  const file = '019ba000-0000-7000-8000-000000000014'
+  const path = `/api/account/avatar/${account}/${file}`
+  assert.equal(isAvatarPath(path, account), true)
+  assert.equal(isAvatarPath(path, file), false)
+  assert.equal(isAvatarPath(`/api/account/avatar/${account}/image.png`, account), false)
 })

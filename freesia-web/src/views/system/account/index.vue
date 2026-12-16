@@ -47,7 +47,7 @@
 
       <FreesiaTable
         ref="freesiaTableRef"
-        :loading="loading"
+        :loading="loading || loadingDetail"
         :data="data"
         :columns="columns"
         :pagination="pagination"
@@ -104,6 +104,7 @@
   import AccountLifecycleDialog from './modules/account-lifecycle-dialog.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { ElTag } from 'element-plus'
+  import { useAccountStore } from '@/store/modules/user'
   import { DialogType } from '@/types'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
@@ -115,6 +116,23 @@
   type AccountListItem = Api.SystemManage.AccountListItem
 
   const { hasAuth } = useAuth()
+  const account = useAccountStore()
+  const canOpenEditor = (row: AccountListItem) => {
+    if (row.protectedAccount) {
+      return account.activeUserId === row.accountId && hasAuth('system:account:update')
+    }
+    return [
+      'system:account:update',
+      'system:account:assign-role',
+      'system:account:transfer',
+      'system:account:enable',
+      'system:account:disable',
+      'system:account:reset-password',
+      'system:account:manage-security-email',
+      'system:account:reset-totp',
+      'system:account:disable-email-mfa'
+    ].some(hasAuth)
+  }
   const { t } = useI18n()
 
   const dialogType = ref<DialogType>('add')
@@ -261,18 +279,13 @@
                 hasAuth('system:account:query')
                   ? h(FreesiaButtonTable, {
                       type: 'view',
-                      onClick: () => showDetail(row)
+                      onClick: () => openDrawer(row, 'detail')
                     })
                   : null,
-                hasAuth('system:account:update') ||
-                hasAuth('system:account:assign-role') ||
-                hasAuth('system:account:transfer') ||
-                hasAuth('system:account:enable') ||
-                hasAuth('system:account:disable') ||
-                hasAuth('system:account:reset-password')
+                canOpenEditor(row)
                   ? h(FreesiaButtonTable, {
                       type: 'edit',
-                      onClick: () => showEdit(row)
+                      onClick: () => openDrawer(row, 'edit')
                     })
                   : null,
                 hasAuth('system:account:delete') && !row.protectedAccount
@@ -298,8 +311,12 @@
   })
 
   // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
+  const loadingDetail = ref(false)
+  let drawerRequest = 0
   let reentering = false
   onDeactivated(() => {
+    drawerRequest++
+    loadingDetail.value = false
     reentering = true
     cancelRequest()
     clearData()
@@ -323,25 +340,21 @@
     })
   }
 
-  const showDetail = async (row: AccountListItem) => {
+  const openDrawer = async (row: AccountListItem, mode: 'detail' | 'edit') => {
+    const request = ++drawerRequest
+    loadingDetail.value = true
     try {
-      currentAccountDetail.value = await fetchGetAccountDetailCard(row.accountId)
-      detailVisible.value = true
+      const detail = await fetchGetAccountDetailCard(row.accountId)
+      if (request !== drawerRequest) return
+      currentAccountDetail.value = detail
+      if (mode === 'edit') editVisible.value = true
+      else detailVisible.value = true
     } catch (error) {
       if (!(error instanceof HttpError)) {
         logger.error('accountDetail', error)
       }
-    }
-  }
-
-  const showEdit = async (row: AccountListItem) => {
-    try {
-      currentAccountDetail.value = await fetchGetAccountDetailCard(row.accountId)
-      editVisible.value = true
-    } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('accountDetail', error)
-      }
+    } finally {
+      if (request === drawerRequest) loadingDetail.value = false
     }
   }
 

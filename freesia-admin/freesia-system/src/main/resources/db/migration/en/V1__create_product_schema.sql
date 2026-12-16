@@ -116,8 +116,8 @@ CREATE TABLE freesia.sys_account_security (
     totp_cipher text,
     key_version varchar(80),
     security_version bigint NOT NULL DEFAULT 0 CHECK (security_version >= 0),
-    CHECK ((security_email IS NULL) = (email_verified_at IS NULL)),
-    CHECK (email_login_verified_at IS NULL OR email_verified_at IS NOT NULL),
+    CHECK (email_verified_at IS NULL OR security_email IS NOT NULL),
+    CHECK ((email_login_verified_at IS NULL) = (email_verified_at IS NULL)),
     CHECK (NOT email_mfa OR email_verified_at IS NOT NULL),
     CHECK ((binding_id IS NULL AND totp_cipher IS NULL AND key_version IS NULL)
         OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL))
@@ -145,8 +145,8 @@ CREATE TABLE freesia.sys_security_recovery_audit (
 );
 COMMENT ON TABLE freesia.sys_account_security IS 'Account security identity and factors, independent of profile contact email.';
 COMMENT ON COLUMN freesia.sys_account_security.account_id IS 'Account key and owner of security state.';
-COMMENT ON COLUMN freesia.sys_account_security.security_email IS 'Verified security email, normalized and globally unique; null means unbound.';
-COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS 'UTC email ownership verification time; null when unbound.';
+COMMENT ON COLUMN freesia.sys_account_security.security_email IS 'Globally unique normalized security email; null if unbound. Pending addresses only identify password sign-ins.';
+COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS 'UTC security email activation time; null if unbound or pending activation.';
 COMMENT ON COLUMN freesia.sys_account_security.email_login_verified_at IS 'UTC additional email login verification in account center; null means ineligible.';
 COMMENT ON COLUMN freesia.sys_account_security.email_mfa IS 'Email MFA factor, off by default; requires a verified security email.';
 COMMENT ON COLUMN freesia.sys_account_security.binding_id IS 'Current TOTP binding UUID; null when disabled; database generates a new value for each binding.';
@@ -887,8 +887,9 @@ INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id 
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','Reset TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','Disable email MFA','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountManageSecurityEmail','button','Manage security email','system:account:manage-security-email',182 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
 
 -- Shared storage: at most one enabled default. Changing location appends a revision without moving objects.
 

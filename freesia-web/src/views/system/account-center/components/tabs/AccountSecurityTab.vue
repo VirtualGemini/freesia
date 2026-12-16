@@ -9,6 +9,7 @@
   import DisableMfaTotpDialog from './dialogs/DisableMfaTotpDialog.vue'
   import ResetPasswordDialog from './dialogs/ResetPasswordDialog.vue'
   import { fetchPersonalSecurityStatus } from '@/api/security'
+  import { isPendingEmail } from '@/views/system/security-email'
   import { browserSessionId, subscribeBrowserSession } from '@/utils/http/browser-session'
   import { securityMessages } from './dialogs/security-messages'
   import { formatDisplayTime } from '@/utils/time'
@@ -29,18 +30,32 @@
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
   const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
+  const emailPending = computed(() =>
+    isPendingEmail(status.value?.email, status.value?.emailVerifiedAt)
+  )
   const emailMfaOn = computed(() => status.value?.mfa.email ?? false)
   const totpMfaOn = computed(() => status.value?.mfa.totp ?? false)
+  const dialogOpen = computed(
+    () =>
+      qualificationVisible.value ||
+      rebindEmailVisible.value ||
+      resetPasswordVisible.value ||
+      mfaDialogVisible.value ||
+      mfaTotpEnableVisible.value ||
+      mfaTotpDisableVisible.value
+  )
   let generation = 0
   let loadedSession = ''
-  const refresh = async () => {
-    const current = ++generation
-    status.value = null
+  const refresh = async (background = false) => {
     if (!browserSessionId.value) return
-    loading.value = true
+    const current = ++generation
+    if (!background) {
+      status.value = null
+      loading.value = true
+    }
     try {
       const fresh = await fetchPersonalSecurityStatus()
-      if (current === generation) status.value = fresh
+      if (current === generation && (!background || !dialogOpen.value)) status.value = fresh
     } finally {
       if (current === generation) loading.value = false
     }
@@ -66,7 +81,14 @@
     mfaTotpEnableVisible.value = false
     mfaTotpDisableVisible.value = false
   })
+  // The address may have changed in another tab while this session stayed signed in.
+  const refreshOnFocus = () => {
+    if (loading.value || dialogOpen.value) return
+    void refresh(true).catch(() => {})
+  }
+  window.addEventListener('focus', refreshOnFocus)
   onBeforeUnmount(() => {
+    window.removeEventListener('focus', refreshOnFocus)
     generation++
     status.value = null
     unsubscribe()
@@ -136,44 +158,34 @@
               {{ t('pages.system.accountCenter.security.email.title') }}
             </h2>
             <p class="setting-desc">
-              {{ t('pages.system.accountCenter.security.email.desc') }}
+              {{
+                emailPending
+                  ? t('security.qualifyHint')
+                  : t('pages.system.accountCenter.security.email.desc')
+              }}
             </p>
-            <div class="mt-2 text-sm">
-              {{ status?.email || t('pages.system.accountCenter.security.email.unbound') }}
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <span>{{
+                status.email || t('pages.system.accountCenter.security.email.unbound')
+              }}</span>
+              <ElTag v-if="emailPending" type="warning" size="small">{{
+                t('pages.system.accountCenter.security.email.pending')
+              }}</ElTag>
             </div>
           </div>
-          <div class="setting-action security-email-action">
-            <ElSpace>
+          <div class="setting-action">
+            <ElSpace wrap>
+              <ElButton v-if="emailPending" @click="qualificationVisible = true">
+                {{ t('security.qualify') }}
+              </ElButton>
               <ElButton @click="rebindEmailVisible = true">
                 {{
-                  status?.email
+                  status.email
                     ? t('pages.system.accountCenter.security.email.rebind')
                     : t('pages.system.accountCenter.security.email.bind')
                 }}
               </ElButton>
             </ElSpace>
-          </div>
-        </section>
-
-        <section class="setting-section">
-          <div class="setting-main">
-            <h2 class="setting-title">{{ t('security.emailLogin') }}</h2>
-            <p class="setting-desc">{{
-              t(
-                !status.email
-                  ? 'security.unavailable'
-                  : status.emailLoginEligible
-                    ? 'security.qualified'
-                    : 'security.qualifyHint'
-              )
-            }}</p>
-          </div>
-          <div class="setting-action">
-            <ElButton
-              v-if="status.email && !status.emailLoginEligible"
-              @click="qualificationVisible = true"
-              >{{ t('security.qualify') }}</ElButton
-            >
           </div>
         </section>
 
@@ -248,9 +260,12 @@
       @success="onEmailRebound"
     />
     <QualifyEmailDialog
+      v-if="status?.email && emailPending"
+      :key="status.securityVersion"
       v-model:visible="qualificationVisible"
-      :email="status?.email"
-      @success="refresh"
+      :email="status.email"
+      :security-version="status.securityVersion"
+      @refresh="refresh"
     />
     <ResetPasswordDialog
       v-model:visible="resetPasswordVisible"
@@ -288,6 +303,11 @@
     display: block;
   }
 
+  .setting-main {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .setting-title {
     font-size: 16px;
     font-weight: 500;
@@ -305,16 +325,6 @@
   .setting-action {
     flex: 0 0 auto;
     margin-left: auto;
-  }
-
-  .security-email-action {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-  }
-
-  .security-email-unbind-row {
-    margin-top: 8px;
   }
 
   .setting-list {
@@ -341,10 +351,6 @@
     .setting-action {
       margin-top: 12px;
       margin-left: 0;
-    }
-
-    .security-email-action {
-      align-items: flex-start;
     }
   }
 </style>
