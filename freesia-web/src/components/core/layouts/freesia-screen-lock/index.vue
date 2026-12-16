@@ -148,7 +148,7 @@
     password: [
       {
         required: true,
-        message: t('lockScreen.lock.inputPlaceholder'),
+        message: t('lockScreen.lock.required'),
         trigger: 'blur'
       }
     ]

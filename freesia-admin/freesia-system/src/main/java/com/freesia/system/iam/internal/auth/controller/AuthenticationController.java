@@ -12,9 +12,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Map;
-
 @RestController
 class AuthenticationController {
     private final PasswordLogin login;
@@ -48,13 +45,6 @@ class AuthenticationController {
     record EmailLogin(String email, String code) {
         @Override public String toString() { return "EmailLogin[redacted]"; }
     }
-    record Lost(
-            @jakarta.validation.constraints.NotBlank(message="{iam.validation.login-identifier-required}")
-            @jakarta.validation.constraints.Size(max = LoginRequest.MAX_IDENTIFIER_LENGTH, message = "{iam.validation.login-identifier-length}") String userName,
-            @jakarta.validation.constraints.NotBlank(message="{iam.validation.password-required}") String password,
-            String recoveryCode) {
-        @Override public String toString() { return "LostInput[redacted]"; }
-    }
     @PostMapping("/api/auth/mfa/challenge/verify")
     R<Object> verify(@RequestBody Challenge request, HttpServletRequest http, HttpServletResponse response) {
         return R.ok(expose(factors.verify(request.challenge(),request.factor(),request.code(),origins.from(http)),response));
@@ -78,39 +68,9 @@ class AuthenticationController {
     R<Object> direct(@RequestBody EmailLogin request, HttpServletRequest http, HttpServletResponse response) {
         return R.ok(expose(factors.direct(request.email(),request.code(),origins.from(http)),response));
     }
-    @PostMapping("/api/auth/mfa/totp/lost/provision")
-    R<com.freesia.system.iam.internal.security.service.PersonalSecurity.ProvisionResult> lost(@Valid @RequestBody Lost request, HttpServletRequest http) {
-        return R.ok(login.lost(request.userName(),request.password(),request.recoveryCode(),origins.from(http)));
-    }
-    @PostMapping("/api/auth/mfa/totp/lost/confirm")
-    R<com.freesia.system.iam.internal.security.service.PersonalSecurity.RecoveryResult> lostConfirm(
-            @RequestBody com.freesia.system.iam.internal.security.dto.SecurityInputs.Confirm request, HttpServletRequest http) {
-        var origin=origins.from(http);
-        var proof=proofs.peek(request.proofTicket());
-        failures.check("login-mfa",proof.account().toString(),origin.clientIp());
-        try { return R.ok(security.finishLost(request,origin.traceId())); }
-        catch (com.freesia.common.error.ApiException invalid) {
-            if (invalid.errorCode()==com.freesia.system.iam.internal.security.dto.SecurityError.VERIFICATION_FAILED)
-                failures.failed("login-mfa",proof.account().toString(),origin.clientIp());
-            throw invalid;
-        }
-    }
-    @PostMapping("/api/auth/mfa/totp/lost/cancel")
-    R<Void> lostCancel(@RequestBody com.freesia.system.iam.internal.security.dto.SecurityInputs.Confirm request) {
-        var proof=proofs.peek(request.proofTicket());
-        if (!"LOST".equals(proof.purpose())) throw new com.freesia.common.error.ApiException(
-                com.freesia.system.iam.internal.security.dto.SecurityError.PROOF_INVALID);
-        proofs.cancel(proof.account(),request.proofTicket());
-        return R.ok();
-    }
     @PostMapping("/api/auth/refresh")
     R<SessionCredentials.Access> refresh(HttpServletRequest http, HttpServletResponse response) {
         return R.ok(browser.install(sessions.refresh(browser.refresh(http), browser.expectedSession(http)), response));
-    }
-    @GetMapping("/api/auth/access-config")
-    R<Map<String,Object>> accessConfig() {
-        return R.ok(Map.of("generalRegisterEnabled", false, "forgotPasswordEnabled", false,
-                "loginMethods", List.of("password", "email_code"), "thirdPartyLoginChannels", List.of(), "thirdPartyRegisterChannels", List.of()));
     }
     @PostMapping("/api/auth/logout")
     R<Void> logout(@RequestHeader(value = "Authorization", required = false) String token, HttpServletRequest http,

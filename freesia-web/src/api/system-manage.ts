@@ -203,27 +203,6 @@ export function fetchAdminDisableTotp(
   })
 }
 
-// 开启 / 禁用第三方登录渠道
-export function fetchAdminToggleOauthChannel(
-  accountId: string,
-  channel: string,
-  data: Api.SystemManage.AdminOauthChannelCommand
-) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
-    url: `/api/account/${normalizedAccountId}/third-party/${channel}/disabled`,
-    data
-  })
-}
-
-// 解绑第三方登录渠道（占位，绑定能力未实现）
-export function fetchAdminUnbindOauth(accountId: string, channel: string) {
-  const normalizedAccountId = requireId(accountId, 'account')
-  return request.del<boolean>({
-    url: `/api/account/${normalizedAccountId}/third-party/${channel}`
-  })
-}
-
 // 获取角色列表
 export function fetchGetRoleList(params: Api.SystemManage.RoleSearchParams) {
   return request.get<Api.SystemManage.RoleList>({

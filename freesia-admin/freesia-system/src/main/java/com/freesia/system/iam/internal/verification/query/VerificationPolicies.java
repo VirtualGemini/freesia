@@ -19,6 +19,19 @@ public class VerificationPolicies {
         this.jdbc = jdbc;
         transaction = new TransactionTemplate(transactions);
     }
+    public boolean recoveryEnabled() {
+        return jdbc.sql("SELECT forgot_password_enabled FROM freesia.sys_access_control WHERE scope_key='global'")
+                .query(Boolean.class).single();
+    }
+
+    public long lockRecovery() {
+        return jdbc.sql("""
+                SELECT recovery_generation FROM freesia.sys_access_control
+                WHERE scope_key='global' AND forgot_password_enabled FOR SHARE
+                """).query(Long.class).optional().orElseThrow(() -> new ApiException(
+                        com.freesia.system.iam.internal.security.dto.SecurityError.RECOVERY_DISABLED));
+    }
+
     public record Snapshot(VerificationPolicy policy, String changes) {}
     /** Keep a decision and its rule read on one side of a concurrent configuration commit. */
     public <T> T withPolicy(String scene, Function<Snapshot, T> decision) {

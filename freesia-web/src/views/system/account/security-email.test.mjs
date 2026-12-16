@@ -323,10 +323,33 @@ test('a delayed focus response cannot change an open activation dialog to a diff
     }),
     next
   ]
+  const root = await mountSecurity(t, statuses)
+  const focus = () => win.dispatchEvent(new win.Event('focus'))
+  focus()
+  const activate = [...root.querySelectorAll('button')].find(
+    (b) => b.textContent === 'security.qualify'
+  )
+  activate.click()
+  await nextTick()
+  const dialog = () => root.querySelector('#activation')
+  assert.equal(dialog().textContent, 'initial@example.test:2')
+  resolveRefresh(next)
+  await flush()
+  assert.equal(dialog().textContent, 'initial@example.test:2')
+  dialog().click()
+  await nextTick()
+  focus()
+  await flush()
+  assert.match(root.textContent, /changed@example.test/)
+})
+
+async function mountSecurity(t, statuses) {
   const app = createApp(
     loadComponent('../account-center/components/tabs/AccountSecurityTab.vue', {
       vue,
-      'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
+      'vue-i18n': {
+        useI18n: () => ({ t: (key, params) => (params ? `${key}:${params.count}` : key) })
+      },
       '@/utils/http/browser-session': {
         browserSessionId: ref('sample'),
         subscribeBrowserSession: () => () => {}
@@ -356,21 +379,35 @@ test('a delayed focus response cannot change an open activation dialog to a diff
   t.after(() => app.unmount())
   app.mount(root)
   await flush()
-  const focus = () => win.dispatchEvent(new win.Event('focus'))
-  focus()
-  const activate = [...root.querySelectorAll('button')].find(
-    (b) => b.textContent === 'security.qualify'
-  )
-  activate.click()
-  await nextTick()
-  const dialog = () => root.querySelector('#activation')
-  assert.equal(dialog().textContent, 'initial@example.test:2')
-  resolveRefresh(next)
-  await flush()
-  assert.equal(dialog().textContent, 'initial@example.test:2')
-  dialog().click()
-  await nextTick()
-  focus()
-  await flush()
-  assert.match(root.textContent, /changed@example.test/)
+  return root
+}
+
+test('recovery codes have their own row immediately after enabled TOTP, even when none remain', async (t) => {
+  const statuses = [false, true, true, false].map((totp, i) => ({
+    mfa: { totp },
+    recoveryRemaining: i === 1 ? 7 : 0
+  }))
+  const root = await mountSecurity(t, statuses)
+  const rows = () => [...root.querySelectorAll('.setting-row')]
+  const refresh = async () => {
+    win.dispatchEvent(new win.Event('focus'))
+    await flush()
+  }
+  assert.doesNotMatch(root.textContent, /security.recoveryCount|security.regenerate/)
+  for (const remaining of [7, 0]) {
+    await refresh()
+    const index = rows().findIndex((row) => row.textContent.includes('mfa.items.totp'))
+    assert.ok(index >= 0)
+    assert.equal(rows()[index].querySelector('button'), null)
+    const recovery = rows()[index + 1]
+    assert.equal(
+      recovery.querySelector('.font-medium').textContent,
+      `security.recoveryCount:${remaining}`
+    )
+    assert.match(recovery.textContent, /security.recoveryDescription/)
+    assert.equal(recovery.querySelector('button').textContent, 'security.regenerate')
+    assert.match(rows()[index + 2].textContent, /mfa.items.email/)
+  }
+  await refresh()
+  assert.doesNotMatch(root.textContent, /security.recoveryCount|security.regenerate/)
 })

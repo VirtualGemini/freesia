@@ -11,6 +11,7 @@
     "account": {
       "fromHint": "The sender address can differ from the login name.",
       "hostHint": "Known providers can be prefilled. For other domains enter the server address manually.",
+      "hostRequired": "Enter the SMTP server address.",
       "hostPlaceholder": "Enter the SMTP server address",
       "portHint": "Enter a port number from 1 to 65535.",
       "tls": "TLS on connect",

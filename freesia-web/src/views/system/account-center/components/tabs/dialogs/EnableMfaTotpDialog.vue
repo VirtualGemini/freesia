@@ -20,7 +20,7 @@
   const props = withDefaults(
     defineProps<{
       visible: boolean
-      mode?: 'enable' | 'rebind' | 'regenerate'
+      mode?: 'enable' | 'regenerate'
       emailMfaEnabled?: boolean
     }>(),
     { mode: 'enable', emailMfaEnabled: false }
@@ -45,13 +45,7 @@
     }
   })
   const title = computed(() =>
-    t(
-      props.mode === 'regenerate'
-        ? 'security.regenerate'
-        : props.mode === 'rebind'
-          ? 'security.rebindTotp'
-          : 'security.enableTotp'
-    )
+    t(props.mode === 'regenerate' ? 'security.regenerate' : 'security.enableTotp')
   )
   const formattedSecret = computed(() => provision.value?.secret.match(/.{1,4}/g)?.join(' ') ?? '')
   const formattedRecoveryCodes = computed(() => {
@@ -102,7 +96,7 @@
     if (submitting.value) return
     attempted.value = true
     if (
-      (props.mode !== 'rebind' && !form.currentPassword.trim()) ||
+      !form.currentPassword.trim() ||
       ((props.mode !== 'enable' || props.emailMfaEnabled) && !sixDigits.test(form.previousCode))
     )
       return
@@ -122,7 +116,7 @@
         const result = await fetchProvisionMfaTotp({
           mode: props.mode,
           currentPassword: form.currentPassword,
-          factor: props.emailMfaEnabled && props.mode === 'enable' ? 'email' : 'totp',
+          factor: props.emailMfaEnabled ? 'email' : undefined,
           code: form.previousCode
         })
         if (!lifetime.current(owner)) return
@@ -209,17 +203,10 @@
   >
     <div v-loading="loading" class="space-y-4">
       <p class="text-sm text-g-600">{{
-        t(
-          mode === 'regenerate'
-            ? 'security.regenerated'
-            : mode === 'rebind'
-              ? 'security.replace'
-              : 'security.relogin'
-        )
+        t(mode === 'regenerate' ? 'security.regenerated' : 'security.relogin')
       }}</p>
       <ElForm v-if="activeStep === 'identity'" label-position="top">
         <ElFormItem
-          v-if="mode !== 'rebind'"
           :label="t('security.password')"
           :error="attempted && !form.currentPassword.trim() ? t('security.passwordRequired') : ''"
         >

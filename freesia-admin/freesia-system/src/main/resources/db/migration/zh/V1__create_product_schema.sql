@@ -302,16 +302,16 @@ COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确
 CREATE TABLE freesia.sys_access_control (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
     scope_key varchar(16) NOT NULL UNIQUE CHECK (scope_key = 'global'),
-    general_register_enabled boolean NOT NULL DEFAULT false,
     forgot_password_enabled boolean NOT NULL DEFAULT true,
+    recovery_generation bigint NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
     access_seconds integer NOT NULL DEFAULT 1800 CHECK (access_seconds > 0),
     refresh_seconds integer NOT NULL DEFAULT 1209600 CHECK (refresh_seconds >= access_seconds)
 );
 COMMENT ON TABLE freesia.sys_access_control IS '全局认证与会话策略；当前仅支持一条 global 配置。';
 COMMENT ON COLUMN freesia.sys_access_control.id IS '策略主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_access_control.scope_key IS '策略范围固定为 global，唯一约束保证只有一条全局配置。';
-COMMENT ON COLUMN freesia.sys_access_control.general_register_enabled IS '普通注册开关；开启标记不代表尚未实现的注册流程可用。';
-COMMENT ON COLUMN freesia.sys_access_control.forgot_password_enabled IS '忘记密码开关；开启标记不代表尚未实现的找回流程可用。';
+COMMENT ON COLUMN freesia.sys_access_control.forgot_password_enabled IS '全局密码找回开关；仅在邮件可用时开放。';
+COMMENT ON COLUMN freesia.sys_access_control.recovery_generation IS '关闭时递增，重新开启后旧找回码仍无效。';
 COMMENT ON COLUMN freesia.sys_access_control.access_seconds IS 'Access 凭据有效秒数，必须大于 0；默认 1800 秒（30 分钟）。';
 COMMENT ON COLUMN freesia.sys_access_control.refresh_seconds IS '自登录开始的会话绝对期限秒数，至少等于 Access 有效期；默认 1209600 秒（14 天）。';
 -- 初始化一条全局策略：Access 30 分钟，会话绝对期限 14 天。
@@ -742,7 +742,7 @@ COMMENT ON COLUMN freesia.mail_health.trial_started_at IS '本次试用占用时
 CREATE TABLE freesia.mail_template (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     name varchar(120) NOT NULL,
-    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','REGISTER_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE')),
+    purpose varchar(50) NOT NULL CHECK (purpose IN ('LOGIN_CODE','LOGIN_MFA_CODE','PASSWORD_RESET_CODE','BIND_EMAIL_CODE','REBIND_EMAIL_CODE','EMAIL_LOGIN_ENABLE_CODE','SENSITIVE_OPERATION_CODE','EMAIL_CHANGED_NOTICE','PASSWORD_CHANGED_NOTICE')),
     language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
     subject varchar(500) NOT NULL,
     content text NOT NULL,
@@ -879,6 +879,9 @@ WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT N
 COMMENT ON INDEX freesia.mail_message_open_owner IS '仅索引未结束且已受理的所有者，按本机命名空间和未完成邮件定位；历史终态不参与扫描。';
 
 -- 账号安全与验证设置的实际能力。
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('AccessControl','menu','访问控制','/settings/access-control','/settings/access-control',69);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','查看访问控制','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRecovery','button','修改密码找回开关','settings:access-control:forgot-password',20 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('Verification','menu','验证设置','/settings/verification-settings','/settings/verification-settings',70);
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';

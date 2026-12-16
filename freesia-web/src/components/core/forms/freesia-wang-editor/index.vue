@@ -127,11 +127,11 @@
           Authorization: userStore.accessToken
         },
         onSuccess() {
-          ElMessage.success(`${$t('common.imageUploaded')} ${EmojiText[200]}`)
+          ElMessage.success(`${EmojiText[200]} ${$t('common.imageUploaded')}`)
         },
         onError() {
           logger.error('imageUpload')
-          ElMessage.error(`${$t('common.imageUploadFailed')} ${EmojiText[500]}`)
+          ElMessage.error(`${EmojiText[500]} ${$t('common.imageUploadFailed')}`)
         }
       }
     }
@@ -164,10 +164,10 @@
         }
 
         insertFn(url, alt, href)
-        ElMessage.success(`${$t('common.imageUploaded')} ${EmojiText[200]}`)
+        ElMessage.success(`${EmojiText[200]} ${$t('common.imageUploaded')}`)
       } catch (error) {
         logger.error('imageUpload', error instanceof Error ? error.name : undefined)
-        ElMessage.error(`${$t('common.imageUploadFailed')} ${EmojiText[500]}`)
+        ElMessage.error(`${EmojiText[500]} ${$t('common.imageUploadFailed')}`)
       }
     }
   }

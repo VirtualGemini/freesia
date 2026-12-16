@@ -243,7 +243,7 @@ class RemoteStorageIT extends FileHttpFixture {
                         .statusCode()).isEqualTo(403);
                 var expired = call("POST", COMPLETE + request.path("id").asString(), owner, null);
                 error(expired, 410, 13016);
-                assertThat(json.readTree(expired.body()).path("msg").asString()).isEqualTo("Upload failed");
+                assertThat(json.readTree(expired.body()).path("msg").asString()).isEqualTo("Upload failed.");
                 // A lost completion response can still be recovered after the signed PUT expires.
                 assertThat(data(call("POST", complete, owner, null))).isEqualTo(saved);
                 assertThat(call("GET", get, owner, null).body()).isEqualTo("kept");
@@ -508,7 +508,7 @@ class RemoteStorageIT extends FileHttpFixture {
         String pending = ticket.path("id").asString();
         var incomplete = call("POST", COMPLETE + pending, owner, null);
         error(incomplete, 409, 13017);
-        assertThat(json.readTree(incomplete.body()).path("msg").asString()).isEqualTo("Upload failed");
+        assertThat(json.readTree(incomplete.body()).path("msg").asString()).isEqualTo("Upload failed.");
         var audit = data(call("GET", "/api/log/operation/observations?targetId=" + pending, owner, null)).get(0);
         assertThat(audit.path("targetType").asString()).isEqualTo("FILE_OBJECT");
         assertThat(audit.path("outcomeCode").asString()).isEqualTo("13017");

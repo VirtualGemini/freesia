@@ -37,20 +37,29 @@ public class SecurityActions {
         transaction = new TransactionTemplate(transactions);
     }
     public <T> T run(UUID owner, String access, String action, String trace, Function<SecurityRecord, T> work) {
+        return execute(owner, owner, access, action, trace, work);
+    }
+
+    <T> T runAnonymous(UUID owner, String action, String trace, Function<SecurityRecord, T> work) {
+        return execute(null, owner, null, action, trace, work);
+    }
+
+    private <T> T execute(UUID actor, UUID owner, String access, String action, String trace,
+                          Function<SecurityRecord, T> work) {
         try {
             return transaction.execute(status -> {
                 var locked = accounts.lock(owner);
                 if (!locked.enabled() || locked.deleted()) throw new ApiException(IamErrorCode.SESSION_INVALID);
                 if (access != null && !sessions.authenticate(access).equals(owner)) throw new ApiException(IamErrorCode.SESSION_INVALID);
                 T result = work.apply(security.record(owner));
-                events.publishEvent(new OperationAudit(owner, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
+                events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
                 return result;
             });
         } catch (RuntimeException failure) {
             RuntimeException error = failure instanceof DataIntegrityViolationException
                     ? new ApiException(SecurityError.STATE_CHANGED) : failure;
             try {
-                events.publishEvent(new OperationAudit(owner, action, "account", owner.toString(), false,
+                events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), false,
                         error instanceof ApiException api ? "" + api.errorCode().code() : "INTERNAL_ERROR", trace, Instant.now()));
             } catch (RuntimeException ignored) {
                 LoggerFactory.getLogger(SecurityActions.class).error(

@@ -158,7 +158,7 @@ public class AccountManagementQueries {
                     var verified=rs.getTimestamp("email_verified_at");
                     var security=new AccountDetailCard.Security(rs.getString("security_email"),verified==null?null:verified.toInstant(),
                             rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,rs.getLong("security_version"));
-                    return new AccountDetailCard(snapshot,profile,snapshot,security,List.of());
+                    return new AccountDetailCard(snapshot,profile,snapshot,security);
                 }).optional().orElseThrow(()->new ApiException(CommonErrorCode.NOT_FOUND));
         activity.checkQueryBudget(asOf);
         return card;

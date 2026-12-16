@@ -11,6 +11,7 @@
     "account": {
       "fromHint": "收件人看到的发件地址，可以和登录账号不同。",
       "hostHint": "已知服务商可预填；其他域名请手动填写服务器地址。",
+      "hostRequired": "请输入 SMTP 服务器地址。",
       "hostPlaceholder": "请输入 SMTP 服务器地址",
       "portHint": "请输入 1 至 65535 的整数端口。",
       "tls": "连接即 TLS",

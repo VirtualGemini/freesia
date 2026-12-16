@@ -12,13 +12,9 @@ import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.password.service.Passwords;
-import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
-import com.freesia.system.iam.internal.security.service.PersonalSecurity;
-import com.freesia.system.iam.internal.security.service.SecurityActions;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
 import com.freesia.system.iam.internal.verification.service.PasswordRequestLimit;
-import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -38,17 +34,13 @@ public class PasswordLogin {
     private final PasswordRequestLimit requestLimit;
     private final LoginCompletion completion;
     private final SecurityProofs proofs;
-    private final SecurityActions actions;
-    private final PersonalSecurity security;
-    private final VerificationFailures secondFactorFailures;
     public PasswordLogin(AccountQueries accounts, AccountWrites writes, Passwords passwords,
                          ApplicationEventPublisher events, PasswordFailures failures, PasswordRequestLimit requestLimit,
-                         LoginCompletion completion, SecurityProofs proofs, SecurityActions actions,
-                         PersonalSecurity security, VerificationFailures secondFactorFailures, RuntimeLogMessages logs) {
+                         LoginCompletion completion, SecurityProofs proofs, RuntimeLogMessages logs) {
         this.logs = logs;
         this.accounts=accounts; this.writes=writes; this.passwords=passwords; this.events=events;
         this.failures=failures; this.requestLimit=requestLimit; this.completion=completion;
-        this.proofs=proofs; this.actions=actions; this.security=security; this.secondFactorFailures=secondFactorFailures;
+        this.proofs=proofs;
     }
 
     private record Verified(AccountCredential account, String upgraded, String emailInput) {
@@ -125,21 +117,6 @@ public class PasswordLogin {
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
                 failure(verified.account().id(), verified.account().username(), origin, "INVALID_CREDENTIALS");
             throw failed;
-        }
-    }
-    public PersonalSecurity.ProvisionResult lost(String identifier, String password, String recoveryCode, ClientOrigin origin) {
-        var verified = verify(identifier, password, origin);
-        String account=verified.account().id().toString();
-        secondFactorFailures.check("login-mfa",account,origin.clientIp());
-        try {
-            return actions.run(verified.account().id(),null,"iam:auth:totp-lost",origin.traceId(),current -> {
-                recheck(verified,password,current);
-                return security.beginLost(current.accountId(),recoveryCode);
-            });
-        } catch (ApiException invalid) {
-            if (invalid.errorCode()==SecurityError.VERIFICATION_FAILED || invalid.errorCode()==SecurityError.CODE_EXHAUSTED)
-                secondFactorFailures.failed("login-mfa",account,origin.clientIp());
-            throw invalid;
         }
     }
     private static String mask(String email) {

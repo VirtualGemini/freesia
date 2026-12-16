@@ -33,7 +33,7 @@ public class Factors {
                 if (writes.consumeStep(current.state().bindingId(), step) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
             }
             case "recovery" -> {
-                if (!("LOGIN".equals(purpose) || "LOST".equals(purpose)) || !current.state().totpEnabled()) throw unavailable();
+                if (!"LOGIN".equals(purpose) || !current.state().totpEnabled()) throw unavailable();
                 String normalized = code == null ? "" : code.trim().toUpperCase(Locale.ROOT);
                 if (!normalized.matches("[A-Z0-9]{4}-[A-Z0-9]{4}")
                         || writes.consumeRecovery(current.state().bindingId(), Sessions.digest(normalized)) != 1)

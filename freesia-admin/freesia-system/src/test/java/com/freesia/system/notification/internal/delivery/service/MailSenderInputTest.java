@@ -39,6 +39,12 @@ class MailSenderInputTest {
             }
         }
     }
+    @Test void historicalRegistrationPurposeCannotSendNewMail() {
+        var request = new MailRequest(MailPurpose.REGISTER_CODE, "en", List.of("one@example.test"), null, null,
+                null, null, null, Map.of("code", "123456"), List.of(), MailSource.system());
+        denied(() -> sender.send(request));
+        denied(() -> sender.sendAsync(request));
+    }
     @Test void refusesAsyncCodesAndNonCanonicalLanguageAtThePublicSeam() {
         denied(() -> sender.sendAsync(new MailRequest(MailPurpose.LOGIN_CODE, "en", List.of("one@example.test"), null, null,
                 null, null, null, Map.of(), null, MailSource.system())));

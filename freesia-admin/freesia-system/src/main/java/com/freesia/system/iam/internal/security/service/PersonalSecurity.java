@@ -15,7 +15,6 @@ import java.security.SecureRandom;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.UUID;
 
 /** Adapted personal-security flows; SMTP is deliberately outside SecurityActions' short transactions. */
@@ -51,38 +50,25 @@ public class PersonalSecurity {
     public record RecoveryResult(List<String> recoveryCodes, boolean requiresLogin) {
         @Override public String toString() { return "RecoveryResult[redacted]"; }
     }
-    public record Changed(boolean changed, boolean requiresLogin, String notification) {}
     private record Notice(SecurityRecord account, String email, boolean requiresLogin) {}
 
     public ProvisionResult provision(UUID owner, String access, SecurityInputs.Provision input, String trace) {
         return actions.run(owner, access, "iam:security:totp-provision", trace, current -> {
-            String purpose;
-            if ("rebind".equals(input.mode())) {
-                if (!current.state().totpEnabled()) throw unavailable();
-                factors.verify(owner, "totp", input.code(), "TOTP_REBIND");
-                purpose = "TOTP_REBIND";
-            } else if ("enable".equals(input.mode()) || input.mode() == null) {
-                if (current.state().totpEnabled()) throw changed();
-                password(current, input.currentPassword());
-                if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
-                purpose = "TOTP_ENABLE";
-            } else throw new ApiException(CommonErrorCode.BAD_REQUEST);
-            return provision(current, purpose);
+            if (input.mode() != null && !"enable".equals(input.mode())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            if (current.state().totpEnabled()) throw changed();
+            password(current, input.currentPassword());
+            if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
+            String secret = totp.secret();
+            var sealed = secrets.encrypt(owner, secret);
+            String ticket = proofs.issue(current, "TOTP_ENABLE", sealed.cipher(), sealed.version());
+            return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
+                    "Freesia", current.username(), 6, 30, "SHA1");
         });
-    }
-    private ProvisionResult provision(SecurityRecord current, String purpose) {
-        String secret = totp.secret();
-        var sealed = secrets.encrypt(current.accountId(), secret);
-        String ticket = proofs.issue(current, purpose, sealed.cipher(), sealed.version());
-        return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
-                "Freesia", current.username(), 6, 30, "SHA1");
     }
     public RecoveryResult confirmTotp(UUID owner, String access, SecurityInputs.Confirm input, String trace) {
         return actions.run(owner, access, "iam:security:totp-bind", trace, current -> {
-            var proof = proofs.peek(input.proofTicket());
-            if (!List.of("TOTP_ENABLE", "TOTP_REBIND", "LOST").contains(proof.purpose())) throw invalid();
-            proof = proofs.require(input.proofTicket(), current, proof.purpose());
-            if ("TOTP_ENABLE".equals(proof.purpose()) == current.state().totpEnabled()) throw changed();
+            var proof = proofs.require(input.proofTicket(), current, "TOTP_ENABLE");
+            if (current.state().totpEnabled()) throw changed();
             String secret = secrets.decrypt(owner, proof.keyVersion(), proof.cipher());
             long step = totp.verify(secret, input.code());
             // A pending proof may predate an operator rotation. Persist only under the current key,
@@ -98,12 +84,12 @@ public class PersonalSecurity {
             return new RecoveryResult(recovery, true);
         });
     }
-    public Changed disableTotp(UUID owner, String access, SecurityInputs.Proof input, String trace) {
+    public SecurityChange disableTotp(UUID owner, String access, SecurityInputs.Proof input, String trace) {
         return actions.run(owner, access, "iam:security:totp-disable", trace, current -> {
             password(current, input.currentPassword());
             factors.verify(owner, "totp", input.code(), "TOTP_DISABLE");
             writes.clearRecovery(owner); writes.clearTotp(owner); revoke(owner);
-            return new Changed(true, true, "NOT_REQUIRED");
+            return new SecurityChange(true, true, "NOT_REQUIRED");
         });
     }
     public RecoveryResult regenerate(UUID owner, String access, SecurityInputs.Proof input, String trace) {
@@ -114,16 +100,6 @@ public class PersonalSecurity {
             writes.advance(owner);
             return new RecoveryResult(recovery, false);
         });
-    }
-    /** The auth caller already verified the password, then invokes this under the same account lock. */
-    public ProvisionResult beginLost(UUID owner, String recoveryCode) {
-        factors.verify(owner, "recovery", recoveryCode, "LOST");
-        return provision(queries.record(owner), "LOST");
-    }
-    public RecoveryResult finishLost(SecurityInputs.Confirm input, String trace) {
-        var proof = proofs.peek(input.proofTicket());
-        if (!"LOST".equals(proof.purpose())) throw invalid();
-        return confirmTotp(proof.account(), null, input, trace);
     }
     public void cancel(UUID owner, String access, String proof, String trace) {
         actions.run(owner, access, "iam:security:proof-cancel", trace, current -> {
@@ -151,7 +127,7 @@ public class PersonalSecurity {
         });
         return codes.deliver(pending, source);
     }
-    public Changed bindEmail(UUID owner, String access, SecurityInputs.BindEmail input, MailSource source) {
+    public SecurityChange bindEmail(UUID owner, String access, SecurityInputs.BindEmail input, MailSource source) {
         var notice = actions.run(owner, access, "iam:security:email-bind", source.traceId(), current -> {
             var proof = proofs.require(input.proofTicket(), current, "EMAIL_BIND");
             String email = bindingEmail(input.newEmail());
@@ -164,7 +140,7 @@ public class PersonalSecurity {
             if (revoked) revoke(owner);
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
         });
-        return new Changed(true, notice.requiresLogin(), codes.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
+        return new SecurityChange(true, notice.requiresLogin(), codes.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
     }
     private static void requirePendingEmail(SecurityState state, long version) {
         if (version != state.securityVersion()) throw changed();
@@ -177,12 +153,12 @@ public class PersonalSecurity {
         });
         return codes.deliver(pending, source);
     }
-    public Changed qualifyEmail(UUID owner, String access, String code, long version, String trace) {
+    public SecurityChange qualifyEmail(UUID owner, String access, String code, long version, String trace) {
         return actions.run(owner, access, "iam:security:email-qualify", trace, current -> {
             requirePendingEmail(current.state(), version);
             codes.verify(current, current.state().securityEmail(), "EMAIL_QUALIFY", code);
             writes.qualifyEmail(owner);
-            return new Changed(true, false, "NOT_REQUIRED");
+            return new SecurityChange(true, false, "NOT_REQUIRED");
         });
     }
     public MailResult sendFactorCode(UUID owner, String access, String purpose, MailSource source) {
@@ -205,7 +181,7 @@ public class PersonalSecurity {
         });
         return codes.deliver(pending, source);
     }
-    public Changed emailFactor(UUID owner, String access, SecurityInputs.EmailFactor input, String trace) {
+    public SecurityChange emailFactor(UUID owner, String access, SecurityInputs.EmailFactor input, String trace) {
         return actions.run(owner, access, "iam:security:email-factor", trace, current -> {
             password(current, input.currentPassword());
             if (input.enabled() == current.state().emailMfa()) throw changed();
@@ -214,13 +190,12 @@ public class PersonalSecurity {
                 if (current.state().totpEnabled()) factors.verify(owner, "totp", input.code(), "EMAIL_ENABLE");
             } else factors.verify(owner, input.factor(), input.code(), "EMAIL_DISABLE");
             writes.emailFactor(owner, input.enabled()); revoke(owner);
-            return new Changed(true, true, "NOT_REQUIRED");
+            return new SecurityChange(true, true, "NOT_REQUIRED");
         });
     }
-    public Changed changePassword(UUID owner, String access, SecurityInputs.ChangePassword input, MailSource source) {
-        if (input.newPassword() == null || input.newPassword().isBlank()
-                || !Objects.equals(input.newPassword(), input.confirmPassword())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        var notice = actions.run(owner, access, "iam:security:password-change", source.traceId(), current -> {
+    public SecurityChange changePassword(UUID owner, String access, SecurityInputs.ChangePassword input, MailSource source) {
+        validatePassword(input.newPassword(), input.confirmPassword());
+        var account = actions.run(owner, access, "iam:security:password-change", source.traceId(), current -> {
             if (input.proofTicket() != null) {
                 var proof = proofs.require(input.proofTicket(), current, "PASSWORD_CHANGE");
                 proofs.consume(input.proofTicket(), proof);
@@ -228,14 +203,37 @@ public class PersonalSecurity {
                 password(current, input.currentPassword());
                 if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "PASSWORD_CHANGE");
             }
-            String hash = passwords.hash(input.newPassword());
-            sessions.revokeAll(owner);
-            accounts.resetPassword(owner, hash);
-            writes.ensure(owner); writes.advance(owner);
-            return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), true);
+            replacePassword(owner, input.newPassword());
+            return current;
         });
-        return new Changed(true, true, codes.notify(notice.account(), notice.email(), MailPurpose.PASSWORD_CHANGED_NOTICE, source));
+        return passwordChanged(account, source);
     }
+
+    static void validatePassword(String password, String confirmation) {
+        if (password == null || password.isBlank() || !password.equals(confirmation))
+            throw new ApiException(CommonErrorCode.BAD_REQUEST);
+    }
+
+    SecurityChange passwordChanged(SecurityRecord account, MailSource source) {
+        var email = account.state().emailVerifiedAt() == null ? null : account.state().securityEmail();
+        return new SecurityChange(true, true, codes.notify(account, email, MailPurpose.PASSWORD_CHANGED_NOTICE, source));
+    }
+
+    void replaceRecoveredPassword(SecurityRecord current, String password) {
+        if (passwords.verifyAndUpgrade(password, current.passwordHash()) != null)
+            throw new ApiException(SecurityError.PASSWORD_UNCHANGED);
+        replacePassword(current.accountId(), password);
+    }
+
+    /** Caller has verified identity under the account lock. Never restore revoked sessions on rollback. */
+    private void replacePassword(UUID owner, String password) {
+        String hash = passwords.hash(password);
+        sessions.revokeAll(owner);
+        writes.ensure(owner);
+        if (accounts.resetPassword(owner, hash) != 1 || writes.advance(owner) != 1)
+            throw new ApiException(SecurityError.STATE_CHANGED);
+    }
+
     /** Called by auth after its neutral eligibility check. Does not establish a session. */
     public MailResult sendDirectLogin(UUID owner, MailSource source) {
         var pending = actions.run(owner, null, "iam:security:email-login-send", source.traceId(), current -> {

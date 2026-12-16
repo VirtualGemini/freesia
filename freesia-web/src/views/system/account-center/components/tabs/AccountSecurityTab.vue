@@ -29,7 +29,7 @@
   const mfaTargetEnabled = ref(false)
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
-  const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
+  const totpMode = ref<'enable' | 'regenerate'>('enable')
   const emailPending = computed(() =>
     isPendingEmail(status.value?.email, status.value?.emailVerifiedAt)
   )
@@ -93,7 +93,7 @@
     status.value = null
     unsubscribe()
   })
-  const openTotp = (mode: 'enable' | 'rebind' | 'regenerate') => {
+  const openTotp = (mode: 'enable' | 'regenerate') => {
     totpMode.value = mode
     mfaTotpEnableVisible.value = true
   }
@@ -215,19 +215,21 @@
                   {{ t('pages.system.accountCenter.security.mfa.totp.desc') }}
                 </div>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
-                <ElButton v-if="totpMfaOn" @click="openTotp('rebind')">{{
-                  t('security.rebindTotp')
-                }}</ElButton>
-                <ElButton v-if="totpMfaOn" @click="openTotp('regenerate')">{{
-                  t('security.regenerate')
-                }}</ElButton>
-                <ElSwitch
-                  :model-value="totpMfaOn"
-                  @click.stop
-                  @change="(val: string | number | boolean) => onMfaTotpSwitchChange(Boolean(val))"
-                />
+              <ElSwitch
+                :model-value="totpMfaOn"
+                @click.stop
+                @change="(val: string | number | boolean) => onMfaTotpSwitchChange(Boolean(val))"
+              />
+            </div>
+
+            <div v-if="totpMfaOn" class="setting-row">
+              <div class="setting-main">
+                <div class="text-sm font-medium">
+                  {{ t('security.recoveryCount', { count: status.recoveryRemaining }) }}
+                </div>
+                <div class="mt-1 text-xs text-g-500">{{ t('security.recoveryDescription') }}</div>
               </div>
+              <ElButton @click="openTotp('regenerate')">{{ t('security.regenerate') }}</ElButton>
             </div>
 
             <div class="setting-row">
@@ -246,9 +248,6 @@
             </div>
           </div>
         </section>
-        <p v-if="totpMfaOn" class="mt-3 text-sm text-g-600">{{
-          t('security.recoveryCount', { count: status.recoveryRemaining })
-        }}</p>
       </template>
     </div>
 

@@ -218,6 +218,29 @@ class VerificationSettingsTest {
         }
     }
 
+    @Test void recoveryReadAndUpdateRequireAllDataOnTheirOwnPermission() throws Exception {
+        String path = "/api/settings/access-control", update = path + "/forgot-password";
+        String read = permission("settings:access-control:query");
+        String write = permission("settings:access-control:forgot-password");
+        String reader = accountAccess("recovery-reader", null, List.of(
+                role("RECOVERY_READ", "ALL", List.of(read), List.of()),
+                role("RECOVERY_WRITE_SELF", "SELF", List.of(write), List.of())));
+        String writer = accountAccess("recovery-writer", null, List.of(
+                role("RECOVERY_WRITE", "ALL", List.of(write), List.of()),
+                role("RECOVERY_READ_SELF", "SELF", List.of(read), List.of())));
+        String grants = accountAccess("recovery-grant", null, List.of(
+                role("RECOVERY_GRANT", "ALL", List.of(), List.of(read, write))));
+        assertThat(call("GET", path, grants, null, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", path, writer, null, null).statusCode()).isEqualTo(403);
+        for (String denied : List.of(reader, grants))
+            assertThat(call("PUT", update, denied, "{\"enabled\":false}", null).statusCode()).isEqualTo(403);
+        assertThat(data(call("GET", path, reader, null, null)).path("forgotPasswordEnabled").asBoolean()).isTrue();
+        try {
+            data(call("PUT", update, writer, "{\"enabled\":false}", null));
+            assertThat(data(call("GET", path, reader, null, null)).path("forgotPasswordEnabled").asBoolean()).isFalse();
+        } finally { data(call("PUT", update, owner, "{\"enabled\":true}", null)); }
+    }
+
     @Test void ordinaryAllDataReadersAndWritersHaveIndependentVerificationPermissions() throws Exception {
         String query = permission("system:verification:query");
         String update = permission("system:verification:update");

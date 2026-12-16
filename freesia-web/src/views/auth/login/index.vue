@@ -63,12 +63,12 @@
               </div>
 
               <div class="flex-cb mt-2 text-sm">
-                <RouterLink
-                  v-if="forgotPasswordEnabled"
-                  class="text-theme"
-                  :to="{ name: 'ForgetPassword' }"
-                  >{{ $t('login.forgetPwd') }}</RouterLink
-                >
+                <ElCheckbox v-model="rememberAccount" :disabled="loading">
+                  {{ $t('login.rememberAccount') }}
+                </ElCheckbox>
+                <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
+                  $t('login.forgetPwd')
+                }}</RouterLink>
               </div>
 
               <div style="margin-top: 30px">
@@ -84,30 +84,19 @@
                 </ElButton>
               </div>
 
-              <div
-                v-if="generalRegisterEnabled || otherLoginEnabled"
-                class="mt-5 flex-cb text-sm text-gray-600"
-              >
-                <div v-if="generalRegisterEnabled">
-                  <span>{{ $t('login.noAccount') }}</span>
-                  <RouterLink class="text-theme" :to="{ name: 'Register' }">{{
-                    $t('login.register')
-                  }}</RouterLink>
-                </div>
+              <div class="mt-5 flex-cb text-sm text-gray-600">
+                <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
+                <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
+                  {{ $t('login.accessRetry') }}
+                </ElButton>
                 <RouterLink
-                  v-if="otherLoginEnabled"
+                  v-else-if="config?.loginMethods.includes('email_code')"
                   class="text-theme"
-                  :to="{ name: 'CodeLogin' }"
-                  >{{ $t('login.otherLogin') }}</RouterLink
+                  :to="{ name: 'CodeLogin', query: { redirect: route.query.redirect } }"
+                  >{{ $t('login.emailCodeLogin') }}</RouterLink
                 >
               </div>
-              <div class="mt-5 text-sm">
-                <ElButton link type="primary" @click="lostVisible = true">{{
-                  locale === 'en' ? 'Lost your authenticator?' : '验证器丢失？'
-                }}</ElButton>
-              </div>
             </ElForm>
-            <LostTotpDialog v-model="lostVisible" :username="formData.username" />
           </AuthLoggedInGuard>
         </div>
       </div>
@@ -120,13 +109,14 @@
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
   import { logger, logText } from '@/utils/sys/logger'
-  import { fetchLogin, fetchGetAccessConfig } from '@/api/auth'
+  import { fetchLogin } from '@/api/auth'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useSettingStore } from '@/store/modules/setting'
+  import { useAccessConfig } from '../shared/useAccessConfig'
   import { completeLogin } from '../shared/completeLogin'
   import { grantAuthRouteAccess } from '../shared/routeAccess'
-  import { pendingMfa } from '../shared/pendingMfa'
-  import LostTotpDialog from './LostTotpDialog.vue'
+  import { readRememberedAccount, setRememberedAccount } from '../shared/rememberedAccount'
+  import { mfaNotice, pendingMfa } from '../shared/pendingMfa'
 
   defineOptions({ name: 'Login' })
 
@@ -135,26 +125,7 @@
   const { t, locale } = useI18n()
   const formKey = ref(0)
 
-  // 访问控制：决定登录页展示哪些入口（密码表单始终显示）
-  const generalRegisterEnabled = ref(false)
-  const forgotPasswordEnabled = ref(false)
-  const otherLoginEnabled = ref(false)
-
-  const loadAccessConfig = async () => {
-    try {
-      const config = await fetchGetAccessConfig()
-      generalRegisterEnabled.value = config.generalRegisterEnabled
-      forgotPasswordEnabled.value = config.forgotPasswordEnabled
-      // “使用其它方式登录”入口：邮箱验证码或任一第三方登录渠道开启时显示
-      otherLoginEnabled.value =
-        (config.loginMethods?.includes('email_code') ?? false) ||
-        (config.thirdPartyLoginChannels?.length ?? 0) > 0
-    } catch {
-      // 拉取失败时保持入口隐藏（最小暴露），不阻塞密码登录
-    }
-  }
-
-  onMounted(loadAccessConfig)
+  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
 
   // 监听语言切换，重置表单
   watch(locale, () => {
@@ -171,17 +142,28 @@
   const formRef = ref<FormInstance>()
 
   const formData = reactive({
-    username: '',
+    username: readRememberedAccount(),
     password: ''
   })
 
+  const rememberAccount = ref(Boolean(formData.username))
+  watch(rememberAccount, (remember) => {
+    if (!remember) setRememberedAccount('')
+  })
+
   const rules = computed<FormRules>(() => ({
-    username: [{ required: true, message: t('login.placeholder.username'), trigger: 'blur' }],
-    password: [{ required: true, message: t('login.placeholder.password'), trigger: 'blur' }]
+    username: [{ required: true, message: t('login.validation.username'), trigger: 'blur' }],
+    password: [{ required: true, message: t('login.validation.password'), trigger: 'blur' }]
   }))
 
   const loading = ref(false)
-  const lostVisible = ref(false)
+  onMounted(() => {
+    const reason = mfaNotice.value
+    if (!reason) return
+    mfaNotice.value = null
+    ElMessage.warning(t(`login.mfaChallenge.${reason}`))
+  })
+
   onBeforeUnmount(() => {
     formData.password = ''
   })
@@ -204,6 +186,7 @@
 
       // 登录请求
       const { username, password } = formData
+      const accountToRemember = rememberAccount.value ? username : undefined
 
       const response = await fetchLogin({
         userName: username,
@@ -213,7 +196,11 @@
       const { token, mfaChallenge } = response
 
       if (mfaChallenge) {
-        pendingMfa.value = response
+        pendingMfa.value = {
+          ...response,
+          accountToRemember,
+          expiresAt: Date.now() + (response.expiresInSeconds ?? 0) * 1000
+        }
         formData.password = ''
         grantAuthRouteAccess('MfaChallenge')
         router.push({
@@ -232,6 +219,7 @@
 
       await completeLogin({
         accountStore: userStore,
+        accountToRemember,
         token,
         redirect: route.query.redirect as string | undefined,
         router,

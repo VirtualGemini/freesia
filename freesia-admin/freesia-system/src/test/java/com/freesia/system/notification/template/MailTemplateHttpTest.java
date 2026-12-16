@@ -33,7 +33,7 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
     @DynamicPropertySource static void configure(DynamicPropertyRegistry p) { ENV.register(p); }
 
     @Test void everyFixedPurposeHasTwoAddressableReadOnlyDefinitionsWithoutRealMailPolicy() throws Exception {
-        Set<String> purposes = Set.of("LOGIN_CODE", "LOGIN_MFA_CODE", "REGISTER_CODE", "PASSWORD_RESET_CODE", "BIND_EMAIL_CODE",
+        Set<String> purposes = Set.of("LOGIN_CODE", "LOGIN_MFA_CODE", "PASSWORD_RESET_CODE", "BIND_EMAIL_CODE",
                 "REBIND_EMAIL_CODE", "EMAIL_LOGIN_ENABLE_CODE", "SENSITIVE_OPERATION_CODE", "EMAIL_CHANGED_NOTICE", "PASSWORD_CHANGED_NOTICE");
         var metadata = data(get("/metadata"));
         assertThat(metadata.path("sendTypes").valueStream().map(JsonNode::asString).toList()).containsExactlyInAnyOrderElementsOf(purposes);
@@ -41,7 +41,8 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(metadata.has("validityMinutes")).isFalse();
         assertThat(metadata.path("previewSample").propertyNames()).doesNotContain("fromAddress", "toAddress");
         var page = data(get("/page?templateType=SYSTEM&size=100"));
-        assertThat(page.path("total").asInt()).isEqualTo(20);
+        assertThat(page.path("total").asInt()).isEqualTo(18);
+        error(get("/builtin?sendType=REGISTER_CODE&language=en"), 400, 12006);
         Set<String> ids = new HashSet<>();
         for (String purpose : purposes) for (String language : List.of("zh", "en")) {
             var builtin = data(get("/builtin?sendType=" + purpose + "&language=" + language));
@@ -87,8 +88,8 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
     }
 
     @Test void onlyCustomDefinitionsCanChangeAndFailedOrIncompleteSavesLeaveBothSiblingsAlone() throws Exception {
-        String builtin = data(get("/builtin?sendType=REGISTER_CODE&language=en")).path("id").asString();
-        var fields = new LinkedHashMap<String, Object>(Map.of("name", "Copy-" + UUID.randomUUID(), "language", "en", "sendType", "REGISTER_CODE"));
+        String builtin = data(get("/builtin?sendType=PASSWORD_RESET_CODE&language=en")).path("id").asString();
+        var fields = new LinkedHashMap<String, Object>(Map.of("name", "Copy-" + UUID.randomUUID(), "language", "en", "sendType", "PASSWORD_RESET_CODE"));
         String copy = data(command("POST", "/create", fields)).asString();
         assertThat(UUID.fromString(copy).version()).isEqualTo(7);
         var original = data(get("/get?id=" + copy));
@@ -104,7 +105,7 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         error(command("POST", "/create", fields), 403, 12007);
         fields.put("templateType", "CUSTOM"); fields.put("id", copy);
         fields.put("sendType", "LOGIN_CODE"); error(command("PUT", "/update", fields), 409, 12008);
-        fields.put("sendType", "REGISTER_CODE"); fields.put("language", "zh"); error(command("PUT", "/update", fields), 409, 12008);
+        fields.put("sendType", "PASSWORD_RESET_CODE"); fields.put("language", "zh"); error(command("PUT", "/update", fields), 409, 12008);
         fields.put("language", "en"); fields.put("content", null); error(command("PUT", "/update", fields), 400, 12006);
         fields.put("content", ""); error(command("PUT", "/update", fields), 400, 12006);
         fields.put("content", "<p>{{code}} only</p>"); error(command("PUT", "/update", fields), 400, 12006);
@@ -155,7 +156,7 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
     }
 
     @Test void lostCommitAcknowledgmentIsConfirmedWithoutDoubleAuditOrSwitchReplay() throws Exception {
-        String first = createDefault("REGISTER_CODE", "en", 1), second = createDefault("REGISTER_CODE", "en", 0);
+        String first = createDefault("PASSWORD_RESET_CODE", "en", 1), second = createDefault("PASSWORD_RESET_CODE", "en", 0);
         AuditFault.loseEnableReceipt = second;
         try { data(command("PUT", "/update-enabled?id=" + second + "&enabled=1", null)); }
         finally { AuditFault.loseEnableReceipt = null; }

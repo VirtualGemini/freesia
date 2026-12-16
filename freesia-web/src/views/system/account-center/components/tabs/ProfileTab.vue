@@ -19,15 +19,15 @@
     messages: {
       zh: {
         profileValidation: {
-          email: '请输入有效的联系邮箱',
-          phone: '请输入有效的手机号码',
+          email: '请输入有效的联系邮箱。',
+          phone: '请输入有效的手机号码。',
           failed: '资料未保存，请重试。'
         }
       },
       en: {
         profileValidation: {
-          email: 'Enter a valid contact email',
-          phone: 'Enter a valid mobile phone number',
+          email: 'Enter a valid contact email.',
+          phone: 'Enter a valid mobile phone number.',
           failed: 'Profile was not saved. Please try again.'
         }
       }

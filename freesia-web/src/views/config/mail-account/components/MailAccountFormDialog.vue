@@ -418,7 +418,7 @@
       {
         required: true,
         whitespace: true,
-        message: t('mail.account.hostPlaceholder'),
+        message: t('mail.account.hostRequired'),
         trigger: 'blur'
       }
     ],

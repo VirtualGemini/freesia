@@ -34,12 +34,16 @@
                     :placeholder="$t('forgetPassword.codePlaceholder')"
                   />
                   <ElButton
-                    class="custom-height"
-                    :disabled="countdown > 0 || sendingCode"
+                    class="custom-height code-send-btn"
+                    :disabled="sendingCode || loading"
                     :aria-busy="sendingCode"
                     @click="sendCode"
                   >
-                    {{ countdown > 0 ? `${countdown}s` : $t('forgetPassword.sendCodeBtnText') }}
+                    {{
+                      countdown > 0
+                        ? $t('forgetPassword.resend', { seconds: countdown })
+                        : $t('forgetPassword.sendCodeBtnText')
+                    }}
                   </ElButton>
                 </div>
               </ElFormItem>
@@ -47,7 +51,8 @@
               <ElFormItem prop="newPassword">
                 <ElInput
                   class="custom-height"
-                  v-model.trim="formData.newPassword"
+                  v-model="formData.newPassword"
+                  autocomplete="new-password"
                   :placeholder="$t('forgetPassword.newPasswordPlaceholder')"
                   type="password"
                   show-password
@@ -57,7 +62,8 @@
               <ElFormItem prop="confirmPassword">
                 <ElInput
                   class="custom-height"
-                  v-model.trim="formData.confirmPassword"
+                  v-model="formData.confirmPassword"
+                  autocomplete="new-password"
                   :placeholder="$t('forgetPassword.confirmPasswordPlaceholder')"
                   type="password"
                   show-password
@@ -70,7 +76,7 @@
                   class="w-full custom-height"
                   type="primary"
                   @click="resetPassword"
-                  :disabled="loading"
+                  :disabled="loading || sendingCode"
                   :aria-busy="loading"
                   v-ripple
                 >
@@ -94,9 +100,7 @@
 <script setup lang="ts">
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { fetchResetPassword, fetchSendResetPasswordCode, fetchGetAccessConfig } from '@/api/auth'
-  import { HttpError } from '@/utils/http/error'
-  import { logger } from '@/utils/sys/logger'
+  import { fetchResetPassword, fetchSendResetPasswordCode } from '@/api/auth'
 
   defineOptions({ name: 'ForgetPassword' })
 
@@ -107,19 +111,7 @@
   const sendingCode = ref(false)
   const countdown = ref(0)
   const timer = ref<number | null>(null)
-
-  // 路由保护：忘记密码被全局关闭时，禁止访问该页（防止强行输入路由）
-  onMounted(async () => {
-    try {
-      const config = await fetchGetAccessConfig()
-      if (!config.forgotPasswordEnabled) {
-        ElMessage.warning(t('forgetPassword.disabled'))
-        router.replace({ name: 'Login' })
-      }
-    } catch {
-      // 配置拉取失败时不阻断页面，后端仍会拒绝被关闭的请求（双重保护）
-    }
-  })
+  let disposed = false
 
   const formData = reactive({
     email: '',
@@ -130,19 +122,25 @@
 
   const rules = computed<FormRules>(() => ({
     email: [
-      { required: true, message: t('forgetPassword.placeholder'), trigger: 'blur' },
+      { required: true, message: t('forgetPassword.validation.email'), trigger: 'blur' },
       { type: 'email', message: t('forgetPassword.emailInvalid'), trigger: 'blur' }
     ],
-    code: [{ required: true, message: t('forgetPassword.codePlaceholder'), trigger: 'blur' }],
+    code: [{ required: true, pattern: /^\d{6}$/, message: t('login.sixDigits'), trigger: 'blur' }],
     newPassword: [
-      { required: true, message: t('forgetPassword.newPasswordPlaceholder'), trigger: 'blur' }
+      {
+        required: true,
+        whitespace: true,
+        message: t('forgetPassword.validation.newPassword'),
+        trigger: 'blur'
+      }
     ],
     confirmPassword: [
-      { required: true, message: t('forgetPassword.confirmPasswordPlaceholder'), trigger: 'blur' }
+      { required: true, message: t('forgetPassword.validation.confirmPassword'), trigger: 'blur' }
     ]
   }))
 
   const startCountdown = () => {
+    if (timer.value !== null) window.clearInterval(timer.value)
     countdown.value = 60
     timer.value = window.setInterval(() => {
       countdown.value -= 1
@@ -154,27 +152,23 @@
   }
 
   const sendCode = async () => {
-    if (sendingCode.value || countdown.value > 0) return
-    if (!formData.email) {
-      ElMessage.warning(t('forgetPassword.placeholder'))
-      return
-    }
+    if (loading.value || sendingCode.value) return
     sendingCode.value = true
     try {
+      if (!(await formRef.value?.validateField('email').catch(() => false))) return
       await fetchSendResetPasswordCode({ email: formData.email })
+      if (disposed) return
       ElMessage.success(t('forgetPassword.codeSent'))
       startCountdown()
-    } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('resetCode', error)
-      }
+    } catch {
+      // The request layer reports the outcome. Do not automatically resend.
     } finally {
       sendingCode.value = false
     }
   }
 
   const resetPassword = async () => {
-    if (loading.value || !formRef.value) return
+    if (sendingCode.value || loading.value || !formRef.value) return
     loading.value = true
 
     try {
@@ -186,18 +180,19 @@
         ElMessage.warning(t('forgetPassword.passwordMismatch'))
         return
       }
-      await fetchResetPassword({
+      const result = await fetchResetPassword({
         email: formData.email,
         code: formData.code,
         newPassword: formData.newPassword,
         confirmPassword: formData.confirmPassword
       })
-      ElMessage.success(t('forgetPassword.resetSuccess'))
+      if (disposed) return
+      if (result.notification === 'SMTP_ACCEPTED')
+        ElMessage.success(t('forgetPassword.resetSuccess'))
+      else ElMessage.warning(t('forgetPassword.noticeUnconfirmed'))
       toLogin()
-    } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('resetPassword', error)
-      }
+    } catch {
+      // Leave the input intact and never replay an unconfirmed reset.
     } finally {
       loading.value = false
     }
@@ -208,6 +203,7 @@
   }
 
   onBeforeUnmount(() => {
+    disposed = true
     if (timer.value) {
       window.clearInterval(timer.value)
     }

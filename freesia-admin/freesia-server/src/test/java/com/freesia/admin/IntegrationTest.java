@@ -22,6 +22,8 @@ public abstract class IntegrationTest {
 
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
+        // A transient first JDBC handshake on the mapped test port must not abort every startup test.
+        registry.add("spring.datasource.hikari.initialization-fail-timeout", () -> 10_000);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);

@@ -19,10 +19,7 @@ export const settingsRoutes: AppRouteRecord = {
         keepAlive: true,
         roles: ['R_SUPER'],
         authList: [
-          { title: '通用注册管理', authMark: 'settings:access-control:general-register' },
-          { title: '第三方注册管理', authMark: 'settings:access-control:third-party-register' },
-          { title: '普通登录方式管理', authMark: 'settings:access-control:login-method' },
-          { title: '第三方登录方式管理', authMark: 'settings:access-control:third-party-login' },
+          { title: '查看访问控制', authMark: 'settings:access-control:query' },
           { title: '忘记密码管理', authMark: 'settings:access-control:forgot-password' }
         ]
       }

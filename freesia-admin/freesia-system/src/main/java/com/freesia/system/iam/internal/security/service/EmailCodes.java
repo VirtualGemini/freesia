@@ -22,6 +22,7 @@ import java.util.UUID;
 /** Adapted from the old Lua code store. Every code is bound to one account, purpose and security generation. */
 @Component
 public class EmailCodes {
+    private static final String RECOVERY = "PASSWORD_RESET";
     private static final String PREFIX = "freesia:iam:security-email:";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
@@ -62,6 +63,12 @@ public class EmailCodes {
     }
     /** Called within the short account-locked transaction; SMTP only starts in deliver after it commits. */
     Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose) {
+        return prepare(account, email, purpose, mailPurpose, generation(account));
+    }
+    Pending prepareRecovery(SecurityRecord account, String email, long policyVersion) {
+        return prepare(account, email, RECOVERY, MailPurpose.PASSWORD_RESET_CODE, recoveryGeneration(account, policyVersion));
+    }
+    private Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose, String version) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Code preparation requires a short account-locked transaction");
         String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
@@ -70,7 +77,7 @@ public class EmailCodes {
         String digest = salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
         String key = key(email, purpose);
         final Long reserved;
-        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, generation(account)); }
+        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version); }
         catch (RuntimeException uncertain) {
             releaseBeforeSmtp(key, digest);
             throw uncertain;
@@ -83,7 +90,7 @@ public class EmailCodes {
                 if (status != STATUS_COMMITTED) releaseBeforeSmtp(key, digest);
             }
         });
-        return new Pending(account.accountId(), email, purpose, generation(account), digest,
+        return new Pending(account.accountId(), email, purpose, version, digest,
                 code, account.language(), account.username(), mailPurpose);
     }
     MailResult deliver(Pending pending, MailSource source) {
@@ -116,6 +123,12 @@ public class EmailCodes {
         return result;
     }
     public void verify(SecurityRecord account, String email, String purpose, String code) {
+        verify(account, email, purpose, code, generation(account));
+    }
+    void verifyRecovery(SecurityRecord account, String email, String code, long policyVersion) {
+        verify(account, email, RECOVERY, code, recoveryGeneration(account, policyVersion));
+    }
+    private void verify(SecurityRecord account, String email, String purpose, String code, String version) {
         String key = key(email, purpose);
         Object saved = valkey.opsForHash().get(key, "digest");
         if (!(saved instanceof String stored) || !stored.contains(":")) throw new ApiException(SecurityError.CODE_EXHAUSTED);
@@ -125,7 +138,7 @@ public class EmailCodes {
                 ? salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
                 : "invalid-format";
         Long result = policies.withPolicy("email-code", snapshot -> valkey.execute(
-                VERIFY, List.of(key), candidate, generation(account), "" + snapshot.policy().maxAttempts()));
+                VERIFY, List.of(key), candidate, version, "" + snapshot.policy().maxAttempts()));
         if (Long.valueOf(2).equals(result)) return;
         if (Long.valueOf(0).equals(result) || Long.valueOf(3).equals(result)) throw new ApiException(SecurityError.CODE_EXHAUSTED);
         throw new ApiException(SecurityError.VERIFICATION_FAILED);
@@ -158,6 +171,9 @@ public class EmailCodes {
                     purpose, outcome, failure instanceof ApiException api ? api.errorCode().i18nKey() : failure.getClass().getSimpleName()));
             return outcome;
         }
+    }
+    private static String recoveryGeneration(SecurityRecord account, long policyVersion) {
+        return generation(account) + ":" + policyVersion;
     }
     private static String generation(SecurityRecord record) {
         return record.accountId() + ":" + record.sessionVersion() + ":" + record.state().securityVersion();
