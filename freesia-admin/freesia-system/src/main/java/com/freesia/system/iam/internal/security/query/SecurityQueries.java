@@ -43,6 +43,19 @@ public class SecurityQueries {
         }).optional().orElseThrow(() -> new ApiException(IamErrorCode.SESSION_INVALID));
     }
 
+    public record ManagedEmail(String email, boolean verified, boolean mfa, long version, String language) {}
+
+    /** The management path also supports disabled targets. Never use it to authenticate a user. */
+    public ManagedEmail managedEmail(UUID id) {
+        return jdbc.sql("""
+                SELECT s.security_email, s.email_verified_at IS NOT NULL, s.email_mfa, s.security_version,
+                       COALESCE(p.language,'zh')
+                FROM freesia.sys_account a LEFT JOIN freesia.sys_account_security s ON s.account_id=a.id
+                LEFT JOIN freesia.sys_profile p ON p.account_id=a.id WHERE a.id=:id AND NOT a.deleted
+                """).param("id", id).query((rs, row) -> new ManagedEmail(rs.getString(1), rs.getBoolean(2),
+                        rs.getBoolean(3), rs.getLong(4), rs.getString(5))).single();
+    }
+
     public Optional<UUID> emailLoginAccount(String normalized) {
         return jdbc.sql("""
                 SELECT s.account_id FROM freesia.sys_account_security s

@@ -323,6 +323,33 @@ class PersonalSecurityHttpTest {
         assertThat(call("GET", "/api/account/info", owner, null).statusCode()).isEqualTo(200);
     }
 
+    @Test void securityEmailHasIndependentUseAndTargetScopeAndProtectsTheBootstrapAccount() throws Exception {
+        String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
+        String local = data(call("POST", "/api/organization", owner,
+                Map.of("parentId", root, "code", "EMAIL_LOCAL", "name", "Email local", "sort", 0))).asString();
+        String other = data(call("POST", "/api/organization", owner,
+                Map.of("parentId", root, "code", "EMAIL_OUTSIDE", "name", "Email outside", "sort", 0))).asString();
+        String email = permission("system:account:manage-security-email");
+        String scoped = role("EMAIL_SCOPE", "ORG", List.of(email), List.of());
+        String editor = role("EMAIL_PROFILE", "ALL", List.of(permission("system:account:update")), List.of(email));
+        account("email-manager", local, List.of(scoped, editor));
+        account("email-editor", local, List.of(editor));
+        String id = account("email-local", local, List.of());
+        String outside = account("email-outside", other, List.of());
+        String manager = login("email-manager", "password"), profile = login("email-editor", "password");
+        String path = "/api/account/" + id + "/security/email";
+        var input = Map.of("email", "managed@example.test");
+        assertThat(call("PUT", path, profile, input).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/api/account/" + outside + "/security/email", manager, input).statusCode()).isEqualTo(403);
+        String ownerId = data(call("GET", "/api/account/info", owner, null)).path("accountId").asString();
+        assertThat(call("PUT", "/api/account/" + ownerId + "/security/email", owner, input).statusCode()).isEqualTo(403);
+        data(call("PUT", "/api/account/" + id + "/status", owner, Map.of("enabled", false)));
+        data(call("PUT", path, manager, input));
+        assertThat(data(call("GET", "/api/account/" + id + "/detail-card", owner, null)).path("security")
+                .path("securityEmail").asString()).isEqualTo("managed@example.test");
+        data(call("PUT", path, manager, java.util.Collections.singletonMap("email", null)));
+    }
+
     String permission(String code) throws Exception {
         for (var node : data(call("GET", "/api/role/permission-options", owner, null)))
             if (node.path("authMark").asString().equals(code)) return node.path("id").asString();

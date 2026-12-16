@@ -485,7 +485,10 @@
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),
-        value: formatDisplayTime(security.emailVerifiedAt)
+        value:
+          security.securityEmail && !security.emailVerifiedAt
+            ? t('pages.system.accountCenter.security.email.pending')
+            : formatDisplayTime(security.emailVerifiedAt)
       },
       {
         label: t('pages.system.account.detailCard.security.lastPasswordChangeAt'),

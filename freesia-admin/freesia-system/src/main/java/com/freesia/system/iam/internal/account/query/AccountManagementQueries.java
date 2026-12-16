@@ -137,7 +137,7 @@ public class AccountManagementQueries {
                 p.nickname,p.real_name,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 p.gender,p.address,p.introduction,p.signature,p.position,p.company,
                 ARRAY(SELECT jsonb_array_elements_text(p.tags)) tags,
-                a.session_version,sec.security_email,sec.email_verified_at,
+                a.session_version,sec.security_email,sec.email_verified_at,COALESCE(sec.security_version,0) security_version,
                 COALESCE(sec.email_mfa,false) email_mfa,sec.binding_id
                 FROM freesia.sys_account a
                 LEFT JOIN freesia.sys_account_security sec ON sec.account_id=a.id
@@ -157,7 +157,7 @@ public class AccountManagementQueries {
                             rs.getString("position"), rs.getString("company"), ProfileQueries.tags(rs));
                     var verified=rs.getTimestamp("email_verified_at");
                     var security=new AccountDetailCard.Security(rs.getString("security_email"),verified==null?null:verified.toInstant(),
-                            rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null);
+                            rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,rs.getLong("security_version"));
                     return new AccountDetailCard(snapshot,profile,snapshot,security,List.of());
                 }).optional().orElseThrow(()->new ApiException(CommonErrorCode.NOT_FOUND));
         activity.checkQueryBudget(asOf);

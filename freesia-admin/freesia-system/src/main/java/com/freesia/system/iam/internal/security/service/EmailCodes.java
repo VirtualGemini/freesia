@@ -138,10 +138,13 @@ public class EmailCodes {
                 "notification.error.not-found").contains(api.errorCode().i18nKey());
     }
     String notify(SecurityRecord account, String email, MailPurpose purpose, MailSource source) {
+        return notify(account.username(), account.language(), email, purpose, source);
+    }
+    String notify(String username, String language, String email, MailPurpose purpose, MailSource source) {
         if (email == null) return "NOT_REQUIRED";
         try {
-            var result = mail.send(new MailRequest(purpose, account.language(), List.of(email), List.of(), List.of(),
-                    null, null, null, Map.of("username", account.username(), "appName", "Freesia"), List.of(), source));
+            var result = mail.send(new MailRequest(purpose, language, List.of(email), List.of(), List.of(),
+                    null, null, null, Map.of("username", username, "appName", "Freesia"), List.of(), source));
             // send() is synchronous: use its final transport outcome, not the ledger write status.
             // The delivery service already logs a warning if recording that outcome failed.
             return result.result().name();

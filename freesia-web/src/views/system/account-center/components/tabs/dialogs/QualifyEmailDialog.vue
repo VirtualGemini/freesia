@@ -2,12 +2,13 @@
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import { HttpError } from '@/utils/http/error'
   import { fetchSendEmailQualificationCode, fetchQualifySecurityEmail } from '@/api/security'
   import { sixDigits } from './security-feedback'
   import { securityMessages } from './security-messages'
   import { useSecurityDialog } from './useSecurityDialog'
-  const props = defineProps<{ visible: boolean; email?: string | null }>()
-  const emit = defineEmits<{ (e: 'update:visible', value: boolean): void; (e: 'success'): void }>()
+  const props = defineProps<{ visible: boolean; email: string; securityVersion: number }>()
+  const emit = defineEmits<{ (e: 'update:visible', value: boolean): void; (e: 'refresh'): void }>()
   const { t } = useI18n({ useScope: 'local', messages: securityMessages })
   const code = ref('')
   const sending = ref(false)
@@ -33,33 +34,45 @@
     },
     () => emit('update:visible', false)
   )
+  // Other business errors are displayed by the HTTP client; preserve the code for correction.
+  const onFailure = (owner: number, error: unknown) => {
+    if (lifetime.current(owner) && error instanceof HttpError && error.code === 10104) {
+      emit('update:visible', false)
+      emit('refresh')
+    }
+  }
   const send = async () => {
-    if (sending.value || cooldown.value) return
+    if (sending.value || saving.value || cooldown.value) return
     const owner = lifetime.capture()
     sending.value = true
     try {
-      await fetchSendEmailQualificationCode()
+      await fetchSendEmailQualificationCode(props.securityVersion)
       if (!lifetime.current(owner)) return
       ElMessage.success(t('security.sent'))
       cooldown.value = 60
       timer = setInterval(() => {
         if (--cooldown.value <= 0) clearInterval(timer)
       }, 1000)
+    } catch (error) {
+      onFailure(owner, error)
     } finally {
       if (lifetime.current(owner)) sending.value = false
     }
   }
   const submit = async () => {
-    if (saving.value) return
+    if (saving.value || sending.value) return
     attempted.value = true
     if (!sixDigits.test(code.value)) return
     const owner = lifetime.capture()
     saving.value = true
     try {
-      await fetchQualifySecurityEmail(code.value)
+      await fetchQualifySecurityEmail(code.value, props.securityVersion)
       if (!lifetime.current(owner)) return
       emit('update:visible', false)
-      emit('success')
+      ElMessage.success(t('security.activated'))
+      emit('refresh')
+    } catch (error) {
+      onFailure(owner, error)
     } finally {
       if (lifetime.current(owner)) saving.value = false
     }
@@ -85,7 +98,7 @@
       >
         <div class="flex gap-2 w-full">
           <ElInput v-model="code" inputmode="numeric" autocomplete="one-time-code" />
-          <ElButton :disabled="sending || cooldown > 0" @click="send">{{
+          <ElButton :disabled="saving || sending || cooldown > 0" @click="send">{{
             cooldown ? `${cooldown}s` : t('security.send')
           }}</ElButton>
         </div>
@@ -93,7 +106,7 @@
     </ElForm>
     <template #footer>
       <ElButton :disabled="saving" @click="visible = false">{{ t('security.cancel') }}</ElButton>
-      <ElButton type="primary" :disabled="saving" :aria-busy="saving" @click="submit">{{
+      <ElButton type="primary" :disabled="sending || saving" :aria-busy="saving" @click="submit">{{
         t('security.confirm')
       }}</ElButton>
     </template>

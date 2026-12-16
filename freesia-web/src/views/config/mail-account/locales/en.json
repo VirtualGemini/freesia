@@ -86,7 +86,7 @@
       "PASSWORD_RESET_CODE": "Password recovery verification",
       "BIND_EMAIL_CODE": "First security email binding",
       "REBIND_EMAIL_CODE": "New security email verification",
-      "EMAIL_LOGIN_ENABLE_CODE": "Additional security email verification",
+      "EMAIL_LOGIN_ENABLE_CODE": "Security email activation code",
       "SENSITIVE_OPERATION_CODE": "Sensitive action verification",
       "EMAIL_CHANGED_NOTICE": "Security email changed",
       "PASSWORD_CHANGED_NOTICE": "Password changed",

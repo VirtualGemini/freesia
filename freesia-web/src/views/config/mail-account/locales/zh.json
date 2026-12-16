@@ -86,9 +86,9 @@
       "PASSWORD_RESET_CODE": "找回密码验证",
       "BIND_EMAIL_CODE": "首次安全邮箱绑定",
       "REBIND_EMAIL_CODE": "换绑新邮箱验证",
-      "EMAIL_LOGIN_ENABLE_CODE": "已绑定安全邮箱额外验证",
+      "EMAIL_LOGIN_ENABLE_CODE": "安全邮箱激活验证码",
       "SENSITIVE_OPERATION_CODE": "敏感操作邮箱验证",
-      "EMAIL_CHANGED_NOTICE": "换绑成功安全通知",
+      "EMAIL_CHANGED_NOTICE": "安全邮箱变更通知",
       "PASSWORD_CHANGED_NOTICE": "密码变更成功安全通知",
       "NOTIFICATION": "普通通知",
       "ACCOUNT_TEST": "指定账号试发"

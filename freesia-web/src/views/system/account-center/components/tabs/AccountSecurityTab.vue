@@ -29,18 +29,18 @@
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
   const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
-  const needsEmailCodeLoginVerification = computed(() =>
-    Boolean(status.value?.email && !status.value.emailLoginEligible)
-  )
+  const emailPending = computed(() => Boolean(status.value?.email && !status.value.emailVerifiedAt))
   const emailMfaOn = computed(() => status.value?.mfa.email ?? false)
   const totpMfaOn = computed(() => status.value?.mfa.totp ?? false)
   let generation = 0
   let loadedSession = ''
-  const refresh = async () => {
-    const current = ++generation
-    status.value = null
+  const refresh = async (background = false) => {
     if (!browserSessionId.value) return
-    loading.value = true
+    const current = ++generation
+    if (!background) {
+      status.value = null
+      loading.value = true
+    }
     try {
       const fresh = await fetchPersonalSecurityStatus()
       if (current === generation) status.value = fresh
@@ -69,7 +69,23 @@
     mfaTotpEnableVisible.value = false
     mfaTotpDisableVisible.value = false
   })
+  // The address may have changed in another tab while this session stayed signed in.
+  const refreshOnFocus = () => {
+    if (
+      loading.value ||
+      qualificationVisible.value ||
+      rebindEmailVisible.value ||
+      resetPasswordVisible.value ||
+      mfaDialogVisible.value ||
+      mfaTotpEnableVisible.value ||
+      mfaTotpDisableVisible.value
+    )
+      return
+    void refresh(true).catch(() => {})
+  }
+  window.addEventListener('focus', refreshOnFocus)
   onBeforeUnmount(() => {
+    window.removeEventListener('focus', refreshOnFocus)
     generation++
     status.value = null
     unsubscribe()
@@ -139,18 +155,24 @@
               {{ t('pages.system.accountCenter.security.email.title') }}
             </h2>
             <p class="setting-desc">
-              {{ t('pages.system.accountCenter.security.email.desc') }}
+              {{
+                emailPending
+                  ? t('security.qualifyHint')
+                  : t('pages.system.accountCenter.security.email.desc')
+              }}
             </p>
-            <div class="mt-2 text-sm">
-              {{ status.email || t('pages.system.accountCenter.security.email.unbound') }}
+            <div class="mt-2 flex flex-wrap items-center gap-2 text-sm">
+              <span>{{
+                status.email || t('pages.system.accountCenter.security.email.unbound')
+              }}</span>
+              <ElTag v-if="emailPending" type="warning" size="small">{{
+                t('pages.system.accountCenter.security.email.pending')
+              }}</ElTag>
             </div>
-            <p v-if="needsEmailCodeLoginVerification" class="setting-desc">
-              {{ t('security.qualifyHint') }}
-            </p>
           </div>
           <div class="setting-action">
             <ElSpace wrap>
-              <ElButton v-if="needsEmailCodeLoginVerification" @click="qualificationVisible = true">
+              <ElButton v-if="emailPending" @click="qualificationVisible = true">
                 {{ t('security.qualify') }}
               </ElButton>
               <ElButton @click="rebindEmailVisible = true">
@@ -235,9 +257,12 @@
       @success="onEmailRebound"
     />
     <QualifyEmailDialog
+      v-if="status?.email && emailPending"
+      :key="status.securityVersion"
       v-model:visible="qualificationVisible"
-      :email="status?.email"
-      @success="refresh"
+      :email="status.email"
+      :security-version="status.securityVersion"
+      @refresh="refresh"
     />
     <ResetPasswordDialog
       v-model:visible="resetPasswordVisible"

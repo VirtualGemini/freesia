@@ -85,7 +85,9 @@ pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
 
 With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer password changes, security email actions and MFA controls, not sign-in method switches.
 
-For an existing address that still needs direct-code verification, check that **Verify email** appears next to **Change Email**. The address should already work with a password. After verification, reopen the personal center and confirm the verification button is gone. Sign out and use **Sign in with another method → Email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
+Keep a profile draft open in the account editor. With permission to manage the security email, save a new address using the inline **Save** button. The profile draft should remain intact and the footer must not submit email edits. Check the unbound placeholder before editing and the input prompt after erasing a draft. Both saving an empty address and **Clear** must ask for confirmation. Cancel to keep the draft. Profile editing alone must not enable these controls.
+
+Check that **Pending activation**, **Activate email** and **Change Email** appear together in the personal center. The address should work with a password but not for direct code sign-in or enabling email MFA. The activation dialog sends a code only to the displayed address. After confirmation, only **Change Email** remains. Sign out and use **Sign in with another method → Email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
 
 ### Account editing and authorization regression
 

@@ -116,8 +116,8 @@ CREATE TABLE freesia.sys_account_security (
     totp_cipher text,
     key_version varchar(80),
     security_version bigint NOT NULL DEFAULT 0 CHECK (security_version >= 0),
-    CHECK ((security_email IS NULL) = (email_verified_at IS NULL)),
-    CHECK (email_login_verified_at IS NULL OR email_verified_at IS NOT NULL),
+    CHECK (email_verified_at IS NULL OR security_email IS NOT NULL),
+    CHECK ((email_login_verified_at IS NULL) = (email_verified_at IS NULL)),
     CHECK (NOT email_mfa OR email_verified_at IS NOT NULL),
     CHECK ((binding_id IS NULL AND totp_cipher IS NULL AND key_version IS NULL)
         OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL))
@@ -145,8 +145,8 @@ CREATE TABLE freesia.sys_security_recovery_audit (
 );
 COMMENT ON TABLE freesia.sys_account_security IS '账号安全身份与因素；与资料联系邮箱独立。';
 COMMENT ON COLUMN freesia.sys_account_security.account_id IS '账号主键与安全状态所有者。';
-COMMENT ON COLUMN freesia.sys_account_security.security_email IS '已验证安全邮箱，规范化后全局唯一；空表示未绑定。';
-COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS '安全邮箱归属验证时间，UTC；未绑定为空。';
+COMMENT ON COLUMN freesia.sys_account_security.security_email IS '安全邮箱，规范化后全局唯一；空表示未绑定，有地址未验证时仅可配合密码登录。';
+COMMENT ON COLUMN freesia.sys_account_security.email_verified_at IS '安全邮箱激活时间，UTC；未绑定或待激活为空。';
 COMMENT ON COLUMN freesia.sys_account_security.email_login_verified_at IS '个人中心额外登录资格验证时间，UTC；空表示无资格。';
 COMMENT ON COLUMN freesia.sys_account_security.email_mfa IS '邮箱二次验证因素开关，默认关闭；只能对已验证安全邮箱开启。';
 COMMENT ON COLUMN freesia.sys_account_security.binding_id IS '当前 TOTP 绑定代际 UUID；空表示未开启，每次绑定由数据库生成新值。';
@@ -887,8 +887,9 @@ INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id 
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountManageSecurityEmail','button','管理安全邮箱','system:account:manage-security-email',182 FROM freesia.sys_menu WHERE name='Account';
+INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
+INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
 
 -- 共享存储：最多一个启用中的默认目标；位置变动追加版本，旧对象不搬迁。
 

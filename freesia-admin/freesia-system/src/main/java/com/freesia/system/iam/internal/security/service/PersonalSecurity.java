@@ -147,7 +147,7 @@ public class PersonalSecurity {
             if (email.equals(current.state().securityEmail()) || !queries.emailAvailable(owner, email))
                 throw new ApiException(SecurityError.EMAIL_USED);
             return codes.prepare(current, email, "EMAIL_BIND",
-                    current.state().securityEmail() == null ? MailPurpose.BIND_EMAIL_CODE : MailPurpose.REBIND_EMAIL_CODE);
+                    current.state().emailVerifiedAt() == null ? MailPurpose.BIND_EMAIL_CODE : MailPurpose.REBIND_EMAIL_CODE);
         });
         return codes.deliver(pending, source);
     }
@@ -162,20 +162,24 @@ public class PersonalSecurity {
             writes.ensure(owner); writes.bindEmail(owner, email);
             boolean revoked = current.state().emailMfa();
             if (revoked) revoke(owner);
-            return new Notice(current, current.state().securityEmail(), revoked);
+            return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
         });
         return new Changed(true, notice.requiresLogin(), codes.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
     }
-    public MailResult sendQualificationCode(UUID owner, String access, MailSource source) {
+    private static void requirePendingEmail(SecurityState state, Long version) {
+        if (version != null && version != state.securityVersion()) throw changed();
+        if (state.securityEmail() == null || state.emailVerifiedAt() != null) throw unavailable();
+    }
+    public MailResult sendQualificationCode(UUID owner, String access, Long version, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-qualify-send", source.traceId(), current -> {
-            if (current.state().securityEmail() == null) throw unavailable();
+            requirePendingEmail(current.state(), version);
             return codes.prepare(current, current.state().securityEmail(), "EMAIL_QUALIFY", MailPurpose.EMAIL_LOGIN_ENABLE_CODE);
         });
         return codes.deliver(pending, source);
     }
-    public Changed qualifyEmail(UUID owner, String access, String code, String trace) {
+    public Changed qualifyEmail(UUID owner, String access, String code, Long version, String trace) {
         return actions.run(owner, access, "iam:security:email-qualify", trace, current -> {
-            if (current.state().securityEmail() == null) throw unavailable();
+            requirePendingEmail(current.state(), version);
             codes.verify(current, current.state().securityEmail(), "EMAIL_QUALIFY", code);
             writes.qualifyEmail(owner);
             return new Changed(true, false, "NOT_REQUIRED");

@@ -14,5 +14,6 @@ public record AccountDetailCard(Snapshot header, Profile profile, Snapshot accou
     public record Profile(String nickname, String realName, String displayEmail, String displayMobile,
                           Integer gender, String address, String introduction, String signature,
                           String position, String company, List<String> tags) {}
-    public record Security(String securityEmail, Instant emailVerifiedAt, boolean emailMfaEnabled, boolean totpMfaEnabled) {}
+    public record Security(String securityEmail, Instant emailVerifiedAt, boolean emailMfaEnabled,
+                           boolean totpMfaEnabled, long securityVersion) {}
 }

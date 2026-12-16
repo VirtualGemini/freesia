@@ -389,15 +389,51 @@
                     <p class="setting-desc">{{
                       t('pages.system.account.editDrawer.security.email.desc')
                     }}</p>
+                    <p
+                      v-if="canManageSecurityEmail && localDetail.security.emailMfaEnabled"
+                      class="setting-desc"
+                      >{{ t('pages.system.account.editDrawer.security.email.mfaWarning') }}</p
+                    >
                   </div>
-                  <div class="setting-row">
+                  <form class="setting-row" @submit.prevent="saveSecurityEmail()">
                     <ElInput
-                      :model-value="localDetail.security.securityEmail ?? ''"
-                      readonly
+                      v-model="emailValue"
                       class="setting-block"
-                      :placeholder="t('pages.system.account.editDrawer.security.email.placeholder')"
+                      :readonly="!canManageSecurityEmail"
+                      :disabled="!!pending"
+                      :aria-label="t('pages.system.account.editDrawer.security.email.title')"
+                      :placeholder="
+                        t(
+                          emailDraft === null
+                            ? 'pages.system.account.editDrawer.security.email.placeholder'
+                            : 'pages.system.account.editDrawer.security.email.prompt'
+                        )
+                      "
                     />
-                  </div>
+                    <div
+                      v-if="canManageSecurityEmail"
+                      class="setting-buttons setting-buttons--compact"
+                    >
+                      <ElButton
+                        native-type="submit"
+                        type="primary"
+                        class="setting-email-btn"
+                        :disabled="
+                          !!pending || normalizedEmail === localDetail.security.securityEmail
+                        "
+                        :aria-busy="pending === 'email'"
+                        >{{ t('pages.system.account.editDrawer.security.email.save') }}</ElButton
+                      >
+                      <ElButton
+                        type="danger"
+                        plain
+                        class="freesia-batch-delete setting-email-btn"
+                        :disabled="!!pending || !localDetail.security.securityEmail"
+                        @click="saveSecurityEmail(true)"
+                        >{{ t('pages.system.account.editDrawer.security.email.clear') }}</ElButton
+                      >
+                    </div>
+                  </form>
                 </div>
 
                 <!-- 邮箱二次验证 -->
@@ -554,7 +590,7 @@
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import { ElMessage } from 'element-plus'
+  import { ElMessage, ElMessageBox } from 'element-plus'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
@@ -563,6 +599,7 @@
   import {
     fetchAdminDisableTotp,
     fetchAdminResetPassword,
+    fetchAdminSetSecurityEmail,
     fetchAdminDisableEmailMfa,
     fetchAssignableAccountRoles,
     fetchChangeAccountStatus,
@@ -719,6 +756,18 @@
       (hasAuth('system:account:disable') || hasAuth('system:account:enable'))
     )
   })
+  const canManageSecurityEmail = computed(
+    () => !isSuperAccount.value && hasAuth('system:account:manage-security-email')
+  )
+  // null follows the saved address. An empty string is an intentional, unsaved edit.
+  const emailDraft = ref<string | null>(null)
+  const emailValue = computed({
+    get: () => emailDraft.value ?? localDetail.value?.security.securityEmail ?? '',
+    set: (value: string) => {
+      emailDraft.value = value.trim() ? value : ''
+    }
+  })
+  const normalizedEmail = computed(() => emailValue.value.trim().toLowerCase() || null)
   const canResetPassword = computed(() => {
     const account = localDetail.value?.account
     return (
@@ -788,6 +837,7 @@
     const detail = localDetail.value
     if (!detail) return
     Object.assign(profileForm, profileDraft(detail.profile))
+    emailDraft.value = null
     accountForm.username = detail.account.username || ''
     accountForm.roleIds = (detail.account.roles || []).map((role) => role.roleId)
     originalRoleIds.value = [...accountForm.roleIds]
@@ -1034,6 +1084,67 @@
     return unconfirmed
   }
 
+  async function saveSecurityEmail(clear = false) {
+    const security = localDetail.value?.security
+    if (!security || pending.value || !canManageSecurityEmail.value) return
+    const email = clear ? null : normalizedEmail.value
+    if (email === security.securityEmail) return
+    if (email && (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email))) {
+      ElMessage.error(t('pages.system.accountCenter.security.email.dialog.emailInvalid'))
+      return
+    }
+    const target = accountId.value
+    const current = generation
+    const isCurrent = () => current === generation && accountId.value === target
+    pending.value = 'email'
+    try {
+      if (!email) {
+        const message = t('pages.system.account.editDrawer.security.email.clearConfirm')
+        const warning = t('pages.system.account.editDrawer.security.email.mfaWarning')
+        const confirmed = await ElMessageBox.confirm(
+          security.emailMfaEnabled ? `${message} ${warning}` : message,
+          t('pages.system.account.editDrawer.security.email.clearConfirmTitle'),
+          { type: 'warning' }
+        ).catch(() => false)
+        if (!confirmed || !isCurrent()) return
+      }
+      const result = await fetchAdminSetSecurityEmail(target, {
+        email,
+        securityVersion: security.securityVersion
+      })
+      if (!isCurrent()) return
+      if (result.changed) {
+        Object.assign(security, {
+          securityEmail: email,
+          emailVerifiedAt: null,
+          emailMfaEnabled: false,
+          securityVersion: result.securityVersion
+        })
+        dirty.value = true
+      }
+      emailDraft.value = null
+      if (!['NOT_REQUIRED', 'SMTP_ACCEPTED'].includes(result.notification)) {
+        ElMessage.warning(t('pages.system.account.editDrawer.security.email.noticeUnconfirmed'))
+      } else {
+        ElMessage.success(
+          t(
+            email
+              ? 'pages.system.account.editDrawer.messages.emailUpdated'
+              : 'pages.system.account.editDrawer.messages.emailCleared'
+          )
+        )
+      }
+    } catch (error) {
+      if (!isCurrent()) return
+      dirty.value = true
+      ElMessage.error(
+        securityFailure(error, t('pages.system.account.editDrawer.security.email.failed'))
+      )
+    } finally {
+      pending.value = ''
+    }
+  }
+
   const resetPassword = async () => {
     if (pending.value || !canResetPassword.value) return
     const value = passwordValue.value
@@ -1145,8 +1256,17 @@
       dirty.value = true
       // Security recovery is independent of the unsaved profile, assignment and status drafts.
       const detail = await fetchGetAccountDetailCard(target)
-      if (target === accountId.value && localDetail.value)
+      if (target === accountId.value && localDetail.value) {
+        // Never rebase an edited address onto a different, concurrently saved address.
+        if (
+          emailDraft.value !== null &&
+          localDetail.value.security.securityEmail !== detail.security.securityEmail
+        ) {
+          emailDraft.value = null
+          ElMessage.warning(t('pages.system.account.editDrawer.security.email.concurrentChange'))
+        }
         localDetail.value.security = detail.security
+      }
     } catch (error) {
       if (target === accountId.value && recoveryKind.value === kind) {
         ElMessage.error(securityFailure(error, recoveryText.value.failed))

@@ -75,14 +75,17 @@ export function fetchCancelSecurityProof(proofTicket: string) {
   })
 }
 
-export function fetchSendEmailQualificationCode() {
-  return request.post<void>({ url: '/api/account/security/email/qualification/send-code' })
+export function fetchSendEmailQualificationCode(securityVersion: number) {
+  return request.post<void>({
+    url: '/api/account/security/email/qualification/send-code',
+    data: { securityVersion }
+  })
 }
 
-export function fetchQualifySecurityEmail(code: string) {
+export function fetchQualifySecurityEmail(code: string, securityVersion: number) {
   return request.put<Api.SecurityV2.Changed>({
     url: '/api/account/security/email/qualification',
-    data: { code }
+    data: { code, securityVersion }
   })
 }
 

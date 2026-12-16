@@ -165,15 +165,16 @@ export function fetchAdminResetPassword(
   })
 }
 
-// 设置 / 清除安全邮箱（email 为空表示清除）
+// 设置 / 清除安全邮箱（仅显式 null 表示清除）
 export function fetchAdminSetSecurityEmail(
   accountId: string,
   data: Api.SystemManage.AdminSecurityEmailCommand
 ) {
   const normalizedAccountId = requireId(accountId, 'account')
-  return request.put<boolean>({
+  return request.put<Api.SystemManage.AdminSecurityEmailResult>({
     url: `/api/account/${normalizedAccountId}/security/email`,
-    data
+    data,
+    showErrorMessage: false
   })
 }
 

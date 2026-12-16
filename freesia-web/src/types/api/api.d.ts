@@ -304,6 +304,7 @@ declare namespace Api {
       }
       security: {
         securityEmail: string | null
+        securityVersion: number
         emailMfaEnabled: boolean
         totpMfaEnabled: boolean
         emailVerifiedAt: string | null
@@ -350,9 +351,16 @@ declare namespace Api {
       newPassword: string
     }
 
-    /** 管理员设置/清除安全邮箱命令（email 为空表示清除） */
+    /** Only an explicit null clears the saved address. */
     interface AdminSecurityEmailCommand {
-      email?: string
+      email: string | null
+      securityVersion: number
+    }
+
+    interface AdminSecurityEmailResult {
+      changed: boolean
+      securityVersion: number
+      notification: string
     }
 
     /** 管理员开启/关闭邮箱二次验证命令 */

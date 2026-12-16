@@ -128,6 +128,7 @@
       'system:account:enable',
       'system:account:disable',
       'system:account:reset-password',
+      'system:account:manage-security-email',
       'system:account:reset-totp',
       'system:account:disable-email-mfa'
     ].some(hasAuth)

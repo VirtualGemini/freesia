@@ -40,6 +40,11 @@ public interface SecurityWrites {
             """)
     int consumeRecovery(@Param("binding") UUID binding, @Param("digest") String digest);
     @Update("""
+            UPDATE freesia.sys_account_security SET security_email=#{email},email_verified_at=NULL,
+            email_login_verified_at=NULL,email_mfa=false,security_version=security_version+1 WHERE account_id=#{id}
+            """)
+    int setPendingEmail(@Param("id") UUID id, @Param("email") String email);
+    @Update("""
             UPDATE freesia.sys_account_security SET security_email=#{email},email_verified_at=now(),
             email_login_verified_at=now(),security_version=security_version+1 WHERE account_id=#{id}
             """)

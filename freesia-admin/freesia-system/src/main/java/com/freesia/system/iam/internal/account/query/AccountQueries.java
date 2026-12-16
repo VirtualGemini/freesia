@@ -33,7 +33,7 @@ public class AccountQueries {
                 WHERE NOT deleted AND id = COALESCE(
                     (SELECT id FROM freesia.sys_account WHERE username=:identifier AND NOT deleted),
                     (SELECT account_id FROM freesia.sys_account_security
-                     WHERE security_email=:email AND email_verified_at IS NOT NULL))
+                     WHERE security_email=:email))
                 """).param("identifier", identifier).param("email", normalizedEmail)
                 .query((rs, row) -> new AccountCredential(rs.getObject("id", UUID.class),
                         rs.getString("username"), rs.getString("password_hash"), rs.getBoolean("enabled"), rs.getBoolean("deleted"))).optional();

@@ -97,8 +97,7 @@ public class PasswordLogin {
         String emailInput = verified.emailInput();
         boolean stillBound = emailInput == null
                 ? current.username().equals(verified.account().username())
-                : current.state().emailVerifiedAt() != null
-                    && emailInput.toLowerCase(Locale.ROOT).equals(current.state().securityEmail())
+                : emailInput.toLowerCase(Locale.ROOT).equals(current.state().securityEmail())
                     && !accounts.usernameExists(emailInput);
         if (!stillBound) throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         String replacement=current.passwordHash().equals(verified.account().passwordHash())
@@ -119,7 +118,8 @@ public class PasswordLogin {
                 if (current.state().totpEnabled() && current.state().recoveryRemaining()>0) methods.add("recovery");
                 events.publishEvent(new OperationAudit(current.accountId(),"iam:auth:challenge","account",
                         current.accountId().toString(),true,"OK",origin.traceId(),Instant.now()));
-                return new LoginResult.Challenge(challenge,methods,methods.getFirst(),mask(current.state().securityEmail()),6,SecurityProofs.TTL);
+                return new LoginResult.Challenge(challenge,methods,methods.getFirst(),
+                        current.state().emailMfa() ? mask(current.state().securityEmail()) : null,6,SecurityProofs.TTL);
             });
         } catch (ApiException failed) {
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
