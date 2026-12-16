@@ -11,17 +11,7 @@
             <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
             <p class="sub-title">{{ $t('forgetPassword.subTitle') }}</p>
 
-            <div v-if="!available" class="mt-7.5 text-sm">
-              <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
-              <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
-                {{ $t('login.accessRetry') }}
-              </ElButton>
-              <ElButton class="w-full custom-height mt-5" plain @click="toLogin">
-                {{ $t('forgetPassword.backBtnText') }}
-              </ElButton>
-            </div>
             <ElForm
-              v-else
               ref="formRef"
               :model="formData"
               :rules="rules"
@@ -110,7 +100,6 @@
 <script setup lang="ts">
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { useAccessConfig } from '../shared/useAccessConfig'
   import { fetchResetPassword, fetchSendResetPasswordCode } from '@/api/auth'
 
   defineOptions({ name: 'ForgetPassword' })
@@ -124,15 +113,6 @@
   const timer = ref<number | null>(null)
   let disposed = false
 
-  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
-  const available = computed(() => config.value?.forgotPasswordEnabled)
-  watch(available, (enabled) => {
-    if (enabled === false && router.currentRoute.value.name === 'ForgetPassword') {
-      ElMessage.warning(t('forgetPassword.disabled'))
-      router.replace({ name: 'Login' })
-    }
-  })
-
   const formData = reactive({
     email: '',
     code: '',
@@ -142,7 +122,7 @@
 
   const rules = computed<FormRules>(() => ({
     email: [
-      { required: true, message: t('forgetPassword.placeholder'), trigger: 'blur' },
+      { required: true, message: t('forgetPassword.validation.email'), trigger: 'blur' },
       { type: 'email', message: t('forgetPassword.emailInvalid'), trigger: 'blur' }
     ],
     code: [{ required: true, pattern: /^\d{6}$/, message: t('login.sixDigits'), trigger: 'blur' }],
@@ -150,12 +130,12 @@
       {
         required: true,
         whitespace: true,
-        message: t('forgetPassword.newPasswordPlaceholder'),
+        message: t('forgetPassword.validation.newPassword'),
         trigger: 'blur'
       }
     ],
     confirmPassword: [
-      { required: true, message: t('forgetPassword.confirmPasswordPlaceholder'), trigger: 'blur' }
+      { required: true, message: t('forgetPassword.validation.confirmPassword'), trigger: 'blur' }
     ]
   }))
 
@@ -172,7 +152,7 @@
   }
 
   const sendCode = async () => {
-    if (!available.value || loading.value || sendingCode.value) return
+    if (loading.value || sendingCode.value) return
     sendingCode.value = true
     try {
       if (!(await formRef.value?.validateField('email').catch(() => false))) return
@@ -188,7 +168,7 @@
   }
 
   const resetPassword = async () => {
-    if (!available.value || sendingCode.value || loading.value || !formRef.value) return
+    if (sendingCode.value || loading.value || !formRef.value) return
     loading.value = true
 
     try {

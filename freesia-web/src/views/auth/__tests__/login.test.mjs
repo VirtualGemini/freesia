@@ -1,0 +1,399 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { compileFunction } from 'node:vm'
+
+const require = createRequire(import.meta.url)
+const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const win = new JSDOM('', { url: 'https://app.invalid/', pretendToBeVisual: true }).window
+for (const key of [
+  'window',
+  'document',
+  'Node',
+  'Element',
+  'SVGElement',
+  'HTMLElement',
+  'HTMLInputElement',
+  'getComputedStyle',
+  'localStorage'
+]) {
+  Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
+}
+const vue = require('vue')
+const { createApp, h, ref, nextTick } = vue
+const { parse, compileScript } = require('@vue/compiler-sfc')
+const ts = require('typescript')
+const options = { config: ref(null), loadingConfig: ref(true), configFailed: ref(false) }
+const api = {}
+const messages = []
+const replacements = []
+const listeners = new Set()
+class HttpError extends Error {
+  constructor(code) {
+    super('request failed')
+    this.code = code
+  }
+}
+const store = {
+  setToken() {},
+  setPostLoginNavigating() {},
+  setLoginStatus() {},
+  hydrateAccountInfo: async () => ({ userName: 'canonical-name' })
+}
+const modules = {
+  vue,
+  'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
+  'element-plus': { ElNotification() {} },
+  '@/store/modules/user': { useUserStore: () => store },
+  '@/store/modules/setting': { useSettingStore: () => ({ isDark: ref(false) }) },
+  '@/utils/sys/logger': { logger: { error: assert.fail } },
+  '@/utils/http/error': { HttpError, showError: (error) => messages.push(error.code) },
+  '@/utils/http/browser-session': {
+    captureSession: () => ({}),
+    isSameSession: () => true,
+    subscribeBrowserSession(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    }
+  },
+  '@/api/auth': api,
+  '../shared/useAccessConfig': { useAccessConfig: () => options },
+  '../shared/routeAccess': { grantAuthRouteAccess() {} }
+}
+const globals = {
+  ...vue,
+  __APP_VERSION__: 'test',
+  ElMessage: {
+    warning: (key) => messages.push(key),
+    success: (key) => messages.push(key),
+    info: (text) => messages.push(text)
+  },
+  useRouter: () => ({ push() {}, replace: (target) => replacements.push(target) }),
+  useRoute: () => ({ query: { redirect: '/log/login' } }),
+  storeToRefs: (store) => store
+}
+function load(path) {
+  const url = new URL(path, import.meta.url)
+  let script = readFileSync(url, 'utf8')
+  if (path.endsWith('.vue')) {
+    const { descriptor } = parse(script, { filename: url.pathname })
+    script = compileScript(descriptor, { id: path, inlineTemplate: true }).content
+  }
+  const { outputText } = ts.transpileModule(script, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true
+    }
+  })
+  const exports = {}
+  compileFunction(outputText, ['require', 'exports', ...Object.keys(globals)])(
+    (key) => modules[key] ?? require(key),
+    exports,
+    ...Object.values(globals)
+  )
+  return exports
+}
+modules['@/utils/storage/storage-config'] = load('../../../utils/storage/storage-config.ts')
+modules['../shared/rememberedAccount'] = modules['./rememberedAccount'] = load(
+  '../shared/rememberedAccount.ts'
+)
+modules['../shared/completeLogin'] = load('../shared/completeLogin.ts')
+modules['../shared/pendingMfa'] = load('../shared/pendingMfa.ts')
+const Login = load('../login/index.vue').default
+const Recovery = load('../forget-password/index.vue').default
+const Mfa = load('../mfa-challenge/index.vue').default
+const CodeLogin = load('../code-login/index.vue').default
+const slot = (_, { slots }) => h('div', slots.default?.())
+function mount(component) {
+  const root = document.createElement('main')
+  const app = createApp(component)
+  app.config.globalProperties.$t = (key) => key
+  app.directive('ripple', {})
+  app.component('ElAlert', (props) => h('aside', { onClick: props.onClose }, props.title))
+  for (const name of ['LoginLeftView', 'AuthTopBar', 'AuthLoggedInGuard']) app.component(name, slot)
+  if (component === Mfa) {
+    const element = require('element-plus')
+    for (const name of ['ElForm', 'ElFormItem', 'ElInput', 'ElRadioGroup', 'ElRadioButton']) {
+      app.component(name, element[name])
+    }
+  } else {
+    app.component('ElFormItem', slot)
+    app.component('ElForm', {
+      methods: { validate: async () => true, validateField: async () => true },
+      render() {
+        return h('div', this.$slots.default())
+      }
+    })
+  }
+  app.component('RouterLink', ({ to }, { slots }) =>
+    h('a', { href: `${to.name}:${to.query?.redirect ?? ''}` }, slots.default())
+  )
+  app.component('ElButton', (_, { slots }) => h('button', { type: 'button' }, slots.default()))
+  if (component !== Mfa)
+    app.component('ElInput', (props) =>
+      h('input', {
+        value: props.modelValue,
+        onInput: (e) => props['onUpdate:modelValue'](e.target.value)
+      })
+    )
+  app.component('ElCheckbox', (props) =>
+    h('input', {
+      type: 'checkbox',
+      checked: props.modelValue,
+      onChange: (e) => props['onUpdate:modelValue'](e.target.checked)
+    })
+  )
+  app.component('FreesiaDragVerify', {
+    mounted() {
+      this.$emit('update:value', true)
+    },
+    methods: { reset() {} },
+    render: () => null
+  })
+  document.body.append(root)
+  app.mount(root)
+  return {
+    root,
+    close: () => {
+      app.unmount()
+      root.remove()
+    }
+  }
+}
+const input = (node, value) => {
+  node.value = value
+  node.dispatchEvent(new win.Event('input'))
+}
+const submit = async (root) => {
+  Array.from(root.querySelectorAll('button'))
+    .find((node) => node.textContent === 'login.btnText')
+    .click()
+  await new Promise((resolve) => setImmediate(resolve))
+}
+
+test('recovery is always linked; password and email forms switch directly and preserve the destination', async () => {
+  const page = mount(Login)
+  assert.doesNotMatch(page.root.textContent, /验证器丢失|Lost your authenticator/)
+  const recovery = () => page.root.querySelector('a[href="ForgetPassword:"]')
+  assert.ok(recovery())
+  options.loadingConfig.value = false
+  options.configFailed.value = true
+  await nextTick()
+  assert.ok(recovery())
+  options.configFailed.value = false
+  options.config.value = { forgotPasswordEnabled: false, loginMethods: ['email_code'] }
+  await nextTick()
+  assert.ok(recovery())
+  assert.equal(
+    page.root.querySelector('a[href="CodeLogin:/log/login"]').textContent,
+    'login.emailCodeLogin'
+  )
+  page.close()
+  const code = mount(CodeLogin)
+  assert.equal(code.root.querySelectorAll('input').length, 2)
+  assert.equal(code.root.querySelectorAll('a').length, 1)
+  assert.equal(
+    code.root.querySelector('a[href="Login:/log/login"]').textContent,
+    'login.passwordLogin'
+  )
+  code.close()
+})
+
+test('a failed recovery send retains the address and lets the user retry immediately', async () => {
+  messages.length = 0
+  const page = mount(Recovery)
+  const email = page.root.querySelector('input')
+  input(email, 'sample@example.test')
+  const send = page.root.querySelector('button')
+  const requests = []
+  api.fetchSendResetPasswordCode = async (request) => {
+    requests.push(request)
+    throw new HttpError(10115)
+  }
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    send.click()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(requests.length, attempt)
+    assert.equal(email.value, 'sample@example.test')
+    assert.equal(send.textContent, 'forgetPassword.sendCodeBtnText')
+    assert.deepEqual(messages, [])
+  }
+  page.close()
+})
+
+test('the email form sends only the email and submits it with the code', async () => {
+  const page = mount(CodeLogin)
+  const [email, code] = page.root.querySelectorAll('input')
+  input(email, 'sample@example.test')
+  const requests = []
+  api.fetchSendLoginCode = async (request) => requests.push(request)
+  api.fetchLoginByCode = async (request) => {
+    requests.push(request)
+    return { token: 'test-session' }
+  }
+  page.root.querySelector('button').click()
+  await nextTick()
+  input(code, '123456')
+  await submit(page.root)
+  assert.deepEqual(requests, [
+    { email: 'sample@example.test' },
+    { email: 'sample@example.test', code: '123456' }
+  ])
+  assert.equal(localStorage.length, 0)
+  page.close()
+})
+
+test('only a successful opted-in password or MFA sign-in remembers the identifier; opt-out clears it', async () => {
+  const page = mount(Login)
+  const [name, password, remember] = page.root.querySelectorAll('input')
+  assert.equal(remember.checked, false)
+  input(name, 'sample')
+  input(password, 'test-password')
+  api.fetchLogin = async () => ({ token: 'test-session' })
+  await submit(page.root)
+  assert.equal(localStorage.length, 0)
+  remember.click()
+  await submit(page.root)
+  assert.deepEqual(Object.values(localStorage), ['sample'])
+  input(name, 'sample@example.test')
+  api.fetchLogin = async () => {
+    throw new HttpError(10001)
+  }
+  await submit(page.root)
+  assert.deepEqual(Object.values(localStorage), ['sample'])
+  api.fetchLogin = async () => ({
+    mfaChallenge: 'test-challenge',
+    mfaMethods: ['totp'],
+    expiresInSeconds: 300
+  })
+  await submit(page.root)
+  assert.deepEqual(Object.values(localStorage), ['sample'])
+  page.close()
+  const mfa = mount(Mfa)
+  api.fetchVerifyMfaChallenge = async () => ({ token: 'test-session' })
+  input(mfa.root.querySelector('input:not([type=radio])'), '123456')
+  await submit(mfa.root)
+  assert.deepEqual(Object.values(localStorage), ['sample@example.test'])
+  mfa.close()
+  const back = mount(Login)
+  const [saved, blank, checked] = back.root.querySelectorAll('input')
+  assert.equal(saved.value, 'sample@example.test')
+  assert.equal(blank.value, '')
+  assert.equal(checked.checked, true)
+  checked.click()
+  await nextTick()
+  assert.equal(localStorage.length, 0)
+  back.close()
+})
+
+const { pendingMfa, mfaNotice } = modules['../shared/pendingMfa']
+function challengePage(t, lifetime = 300000) {
+  messages.length = 0
+  replacements.length = 0
+  mfaNotice.value = null
+  pendingMfa.value = {
+    mfaChallenge: 'pending',
+    mfaMethods: ['totp', 'email', 'recovery'],
+    expiresAt: Date.now() + lifetime
+  }
+  const page = mount(Mfa)
+  t.after(page.close)
+  return page.root
+}
+
+test('switching MFA factors clears stale input and validation, but submit still validates', async (t) => {
+  const root = challengePage(t)
+  const switchTo = async (index) => {
+    root.querySelectorAll('input[type=radio]')[index].click()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(root.querySelector('.is-error'), null)
+    assert.equal(root.querySelector('input:not([type=radio])').value, '')
+  }
+  await switchTo(1)
+  await switchTo(2)
+  await submit(root)
+  assert.ok(root.querySelector('.is-error'))
+  await switchTo(0)
+  input(root.querySelector('input:not([type=radio])'), '12')
+  await submit(root)
+  assert.ok(root.querySelector('.is-error'))
+  await switchTo(1)
+})
+
+test('MFA expiration warns once, clears the challenge and keeps the original destination', async (t) => {
+  let fire
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  t.mock.method(win, 'setTimeout', (callback, delay) => {
+    if (delay === 42000) fire = callback
+    return 123
+  })
+  challengePage(t, 42000)
+  assert.deepEqual(messages, [])
+  Date.now.mock.mockImplementation(() => now + 42000)
+  fire()
+  document.dispatchEvent(new win.Event('visibilitychange'))
+  assert.equal(pendingMfa.value, null)
+  assert.deepEqual(messages, [])
+  const login = mount(Login)
+  t.after(login.close)
+  const alert = login.root.querySelector('aside')
+  assert.equal(alert.textContent, 'login.mfaChallenge.timeout')
+  alert.click()
+  await nextTick()
+  assert.equal(login.root.querySelector('aside'), null)
+  assert.deepEqual(replacements, [{ name: 'Login', query: { redirect: '/log/login' } }])
+})
+
+test('a rejected MFA code can be retried; an invalid challenge returns to login without a duplicate toast', async (t) => {
+  const root = challengePage(t)
+  input(root.querySelector('input:not([type=radio])'), '123456')
+  api.fetchVerifyMfaChallenge = async () => {
+    throw new HttpError(10102)
+  }
+  await submit(root)
+  assert.deepEqual(messages, [10102])
+  assert.equal(replacements.length, 0)
+  api.fetchVerifyMfaChallenge = async () => {
+    throw new HttpError(10101)
+  }
+  await submit(root)
+  assert.deepEqual(messages, [10102])
+  assert.equal(mfaNotice.value, 'missingChallenge')
+  assert.equal(replacements.length, 1)
+})
+
+test('a change in another tab is distinguished from a timed-out challenge', (t) => {
+  challengePage(t)
+  for (const notify of listeners) notify({ peer: true, type: 'logout' })
+  assert.equal(mfaNotice.value, 'sessionChanged')
+  assert.equal(replacements.length, 1)
+})
+
+test('a suspended MFA tab checks the deadline when it resumes', (t) => {
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  challengePage(t)
+  Date.now.mock.mockImplementation(() => now + 300001)
+  document.dispatchEvent(new win.Event('visibilitychange'))
+  assert.equal(mfaNotice.value, 'timeout')
+  assert.equal(replacements.length, 1)
+})
+
+test('a verification submitted before expiry may complete without a timeout notice', async (t) => {
+  const now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const root = challengePage(t)
+  api.fetchVerifyMfaChallenge = async () => {
+    Date.now.mock.mockImplementation(() => now + 300001)
+    document.dispatchEvent(new win.Event('visibilitychange'))
+    return { token: 'test-session' }
+  }
+  input(root.querySelector('input:not([type=radio])'), '123456')
+  await submit(root)
+  assert.equal(pendingMfa.value, null)
+  assert.equal(mfaNotice.value, null)
+  assert.deepEqual(replacements, [])
+})

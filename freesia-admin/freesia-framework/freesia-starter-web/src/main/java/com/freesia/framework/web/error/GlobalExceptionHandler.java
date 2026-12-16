@@ -130,6 +130,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 .filter(Objects::nonNull)
                 .filter(message -> !message.matches(".*\\{[\\w.-]+}.*"))
                 .distinct()
-                .collect(Collectors.joining("; "));
+                .collect(Collectors.joining(" "));
     }
 }

@@ -68,6 +68,12 @@ class MessageCatalogTest {
                 assertThat(english.getProperty(key)).as("English value of %s", key).isNotBlank().isNotEqualTo(key);
                 assertThat(parameters(english.getProperty(key))).as("parameters of %s", key)
                         .containsExactlyInAnyOrderElementsOf(parameters(chinese.getProperty(key)));
+                if (key.contains(".error.") || key.contains(".validation.") || key.startsWith("notification.message.template.")) {
+                    // A template pass-through already receives a punctuated, localized reason.
+                    for (String message : java.util.List.of(chinese.getProperty(key), english.getProperty(key))) {
+                        if (!message.equals("{0}")) assertThat(message).as(key).matches(".*[。.!！?？…:：;；,，、]$");
+                    }
+                }
                 if (!key.contains(".validation.")) {
                     assertFormattedParameters(key, chinese.getProperty(key), Locale.CHINESE);
                     assertFormattedParameters(key, english.getProperty(key), Locale.ENGLISH);

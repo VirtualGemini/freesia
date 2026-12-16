@@ -55,7 +55,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.provision(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
-    @PutMapping({"/mfa/totp/enable", "/mfa/totp/rebind"})
+    @PutMapping("/mfa/totp/enable")
     R<PersonalSecurity.RecoveryResult> enable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Confirm input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);

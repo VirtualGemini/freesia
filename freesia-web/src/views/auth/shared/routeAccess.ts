@@ -1,4 +1,4 @@
-type AuthRouteAccessName = 'CodeLoginVerify' | 'MfaChallenge'
+type AuthRouteAccessName = 'MfaChallenge'
 
 const AUTH_ROUTE_ACCESS_PREFIX = 'freesia:auth-route-access:'
 

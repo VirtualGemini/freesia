@@ -52,6 +52,7 @@ import { isHttpError } from '@/utils/http/error'
 import { logger, logText } from '@/utils/sys/logger'
 import { RouteRegistry, MenuProcessor, IframeRouteManager, RoutePermissionValidator } from '../core'
 import type { AppRouteRecord } from '@/types/router'
+import { mfaNotice } from '@/views/auth/shared/pendingMfa'
 import { consumeAuthRouteAccess } from '@/views/auth/shared/routeAccess'
 
 // 路由注册器实例
@@ -239,22 +240,11 @@ function handleAuthStepRouteAccess(
   to: RouteLocationNormalized,
   next: NavigationGuardNext
 ): boolean {
-  if (to.name === 'CodeLoginVerify') {
-    if (consumeAuthRouteAccess('CodeLoginVerify')) {
-      return true
-    }
-    next({
-      name: 'CodeLogin',
-      query: to.query.redirect ? { redirect: to.query.redirect } : {},
-      replace: true
-    })
-    return false
-  }
-
   if (to.name === 'MfaChallenge') {
     if (consumeAuthRouteAccess('MfaChallenge')) {
       return true
     }
+    mfaNotice.value = 'missingChallenge'
     next({
       name: 'Login',
       query: to.query.redirect ? { redirect: to.query.redirect } : {},

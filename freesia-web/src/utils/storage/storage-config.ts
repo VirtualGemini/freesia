@@ -41,6 +41,9 @@ export class StorageConfig {
   /** 上次登录用户ID键名（用于判断是否为同一用户登录） */
   static readonly LAST_USER_ID_KEY = 'freesia-admin-last-user-id'
 
+  /** 仅在用户主动勾选时记住登录标识，不属于会话数据 */
+  static readonly REMEMBERED_ACCOUNT_KEY = 'freesia-admin-remembered-account'
+
   /** 跨标签退出同步信号键名 */
   static readonly LOGOUT_SIGNAL_KEY = 'freesia-admin-logout-signal'
 

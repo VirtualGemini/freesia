@@ -9,7 +9,7 @@
     "badGateway": "The service is unavailable. Please try again later.",
     "serviceUnavailable": "The service is unavailable. Please try again later.",
     "gatewayTimeout": "Could not load the page. Check your connection and try again.",
-    "requestCancelled": "Request cancelled",
+    "requestCancelled": "Request cancelled.",
     "networkError": "Could not load the page. Check your connection and try again.",
     "requestFailed": "Something went wrong. Please try again later.",
     "requestConfigError": "This action is unavailable. Please contact your administrator.",
@@ -52,6 +52,7 @@
     "exportFailed": "Could not export the file. Try again later.",
     "exportEmpty": "No data to export.",
     "exportMaxRows": "Export up to {count} rows at a time. Select fewer rows and try again.",
+    "copied": "Copied.",
     "imageUploaded": "Image uploaded.",
     "imageUploadFailed": "Image upload failed.",
     "storageReadFailed": "Could not load settings saved in this browser. Please sign in again.",
@@ -65,13 +66,13 @@
     "batchDelete": "Batch Delete",
     "batchDeleteTitle": "Batch Delete Confirmation",
     "batchDeleteConfirm": "Are you sure you want to delete the selected {count} item(s)? This action cannot be undone.",
-    "batchDeleteEmpty": "Please select items to delete first",
-    "batchDeleteSuccess": "Items deleted successfully",
+    "batchDeleteEmpty": "Please select items to delete first.",
+    "batchDeleteSuccess": "Items deleted successfully.",
     "batchCancel": "Batch Cancel",
     "batchCancelTitle": "Batch Cancellation Confirmation",
     "batchCancelConfirm": "Are you sure you want to cancel the selected {count} account(s)? Cancelled accounts cannot log in but remain in the list.",
-    "batchCancelEmpty": "Please select accounts to cancel first",
-    "batchCancelSuccess": "Accounts cancelled successfully",
+    "batchCancelEmpty": "Please select accounts to cancel first.",
+    "batchCancelSuccess": "Accounts cancelled successfully.",
     "logOutTips": "Do you want to log out?",
     "iconPicker": {
       "title": "Select Icon",
@@ -162,8 +163,8 @@
       "resetConfig": "Reset Config",
       "copyConfig": "Copy Config",
       "copySuccess": "Settings copied.",
-      "copyFailed": "Copy failed, please try again",
-      "resetFailed": "Reset failed, please refresh the page and try again"
+      "copyFailed": "Copy failed, please try again.",
+      "resetFailed": "Reset failed, please refresh the page and try again."
     }
   },
   "notice": {
@@ -190,53 +191,55 @@
       "subTitle": "A sleek and practical interface for a great user experience"
     },
     "title": "Welcome back",
-    "subTitle": "Enter your username or security email, then your password",
+    "subTitle": "Please enter your account and password to log in",
     "loggedIn": {
       "title": "Welcome back",
       "subTitle": "Continue with the signed-in account, or sign out to switch to another one.",
       "continueBtn": "Continue",
-      "selectTip": "Please select the account you want to sign in with",
+      "selectTip": "Please select the account you want to sign in with.",
       "logoutTooltip": "Sign out",
       "pendingDeletionWarning": "This account has been deleted. Continue to recover it.",
       "pendingDeletionConfirmTitle": "Recover account",
-      "pendingDeletionConfirmDesc": "Enter account name {username} to recover and continue signing in",
-      "pendingDeletionConfirmError": "The account name does not match"
+      "pendingDeletionConfirmDesc": "Enter account name {username} to recover and continue signing in.",
+      "pendingDeletionConfirmError": "The account name does not match."
     },
     "placeholder": {
       "username": "Enter your username or security email",
       "password": "Please enter your password",
-      "slider": "Please slide to verify",
+      "slider": "Please slide to verify.",
       "email": "Please enter your email",
       "phone": "Please enter your phone number",
       "code": "Please enter the verification code"
     },
+    "validation": {
+      "username": "Enter your username or security email.",
+      "password": "Please enter your password.",
+      "email": "Please enter your email."
+    },
     "sliderText": "Please slide to verify",
     "sliderSuccessText": "Verification successful",
-    "rememberPwd": "Remember password",
+    "rememberAccount": "Remember account",
     "forgetPwd": "Forgot password",
     "btnText": "Login",
     "accessRetry": "Could not load sign-in options. Retry",
-    "noChannel": "No other sign-in methods are available.",
-    "otherLogin": "Sign in with another method",
+    "emailCodeLogin": "Sign in with email code",
     "passwordLogin": "Sign in with password",
-    "channel": {
-      "title": "Choose a sign-in method",
-      "subTitle": "Receive a sign-in code at your verified security email",
-      "email": "Email code"
-    },
     "code": {
       "emailTitle": "Sign in with email code",
       "subTitle": "Enter the code you received to sign in",
       "sendBtn": "Send code",
-      "sent": "Verification code sent, please check",
-      "emailInvalid": "Invalid email format"
+      "sent": "Verification code sent, please check.",
+      "emailInvalid": "Invalid email format."
     },
     "mfaChallenge": {
       "title": "Two-step verification",
-      "subTitle": "Enter the email verification code to finish signing in",
+      "subTitle": "Enter the email verification code to finish signing in.",
       "subTitleWithTarget": "We'll send a verification code to {target}. Enter it below to finish signing in.",
-      "totpSubTitle": "Enter the {digits}-digit code from your authenticator app to finish signing in",
+      "totpSubTitle": "Enter the {digits}-digit code from your authenticator app to finish signing in.",
       "totpPlaceholder": "Enter the {digits}-digit code",
+      "recoveryRequired": "Enter a recovery code.",
+      "timeout": "Two-step verification timed out. Please sign in again.",
+      "sessionChanged": "Your sign-in status changed in another tab. Please sign in again.",
       "missingChallenge": "Your login session expired. Please sign in again.",
       "backToLogin": "Back to login"
     },
@@ -254,20 +257,25 @@
     "codePlaceholder": "Please enter the verification code",
     "newPasswordPlaceholder": "Please enter a new password",
     "confirmPasswordPlaceholder": "Please enter the new password again",
+    "validation": {
+      "email": "Enter your security email.",
+      "newPassword": "Please enter a new password.",
+      "confirmPassword": "Please enter the new password again."
+    },
     "sendCodeBtnText": "Send code",
     "submitBtnText": "Submit",
     "backBtnText": "Back",
-    "emailInvalid": "Invalid email format",
+    "emailInvalid": "Invalid email format.",
     "resend": "Resend ({seconds}s)",
     "codeSent": "If this security email is active, check your inbox. You usually need to wait 60 seconds between sends.",
-    "passwordMismatch": "The two new passwords do not match",
-    "resetSuccess": "Password reset successful",
-    "disabled": "Password recovery is unavailable. Contact an administrator.",
+    "passwordMismatch": "The two new passwords do not match.",
+    "resetSuccess": "Password reset successful.",
     "noticeUnconfirmed": "Your password was reset, but the security notice was not confirmed. Sign in with the new password."
   },
   "lockScreen": {
-    "pwdError": "Password error",
+    "pwdError": "Password error.",
     "lock": {
+      "required": "Please input lock screen password.",
       "inputPlaceholder": "Please input lock screen password",
       "btnText": "Lock"
     },
@@ -284,9 +292,9 @@
     "evening": "Good evening!"
   },
   "exceptionPage": {
-    "403": "Sorry, you do not have permission to access this page",
+    "403": "Sorry, you do not have permission to access this page.",
     "404": "Page not found.",
-    "500": "Sorry, there was an error on the server",
+    "500": "Sorry, there was an error on the server.",
     "gohome": "Go Home"
   },
   "menus": {
@@ -297,7 +305,7 @@
       "title": "Forget Password"
     },
     "codeLogin": {
-      "title": "Code Login"
+      "title": "Sign in with email code"
     },
     "mfaChallenge": {
       "title": "Two-step Verification"
@@ -481,15 +489,15 @@
             }
           },
           "messages": {
-            "success": "Saved",
-            "passwordReset": "Password has been reset",
-            "passwordLength": "Password length must be between 6 and 32 characters",
-            "emailUpdated": "Security email updated",
-            "emailCleared": "Security email cleared",
-            "mfaUpdated": "Email MFA updated",
-            "totpDisabled": "TOTP MFA disabled",
+            "success": "Saved.",
+            "passwordReset": "Password has been reset.",
+            "passwordLength": "Password length must be between 6 and 32 characters.",
+            "emailUpdated": "Security email updated.",
+            "emailCleared": "Security email cleared.",
+            "mfaUpdated": "Email MFA updated.",
+            "totpDisabled": "TOTP MFA disabled.",
             "unbound": "Unbound",
-            "passwordRequired": "Enter a new password",
+            "passwordRequired": "Enter a new password.",
             "passwordBlank": "Your password can’t consist only of spaces.",
             "roleDenied": "You can’t change roles. Undo that change before saving."
           },
@@ -511,12 +519,12 @@
             "remark": "Optional internal note for this account"
           },
           "validation": {
-            "usernameRequired": "Please enter account",
+            "usernameRequired": "Please enter account.",
             "usernameLength": "The username must contain 3 to 50 characters.",
-            "passwordRequired": "Please enter password",
-            "passwordLength": "Password length must be between 6 and 32 characters",
-            "remarkLength": "Remark cannot exceed 255 characters",
-            "roleRequired": "Please select at least one role"
+            "passwordRequired": "Please enter password.",
+            "passwordLength": "Password length must be between 6 and 32 characters.",
+            "remarkLength": "Remark cannot exceed 255 characters.",
+            "roleRequired": "Please select at least one role."
           }
         },
         "detail": {
@@ -531,21 +539,21 @@
         },
         "messages": {
           "missingAccountId": "Could not load this account. Refresh the list and try again.",
-          "cannotOperateCurrentAccount": "The current logged-in account cannot be operated on",
-          "cannotEditAccount": "You do not have permission to edit this account",
-          "cannotDeleteSelf": "The current logged-in user cannot delete themselves",
-          "cannotDeleteAccount": "You do not have permission to delete this account",
+          "cannotOperateCurrentAccount": "The current logged-in account cannot be operated on.",
+          "cannotEditAccount": "You do not have permission to edit this account.",
+          "cannotDeleteSelf": "The current logged-in user cannot delete themselves.",
+          "cannotDeleteAccount": "You do not have permission to delete this account.",
           "confirmDelete": "Delete account “{name}”? This cannot be undone.",
           "deleteTitle": "Delete Account",
-          "deleteSuccess": "Deleted successfully",
+          "deleteSuccess": "Deleted successfully.",
           "selfRestricted": {
             "title": "Action not allowed on current account",
             "deleteContent": "You cannot delete the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
             "cancelContent": "You cannot cancel the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
             "gotIt": "Got it"
           },
-          "createSuccess": "Account created successfully",
-          "updateSuccess": "Account updated successfully"
+          "createSuccess": "Account created successfully.",
+          "updateSuccess": "Account updated successfully."
         },
         "lifecycle": {
           "enable": "Enable account",
@@ -563,7 +571,7 @@
           "reload": "Review again",
           "failed": "Could not complete the action. Check the account status and try again.",
           "partialSave": "Some changes were saved.",
-          "success": "Operation completed",
+          "success": "Operation completed.",
           "previewFailed": "Could not load the account list. Please try again.",
           "saveFailed": "Could not save the changes. Please try again.",
           "deleteUnknown": "We couldn’t confirm the deletion. Check the account list first."
@@ -626,29 +634,29 @@
             "description": "Please enter role description"
           },
           "validation": {
-            "roleNameRequired": "Please enter role name",
-            "roleNameLength": "Length must be between 2 and 20 characters",
-            "roleCodeRequired": "Please enter role code",
-            "roleCodeLength": "Length must be between 2 and 50 characters",
-            "descriptionRequired": "Please enter role description"
+            "roleNameRequired": "Please enter role name.",
+            "roleNameLength": "Length must be between 2 and 20 characters.",
+            "roleCodeRequired": "Please enter role code.",
+            "roleCodeLength": "Length must be between 2 and 50 characters.",
+            "descriptionRequired": "Please enter role description."
           }
         },
         "messages": {
           "missingRoleId": "Could not load this role. Refresh the list and try again.",
-          "superRoleCannotEdit": "The super role cannot be edited",
-          "systemRoleCannotDelete": "System roles cannot be deleted",
+          "superRoleCannotEdit": "The super role cannot be edited.",
+          "systemRoleCannotDelete": "System roles cannot be deleted.",
           "confirmDelete": "Are you sure you want to delete role \"{name}\"? This action cannot be undone!",
           "confirmDeleteBound": "This role is bound to the following accounts: {accounts}. After deletion the role will be unavailable and those accounts will be unlinked from it. Are you sure you want to delete this role?",
           "batchDeleteBound": "{roles} are in use. Deleting will remove the association between the roles and their accounts. Are you sure you want to delete the selected {count} item(s)?",
           "boundMoreSuffix": " and {count} more",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully",
-          "deleteCancelled": "Deletion cancelled",
-          "createSuccess": "Created successfully",
-          "updateSuccess": "Updated successfully"
+          "deleteSuccess": "Deleted successfully.",
+          "deleteCancelled": "Deletion cancelled.",
+          "createSuccess": "Created successfully.",
+          "updateSuccess": "Updated successfully."
         },
         "deletion": {
-          "summary": "Delete {roles} role(s); {count} distinct visible account(s) affected",
+          "summary": "Delete {roles} role(s); {count} distinct visible account(s) affected.",
           "visibleCount": "Visible accounts",
           "accounts": "Assigned accounts",
           "noVisibleAccounts": "No visible accounts",
@@ -672,7 +680,7 @@
           "collapse": "Collapse all",
           "selectAll": "Select all",
           "clearAll": "Clear all",
-          "saved": "Permissions saved successfully",
+          "saved": "Permissions saved successfully.",
           "scopes": {
             "SELF": "Own data only",
             "SUB_ORG": "Descendant organizations only",
@@ -753,12 +761,12 @@
             "menuAuthMark": "Enter a permission code, for example system:user:query."
           },
           "validation": {
-            "nameRequired": "Please enter menu name",
-            "nameLength": "Length must be between 2 and 20 characters",
+            "nameRequired": "Please enter menu name.",
+            "nameLength": "Length must be between 2 and 20 characters.",
             "pathRequired": "Enter a menu path.",
-            "labelRequired": "Please enter permission mark",
-            "authNameRequired": "Please enter permission name",
-            "authLabelRequired": "Please enter permission mark"
+            "labelRequired": "Please enter permission mark.",
+            "authNameRequired": "Please enter permission name.",
+            "authLabelRequired": "Please enter permission mark."
           }
         },
         "search": {
@@ -796,13 +804,13 @@
         },
         "messages": {
           "missingMenuId": "Could not load this menu. Refresh the list and try again.",
-          "fetchFailed": "Failed to fetch menu list",
+          "fetchFailed": "Failed to fetch menu list.",
           "authCount": "{count} permission marks",
-          "createSuccess": "Created successfully",
-          "updateSuccess": "Updated successfully",
+          "createSuccess": "Created successfully.",
+          "updateSuccess": "Updated successfully.",
           "confirmDeleteMenu": "Delete menu “{name}”? This cannot be undone.",
           "confirmDeletePermission": "Delete permission “{name}”? This cannot be undone.",
-          "deleteSuccess": "Deleted successfully",
+          "deleteSuccess": "Deleted successfully.",
           "deleteFailed": "Could not confirm the deletion. Refresh the list to check."
         }
       },
@@ -821,7 +829,7 @@
         "profile": {
           "tags": "Tags",
           "noTags": "No tags",
-          "formDesc": "Maintain your profile details, contact information and introduction",
+          "formDesc": "Maintain your profile details, contact information and introduction.",
           "avatar": {
             "title": "Profile picture",
             "desc": "Use a clear square image. It appears in your account menu and profile.",
@@ -869,19 +877,19 @@
             "tags": "Enter a tag and press Enter, up to 10"
           },
           "validation": {
-            "realNameRequired": "Please enter your name",
-            "nicknameRequired": "Please enter nickname",
-            "nameLength": "Length must be between 2 and 50 characters",
-            "emailRequired": "Please enter email",
-            "mobileRequired": "Please enter mobile number",
-            "addressRequired": "Please enter address",
-            "sexRequired": "Please select gender",
-            "signatureLength": "Signature must be 255 characters or fewer",
-            "positionLength": "Position must be 50 characters or fewer",
-            "companyLength": "Company must be 100 characters or fewer",
-            "fieldLength": "Use at most {max} characters",
-            "tagLength": "Each tag must be 16 characters or fewer",
-            "tagsLimit": "Up to 10 tags are allowed"
+            "realNameRequired": "Please enter your name.",
+            "nicknameRequired": "Please enter nickname.",
+            "nameLength": "Length must be between 2 and 50 characters.",
+            "emailRequired": "Please enter email.",
+            "mobileRequired": "Please enter mobile number.",
+            "addressRequired": "Please enter address.",
+            "sexRequired": "Please select gender.",
+            "signatureLength": "Signature must be 255 characters or fewer.",
+            "positionLength": "Position must be 50 characters or fewer.",
+            "companyLength": "Company must be 100 characters or fewer.",
+            "fieldLength": "Use at most {max} characters.",
+            "tagLength": "Each tag must be 16 characters or fewer.",
+            "tagsLimit": "Up to 10 tags are allowed."
           }
         },
         "password": {
@@ -892,11 +900,11 @@
             "confirmPassword": "Confirm New Password"
           },
           "validation": {
-            "currentPasswordRequired": "Please enter current password",
-            "newPasswordRequired": "Please enter new password",
-            "confirmPasswordRequired": "Please enter the new password again",
-            "passwordLength": "Password length must be between 6 and 32 characters",
-            "passwordMismatch": "The two new passwords do not match"
+            "currentPasswordRequired": "Please enter current password.",
+            "newPasswordRequired": "Please enter new password.",
+            "confirmPasswordRequired": "Please enter the new password again.",
+            "passwordLength": "Password length must be between 6 and 32 characters.",
+            "passwordMismatch": "The two new passwords do not match."
           }
         },
         "security": {
@@ -924,8 +932,8 @@
               "sendEmailCode": "Send code"
             },
             "validation": {
-              "emailCodeRequired": "Please enter the email code",
-              "totpCodeRequired": "Please enter the authenticator code"
+              "emailCodeRequired": "Please enter the email code.",
+              "totpCodeRequired": "Please enter the authenticator code."
             }
           },
           "email": {
@@ -956,23 +964,23 @@
               "currentPassword": "Current Password",
               "currentPasswordPlaceholder": "Enter your current password",
               "verifyCurrentEmailCode": "Send Code",
-              "verifySuccess": "Current identity verified",
-              "currentEmailCodeRequired": "Please enter the current email code",
-              "totpCodeRequired": "Please enter the TOTP code",
-              "currentPasswordRequired": "Please enter your current password",
+              "verifySuccess": "Current identity verified.",
+              "currentEmailCodeRequired": "Please enter the current email code.",
+              "totpCodeRequired": "Please enter the TOTP code.",
+              "currentPasswordRequired": "Please enter your current password.",
               "newEmail": "New Email",
               "newEmailPlaceholder": "Enter the new email address",
               "code": "New Email Code",
               "codePlaceholder": "Enter the 6-digit code sent to your new email",
               "sendCode": "Send Code",
               "resendIn": "Resend in {seconds}s",
-              "codeSent": "Code sent, please check your inbox",
-              "emailRequired": "Please enter the new email",
-              "emailInvalid": "Email format is invalid",
-              "emailSame": "New email must differ from the current one",
-              "codeRequired": "Please enter the code",
-              "success": "Email changed successfully",
-              "bindSuccess": "Email bound successfully",
+              "codeSent": "Code sent, please check your inbox.",
+              "emailRequired": "Please enter the new email.",
+              "emailInvalid": "Email format is invalid.",
+              "emailSame": "New email must differ from the current one.",
+              "codeRequired": "Please enter the code.",
+              "success": "Email changed successfully.",
+              "bindSuccess": "Email bound successfully.",
               "next": "Next"
             },
             "unbindDialog": {
@@ -980,18 +988,18 @@
               "tip": "After unbinding, email-code sign-in and Email MFA will no longer be available.",
               "currentEmailCode": "Send a code to {email}",
               "currentEmailCodePlaceholder": "Enter the 6-digit code sent to your current email",
-              "currentEmailCodeRequired": "Please enter the current email code",
+              "currentEmailCodeRequired": "Please enter the current email code.",
               "totpCode": "TOTP Code",
               "totpCodePlaceholder": "Enter the current 6-digit code from your authenticator app",
-              "totpCodeRequired": "Please enter the TOTP code",
+              "totpCodeRequired": "Please enter the TOTP code.",
               "sendCode": "Send Code",
-              "codeSent": "Code sent, please check your inbox",
-              "success": "Email unbound successfully"
+              "codeSent": "Code sent, please check your inbox.",
+              "success": "Email unbound successfully."
             }
           },
           "phone": {
             "title": "Phone",
-            "desc": "Used for login verification and SMS notifications",
+            "desc": "Used for login verification and SMS notifications.",
             "unbound": "No phone bound",
             "rebind": "Change Phone",
             "bind": "Bind Phone",
@@ -1004,13 +1012,13 @@
               "codePlaceholder": "Enter the 6-digit code received",
               "sendCode": "Send Code",
               "resendIn": "Resend in {seconds}s",
-              "codeSent": "Code sent (mock mode: always 000000)",
+              "codeSent": "Code sent (mock mode: always 000000).",
               "mockHint": "SMS service is not configured; codes are mocked as 000000",
-              "phoneRequired": "Please enter the new phone",
-              "phoneInvalid": "Phone format is invalid",
-              "phoneSame": "New phone must differ from the current one",
-              "codeRequired": "Please enter the code",
-              "success": "Phone changed successfully"
+              "phoneRequired": "Please enter the new phone.",
+              "phoneInvalid": "Phone format is invalid.",
+              "phoneSame": "New phone must differ from the current one.",
+              "codeRequired": "Please enter the code.",
+              "success": "Phone changed successfully."
             }
           },
           "mfa": {
@@ -1020,7 +1028,7 @@
             "disabled": "Disabled",
             "comingSoon": "Coming soon",
             "recommended": "Recommended",
-            "mutualExclusive": "TOTP and email MFA can both be enabled",
+            "mutualExclusive": "TOTP and email MFA can both be enabled.",
             "items": {
               "email": "Email MFA",
               "totp": "TOTP (Authenticator)",
@@ -1029,7 +1037,7 @@
             "email": {
               "enableTitle": "Enable Email MFA",
               "disableTitle": "Disable Email MFA",
-              "tip": "Once enabled, you must enter a 6-digit code sent to your email when signing in",
+              "tip": "Once enabled, you must enter a 6-digit code sent to your email when signing in.",
               "hint": "When signing in with a password, you can use an email code for the second step.",
               "enableTip": "Once enabled, you must enter a 6-digit code sent to your email when signing in.",
               "disableTip": "Before disabling Email MFA, verify this action with an email code.",
@@ -1037,43 +1045,43 @@
               "codePlaceholder": "Enter the 6-digit code received",
               "sendCode": "Send Code",
               "resendIn": "Resend in {seconds}s",
-              "codeSent": "Code sent to your email",
-              "codeRequired": "Please enter the code",
-              "enableSuccess": "Email MFA enabled",
-              "disableSuccess": "Email MFA disabled",
-              "noEmail": "Please bind an email first"
+              "codeSent": "Code sent to your email.",
+              "codeRequired": "Please enter the code.",
+              "enableSuccess": "Email MFA enabled.",
+              "disableSuccess": "Email MFA disabled.",
+              "noEmail": "Please bind an email first."
             },
             "totp": {
-              "desc": "Use an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password to generate one-time codes",
+              "desc": "Use an authenticator app such as Google Authenticator, Microsoft Authenticator or 1Password to generate one-time codes.",
               "enableTitle": "Enable TOTP",
               "disableTitle": "Disable TOTP",
               "tip": "Scan the QR code below with an RFC 6238 compatible authenticator app, or enter the secret manually, then enter the generated code to finish binding.",
-              "scanTip": "Scan the QR code above with your authenticator app",
+              "scanTip": "Scan the QR code above with your authenticator app.",
               "secretLabel": "Secret (use when scanning is not possible)",
               "showSecret": "Show",
               "hideSecret": "Hide",
               "copySecret": "Copy",
-              "secretCopied": "Secret copied",
-              "copyFailed": "Copy failed, please copy manually",
+              "secretCopied": "Secret copied.",
+              "copyFailed": "Copy failed, please copy manually.",
               "code": "Authenticator Code",
               "codePlaceholder": "Enter the {digits}-digit code from your app",
-              "codeRequired": "Please enter the code",
-              "codeFormat": "Please enter a {digits}-digit code",
+              "codeRequired": "Please enter the code.",
+              "codeFormat": "Please enter a {digits}-digit code.",
               "recoveryCodesTitle": "Save your recovery codes",
-              "recoveryCodesTip": "Save these codes before closing this window. You cannot view them again. Each code works once, either to sign in or, with your current password, to replace a lost authenticator. You cannot use a code to turn off the authenticator.",
+              "recoveryCodesTip": "Save these codes before closing this window. You cannot view them again. Each code can be used once to sign in.",
               "recoveryCodesListTitle": "Recovery codes",
-              "recoveryCodesCopied": "Recovery codes copied",
+              "recoveryCodesCopied": "Recovery codes copied.",
               "recoveryCodesConfirm": "I've saved the recovery codes",
               "disableMethod": "Verification method",
               "recoveryCode": "Recovery code",
               "codeHint": "Use the current code shown in your authenticator app to disable TOTP.",
               "recoveryCodeHint": "Enter one of the recovery codes you saved after enabling TOTP. Each code can be used only once.",
               "recoveryCodePlaceholder": "Enter a recovery code like ABCD-1234",
-              "recoveryCodeRequired": "Please enter a recovery code",
-              "recoveryCodeFormat": "Please enter a recovery code like ABCD-1234",
-              "enableSuccess": "TOTP enabled",
+              "recoveryCodeRequired": "Please enter a recovery code.",
+              "recoveryCodeFormat": "Please enter a recovery code like ABCD-1234.",
+              "enableSuccess": "TOTP enabled.",
               "disableTip": "Disabling TOTP requires your current password and a current authenticator code. Recovery codes cannot replace this verification.",
-              "disableSuccess": "TOTP disabled"
+              "disableSuccess": "TOTP disabled."
             }
           }
         },
@@ -1087,10 +1095,10 @@
             "action": "Rename",
             "dialogTitle": "Change account name",
             "label": "Account name",
-            "success": "Account name updated",
+            "success": "Account name updated.",
             "validation": {
-              "required": "Please enter the account name",
-              "length": "Account name must be between 3 and 12 characters"
+              "required": "Please enter the account name.",
+              "length": "Account name must be between 3 and 12 characters."
             }
           },
           "deletion": {
@@ -1108,7 +1116,7 @@
             "currentPassword": "Current password",
             "emailCode": "Email code",
             "sendCode": "Send code",
-            "usernameConfirm": "Please enter your username \"{username}\" to confirm account deletion",
+            "usernameConfirm": "Please enter your username \"{username}\" to confirm account deletion.",
             "codeSent": "Verification code sent. Please check your inbox.",
             "mfaBlocking": "Disable all enabled MFA methods in Account Security before deleting the account.",
             "mfaBlockingDialog": {
@@ -1118,16 +1126,16 @@
             },
             "pendingTip": "This account is already in the deletion cooling-off period.",
             "pendingStatus": "Account is pending deletion and expires at {time}.",
-            "success": "Account entered the 14-day cooling-off period",
+            "success": "Account entered the 14-day cooling-off period.",
             "steps": {
               "verify": "Step 1/2: Verify your identity",
               "confirm": "Step 2/2: Enter the account name to confirm"
             },
             "validation": {
-              "currentPasswordRequired": "Please enter your current password",
-              "emailCodeRequired": "Please enter the email code",
-              "usernameRequired": "Please enter the account name",
-              "usernameMismatch": "The account name does not match"
+              "currentPasswordRequired": "Please enter your current password.",
+              "emailCodeRequired": "Please enter the email code.",
+              "usernameRequired": "Please enter the account name.",
+              "usernameMismatch": "The account name does not match."
             }
           }
         },
@@ -1138,12 +1146,12 @@
           "other": "Other"
         },
         "messages": {
-          "avatarUploadSuccess": "Avatar uploaded successfully",
-          "avatarUploadFailed": "Avatar upload failed",
+          "avatarUploadSuccess": "Avatar uploaded successfully.",
+          "avatarUploadFailed": "Avatar upload failed.",
           "onlyImageAllowed": "Only image files can be uploaded!",
           "imageSizeLimit": "The cropped image must be smaller than 2 MB.",
-          "profileSaveSuccess": "Profile saved successfully",
-          "passwordUpdateSuccess": "Password updated successfully",
+          "profileSaveSuccess": "Profile saved successfully.",
+          "passwordUpdateSuccess": "Password updated successfully.",
           "loadFailed": "Could not load your profile. Refresh the page."
         }
       },
@@ -1204,15 +1212,15 @@
           "operation": "Operation"
         },
         "messages": {
-          "downloadUrlFailed": "Failed to get download URL",
+          "downloadUrlFailed": "Failed to get download URL.",
           "invalidSizeValue": "Please enter a valid file size.",
           "invalidSizeRange": "Invalid file size range. The minimum value cannot exceed the maximum value.",
           "confirmDelete": "Are you sure you want to delete file \"{name}\"? This action cannot be undone.",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully",
-          "selectFileFirst": "Please select a file",
-          "uploadSuccess": "Uploaded successfully",
-          "uploadFailed": "Upload failed",
+          "deleteSuccess": "Deleted successfully.",
+          "selectFileFirst": "Please select a file.",
+          "uploadSuccess": "Uploaded successfully.",
+          "uploadFailed": "Upload failed.",
           "retryUpload": "We couldn’t confirm whether the upload succeeded. Please try again.",
           "deleteReason": "{name}: {reason}",
           "deleteDenied": "You don’t have permission to delete this file.",
@@ -1448,10 +1456,10 @@
           "edit": "Edit organization"
         },
         "messages": {
-          "saveSuccess": "Saved successfully",
+          "saveSuccess": "Saved successfully.",
           "confirmDelete": "Delete organization “{name}”? This cannot be undone.",
           "deleteTitle": "Confirm deletion",
-          "deleteSuccess": "Deleted successfully",
+          "deleteSuccess": "Deleted successfully.",
           "nameRequired": "Enter the organization name.",
           "codeRequired": "Enter the organization code."
         }
@@ -1576,39 +1584,39 @@
         },
         "messages": {
           "missingConfigId": "Could not load this storage configuration. Refresh the list and try again.",
-          "enterName": "Please enter config name",
-          "selectStorage": "Please select a storage type",
-          "enterBasePath": "Please enter the base path",
+          "enterName": "Please enter config name.",
+          "selectStorage": "Please select a storage type.",
+          "enterBasePath": "Please enter the base path.",
           "enterHost": "Enter the server address.",
-          "enterPort": "Please enter port",
-          "enterValidPort": "Please enter a valid port",
+          "enterPort": "Please enter port.",
+          "enterValidPort": "Please enter a valid port.",
           "enterEndpoint": "Enter the service address.",
           "enterBucket": "Enter the bucket name.",
-          "completeUsernameAndPassword": "Please complete username and password",
-          "selectTransferMode": "Please select the transfer mode",
+          "completeUsernameAndPassword": "Please complete username and password.",
+          "selectTransferMode": "Please select the transfer mode.",
           "completeEndpointAndBucket": "Enter the service address and bucket name.",
           "completeAccessKeyAndSecret": "Enter both keys.",
-          "createSuccess": "Created successfully",
-          "updateSuccess": "Updated successfully",
+          "createSuccess": "Created successfully.",
+          "updateSuccess": "Updated successfully.",
           "unsupportedStorageLabel": "Note",
           "unsupportedStorageTitle": "Some storage capabilities are unavailable in the current environment",
-          "unsupportedStorageDescription": "Unavailable storage types: {storages}",
+          "unsupportedStorageDescription": "Unavailable storage types: {storages}.",
           "confirmDisableMaster": "Disabling clears the default and pauses uploads until another default is selected. Existing files stay in place. Continue?",
           "disableMasterTitle": "Disable default storage",
-          "enabledSuccess": "Enabled",
-          "disabledSuccess": "Disabled",
+          "enabledSuccess": "Enabled.",
+          "disabledSuccess": "Disabled.",
           "confirmSetMaster": "Set “{name}” as the default storage?",
           "setMasterTitle": "Set default storage",
           "setMasterSuccess": "Default storage changed.",
           "databaseContent": "Files use space in the database and its backups.",
-          "testSuccess": "Test succeeded",
+          "testSuccess": "Test succeeded.",
           "acknowledged": "Got it",
           "confirmDelete": "Are you sure you want to delete config \"{name}\"? This action cannot be undone.",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully",
+          "deleteSuccess": "Deleted successfully.",
           "unavailableDetail": "This storage type is unavailable.",
           "keepCredentials": "Leave credentials blank to keep them. Re-enter them when changing server or host key. Clear a session token explicitly.",
-          "enterHostKey": "Enter the verified host public key",
+          "enterHostKey": "Enter the verified host public key.",
           "changed": "The settings have changed. Refresh the list."
         }
       },
@@ -1738,19 +1746,19 @@
             }
           },
           "messages": {
-            "enterName": "Please enter a group name",
-            "nameExists": "Group name already exists, please use a different name",
-            "createSuccess": "Added successfully",
-            "updateSuccess": "Updated successfully",
+            "enterName": "Please enter a group name.",
+            "nameExists": "Group name already exists, please use a different name.",
+            "createSuccess": "Added successfully.",
+            "updateSuccess": "Updated successfully.",
             "confirmDelete": "Are you sure you want to delete group \"{name}\"?",
             "deleteTitle": "Delete Confirmation",
-            "deleteSuccess": "Deleted successfully",
-            "activeSuccess": "Activated",
-            "inactiveSuccess": "Deactivated",
+            "deleteSuccess": "Deleted successfully.",
+            "activeSuccess": "Activated.",
+            "inactiveSuccess": "Deactivated.",
             "batchDeleteTitle": "Batch Delete",
             "batchDeleteConfirm": "Are you sure you want to delete {count} selected groups?",
             "batchDeleteInUse": "The following groups contain mail accounts and cannot be deleted:",
-            "batchDeleteSuccess": "Batch delete successful",
+            "batchDeleteSuccess": "Batch delete successful.",
             "iKnow": "OK"
           }
         },
@@ -1760,30 +1768,30 @@
           "active": "Active",
           "accountCount": "Mailboxes: {count}",
           "empty": "No configurable sending channels",
-          "saveSuccess": "Active channels updated"
+          "saveSuccess": "Active channels updated."
         },
         "messages": {
           "missingId": "Could not load this sender account. Refresh the list and try again.",
-          "enterName": "Please enter a mailbox name",
-          "selectGroup": "Please select a group",
-          "selectChannel": "Please select a channel",
-          "enterUsername": "Please enter a login account",
-          "enterPassword": "Please enter the password or auth code",
-          "createSuccess": "Added successfully",
-          "updateSuccess": "Updated successfully",
-          "enabledSuccess": "Enabled",
-          "disabledSuccess": "Disabled",
+          "enterName": "Please enter a mailbox name.",
+          "selectGroup": "Please select a group.",
+          "selectChannel": "Please select a channel.",
+          "enterUsername": "Please enter a login account.",
+          "enterPassword": "Please enter the password or auth code.",
+          "createSuccess": "Added successfully.",
+          "updateSuccess": "Updated successfully.",
+          "enabledSuccess": "Enabled.",
+          "disabledSuccess": "Disabled.",
           "testPromptTitle": "Send Test Email",
-          "testPromptPlaceholder": "Enter the destination mailbox to receive the test email",
-          "testEmailInvalid": "Please enter a valid email address",
+          "testPromptPlaceholder": "Enter the destination mailbox to receive the test email.",
+          "testEmailInvalid": "Please enter a valid email address.",
           "testSending": "Sending test email…",
           "testSuccess": "Test email sent. Please check your inbox.",
           "confirmRecover": "Are you sure you want to recover mailbox \"{name}\"? This resets failure counters and resumes sending.",
           "recoverTitle": "Recover Confirmation",
-          "recoverSuccess": "Recovered",
+          "recoverSuccess": "Recovered.",
           "confirmDelete": "Are you sure you want to delete mailbox \"{name}\"? This action cannot be undone.",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully"
+          "deleteSuccess": "Deleted successfully."
         }
       },
       "mailTemplate": {
@@ -1883,7 +1891,7 @@
           "save": "Save",
           "saving": "Saving…",
           "saved": "Saved",
-          "saveSuccess": "Mail template saved",
+          "saveSuccess": "Mail template saved.",
           "preview": "Preview",
           "toolbarTitle": "{name}",
           "paletteTitle": "Components",
@@ -1891,7 +1899,7 @@
           "propertiesTitle": "Properties",
           "sourceTitle": "Source",
           "noBlockSelected": "Select a component on the canvas to edit its properties",
-          "emptyState": "Drag or click a component from the left panel to start building your email",
+          "emptyState": "Drag or click a component from the left panel to start building your email.",
           "emptyLayers": "No components yet",
           "addBlock": "Add Block",
           "deleteBlock": "Delete",
@@ -1904,8 +1912,8 @@
           "mobile": "Mobile",
           "sourceApply": "Apply Source",
           "sourceReset": "Reset",
-          "sourceApplySuccess": "Source synced to canvas",
-          "sourceApplyError": "Failed to parse source",
+          "sourceApplySuccess": "Source synced to canvas.",
+          "sourceApplyError": "Failed to parse source.",
           "blockTypes": {
             "heading": "Heading",
             "text": "Text",
@@ -1962,32 +1970,32 @@
         },
         "messages": {
           "missingId": "Could not load this mail template. Refresh the list and try again.",
-          "enterName": "Please enter a template name",
-          "selectType": "Please select a template type",
-          "selectSendType": "Please select a sending type",
-          "selectLanguage": "Please select a language",
+          "enterName": "Please enter a template name.",
+          "selectType": "Please select a template type.",
+          "selectSendType": "Please select a sending type.",
+          "selectLanguage": "Please select a language.",
           "enterSubject": "Enter a subject.",
-          "enterContent": "Please enter the email body",
-          "createSuccess": "Added successfully",
-          "updateSuccess": "Updated successfully",
-          "enabledSuccess": "Enabled",
-          "disabledSuccess": "Disabled",
-          "previewEmpty": "The body is empty; please fill in the email body first",
+          "enterContent": "Please enter the email body.",
+          "createSuccess": "Added successfully.",
+          "updateSuccess": "Updated successfully.",
+          "enabledSuccess": "Enabled.",
+          "disabledSuccess": "Disabled.",
+          "previewEmpty": "The body is empty; please fill in the email body first.",
           "exitEditorTitle": "Exit Mail Editor",
           "confirmExitEditor": "Unsaved changes will be lost after exiting. Continue?",
           "confirmDelete": "Are you sure you want to delete template \"{name}\"? This action cannot be undone.",
-          "systemTemplateDeleteForbidden": "Built-in templates cannot be deleted",
+          "systemTemplateDeleteForbidden": "Built-in templates cannot be deleted.",
           "deleteTitle": "Delete Confirmation",
-          "deleteSuccess": "Deleted successfully"
+          "deleteSuccess": "Deleted successfully."
         }
       }
     },
     "settings": {
       "accessControl": {
         "title": "Access Control",
-        "description": "Manage password recovery on the sign-in page.",
-        "saveSuccess": "Saved successfully",
-        "loadFailed": "Failed to load access control config",
+        "description": "Manage password recovery by security email.",
+        "saveSuccess": "Saved successfully.",
+        "loadFailed": "Failed to load access control config.",
         "sections": {
           "forgotPassword": {
             "title": "Forgot Password",
@@ -2000,9 +2008,9 @@
       "verificationSettings": {
         "title": "Verification Settings",
         "description": "Centrally manage anti-brute-force policies per scene: once failures or requests reach the max attempts, lock/reject within the recovery time. Disabling a scene turns its limit off entirely.",
-        "saveSuccess": "Saved successfully",
-        "loadFailed": "Failed to load verification settings",
-        "invalidValue": "Please enter a valid number",
+        "saveSuccess": "Saved successfully.",
+        "loadFailed": "Failed to load verification settings.",
+        "invalidValue": "Please enter a valid number.",
         "columns": {
           "maxAttempts": "Max attempts",
           "recoverySeconds": "Recovery time",

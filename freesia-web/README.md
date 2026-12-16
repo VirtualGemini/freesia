@@ -15,7 +15,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Self-registration is not supported. Backup orchestration is not connected. Access control manages password recovery separately. With recovery enabled and mail available, check the Forgot password link, neutral send feedback, a 60-second reminder that permits manual retry, and input retention on failure. If sign-in options fail to load, retry without leaving the page. Password sign-in remains available.
+Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Self-registration is not supported. Backup orchestration is not connected. Access control manages password recovery separately. Sign in with email code opens the form directly. The password link at the bottom left returns to password sign-in. Both preserve the redirect destination. Remember account is opt-in. Only the username or security email is saved after successful sign-in, never the password. Unchecking clears it immediately. Forgot password always opens the form, including on direct visits. Requesting a code when recovery is disabled or mail is unavailable shows the corresponding error without starting a countdown or clearing input. Check neutral send feedback, a 60-second reminder that permits manual retry, and input retention on failure. If sign-in options fail to load, retry without leaving the page. Password sign-in remains available.
 
 The login slider is local interaction, not server-side protection; no captcha ticket or password is persisted. Access stays in memory, never browser storage. Refresh is a persistent HttpOnly cookie, not response JSON or a JavaScript-readable credential. A reload/reopen restores only a server-validated session and reloads account/menu permissions.
 
@@ -57,7 +57,9 @@ To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM`
 
 ```sh
 pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
-  src/views/config/mail-template/__tests__/editor.test.mjs
+  src/views/config/mail-template/__tests__/editor.test.mjs \
+  src/views/auth/__tests__/login.test.mjs \
+  src/views/system/account/security-email.test.mjs
 ```
 
 Check a production build in one browser session, using dedicated menus and retaining the test data:
@@ -83,11 +85,13 @@ pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
 
 ### Password sign-in and email verification regression
 
+With TOTP enabled, check that the recovery code count and regeneration action appear directly below TOTP. Disabling TOTP hides that row. Switching MFA methods should clear the field and prior errors without validating an empty form. On timeout, the user should see a prompt to sign in again and keep the original destination.
+
 With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer password changes, security email actions and MFA controls, not sign-in method switches.
 
 Keep a profile draft open in the account editor. With permission to manage the security email, save a new address using the inline **Save** button. The profile draft should remain intact and the footer must not submit email edits. Check the unbound placeholder before editing and the input prompt after erasing a draft. Both saving an empty address and **Clear** must ask for confirmation. Cancel to keep the draft. Profile editing alone must not enable these controls. In two editors, change the same address. The second save should show the latest security settings without resubmitting or resetting the profile draft. An activation dialog must keep the displayed address even if a background refresh finishes while it is open.
 
-Check that **Pending activation**, **Activate email** and **Change Email** appear together in the personal center. The address should work with a password but not for direct code sign-in or enabling email MFA. The activation dialog sends a code only to the displayed address. After confirmation, only **Change Email** remains. Sign out and use **Sign in with another method → Email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
+Check that **Pending activation**, **Activate email** and **Change Email** appear together in the personal center. The address should work with a password but not for direct code sign-in or enabling email MFA. The activation dialog sends a code only to the displayed address. After confirmation, only **Change Email** remains. Sign out and use **Sign in with email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
 
 ### Account editing and authorization regression
 

@@ -22,7 +22,7 @@ declare namespace Api {
       expiresInSeconds: number
     }
     interface ProvisionInput extends ProofInput {
-      mode?: 'enable' | 'rebind'
+      mode?: 'enable'
     }
     interface Provision extends Proof {
       secret: string

@@ -38,9 +38,7 @@ export const staticRoutes: AppRouteRecordRaw[] = [
   },
   {
     path: '/auth/code-login/verify',
-    name: 'CodeLoginVerify',
-    component: () => import('@views/auth/code-login-verify/index.vue'),
-    meta: { title: 'menus.codeLogin.title', isHideTab: true }
+    redirect: (to) => ({ name: 'CodeLogin', query: { redirect: to.query.redirect } })
   },
   {
     path: '/auth/mfa-challenge',

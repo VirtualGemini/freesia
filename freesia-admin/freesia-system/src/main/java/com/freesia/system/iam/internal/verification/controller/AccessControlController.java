@@ -30,7 +30,7 @@ class AccessControlController {
 
     @GetMapping("/api/auth/access-config")
     R<PublicConfig> publicConfig() {
-        return R.ok(new PublicConfig(policy.available(), List.of("password", "email_code")));
+        return R.ok(new PublicConfig(policy.enabled(), List.of("password", "email_code")));
     }
 
     @GetMapping("/api/settings/access-control")

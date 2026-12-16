@@ -4,10 +4,8 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
-import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.verification.mapper.VerificationWrites;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
-import com.freesia.system.notification.api.MailAvailability;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -20,15 +18,13 @@ public class RecoveryPolicy {
     private final VerificationWrites writes;
     private final ManagementActions actions;
     private final GlobalResourceAccess access;
-    private final MailAvailability mail;
 
     public RecoveryPolicy(VerificationPolicies policies, VerificationWrites writes, ManagementActions actions,
-                          GlobalResourceAccess access, MailAvailability mail) {
+                          GlobalResourceAccess access) {
         this.policies = policies;
         this.writes = writes;
         this.actions = actions;
         this.access = access;
-        this.mail = mail;
     }
 
     public boolean configured(UUID actor) {
@@ -47,14 +43,12 @@ public class RecoveryPolicy {
         });
     }
 
-    public boolean available() {
-        return policies.recoveryEnabled() && mail.available();
+    public boolean enabled() {
+        return policies.recoveryEnabled();
     }
 
     /** Hold the policy row through code reservation or password commit, never over SMTP. */
-    public long lockAvailable() {
-        long generation = policies.lockRecovery();
-        if (!mail.available()) throw new ApiException(SecurityError.RECOVERY_DISABLED);
-        return generation;
+    public long lockEnabled() {
+        return policies.lockRecovery();
     }
 }

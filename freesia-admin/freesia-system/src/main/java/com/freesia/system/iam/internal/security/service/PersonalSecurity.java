@@ -54,33 +54,21 @@ public class PersonalSecurity {
 
     public ProvisionResult provision(UUID owner, String access, SecurityInputs.Provision input, String trace) {
         return actions.run(owner, access, "iam:security:totp-provision", trace, current -> {
-            String purpose;
-            if ("rebind".equals(input.mode())) {
-                if (!current.state().totpEnabled()) throw unavailable();
-                factors.verify(owner, "totp", input.code(), "TOTP_REBIND");
-                purpose = "TOTP_REBIND";
-            } else if ("enable".equals(input.mode()) || input.mode() == null) {
-                if (current.state().totpEnabled()) throw changed();
-                password(current, input.currentPassword());
-                if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
-                purpose = "TOTP_ENABLE";
-            } else throw new ApiException(CommonErrorCode.BAD_REQUEST);
-            return provision(current, purpose);
+            if (input.mode() != null && !"enable".equals(input.mode())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            if (current.state().totpEnabled()) throw changed();
+            password(current, input.currentPassword());
+            if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
+            String secret = totp.secret();
+            var sealed = secrets.encrypt(owner, secret);
+            String ticket = proofs.issue(current, "TOTP_ENABLE", sealed.cipher(), sealed.version());
+            return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
+                    "Freesia", current.username(), 6, 30, "SHA1");
         });
-    }
-    private ProvisionResult provision(SecurityRecord current, String purpose) {
-        String secret = totp.secret();
-        var sealed = secrets.encrypt(current.accountId(), secret);
-        String ticket = proofs.issue(current, purpose, sealed.cipher(), sealed.version());
-        return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
-                "Freesia", current.username(), 6, 30, "SHA1");
     }
     public RecoveryResult confirmTotp(UUID owner, String access, SecurityInputs.Confirm input, String trace) {
         return actions.run(owner, access, "iam:security:totp-bind", trace, current -> {
-            var proof = proofs.peek(input.proofTicket());
-            if (!List.of("TOTP_ENABLE", "TOTP_REBIND", "LOST").contains(proof.purpose())) throw invalid();
-            proof = proofs.require(input.proofTicket(), current, proof.purpose());
-            if ("TOTP_ENABLE".equals(proof.purpose()) == current.state().totpEnabled()) throw changed();
+            var proof = proofs.require(input.proofTicket(), current, "TOTP_ENABLE");
+            if (current.state().totpEnabled()) throw changed();
             String secret = secrets.decrypt(owner, proof.keyVersion(), proof.cipher());
             long step = totp.verify(secret, input.code());
             // A pending proof may predate an operator rotation. Persist only under the current key,
@@ -112,16 +100,6 @@ public class PersonalSecurity {
             writes.advance(owner);
             return new RecoveryResult(recovery, false);
         });
-    }
-    /** The auth caller already verified the password, then invokes this under the same account lock. */
-    public ProvisionResult beginLost(UUID owner, String recoveryCode) {
-        factors.verify(owner, "recovery", recoveryCode, "LOST");
-        return provision(queries.record(owner), "LOST");
-    }
-    public RecoveryResult finishLost(SecurityInputs.Confirm input, String trace) {
-        var proof = proofs.peek(input.proofTicket());
-        if (!"LOST".equals(proof.purpose())) throw invalid();
-        return confirmTotp(proof.account(), null, input, trace);
     }
     public void cancel(UUID owner, String access, String proof, String trace) {
         actions.run(owner, access, "iam:security:proof-cancel", trace, current -> {

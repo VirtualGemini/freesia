@@ -27,8 +27,7 @@ class BrowserCredentialProtection extends OncePerRequestFilter {
     private static final Set<String> ENDPOINTS = Set.of("/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
             "/api/auth/forgot-password/code", "/api/auth/forgot-password/reset",
             "/api/auth/login-code/send", "/api/auth/login-code/login", "/api/auth/mfa/challenge/verify",
-            "/api/auth/mfa/challenge/send-code", "/api/auth/mfa/totp/lost/provision",
-            "/api/auth/mfa/totp/lost/confirm", "/api/auth/mfa/totp/lost/cancel");
+            "/api/auth/mfa/challenge/send-code");
     private final ObjectProvider<HandlerExceptionResolver> errors;
     private final ObjectProvider<LocaleResolver> locales;
 

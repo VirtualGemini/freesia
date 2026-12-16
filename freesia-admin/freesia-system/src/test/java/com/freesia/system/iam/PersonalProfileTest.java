@@ -242,8 +242,8 @@ class PersonalProfileTest {
                 "{\"nickname\":\"Unchanged profile\",\"email\":\"profile-validation@example.test\"}"));
         String invalid = json.writeValueAsString(Map.of("nickname", "n".repeat(51), "email", "not-an-email"));
         var translations = Map.of(
-                "zh-CN", List.of("最多允许 50 个字符", "请输入有效的联系邮箱"),
-                "en-US", List.of("Use at most 50 characters", "Enter a valid contact email"));
+                "zh-CN", List.of("最多允许 50 个字符。", "请输入有效的联系邮箱。"),
+                "en-US", List.of("Use at most 50 characters.", "Enter a valid contact email."));
 
         for (var expected : translations.entrySet()) {
             var response = call("PUT", "/api/account/profile", access, invalid, expected.getKey());

@@ -10,6 +10,7 @@ import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.verification.service.RecoveryPolicy;
+import com.freesia.system.notification.api.MailAvailability;
 import com.freesia.system.notification.api.MailSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
@@ -18,15 +19,17 @@ import org.springframework.transaction.TransactionException;
 @Component
 public class PasswordRecovery {
     private final RecoveryPolicy policy;
+    private final MailAvailability mail;
     private final ValkeyAvailability valkey;
     private final SecurityQueries queries;
     private final SecurityActions actions;
     private final EmailCodes codes;
     private final PersonalSecurity security;
 
-    public PasswordRecovery(RecoveryPolicy policy, ValkeyAvailability valkey, SecurityQueries queries,
+    public PasswordRecovery(RecoveryPolicy policy, MailAvailability mail, ValkeyAvailability valkey, SecurityQueries queries,
                             SecurityActions actions, EmailCodes codes, PersonalSecurity security) {
         this.policy = policy;
+        this.mail = mail;
         this.valkey = valkey;
         this.queries = queries;
         this.actions = actions;
@@ -35,13 +38,13 @@ public class PasswordRecovery {
     }
 
     private String availableEmail(String input) {
-        if (!policy.available()) throw new ApiException(SecurityError.RECOVERY_DISABLED);
+        if (!policy.enabled()) throw new ApiException(SecurityError.RECOVERY_DISABLED);
         valkey.requireAvailable();
         return PersonalSecurity.normalizeEmail(input);
     }
 
     private long lockRecoveryGeneration(SecurityRecord current, String email) {
-        long generation = policy.lockAvailable();
+        long generation = policy.lockEnabled();
         if (!email.equals(current.state().securityEmail()) || current.state().emailVerifiedAt() == null)
             throw invalid();
         return generation;
@@ -49,6 +52,8 @@ public class PasswordRecovery {
 
     public void send(String input, MailSource source) {
         String email = availableEmail(input);
+        // Report global delivery outages before looking up an address. An issued code needs no sender.
+        if (!mail.available()) throw new ApiException(SecurityError.RECOVERY_MAIL_UNAVAILABLE);
         var account = queries.recoveryAccount(email);
         if (account.isEmpty()) return;
         try {

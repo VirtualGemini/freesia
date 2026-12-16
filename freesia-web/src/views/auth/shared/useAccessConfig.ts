@@ -1,6 +1,6 @@
 import { fetchGetAccessConfig } from '@/api/auth'
 
-/** An unavailable configuration is not a decision to disable recovery or a login channel. */
+/** Loading or retrying sign-in options must not block password sign-in or recovery. */
 export function useAccessConfig() {
   const config = ref<Api.Auth.AccessConfig | null>(null)
   const loadingConfig = ref(false)

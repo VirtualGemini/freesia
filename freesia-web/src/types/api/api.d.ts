@@ -74,19 +74,12 @@ declare namespace Api {
       password: string
     }
 
-    /** 验证码登录的渠道类型 */
-    type LoginCodeChannel = 'email'
-
-    /** 发送登录验证码参数 */
+    /** 邮箱验证码登录 */
     interface LoginCodeSendParams {
-      type: LoginCodeChannel
-      target: string
+      email: string
     }
 
-    /** 验证码登录参数 */
-    interface CodeLoginParams {
-      type: LoginCodeChannel
-      target: string
+    interface CodeLoginParams extends LoginCodeSendParams {
       code: string
     }
 

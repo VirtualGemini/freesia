@@ -113,7 +113,7 @@ class PersonalSecurityMailHttpTest {
     private static final String SEND = "/api/auth/forgot-password/code";
     private static final String RESET = "/api/auth/forgot-password/reset";
 
-    private boolean recoveryAvailable() throws Exception {
+    private boolean recoveryEnabled() throws Exception {
         var config = data(call("GET", "/api/auth/access-config", null, null));
         assertThat(config.propertyNames()).containsExactlyInAnyOrder("loginMethods", "forgotPasswordEnabled");
         return config.path("forgotPasswordEnabled").asBoolean();
@@ -121,18 +121,23 @@ class PersonalSecurityMailHttpTest {
 
     @Test void recoveryPolicyIsIndependentOfMailAvailabilityAndRegistrationIsAbsent() throws Exception {
         assertThat(data(call("GET", CONTROL, owner, null)).path("forgotPasswordEnabled").asBoolean()).isTrue();
-        assertThat(recoveryAvailable()).isFalse();
+        assertThat(recoveryEnabled()).isTrue();
         var request = Map.of("email", "unknown@example.test");
-        assertThat(call("POST", SEND, null, request).statusCode()).isEqualTo(403);
+        var unavailable = call("POST", SEND, null, request);
+        assertThat(unavailable.statusCode()).isEqualTo(503);
+        assertThat(json.readTree(unavailable.body()).path("code").asInt()).isEqualTo(10115);
+        assertThat(json.readTree(unavailable.body()).path("msg").asString()).contains("Cannot send a verification code");
         for (String path : List.of("/api/auth/register/code", "/api/auth/register", "/api/auth/register/send-code"))
             assertThat(call("POST", path, null, request).statusCode()).isIn(404, 405);
         var before = data(call("GET", "/api/settings/verification-settings", owner, null));
         withMailSender(1, peer -> {
-            assertThat(recoveryAvailable()).isTrue();
+            assertThat(recoveryEnabled()).isTrue();
             try {
                 data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", false)));
-                assertThat(recoveryAvailable()).isFalse();
-                assertThat(call("POST", SEND, null, request).statusCode()).isEqualTo(403);
+                assertThat(recoveryEnabled()).isFalse();
+                var disabled = call("POST", SEND, null, request);
+                assertThat(disabled.statusCode()).isEqualTo(403);
+                assertThat(json.readTree(disabled.body()).path("code").asInt()).isEqualTo(10112);
                 assertThat(call("POST", RESET, null, request).statusCode()).isEqualTo(403);
                 assertThat(data(call("GET", "/api/settings/verification-settings", owner, null))).isEqualTo(before);
             } finally { data(call("PUT", CONTROL + "/forgot-password", owner, Map.of("enabled", true))); }
@@ -342,6 +347,22 @@ class PersonalSecurityMailHttpTest {
                 peer.await();
             } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
         } finally { SSLContext.setDefault(old); }
+    }
+
+    @Test void losingTheSenderBlocksNewCodesButDoesNotInvalidateAnIssuedCode() throws Exception {
+        String address = "recover-sender@example.test";
+        var proof = new java.util.concurrent.atomic.AtomicReference<String>();
+        withMailSender(2, peer -> {
+            activateForRecovery("recover-sender", peer);
+            data(call("POST", SEND, null, Map.of("email", address)));
+            proof.set(code(peer.message()));
+        });
+        var unavailable = call("POST", SEND, null, Map.of("email", address));
+        assertThat(unavailable.statusCode()).isEqualTo(503);
+        assertThat(unavailable.body()).isEqualTo(call("POST", SEND, null, Map.of("email", "unknown@example.test")).body());
+        var changed = data(call("POST", RESET, null, reset(address, proof.get())));
+        assertThat(changed.path("notification").asString()).isEqualTo("NOT_ATTEMPTED");
+        login(address, " replacement ");
     }
 
     @Test void recoveryNoticeFailureDoesNotRollBackOrReplay() throws Exception {
@@ -586,21 +607,6 @@ class PersonalSecurityMailHttpTest {
         var config = data(call("GET", "/api/auth/access-config", null, null));
         assertThat(config.path("loginMethods").valueStream().map(JsonNode::asString).toList())
                 .containsExactly("password", "email_code");
-    }
-
-    @Test void lostAuthenticatorAcceptsTheSameEmailAliasButOnlyIssuesAReplacementProof() throws Exception {
-        String address = "lost-authenticator@example.test";
-        createWithPendingEmail("mail-lost", address);
-        String actor = login("mail-lost", "password");
-        var setup = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
-                Map.of("currentPassword", "password", "mode", "enable")));
-        var codes = data(call("PUT", "/api/account/security/mfa/totp/enable", actor,
-                Map.of("proofTicket", setup.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes");
-        var pending = call("POST", "/api/auth/mfa/totp/lost/provision", null,
-                Map.of("userName", address, "password", "password", "recoveryCode", codes.get(0).asString()));
-        assertThat(data(pending).path("proofTicket").asString()).isNotBlank();
-        assertThat(data(pending).has("token")).isFalse();
-        assertThat(pending.headers().allValues("Set-Cookie")).isEmpty();
     }
 
     @Test void pendingEmailChangesPreserveTotpAndSessionsButInvalidateEarlierChallenges() throws Exception {

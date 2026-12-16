@@ -18,18 +18,20 @@
               ref="formRef"
               :model="formData"
               :rules="rules"
+              :validate-on-rule-change="false"
               :key="formKey"
+              @submit.prevent
               @keyup.enter="handleSubmit"
               style="margin-top: 25px"
             >
               <ElFormItem>
-                <ElRadioGroup v-model="factor" :disabled="loading" @change="formData.code = ''">
+                <ElRadioGroup v-model="factor" :disabled="loading">
                   <ElRadioButton v-for="method in methods" :key="method" :value="method">{{
                     factorLabel(method)
                   }}</ElRadioButton>
                 </ElRadioGroup>
               </ElFormItem>
-              <ElFormItem prop="code">
+              <ElFormItem :key="factor" prop="code">
                 <div class="flex gap-3 w-full">
                   <ElInput
                     class="custom-height flex-1"
@@ -40,7 +42,7 @@
                   <ElButton
                     v-if="factor === 'email'"
                     class="custom-height code-send-btn"
-                    :disabled="countdown > 0 || sendingCode"
+                    :disabled="countdown > 0 || sendingCode || loading"
                     :aria-busy="sendingCode"
                     @click="handleSendCode"
                   >
@@ -63,7 +65,7 @@
               </div>
 
               <div class="mt-5 flex-cb text-sm text-g-600">
-                <RouterLink class="text-theme" :to="{ name: 'Login' }">
+                <RouterLink class="text-theme" :to="loginRoute">
                   {{ $t('login.mfaChallenge.backToLogin') }}
                 </RouterLink>
               </div>
@@ -80,10 +82,10 @@
   import type { FormInstance, FormRules } from 'element-plus'
   import { fetchSendMfaChallengeCode, fetchVerifyMfaChallenge } from '@/api/auth'
   import { useUserStore } from '@/store/modules/user'
-  import { HttpError } from '@/utils/http/error'
+  import { HttpError, showError } from '@/utils/http/error'
   import { logger, logText } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
-  import { pendingMfa } from '../shared/pendingMfa'
+  import { mfaNotice, pendingMfa, type MfaNotice } from '../shared/pendingMfa'
   import { subscribeBrowserSession } from '@/utils/http/browser-session'
 
   defineOptions({ name: 'MfaChallenge' })
@@ -101,7 +103,10 @@
   const timer = ref<number | null>(null)
 
   const pending = pendingMfa.value
-  const challenge = ref(pending?.mfaChallenge || '')
+  const challenge = pending?.mfaChallenge || ''
+  const loginRoute = { name: 'Login', query: { redirect: route.query.redirect } }
+  let expiryTimer: number | undefined
+  let finished = false
   const target = ref(pending?.mfaEmailMasked || '')
   const methods = ref(pending?.mfaMethods || [])
   const factor = ref<'totp' | 'email' | 'recovery'>(methods.value[0] || 'totp')
@@ -140,6 +145,10 @@
     code: ''
   })
 
+  watch(factor, () => {
+    formData.code = ''
+  })
+
   watch(locale, () => {
     formKey.value++
   })
@@ -147,7 +156,7 @@
   const rules = computed<FormRules>(() => ({
     code: [
       factor.value === 'recovery'
-        ? { required: true, message: t('login.placeholder.code'), trigger: 'blur' }
+        ? { required: true, message: t('login.mfaChallenge.recoveryRequired'), trigger: 'blur' }
         : {
             required: true,
             pattern: /^\d{6}$/,
@@ -168,27 +177,53 @@
     }, 1000)
   }
 
+  const finish = () => {
+    finished = true
+    if (pendingMfa.value === pending) pendingMfa.value = null
+    formData.code = ''
+    window.clearTimeout(expiryTimer)
+    if (timer.value !== null) window.clearInterval(timer.value)
+  }
+
+  const returnToLogin = (reason: MfaNotice) => {
+    if (finished) return
+    finish()
+    mfaNotice.value = reason
+    void router.replace(loginRoute)
+  }
+
   const ensureChallenge = () => {
-    if (!challenge.value) {
-      ElMessage.warning(t('login.mfaChallenge.missingChallenge'))
-      router.replace({ name: 'Login' })
-      return false
-    }
-    return true
+    if (finished) return false
+    if (!challenge || !pending?.expiresAt) returnToLogin('missingChallenge')
+    else if (Date.now() >= pending.expiresAt) returnToLogin('timeout')
+    return !finished
+  }
+
+  // A background tab may throttle timers. Check the same deadline when the page returns.
+  // Let the server decide a verification already in flight at the deadline.
+  const checkDeadline = () => {
+    if (!loading.value) ensureChallenge()
+  }
+
+  const handleFailure = (error: unknown, action: 'mfaSend' | 'mfaVerify') => {
+    if (!ensureChallenge()) return
+    if (error instanceof HttpError) {
+      if (error.code === 10101) returnToLogin('missingChallenge')
+      else showError(error)
+    } else logger.error(action, error)
   }
 
   const handleSendCode = async () => {
-    if (sendingCode.value || countdown.value > 0) return
+    if (loading.value || sendingCode.value || countdown.value > 0) return
     if (!ensureChallenge()) return
     sendingCode.value = true
     try {
-      await fetchSendMfaChallengeCode({ challenge: challenge.value })
+      await fetchSendMfaChallengeCode({ challenge })
+      if (loading.value || !ensureChallenge()) return
       ElMessage.success(t('login.code.sent'))
       startCountdown()
     } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('mfaSend', error)
-      }
+      if (!loading.value) handleFailure(error, 'mfaSend')
     } finally {
       sendingCode.value = false
     }
@@ -200,20 +235,23 @@
     loading.value = true
     try {
       const valid = await formRef.value.validate().catch(() => false)
-      if (!valid) return
+      if (!valid || !ensureChallenge()) return
 
       const { token } = await fetchVerifyMfaChallenge({
-        challenge: challenge.value,
+        challenge,
         factor: factor.value,
         code: formData.code
       })
 
+      if (finished) return
       if (!token) {
         throw new Error(logText('sessionResponseUnknown'))
       }
 
+      finish()
       await completeLogin({
         accountStore: userStore,
+        accountToRemember: pending?.accountToRemember,
         token,
         redirect: route.query.redirect as string | undefined,
         router,
@@ -221,34 +259,27 @@
         successMessage: t('login.success.message')
       })
     } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('mfaVerify', error)
-      }
+      if (!finished) handleFailure(error, 'mfaVerify')
+      else if (!(error instanceof HttpError)) logger.error('mfaVerify', error)
     } finally {
       loading.value = false
+      checkDeadline()
     }
   }
 
   onMounted(() => {
-    ensureChallenge()
+    if (!ensureChallenge() || !pending) return
+    expiryTimer = window.setTimeout(checkDeadline, pending.expiresAt - Date.now())
+    document.addEventListener('visibilitychange', checkDeadline)
   })
 
   const unsubscribe = subscribeBrowserSession((event) => {
-    if (event.peer) {
-      challenge.value = ''
-      pendingMfa.value = null
-      formData.code = ''
-      void router.replace({ name: 'Login' })
-    }
+    if (event.peer) returnToLogin('sessionChanged')
   })
   onBeforeUnmount(() => {
     unsubscribe()
-    challenge.value = ''
-    pendingMfa.value = null
-    formData.code = ''
-    if (timer.value) {
-      window.clearInterval(timer.value)
-    }
+    document.removeEventListener('visibilitychange', checkDeadline)
+    finish()
   })
 </script>
 

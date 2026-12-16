@@ -35,7 +35,7 @@ export function fetchSendLoginCode(data: Api.Auth.LoginCodeSendParams) {
   return request.post<void>({
     url: '/api/auth/login-code/send',
     headers: { 'X-Freesia-CSRF': '1' },
-    data: { email: data.target }
+    data
   })
 }
 
@@ -43,7 +43,7 @@ export function fetchSendLoginCode(data: Api.Auth.LoginCodeSendParams) {
  * 验证码登录（邮箱）
  */
 export function fetchLoginByCode(data: Api.Auth.CodeLoginParams) {
-  return login('/api/auth/login-code/login', { email: data.target, code: data.code })
+  return login('/api/auth/login-code/login', data)
 }
 
 /**
@@ -175,6 +175,7 @@ export function fetchGetAccessConfig() {
 export function fetchSendMfaChallengeCode(data: Api.Auth.MfaChallengeSendParams) {
   return request.post<void>({
     url: '/api/auth/mfa/challenge/send-code',
+    showErrorMessage: false,
     headers: { 'X-Freesia-CSRF': '1' },
     data
   })
@@ -184,27 +185,5 @@ export function fetchSendMfaChallengeCode(data: Api.Auth.MfaChallengeSendParams)
  * 校验虚拟 MFA 设备验证并完成登录
  */
 export function fetchVerifyMfaChallenge(data: Api.Auth.MfaChallengeVerifyParams) {
-  return login('/api/auth/mfa/challenge/verify', data)
-}
-
-export function fetchLostTotpProvision(data: Api.Auth.LoginParams & { recoveryCode: string }) {
-  return request.post<Api.SecurityV2.Provision>({
-    url: '/api/auth/mfa/totp/lost/provision',
-    headers: { 'X-Freesia-CSRF': '1' },
-    data
-  })
-}
-export function fetchLostTotpConfirm(data: Api.SecurityV2.Confirm) {
-  return request.post<Api.SecurityV2.Recovery>({
-    url: '/api/auth/mfa/totp/lost/confirm',
-    headers: { 'X-Freesia-CSRF': '1' },
-    data
-  })
-}
-export function fetchLostTotpCancel(proofTicket: string) {
-  return request.post<void>({
-    url: '/api/auth/mfa/totp/lost/cancel',
-    headers: { 'X-Freesia-CSRF': '1' },
-    data: { proofTicket }
-  })
+  return loginBrowserSession('/api/auth/mfa/challenge/verify', data)
 }

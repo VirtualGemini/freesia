@@ -167,7 +167,7 @@ test('a regular upload needs a file ID before it reports success and closes the 
     assert.equal(page.sent.length, i)
   }
   await page.click()
-  assert.equal(page.messages.at(-1), '上传成功')
+  assert.equal(page.messages.at(-1), '上传成功。')
   assert.equal(page.submit(), null)
 })
 
@@ -187,7 +187,7 @@ test('unconfirmed completion waits for the user and retries the same ticket with
   }
   await page.click()
   assert.equal(page.submit(), null)
-  assert.equal(page.messages.at(-1), '上传成功')
+  assert.equal(page.messages.at(-1), '上传成功。')
   assert.deepEqual(page.calls, ['apply', 'PUT', ...Array(5).fill('id1')])
 })
 
@@ -206,7 +206,7 @@ for (const [status, code] of [
     await page.click()
     assert.deepEqual(page.messages, [
       unknown,
-      status === 403 ? '权限不足，请联系管理员。' : '上传失败'
+      status === 403 ? '权限不足，请联系管理员。' : '上传失败。'
     ])
     assert.equal(page.submit().textContent, '上传')
     if (code === 13017) assert.equal(page.logs.at(-1), 'uploadIncomplete')
@@ -227,13 +227,13 @@ test('pending completion keeps Upload disabled until the server replies', async 
   assert.deepEqual(page.messages, [])
   finish(success)
   await flush()
-  assert.deepEqual(page.messages, ['上传成功'])
+  assert.deepEqual(page.messages, ['上传成功。'])
 })
 
 test('a storage PUT rejection is not a user permission denial', async (t) => {
   const page = await open(t, [], { putStatus: 403 })
   await page.click()
-  assert.deepEqual(page.messages, ['上传失败'])
+  assert.deepEqual(page.messages, ['上传失败。'])
   assert.equal(page.submit().textContent, '上传')
   assert.deepEqual(page.calls, ['apply', 'PUT'])
 })

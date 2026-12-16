@@ -16,7 +16,8 @@ public enum SecurityError implements ErrorCode {
     MAIL_REJECTED(10111, 503, "iam.error.security-mail-rejected", "The mail was not accepted; you may request a new code"),
     RECOVERY_DISABLED(10112, 403, "iam.error.recovery-disabled", "Password recovery is unavailable"),
     RECOVERY_UNCERTAIN(10113, 503, "iam.error.recovery-uncertain", "Password reset could not be confirmed"),
-    PASSWORD_UNCHANGED(10114, 400, "iam.error.recovery-unchanged", "Request a new code and choose a different password");
+    PASSWORD_UNCHANGED(10114, 400, "iam.error.recovery-unchanged", "Request a new code and choose a different password"),
+    RECOVERY_MAIL_UNAVAILABLE(10115, 503, "iam.error.recovery-mail-unavailable", "Cannot send a verification code");
 
     private final int code;
     private final int status;

@@ -1,10 +1,12 @@
 import { ElNotification } from 'element-plus'
+import { setRememberedAccount } from './rememberedAccount'
 import type { Router } from 'vue-router'
 import { captureSession, isSameSession, SessionChangedError } from '@/utils/http/browser-session'
 import type { useAccountStore } from '@/store/modules/user'
 
 interface CompleteLoginOptions {
   accountStore: ReturnType<typeof useAccountStore>
+  accountToRemember?: string
   token: string
   redirect?: string
   router: Router
@@ -18,6 +20,7 @@ interface CompleteLoginOptions {
  */
 export async function completeLogin({
   accountStore,
+  accountToRemember,
   token,
   redirect,
   router,
@@ -34,6 +37,7 @@ export async function completeLogin({
     accountStore.sessionStatus = 'ready'
     accountStore.setPostLoginNavigating(true)
     accountStore.setLoginStatus(true)
+    if (accountToRemember) setRememberedAccount(accountToRemember)
 
     await router.push(redirect || '/')
     accountStore.setPostLoginNavigating(false)
@@ -47,7 +51,7 @@ export async function completeLogin({
         zIndex: 10000,
         message: accountInfo.userName
           ? `${successMessage}, ${accountInfo.userName}!`
-          : successMessage
+          : `${successMessage}!`
       })
     }, 80)
   } catch (error) {
