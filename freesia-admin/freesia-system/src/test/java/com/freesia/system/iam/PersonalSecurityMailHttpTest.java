@@ -49,6 +49,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** S1/S3: public security HTTP, real notification interface and an isolated TLS SMTP peer. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -201,6 +202,49 @@ class PersonalSecurityMailHttpTest {
         assertThat(data(call("GET", "/api/account/info", exact, null)).path("accountId").asString()).isEqualTo(named);
         assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null,
                 Map.of("userName", address, "password", "password")), 10001);
+    }
+
+    @Test void aNewExactUsernameTakesPrecedenceWhileEmailSignInWaitsForTheAccountLock() throws Exception {
+        String address = "mail-race@example.test", input = address.toUpperCase(Locale.ROOT);
+        String mailboxOwner = createWithSecurityEmail("mail-race", address);
+        String renamed = data(call("POST", "/api/account", owner,
+                Map.of("username", "before-rename", "password", "other password", "roleIds", List.of()))).asString();
+        try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
+             var connection = POSTGRES.createConnection("")) {
+            connection.setAutoCommit(false);
+            int blocker;
+            try (var lock = connection.prepareStatement("SELECT pg_backend_pid() FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
+                lock.setString(1, mailboxOwner);
+                try (var row = lock.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                    blocker = row.getInt(1);
+                }
+            }
+            var inFlight = executor.submit(() -> call("POST", "/api/auth/login", null,
+                    Map.of("userName", input, "password", "password")));
+            await().atMost(Duration.ofSeconds(5)).until(() -> jdbc.sql("""
+                    SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE :blocker = ANY(pg_blocking_pids(pid)))
+                    """).param("blocker", blocker).query(Boolean.class).single());
+            try (var rename = connection.prepareStatement("UPDATE freesia.sys_account SET username=? WHERE id=?::uuid")) {
+                rename.setString(1, input);
+                rename.setString(2, renamed);
+                assertThat(rename.executeUpdate()).isOne();
+            }
+            connection.commit();
+            assertCodeRejectedWithoutCredentials(inFlight.get(10, java.util.concurrent.TimeUnit.SECONDS), 10001);
+        }
+        assertThat(login(input, "other password")).isNotBlank();
+        assertThat(login(address, "password")).isNotBlank();
+    }
+
+    @Test void anUnmatchedIdentifierDoesNotChargeACaseSensitiveUsername() throws Exception {
+        String username = "exact-only@example.test";
+        data(call("POST", "/api/account", owner, Map.of("username", username, "password", "password", "roleIds", List.of())));
+        var unmatched = Map.of("userName", username.toUpperCase(Locale.ROOT), "password", "incorrect");
+        for (int i = 0; i < 5; i++) {
+            assertCodeRejectedWithoutCredentials(call("POST", "/api/auth/login", null, unmatched), 10001);
+        }
+        assertThat(login(username, "password")).isNotBlank();
     }
 
     @Test void disabledAndDeletedAccountsCannotSignInWithTheirSecurityEmail() throws Exception {
@@ -915,7 +959,7 @@ class PersonalSecurityMailHttpTest {
     }
 
     void assertCodeRejectedWithoutCredentials(HttpResponse<String> response, int expectedCode) {
-        assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+        assertThat(response.statusCode()).isEqualTo(400);
         var error = json.readTree(response.body());
         assertThat(error.path("code").asInt()).isEqualTo(expectedCode);
         assertThat(error.path("data").isNull()).isTrue();

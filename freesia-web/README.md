@@ -83,7 +83,7 @@ pnpm exec tsx --test src/views/system/file-manage/__tests__/upload.test.mjs \
 
 ### Password sign-in and email verification regression
 
-With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer security email actions and MFA controls, not sign-in method switches.
+With an isolated account, sign in with the same password using the username and the verified security email. Both must open the same account and request the same second factor when MFA is enabled. Contact email must not work. The account detail and edit drawers should not list sign-in methods. The personal center should offer password changes, security email actions and MFA controls, not sign-in method switches.
 
 For an existing address that still needs direct-code verification, check that **Verify email** appears next to **Change Email**. The address should already work with a password. After verification, reopen the personal center and confirm the verification button is gone. Sign out and use **Sign in with another method → Email code** without an additional MFA prompt. Check both languages, themes and a narrow viewport.
 

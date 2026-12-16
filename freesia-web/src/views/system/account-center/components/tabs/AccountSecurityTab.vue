@@ -29,7 +29,7 @@
   const mfaTotpEnableVisible = ref(false)
   const mfaTotpDisableVisible = ref(false)
   const totpMode = ref<'enable' | 'rebind' | 'regenerate'>('enable')
-  const needsEmailVerification = computed(() =>
+  const needsEmailCodeLoginVerification = computed(() =>
     Boolean(status.value?.email && !status.value.emailLoginEligible)
   )
   const emailMfaOn = computed(() => status.value?.mfa.email ?? false)
@@ -144,13 +144,13 @@
             <div class="mt-2 text-sm">
               {{ status.email || t('pages.system.accountCenter.security.email.unbound') }}
             </div>
-            <p v-if="needsEmailVerification" class="setting-desc">
+            <p v-if="needsEmailCodeLoginVerification" class="setting-desc">
               {{ t('security.qualifyHint') }}
             </p>
           </div>
           <div class="setting-action">
             <ElSpace wrap>
-              <ElButton v-if="needsEmailVerification" @click="qualificationVisible = true">
+              <ElButton v-if="needsEmailCodeLoginVerification" @click="qualificationVisible = true">
                 {{ t('security.qualify') }}
               </ElButton>
               <ElButton @click="rebindEmailVisible = true">

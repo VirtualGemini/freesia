@@ -51,7 +51,7 @@ public class PasswordLogin {
         this.proofs=proofs; this.actions=actions; this.security=security; this.secondFactorFailures=secondFactorFailures;
     }
 
-    private record Verified(AccountCredential account, String upgraded, String matchedEmail) {
+    private record Verified(AccountCredential account, String upgraded, String emailInput) {
         @Override public String toString() { return "Verified[redacted]"; }
     }
 
@@ -69,7 +69,7 @@ public class PasswordLogin {
         UUID id = account.map(AccountCredential::id).orElse(null);
         String username = account.map(AccountCredential::username).orElse(null);
         // Keep the existing username + IP failure budget for both ways of identifying the account.
-        String subject = username != null ? username : (email != null ? email : identifier);
+        String subject = username != null ? username : identifier;
         try {
             failures.check(subject, ip);
         } catch (ApiException paused) {
@@ -89,14 +89,17 @@ public class PasswordLogin {
             failure(id, username, origin, "INVALID_CREDENTIALS");
             throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         }
-        return new Verified(account.orElseThrow(), upgraded, identifier.equals(username) ? null : email);
+        return new Verified(account.orElseThrow(), upgraded, identifier.equals(username) ? null : identifier);
     }
 
     private void recheck(Verified verified, String password, SecurityRecord current) {
         // The name or security mailbox may have changed while password verification ran outside the lock.
-        boolean stillBound = verified.matchedEmail() == null
+        String emailInput = verified.emailInput();
+        boolean stillBound = emailInput == null
                 ? current.username().equals(verified.account().username())
-                : current.state().emailVerifiedAt() != null && verified.matchedEmail().equals(current.state().securityEmail());
+                : current.state().emailVerifiedAt() != null
+                    && emailInput.toLowerCase(Locale.ROOT).equals(current.state().securityEmail())
+                    && !accounts.usernameExists(emailInput);
         if (!stillBound) throw new ApiException(IamErrorCode.INVALID_CREDENTIALS);
         String replacement=current.passwordHash().equals(verified.account().passwordHash())
                 ? verified.upgraded() : passwords.verifyAndUpgrade(password,current.passwordHash());

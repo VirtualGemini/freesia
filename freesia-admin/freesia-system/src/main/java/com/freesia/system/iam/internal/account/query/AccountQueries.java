@@ -39,6 +39,12 @@ public class AccountQueries {
                         rs.getString("username"), rs.getString("password_hash"), rs.getBoolean("enabled"), rs.getBoolean("deleted"))).optional();
     }
 
+    /** A newly assigned exact username takes precedence over an in-flight email lookup. */
+    public boolean usernameExists(String username) {
+        return jdbc.sql("SELECT EXISTS(SELECT 1 FROM freesia.sys_account WHERE username=:username AND NOT deleted)")
+                .param("username", username).query(Boolean.class).single();
+    }
+
     public boolean active(UUID id) {
         return jdbc.sql("SELECT EXISTS(SELECT 1 FROM freesia.sys_account WHERE id=:id AND enabled AND NOT deleted)")
                 .param("id", id).query(Boolean.class).single();
