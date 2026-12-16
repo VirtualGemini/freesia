@@ -16,11 +16,20 @@
       <div class="account-edit-page">
         <section class="edit-hero">
           <div class="hero-identity">
-            <FreesiaAccountAvatar
-              class="hero-avatar"
-              :path="localDetail.header.avatar"
-              :label="localDetail.header.nickname || localDetail.header.username"
-            />
+            <div class="hero-avatar relative">
+              <AvatarEditor
+                v-if="visible && accountId && hasAuth('system:account:update')"
+                :key="accountId"
+                :account-id="accountId"
+                :disabled="!!pending"
+                @saved="onAvatarSaved"
+              />
+              <FreesiaAccountAvatar
+                class="avatar-edit-image size-full rounded-full"
+                :path="localDetail.header.avatar"
+                :label="localDetail.header.nickname || localDetail.header.username"
+              />
+            </div>
             <div class="hero-copy">
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ localDetail.header.username }}</h1>
@@ -29,13 +38,6 @@
               <p class="hero-subtitle">
                 {{ localDetail.header.nickname || localDetail.header.realName || '-' }}
               </p>
-              <AvatarEditor
-                v-if="visible && accountId && hasAuth('system:account:update')"
-                :key="accountId"
-                :account-id="accountId"
-                :disabled="!!pending"
-                @saved="onAvatarSaved"
-              />
             </div>
           </div>
         </section>

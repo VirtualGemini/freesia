@@ -220,12 +220,17 @@
           <h2 class="mb-3 text-base font-medium leading-6 text-g-900">
             {{ t('pages.system.accountCenter.profile.avatar.title') }}
           </h2>
-          <FreesiaAccountAvatar
-            class="profile-avatar size-50 rounded-full text-6xl"
-            :path="detail.avatar"
-            :label="detail.nickname || detail.userName"
-          />
-          <AvatarEditor @saved="emit('avatar', $event)" />
+          <div class="profile-avatar relative size-50 rounded-full ring-1 ring-g-300">
+            <AvatarEditor :disabled="submitting" @saved="emit('avatar', $event)" />
+            <FreesiaAccountAvatar
+              class="avatar-edit-image size-full rounded-full text-6xl"
+              :path="detail.avatar"
+              :label="detail.nickname || detail.userName"
+            />
+          </div>
+          <p class="mt-3 text-xs leading-5 text-g-600">
+            {{ t('pages.system.accountCenter.profile.avatar.desc') }}
+          </p>
         </aside>
       </section>
 

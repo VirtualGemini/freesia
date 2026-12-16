@@ -72,6 +72,8 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 
 ### Upload and avatar regression
 
+In the personal center and account edit drawer, the circular avatar opens the crop dialog without a separate text button. Hover or focus it with the keyboard to reveal the shaded overlay and white pencil. Check both initials and saved images: clicking, tapping or pressing Enter or Space opens only the crop dialog, not an image preview. Hide the edit action when writable default storage or edit permission is unavailable.
+
 With S3 direct upload enabled, retry an unconfirmed registration. The same file should require just one PUT. Selecting another file should replace the selection and start a new upload when submitted. An ordinary upload without a file ID or an avatar save without a valid path must leave the dialog open. The avatar editor should keep the crop for a manual retry.
 
 ```sh
