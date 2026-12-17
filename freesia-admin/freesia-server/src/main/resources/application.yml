@@ -1,39 +1,29 @@
 server:
-  port: ${FREESIA_PORT:8080}
   forward-headers-strategy: none # 由统一可信代理规则解析来源, 不让转发头直接覆盖直连地址
 spring:
-  config:
-    import: # 部署挂载用途独立的版本化密钥；未配置时仅拒绝依赖密钥的操作
-      - optional:configtree:/run/secrets/freesia-file/
-      - optional:configtree:/run/secrets/freesia-mail/
-      - optional:configtree:/run/secrets/freesia-iam/
+  # UI 只由 Springdoc 显式映射，禁用文档时不能通过通用 WebJar 路径访问静态页面
+  web:
+    resources:
+      add-mappings: false
   application:
     name: freesia-admin
   profiles:
     default: dev # 本地默认 dev
   # 国际化消息解析 用于错误等本地化文案
   messages:
-    basename: i18n/messages,i18n/iam/messages,i18n/iam/profile/messages,i18n/iam/security/messages,i18n/notification/messages,i18n/file/messages,i18n/audit/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
+    basename: i18n/messages,i18n/iam/messages,i18n/iam/profile/messages,i18n/iam/security/messages,i18n/notification/messages,i18n/file/messages,i18n/audit/messages,i18n/dashboard/messages # 通用错误由 framework 自动加入, 业务文案按模块追加 basename
     encoding: UTF-8
     fallback-to-system-locale: false # 不回退到宿主机语言 推荐保持 false 避免不同服务器产生不同文案
     use-code-as-default-message: false # 缺失翻译回退默认文案, 不向用户返回 key
-  # redis 客户端连接 Valkey, 各环境连接参数见 application-{dev,prod,test}.yml
-  data:
-    redis:
-      connect-timeout: 2s # Valkey 启动必须可达, 短超时避免故障请求长时间悬挂
-      timeout: 2s
   # 开发期每种语言仅维护一份 V1, 初始化时二选一, 不同时执行两份
   flyway:
     enabled: true # 推荐保持 true 不通过关闭迁移掩盖校验失败
     default-schema: public # 固定迁移历史表位置 避免 search_path 改变后重复迁移, 业务 SQL 显式使用 freesia schema, 不随意改此值
-    locations: classpath:db/migration/${FREESIA_DB_LANGUAGE:zh} # zh 中文/en 英文注释与种子, 只用于空库初始化选择
     fail-on-missing-locations: true # 路径或语言写错直接失败, 避免静默跳过初始化
   # 标准缓存管理器配置, 业务必须显式接入, 权限和查询不会因存在此配置而自动缓存
   cache:
     type: caffeine # 选择有界进程内缓存, 推荐保留, 不将其视为跨节点共享缓存或 Valkey 的自动二级缓存
-    # Caffeine 缓存策略, 以下规格应用于其创建的缓存, 不控制 Valkey 会话有效期
-    caffeine:
-      spec: maximumSize=1000,expireAfterWrite=5m # 每个缓存最多 1000 条, 写入后 5 分钟过期, 按数据体积和业务新鲜度调整, 不能拿 TTL 代替权限一致性
+
 # Actuator 运维接口
 management:
   # 批量控制运维端点的暴露范围
@@ -53,27 +43,33 @@ management:
         readiness:
           include: readinessState,redis,db # redis 探针实际检查 Valkey, 恢复后自动恢复就绪
 freesia:
-  file:
-    root: ${FREESIA_FILE_ROOT:${user.home}/.freesia/files} # 专用非公开目录，多实例必须共享
-    max-size: ${FREESIA_FILE_MAX_SIZE:100MB} # 原始流按实际字节计数，默认 100 MiB
-  web:
-    trusted-proxies: [] # 默认直连, 仅配置实际反向代理的 IP/CIDR, 不推荐信任全部地址
-  iam:
-    browser-session:
-      cookie-secure: ${FREESIA_REFRESH_COOKIE_SECURE:true} # 生产默认 HTTPS；仅本地／测试环境显式关闭
-    password:
-      memory-kib: 65536 # Argon2id 内存成本, 默认 64 MiB, 发布前按并发资源实测调整
-      iterations: 3 # Argon2id 迭代次数, 默认 3, 发布前按并发资源实测调整
-      parallelism: 4 # Argon2id 并行度, 默认 4, 发布前按并发资源实测调整
-      max-concurrent: 4 # 每实例同时计算上限, 超出返回 503, 不使用无界等待队列
-    ip-location:
-      ipv4: classpath:ip2region/ip2region_v4.xdb # 离线数据, 可替换为受信 file: 路径
-      ipv6: classpath:ip2region/ip2region_v6.xdb
   # /api/product 使用的产品元信息
   product:
     name: Freesia # 产品显示名称
     admin-name: Freesia Admin # 管理端显示名称, 推荐与前端产品配置保持一致
     version: 0.1.0 # 产品版本信息, 随实际发布版本维护, 不用于依赖版本解析或数据库迁移编号
+springdoc:
+  paths-to-match: /api/**
+  override-with-generic-response: false
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+  cache:
+    disabled: true # 按请求语言生成，避免复用上次选择的文案
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    disable-swagger-default-url: true
+    urls-primary-name: en
+    urls:
+      - name: en
+        url: /v3/api-docs?lang=en
+      - name: zh-CN
+        url: /v3/api-docs?lang=zh
+# 缺失路由由统一异常处理记录状态和类型，不重复记录原始请求路径。
+logging:
+  level:
+    org.springframework.web.servlet.PageNotFound: "OFF"
 sa-token:
   token-name: Authorization # 读取 Token 的请求头名称, 客户端使用同名头, 修改时须同步前端请求约定
   is-read-cookie: false # 不从 Cookie 读取 Token 推荐保持 false, 与当前请求头传递方式一致

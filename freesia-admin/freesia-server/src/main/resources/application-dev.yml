@@ -1,5 +1,12 @@
 # 本地开发环境, 连接自行准备的 PostgreSQL/Valkey, 可用环境变量覆盖
+server:
+  port: ${FREESIA_PORT:8080}
 spring:
+  config:
+    import: # 部署挂载用途独立的版本化密钥；未配置时仅拒绝依赖密钥的操作
+      - optional:configtree:/run/secrets/freesia-file/
+      - optional:configtree:/run/secrets/freesia-mail/
+      - optional:configtree:/run/secrets/freesia-iam/
   # PostgreSQL 主数据源, JdbcClient 与 MyBatis-Flex 共用连接池和事务
   datasource:
     url: ${FREESIA_DB_URL:jdbc:postgresql://localhost:15432/freesia}
@@ -10,7 +17,42 @@ spring:
       host: ${FREESIA_REDIS_HOST:localhost}
       port: ${FREESIA_REDIS_PORT:16379}
       password: ${FREESIA_REDIS_PASSWORD:} # 本地默认无认证, 启用认证时提供实际口令
+      connect-timeout: 2s # Valkey 启动必须可达, 短超时避免故障请求长时间悬挂
+      timeout: 2s
+  flyway:
+    locations: classpath:db/migration/${FREESIA_DB_LANGUAGE:zh} # zh 中文/en 英文注释与种子, 只用于空库初始化选择
+  cache:
+    # Caffeine 缓存策略, 以下规格应用于其创建的缓存, 不控制 Valkey 会话有效期
+    caffeine:
+      spec: maximumSize=1000,expireAfterWrite=5m # 每个缓存最多 1000 条, 写入后 5 分钟过期, 按数据体积和业务新鲜度调整, 不能拿 TTL 代替权限一致性
 freesia:
+  file:
+    root: ${FREESIA_FILE_ROOT:${user.home}/.freesia/files} # 专用非公开目录，多实例必须共享
+    max-size: ${FREESIA_FILE_MAX_SIZE:100MB} # 原始流按实际字节计数，默认 100 MiB
+  web:
+    trusted-proxies: [] # 默认直连, 仅配置实际反向代理的 IP/CIDR, 不推荐信任全部地址
   iam:
     browser-session:
-      cookie-secure: ${FREESIA_REFRESH_COOKIE_SECURE:false} # 本地 HTTP；HTTPS 环境可显式设为 true
+      cookie-secure: ${FREESIA_REFRESH_COOKIE_SECURE:false} # 本地 HTTP；HTTPS 环境显式设为 true
+    password:
+      memory-kib: 65536 # Argon2id 内存成本, 默认 64 MiB, 发布前按并发资源实测调整
+      iterations: 3 # Argon2id 迭代次数, 默认 3, 发布前按并发资源实测调整
+      parallelism: 4 # Argon2id 并行度, 默认 4, 发布前按并发资源实测调整
+      max-concurrent: 4 # 每实例同时计算上限, 超出返回 503, 不使用无界等待队列
+    ip-location:
+      ipv4: classpath:ip2region/ip2region_v4.xdb # 离线数据, 可替换为受信 file: 路径
+      ipv6: classpath:ip2region/ip2region_v6.xdb
+springdoc:
+  api-docs:
+    enabled: ${FREESIA_API_DOCS_ENABLED:true}
+  swagger-ui:
+    enabled: ${FREESIA_API_DOCS_ENABLED:true}
+logging:
+  file:
+    name: ${FREESIA_LOG_FILE:} # 留空只输出控制台；显式指定可写文件后同时滚动归档
+  logback:
+    rollingpolicy:
+      max-file-size: ${FREESIA_LOG_MAX_FILE_SIZE:10MB}
+      max-history: ${FREESIA_LOG_MAX_HISTORY:7}
+      total-size-cap: ${FREESIA_LOG_TOTAL_SIZE_CAP:200MB}
+      clean-history-on-start: true

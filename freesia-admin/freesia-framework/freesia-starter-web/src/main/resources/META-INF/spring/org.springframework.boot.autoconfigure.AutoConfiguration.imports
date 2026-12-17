@@ -1,3 +1,4 @@
 com.freesia.framework.web.InternationalizationAutoConfiguration
 com.freesia.framework.web.ClientOriginAutoConfiguration
 com.freesia.framework.web.WebAutoConfiguration
+com.freesia.framework.web.ApiDocumentation

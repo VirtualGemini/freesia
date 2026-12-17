@@ -15,6 +15,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,6 +36,82 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
     @Autowired StringRedisTemplate valkey;
     @Autowired Flyway flyway;
     @Autowired ObjectProvider<CacheManager> cacheManagers;
+
+    @Test
+    void swaggerSelectsLocalizedLiveOperationsWithoutChangingApplicationLocale() throws Exception {
+        assertThat(get("/swagger-ui.html").statusCode()).isBetween(300, 399);
+        assertThat(get("/swagger-ui/index.html").body()).contains("swagger-ui-bundle.js");
+        var config = document("/v3/api-docs/swagger-config");
+        assertThat(config.path("urls.primaryName").asString()).isEqualTo("en");
+        assertThat(config.path("urls").toString()).contains("/v3/api-docs?lang=zh", "/v3/api-docs?lang=en");
+        for (String language : new String[]{"", "zh", "en", "zh"}) {
+            var api = document("/v3/api-docs" + (language.isEmpty() ? "" : "?lang=" + language));
+            boolean chinese = language.equals("zh");
+            var paths = api.path("paths");
+            assertThat(paths.propertyNames()).allMatch(path -> path.startsWith("/api/"));
+            var login = paths.path("/api/auth/login").path("post");
+            assertThat(login.path("summary").asString()).isEqualTo(chinese ? "密码登录" : "Sign in with a password");
+            assertThat(login.path("parameters").toString()).contains("X-Freesia-CSRF");
+            assertThat(login.path("responses").propertyNames()).contains("200", "400", "403", "429", "503");
+            assertThat(api.at("/servers/0/url").asString()).isEqualTo("/");
+            assertThat(paths.path("/api/auth/refresh").path("post").path("security").toString()).contains("RefreshCookie");
+            assertThat(paths.path("/api/auth/logout").path("post").path("security").toString())
+                    .contains("RefreshCookie", "Authorization").doesNotContain("{}");
+            assertThat(paths.path("/api/file/upload").path("post").path("requestBody").toString())
+                    .contains("application/octet-stream", "binary");
+            assertThat(paths.path("/api/file/download").path("get").path("responses").path("200").toString())
+                    .contains("application/octet-stream");
+            assertThat(api.at("/components/schemas/LoginRequest/properties/userName/description").asString())
+                    .contains(chinese ? "安全邮箱" : "security email");
+            var accounts = paths.path("/api/account/list").path("get");
+            assertThat(accounts.path("security").toString()).contains("Authorization");
+            assertThat(accounts.path("responses").propertyNames()).contains("401", "403");
+            assertThat(accounts.path("description").asString()).contains("system:account:query");
+            assertThat(paths.path("/api/product").path("get").has("security")).isFalse();
+            assertThat(api.at("/components/schemas/ApiError/properties").propertyNames()).containsExactlyInAnyOrder("code", "msg", "data");
+            for (var path : paths) {
+                for (var operation : path) {
+                    assertThat(operation.path("responses").has("200")).isTrue();
+                    assertThat(operation.path("summary").asString()).matches(chinese ? ".*\\p{IsHan}.*" : "[A-Za-z].*");
+                    assertThat(operation.at("/tags/0").asString()).matches(chinese ? ".*\\p{IsHan}.*" : "[A-Za-z].*");
+                }
+            }
+            assertThat(api.toString()).doesNotContain(".message.openapi.");
+        }
+        assertThat(get("/api/nowhere?lang=zh").body()).contains("This content could not be found");
+    }
+
+    @Test
+    void documentDistinguishesFullLogDeletionLoginOutcomesAndFileErrors() throws Exception {
+        var api = document("/v3/api-docs");
+        var paths = api.path("paths");
+        var clear = paths.path("/api/log/{kind}/clean").path("delete");
+        assertThat(clear.path("summary").asString()).containsIgnoringCase("all logs");
+        assertThat(clear.path("parameters").toString()).contains("confirm", "true").doesNotContain("params");
+        var data = api.at("/components/schemas/PasswordLoginResponse/properties/data/oneOf");
+        assertThat(data.toString()).contains("/Access", "/Challenge");
+        assertThat(api.at("/components/schemas/Challenge/properties").propertyNames()).contains("mfaChallenge", "mfaMethods");
+        assertThat(api.at("/components/schemas/Access/properties").propertyNames()).contains("token", "sessionId")
+                .doesNotContain("refreshToken");
+        for (var path : new String[]{"/api/auth/mfa/challenge/verify", "/api/auth/login-code/login"}) {
+            assertThat(paths.path(path).path("post").path("responses").path("200").toString()).contains("/RAccess");
+        }
+        assertThat(paths.path("/api/file/get").path("get").at("/responses/404").toString()).contains("13002");
+        assertThat(paths.path("/api/file/direct/complete").path("post").path("responses").propertyNames())
+                .contains("404", "409", "410", "413", "503");
+    }
+
+    private JsonNode document(String path) throws Exception {
+        var response = get(path);
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        return JsonMapper.shared().readTree(response.body());
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                .header("Accept-Language", path.equals("/v3/api-docs") ? "zh-CN" : "en-US").build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
 
     @Test
     void startupDiagnosticsContainTheSameFieldsInTheHostLanguage() {

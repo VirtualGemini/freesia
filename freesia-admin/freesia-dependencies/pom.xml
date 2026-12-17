@@ -12,6 +12,7 @@
   <properties>
     <spring-boot.version>4.1.2</spring-boot.version>
     <spring-modulith.version>2.1.1</spring-modulith.version>
+    <springdoc.version>3.1.1</springdoc.version>
     <sa-token.version>1.46.0</sa-token.version>
     <mybatis-flex.version>1.11.8</mybatis-flex.version>
     <bouncycastle.version>1.87</bouncycastle.version>
@@ -50,6 +51,11 @@
         <scope>import</scope>
       </dependency>
 
+      <dependency>
+        <groupId>org.springdoc</groupId>
+        <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        <version>${springdoc.version}</version>
+      </dependency>
       <dependency>
         <groupId>com.mybatis-flex</groupId>
         <artifactId>mybatis-flex-spring-boot4-starter</artifactId>

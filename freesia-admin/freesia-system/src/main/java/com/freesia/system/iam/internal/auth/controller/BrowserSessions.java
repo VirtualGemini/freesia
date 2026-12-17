@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
+import com.freesia.system.iam.internal.auth.config.BrowserCredentials;
 import com.freesia.system.iam.internal.session.config.BrowserSessionProperties;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -18,7 +19,6 @@ import java.time.Instant;
 @Component
 @EnableConfigurationProperties(BrowserSessionProperties.class)
 class BrowserSessions {
-    static final String COOKIE = "freesia_refresh";
     private final BrowserSessionProperties properties;
     BrowserSessions(BrowserSessionProperties properties) { this.properties = properties; }
 
@@ -34,7 +34,7 @@ class BrowserSessions {
         String value = null;
         if (request.getCookies() != null) {
             for (var cookie : request.getCookies()) {
-                if (!COOKIE.equals(cookie.getName())) continue;
+                if (!BrowserCredentials.COOKIE.equals(cookie.getName())) continue;
                 if (value != null) throw new ApiException(IamErrorCode.SESSION_INVALID);
                 value = cookie.getValue();
             }
@@ -43,7 +43,7 @@ class BrowserSessions {
     }
 
     String expectedSession(HttpServletRequest request) {
-        var values = java.util.Collections.list(request.getHeaders("X-Freesia-Session"));
+        var values = java.util.Collections.list(request.getHeaders(BrowserCredentials.SESSION_HEADER));
         if (values.isEmpty()) return null;
         if (values.size() != 1 || !values.getFirst().matches("[A-Za-z0-9_-]{43}")) {
             throw new ApiException(IamErrorCode.SESSION_INVALID);
@@ -52,7 +52,7 @@ class BrowserSessions {
     }
 
     private void cookie(HttpServletResponse response, String value, long maxAge) {
-        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(COOKIE, value)
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(BrowserCredentials.COOKIE, value)
                 .httpOnly(true).secure(properties.cookieSecure()).sameSite("Strict")
                 .path("/api/auth").maxAge(maxAge).build().toString());
     }

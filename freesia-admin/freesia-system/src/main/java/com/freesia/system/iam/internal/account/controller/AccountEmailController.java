@@ -8,6 +8,8 @@ import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.service.ManageSecurityEmail;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.notification.api.MailSource;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
 
 @RestController
+@Tag(name = "iam.message.openapi.account-email.tag")
 class AccountEmailController {
     private final ManageSecurityEmail emails;
     private final Sessions sessions;
@@ -29,6 +32,7 @@ class AccountEmailController {
     @ModelAttribute void protectResponse(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.account-email.change")
     @PutMapping("/api/account/{id}/security/email")
     R<ManagedEmailResult> change(@RequestHeader("Authorization") String token, @PathVariable UUID id,
                                  @RequestBody SecurityInputs.ManagedEmailChange input, HttpServletRequest request) {

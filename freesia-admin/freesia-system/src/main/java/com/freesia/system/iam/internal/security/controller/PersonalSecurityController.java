@@ -12,6 +12,8 @@ import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailResult;
 import com.freesia.system.notification.api.MailSource;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -21,6 +23,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 @RestController
+@Tag(name = "iam.message.openapi.personal-security.tag")
 @RequestMapping("/api/account/security")
 class PersonalSecurityController {
     private final Sessions sessions;
@@ -39,6 +42,7 @@ class PersonalSecurityController {
                   Mfa mfa, boolean emailLoginEligible, int recoveryRemaining, long securityVersion) {}
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.status")
     @GetMapping("/status")
     R<Status> status(@RequestHeader("Authorization") String token) {
         var state = queries.state(sessions.authenticate(token));
@@ -48,6 +52,7 @@ class PersonalSecurityController {
     }
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.provision")
     @PostMapping("/mfa/totp/provision")
     R<PersonalSecurity.ProvisionResult> provision(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Provision input, HttpServletRequest request) {
@@ -55,6 +60,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.provision(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.enable")
     @PutMapping("/mfa/totp/enable")
     R<PersonalSecurity.RecoveryResult> enable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Confirm input, HttpServletRequest request) {
@@ -62,6 +68,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.confirmTotp(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.disable")
     @PutMapping("/mfa/totp/disable")
     R<SecurityChange> disable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
@@ -69,6 +76,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.disableTotp(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.regenerate")
     @PostMapping("/mfa/totp/recovery-codes")
     R<PersonalSecurity.RecoveryResult> regenerate(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
@@ -76,6 +84,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.regenerate(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.cancel")
     @PostMapping("/proof/cancel")
     R<Boolean> cancel(@RequestHeader("Authorization") String token, @RequestBody SecurityInputs.Confirm input,
                       HttpServletRequest request) {
@@ -84,6 +93,7 @@ class PersonalSecurityController {
         return R.ok(true);
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.proof")
     @PostMapping("/email/rebind/proof/verify")
     R<PersonalSecurity.ProofResult> proof(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
@@ -92,6 +102,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.verifyIdentity(owner, token, scoped, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.password-proof")
     @PostMapping("/password/proof")
     R<PersonalSecurity.ProofResult> passwordProof(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
@@ -100,6 +111,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.verifyIdentity(owner, token, scoped, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.send-email")
     @PostMapping("/email/rebind/send-code")
     R<MailResult> sendEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
@@ -107,6 +119,7 @@ class PersonalSecurityController {
         return R.ok(security.sendBindCode(owner, token, input, mailSource(owner, request)));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.bind-email")
     @PutMapping("/email/rebind")
     R<SecurityChange> bindEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.BindEmail input, HttpServletRequest request) {
@@ -114,6 +127,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.bindEmail(owner, token, input, mailSource(owner, source))));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.qualification-code")
     @PostMapping("/email/qualification/send-code")
     R<MailResult> qualificationCode(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
@@ -121,6 +135,7 @@ class PersonalSecurityController {
         return R.ok(security.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.qualify")
     @PutMapping("/email/qualification")
     R<SecurityChange> qualify(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
@@ -129,6 +144,7 @@ class PersonalSecurityController {
                 input.securityVersion(), source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.send-factor")
     @PostMapping("/mfa/email/send-code")
     R<MailResult> sendFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
@@ -136,6 +152,7 @@ class PersonalSecurityController {
         return R.ok(security.sendFactorCode(owner, token, input.purpose(), mailSource(owner, request)));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.email-factor")
     @PutMapping("/mfa/email")
     R<SecurityChange> emailFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailFactor input, HttpServletRequest request) {
@@ -143,6 +160,7 @@ class PersonalSecurityController {
         return R.ok(verify(owner, source, () -> security.emailFactor(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.password")
     @PutMapping("/password")
     R<SecurityChange> password(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.ChangePassword input, HttpServletRequest request) {

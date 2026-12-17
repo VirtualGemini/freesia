@@ -75,12 +75,28 @@ PostgreSQL 18 is the minimum supported version. Entity IDs follow the database-g
 
 Backend errors and validation messages use `Accept-Language` (`zh`/`en`, default `zh`) and module-owned resource bundles. Backend conventions are in the [development specification](./specs/DEVELOPMENT_SPEC.md#31-backend-internationalization).
 
+### API documentation and runtime logs
+
+| Profile | Swagger UI | OpenAPI JSON |
+| --- | --- | --- |
+| `dev` (local backend) | `http://localhost:8080/swagger-ui.html` | `http://localhost:8080/v3/api-docs` |
+| `test` (Compose) | `http://127.0.0.1:18080/swagger-ui.html` | `http://127.0.0.1:18080/v3/api-docs` |
+| `prod` | Off by default (404) | Off by default (404) |
+
+Springdoc generates documentation from `/api/**`. Use the Swagger UI definition selector to switch from **English (`en`)** to Simplified Chinese (`zh-CN`). JSON and `/v3/api-docs.yaml` default to English; append `?lang=zh` or `?lang=en` to select a language. This does not change API `Accept-Language` negotiation, account preferences or database initialization. `Authorization` takes the raw access token, without `Bearer`. Browser authentication POSTs require `X-Freesia-CSRF: 1` and same-origin requests. The browser manages the HttpOnly refresh cookie.
+
+`FREESIA_API_DOCS_ENABLED=false` disables the UI, assets and specification together; `true` enables them. Restart the backend after changes (recreate the Compose service with the selected environment file). Documentation is **not access-controlled** when enabled. Restrict it to a trusted network. Swagger requests reach real endpoints with normal authorization and side effects.
+
+Runtime logs go to the console only by default. To also write rolling files, set `FREESIA_LOG_FILE` to a private writable file path, for example `/var/log/freesia/freesia-admin.log` in Compose. The backend-only `runtime-logs` volume persists that directory across container replacement; an empty volume does not enable file logging. Use a separate file per process, not a shared rolling file. Outside Docker, provision the directory and permissions yourself.
+
+- `FREESIA_LOG_MAX_FILE_SIZE` (`10MB`) rolls the active file by size and at the daily boundary. Archives use `<file>.yyyy-MM-dd.<index>.gz`.
+- `FREESIA_LOG_MAX_HISTORY` (`7` days) and `FREESIA_LOG_TOTAL_SIZE_CAP` (`200MB`) limit archives. Use positive values and a cap at least as large as one segment. Cleanup runs on startup and rollover. This is not a hard disk quota and excludes the active file and container console logs.
+- Keep logs private. Do not enable sensitive debug or payload logging. Runtime files do not replace or change database login, operation or access audit records.
+
 ### Environment configuration and development databases
 
 Deployment configuration lives under `freesia-server/src/main/resources/`.
-`application.yml` contains shared settings; `application-dev.yml`,
-`application-prod.yml` and `application-test.yml` supply development, production
-and test connections. Without an explicit selection, `dev` connects to
+`application.yml` holds shared conventions such as health probes, migration safety and document paths. `application-dev.yml`, `application-prod.yml` and `application-test.yml` own the port, secret mounts, database and Valkey settings, migration language, cache sizing, file storage, trusted proxies, cookie security, password costs, IP databases, documentation switch and rolling log settings. Without an explicit selection, `dev` connects to
 independently prepared local dependencies.
 
 Select an environment with `SPRING_PROFILES_ACTIVE=prod` or
@@ -100,7 +116,7 @@ Initialization SQL lives under `freesia-system/src/main/resources/db/migration/`
 
 These are language alternatives for the same baseline; execute only one. Set
 `FREESIA_DB_LANGUAGE=en` before initialization for English (`zh` for Chinese),
-or point the shared `spring.flyway.locations` at one language directory.
+or point the selected profile’s `spring.flyway.locations` at one language directory.
 Never select both or scan their parent. Keep the same selection for startup
 and `bootstrap-admin`, for example:
 
@@ -302,7 +318,7 @@ make check-test-docker
 make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 ```
 
-Backend tests explicitly use the `test` environment and temporary PostgreSQL/Valkey containers, not the local development database. Frontend checks include ESLint, TypeScript and a production build.
+Backend integration tests use temporary PostgreSQL/Valkey containers, not the local development database. They run under `test` except for explicit profile checks such as production documentation closure. Frontend checks include ESLint, TypeScript and a production build.
 
 Security HTTP regressions exercise audit rollback when disabling TOTP, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
 Lifecycle coverage verifies fresh MFA login while an account is abnormal and checks that re-enabling an account preserves its factors without restoring old Access, Refresh, or pending challenges.
