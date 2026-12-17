@@ -712,34 +712,35 @@
       "menu": {
         "actions": {
           "addMenu": "Add Menu",
-          "addPermission": "Add Permission",
-          "editMenu": "Edit Menu",
-          "deleteMenu": "Delete Menu",
-          "editPermission": "Edit Permission",
-          "deletePermission": "Delete Permission",
+          "addChild": "Add Child",
+          "create": {
+            "menu": "Create Menu",
+            "directory": "Create Directory",
+            "button": "Create Button"
+          },
+          "edit": {
+            "menu": "Edit Menu",
+            "directory": "Edit Directory",
+            "button": "Edit Button"
+          },
+          "delete": {
+            "menu": "Delete Menu",
+            "directory": "Delete Directory",
+            "button": "Delete Button"
+          },
           "expand": "Expand",
           "collapse": "Collapse"
         },
         "dialog": {
-          "titles": {
-            "createMenu": "Create Menu",
-            "editMenu": "Edit Menu",
-            "createButton": "Create Button",
-            "editButton": "Edit Button"
-          },
-          "types": {
-            "menu": "Menu",
-            "button": "Button"
-          },
           "fields": {
-            "menuType": "Menu Type",
-            "name": "Menu Name",
+            "menuType": "Type",
+            "name": "{type} Name",
             "path": "Route Path",
-            "label": "Permission Mark",
+            "label": "Route Name",
             "component": "Component Path",
             "icon": "Icon",
             "roles": "Roles",
-            "sort": "Menu Order",
+            "sort": "{type} Order",
             "link": "External Link",
             "showTextBadge": "Text Badge",
             "activePath": "Active Path",
@@ -751,16 +752,16 @@
             "fixedTab": "Fixed Tab",
             "isHideTab": "Hide Tab",
             "isFullPage": "Full Page",
-            "authName": "Permission Name",
+            "authName": "Button Name",
             "authLabel": "Permission Mark",
-            "authSort": "Permission Order",
+            "authSort": "Button Order",
             "menuAuthMark": "Permission Identifier"
           },
           "placeholders": {
-            "name": "Please enter menu name",
+            "name": "Enter the {type} name",
             "path": "For example: /dashboard or console",
             "label": "For example: User",
-            "component": "For example: /system/account or leave blank",
+            "component": "Example: /system/account",
             "icon": "Please select an icon",
             "roles": "Enter role mark and press Enter, for example: R_SUPER",
             "link": "For example: https://www.example.com",
@@ -772,19 +773,20 @@
           },
           "tooltips": {
             "path": "Top-level menu: absolute path starting with / (for example /dashboard)\nSecond level and below: relative path (for example console or user)",
-            "component": "Top-level parent menu: use /index/index\nSpecific page: use the component path (for example /system/account)\nDirectory menu: leave blank",
+            "component": "Use a page component (e.g. /system/account) or an external link for a menu. Leave directories blank or use /index/index for a top-level layout.",
             "icon": "Choose an icon.",
             "roles": "Used only in frontend permission mode: configure role marks (for example R_SUPER, R_ADMIN)\nBackend permission mode does not require this.",
             "activePath": "Used for hidden detail pages to highlight the parent menu path.\nFor example, the user detail page highlights the User Management menu.",
             "menuAuthMark": "Enter a permission code, for example system:user:query."
           },
           "validation": {
-            "nameRequired": "Please enter menu name.",
-            "nameLength": "Length must be between 2 and 20 characters.",
-            "pathRequired": "Enter a menu path.",
-            "labelRequired": "Please enter permission mark.",
-            "authNameRequired": "Please enter permission name.",
-            "authLabelRequired": "Please enter permission mark."
+            "nameRequired": "Enter the {type} name.",
+            "nameLength": "The {type} name must be 2 to 20 characters long.",
+            "pathRequired": "Enter the {type} route path.",
+            "labelRequired": "Enter the route name.",
+            "authNameRequired": "Enter the button name.",
+            "authLabelRequired": "Enter the button permission identifier.",
+            "destinationRequired": "Enter a page component path or external link for the menu."
           }
         },
         "search": {
@@ -814,22 +816,23 @@
           "operation": "Operation"
         },
         "types": {
-          "button": "Button",
-          "directory": "Directory",
-          "iframe": "Iframe",
           "menu": "Menu",
-          "link": "External Link"
+          "directory": "Directory",
+          "button": "Button"
         },
         "messages": {
-          "missingMenuId": "Could not load this menu. Refresh the list and try again.",
-          "fetchFailed": "Failed to fetch menu list.",
+          "missingMenuId": "Cannot read this item. Refresh the list and try again.",
+          "missingId": "Cannot read this {type}. Refresh the list and try again.",
           "authCount": "{count} permission marks",
-          "createSuccess": "Created successfully.",
-          "updateSuccess": "Updated successfully.",
-          "confirmDeleteMenu": "Delete menu “{name}”? This cannot be undone.",
-          "confirmDeletePermission": "Delete permission “{name}”? This cannot be undone.",
-          "deleteSuccess": "Deleted successfully.",
-          "deleteFailed": "Could not confirm the deletion. Refresh the list to check."
+          "createSuccess": "{type} created.",
+          "updateSuccess": "{type} updated.",
+          "confirmDelete": "Delete {type} “{name}”? This cannot be undone.",
+          "deleteSuccess": "{type} deleted.",
+          "operationError": "{action} “{name}”: {reason}",
+          "hasChildren": "Remove all child items first.",
+          "invalidParent": "The parent must be a menu or directory, not this item or its descendants.",
+          "duplicateButton": "The button identifier or permission identifier already exists.",
+          "duplicateRoute": "The route name or permission identifier already exists."
         }
       },
       "accountCenter": {
