@@ -7,12 +7,15 @@ import com.freesia.system.notification.api.MailResult.Result;
 import com.freesia.system.notification.internal.management.service.MailManagement;
 import com.freesia.system.notification.internal.record.dto.MailRecord;
 import com.freesia.system.notification.internal.record.query.MailRecordQueries;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.util.UUID;
 
 @RestController
+@Tag(name = "notification.message.openapi.mail-record.tag")
 @RequireAuthenticated
 @RequestMapping("/api/mail-record")
 class MailRecordController {
@@ -23,6 +26,7 @@ class MailRecordController {
         this.management = management; this.queries = queries;
     }
 
+    @Operation(summary = "notification.message.openapi.mail-record.page")
     @GetMapping("/page")
     R<MailRecord.Page> page(@RequestHeader("Authorization") String token, @RequestParam(defaultValue="1") int page,
                             @RequestParam(defaultValue="20") int size, @RequestParam(required=false) Instant from,
@@ -31,6 +35,7 @@ class MailRecordController {
         return R.ok(management.read(management.actor(token), VIEW, () -> queries.page(page, size, from, to, purpose, accountId, result)));
     }
 
+    @Operation(summary = "notification.message.openapi.mail-record.get")
     @GetMapping("/get")
     R<MailRecord.Detail> get(@RequestHeader("Authorization") String token, @RequestParam UUID id) {
         return R.ok(management.read(management.actor(token), VIEW, () -> queries.detail(id)));

@@ -91,6 +91,56 @@ class ApplicationProfilesTest {
     }
 
     @Test
+    void sharedConfigurationProvidesSafetyRulesButNoDeploymentDefaults() {
+        try (var context = application("--spring.profiles.active=shared-only")) {
+            var environment = context.getEnvironment();
+            assertThat(environment.getProperty("server.forward-headers-strategy")).isEqualTo("none");
+            assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
+                    .isEqualTo("readinessState,redis,db");
+            assertThat(environment.getProperty("spring.flyway.fail-on-missing-locations", Boolean.class)).isTrue();
+            for (String key : new String[]{"server.port", "spring.flyway.locations", "spring.data.redis.timeout",
+                    "spring.cache.caffeine.spec", "freesia.file.root", "freesia.file.max-size",
+                    "freesia.iam.browser-session.cookie-secure", "freesia.iam.password.max-concurrent",
+                    "freesia.iam.ip-location.ipv4", "freesia.web.trusted-proxies", "spring.config.import[0]",
+                    "logging.file.name", "logging.logback.rollingpolicy.max-history", "springdoc.api-docs.enabled"}) {
+                assertThat(environment.containsProperty(key)).as(key).isFalse();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"dev", "prod", "test"})
+    void deploymentControlsAreExplicitAndOverridable(String profile) {
+        String active = "--spring.profiles.active=" + profile;
+        boolean production = profile.equals("prod");
+        try (var context = application(active)) {
+            var env = context.getEnvironment();
+            assertThat(env.getProperty("server.port")).isEqualTo("8080");
+            assertThat(env.getProperty("spring.data.redis.timeout")).isEqualTo("2s");
+            assertThat(env.getProperty("spring.cache.caffeine.spec")).contains("maximumSize=1000");
+            assertThat(env.getProperty("spring.config.import[2]")).endsWith("/freesia-iam/");
+            assertThat(env.getProperty("freesia.file.max-size")).isEqualTo("100MB");
+            assertThat(env.getProperty("freesia.iam.password.max-concurrent")).isEqualTo("4");
+            assertThat(env.getProperty("freesia.iam.ip-location.ipv4")).startsWith("classpath:");
+            assertThat(env.getProperty("logging.file.name")).isEmpty();
+            assertThat(env.getProperty("logging.logback.rollingpolicy.max-history")).isEqualTo("7");
+            assertThat(env.getProperty("logging.logback.rollingpolicy.max-file-size")).isEqualTo("10MB");
+            assertThat(env.getProperty("logging.logback.rollingpolicy.total-size-cap")).isEqualTo("200MB");
+            assertThat(env.getProperty("springdoc.api-docs.enabled", Boolean.class)).isEqualTo(!production);
+            assertThat(env.getProperty("springdoc.swagger-ui.enabled", Boolean.class)).isEqualTo(!production);
+        }
+        try (var context = application(active, "--FREESIA_API_DOCS_ENABLED=" + production,
+                "--FREESIA_PORT=9090", "--FREESIA_DB_LANGUAGE=en", "--FREESIA_LOG_MAX_HISTORY=3")) {
+            var env = context.getEnvironment();
+            assertThat(env.getProperty("server.port")).isEqualTo("9090");
+            assertThat(env.getProperty("spring.flyway.locations")).endsWith("/en");
+            assertThat(env.getProperty("logging.logback.rollingpolicy.max-history")).isEqualTo("3");
+            assertThat(env.getProperty("springdoc.api-docs.enabled", Boolean.class)).isEqualTo(production);
+            assertThat(env.getProperty("springdoc.swagger-ui.enabled", Boolean.class)).isEqualTo(production);
+        }
+    }
+
+    @Test
     void databaseInitializationDefaultsToChineseAndCanSelectOnlyTheEnglishAlternative() {
         try (var context = application()) {
             assertThat(context.getEnvironment().getProperty("spring.flyway.locations"))

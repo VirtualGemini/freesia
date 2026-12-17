@@ -9,6 +9,8 @@ import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import com.freesia.system.iam.internal.profile.service.ChangeTimeZone;
 import com.freesia.system.iam.internal.profile.service.SaveProfile;
 import com.freesia.system.iam.internal.session.service.Sessions;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Tag(name = "iam.message.openapi.profile.tag")
 class ProfileController {
     private final Sessions sessions;
     private final ProfileQueries profiles;
@@ -33,6 +36,7 @@ class ProfileController {
     }
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.profile.detail")
     @GetMapping("/api/account/detail")
     ResponseEntity<R<PersonalProfile>> detail(@RequestHeader("Authorization") String token) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -40,12 +44,14 @@ class ProfileController {
     }
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.profile.save")
     @PutMapping("/api/account/profile")
     R<Boolean> save(@RequestHeader("Authorization") String token, @Valid @RequestBody ProfileUpdate input) {
         return R.ok(save.save(token, input));
     }
 
     @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.profile.time-zone")
     @PutMapping("/api/account/time-zone")
     R<Boolean> timeZone(@RequestHeader("Authorization") String token, @RequestBody TimeZoneUpdate input) {
         return R.ok(timeZone.change(token, input));

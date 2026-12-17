@@ -6,6 +6,8 @@ import com.freesia.framework.web.error.ServletErrorController;
 import com.freesia.framework.web.json.JsonConventions;
 import com.freesia.framework.web.servlet.SecurityHeadersFilter;
 import com.freesia.framework.web.servlet.TraceIdFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -57,8 +59,17 @@ public class WebAutoConfiguration {
     /** Simplified Chinese unless the client asks for a supported language through Accept-Language. */
     @Bean(name = DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME)
     @ConditionalOnMissingBean(name = DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME)
-    LocaleResolver localeResolver() {
-        var resolver = new AcceptHeaderLocaleResolver();
+    LocaleResolver localeResolver(@Value("${springdoc.api-docs.path:/v3/api-docs}") String docsPath) {
+        var resolver = new AcceptHeaderLocaleResolver() {
+            @Override
+            public Locale resolveLocale(HttpServletRequest request) {
+                String path = request.getServletPath();
+                if (docsPath.equals(path) || (docsPath + ".yaml").equals(path)) {
+                    return "zh".equals(request.getParameter("lang")) ? Locale.CHINESE : Locale.ENGLISH;
+                }
+                return super.resolveLocale(request);
+            }
+        };
         resolver.setSupportedLocales(List.of(Locale.CHINESE, Locale.ENGLISH));
         resolver.setDefaultLocale(Locale.CHINESE);
         return resolver;

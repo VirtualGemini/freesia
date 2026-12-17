@@ -17,7 +17,7 @@
 
 `freesia-server` 仅为可执行启动模块：生产代码只保留 `com.freesia.admin.FreesiaAdminApplication`，生产资源只保留 `application.yml` 与 `application-dev.yml`、`application-prod.yml`、`application-test.yml` 部署配置，负责启动、引入业务装配并生成 `freesia-admin.jar`；不放业务 Controller、用例、Mapper、SQL、翻译、离线数据或业务专属依赖。
 
-`application.yml` 维护共同配置，通过 `spring.profiles.default=dev` 默认选择本地开发环境；不得用固定 `spring.profiles.active` 阻止部署选择环境。连接参数放对应环境文件，使用 `SPRING_PROFILES_ACTIVE` 或 `--spring.profiles.active` 显式选择 `prod`／`test`，一次只选择一个部署环境。只有 `dev` 提供本地编排地址与开发口令；`prod`／`test` 必须注入专用数据库连接、凭据和 Valkey 地址，不回退开发库。生产 Valkey 密码必须显式提供，未启用认证时显式设空；自动化测试显式使用 `test` 和临时容器，不依赖本地服务。共享国际化、安全、迁移和探针约定不因环境拆分而弱化。
+`application.yml` 维护共同配置，通过 `spring.profiles.default=dev` 默认选择本地开发环境；不得用固定 `spring.profiles.active` 阻止部署选择环境。端口、凭据、连接与超时、缓存限额、存储、可信代理、Cookie 安全、密码成本、IP 库、迁移语言、文档开关和滚动日志参数等部署选择放对应环境文件，使用 `SPRING_PROFILES_ACTIVE` 或 `--spring.profiles.active` 显式选择 `prod`／`test`，一次只选择一个部署环境。只有 `dev` 提供本地编排地址与开发口令；`prod`／`test` 必须注入专用数据库连接、凭据和 Valkey 地址，不回退开发库。生产 Valkey 密码必须显式提供，未启用认证时显式设空；自动化测试显式使用 `test` 和临时容器，不依赖本地服务。共享国际化、安全、迁移和探针约定不因环境拆分而弱化。
 
 `freesia-system` 为普通 JAR 业务实现模块，根包为 `com.freesia.system`，由 `FreesiaSystemConfiguration` 装配。五个直接业务子包仍是 `iam`、`file`、`notification`、`audit`、`dashboard`，不因 Maven 拆分改变领域边界。登录开关、验证策略和 TOTP 归入 `iam`；模块根包只放 `package-info.java`，对其他模块或启动模块公开的 Java 契约、DTO 和事件放 `api/` 并声明 `@NamedInterface("api")`，实现放 `internal/<capability>/`。`api/` 不等于 HTTP 接口层，Controller 和仅供本能力使用的请求／响应 DTO 属于内部实现。模块的表、SQL、消息资源、离线数据及对应第三方声明随 system JAR 分发。
 

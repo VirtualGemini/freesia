@@ -71,9 +71,27 @@ PostgreSQL 最低支持版本为 18。实体 ID 契约为数据库生成的 UUID
 
 后端错误和校验文案按 `Accept-Language`（`zh`／`en`，默认 `zh`）及模块资源文件解析，约定见[开发规范](./specs/DEVELOPMENT_SPEC.zh-CN.md#31-后端国际化)。
 
+### API 文档与运行日志
+
+| 环境 | Swagger UI | OpenAPI JSON |
+| --- | --- | --- |
+| `dev`（本地后端） | `http://localhost:8080/swagger-ui.html` | `http://localhost:8080/v3/api-docs` |
+| `test`（Compose） | `http://127.0.0.1:18080/swagger-ui.html` | `http://127.0.0.1:18080/v3/api-docs` |
+| `prod` | 默认关闭（404） | 默认关闭（404） |
+
+Springdoc 根据 `/api/**` 的实际接口生成文档。Swagger UI 默认显示**英文（`en`）**，可通过顶部下拉框切换为简体中文（`zh-CN`）。JSON 和 `/v3/api-docs.yaml` 默认英文，可追加 `?lang=zh` 或 `?lang=en`。切换文档语言不改变业务接口的 `Accept-Language` 协商、账号偏好或数据库初始化语言。`Authorization` 直接填写访问令牌，不加 `Bearer` 前缀。浏览器认证 POST 要求同源并携带 `X-Freesia-CSRF: 1`，HttpOnly 刷新 Cookie 由浏览器管理。
+
+设置 `FREESIA_API_DOCS_ENABLED=false` 同时关闭 UI、静态资源与文档，设为 `true` 同时启用。修改后重启后端，Compose 使用所选环境文件重新创建服务。启用后**文档本身不要求登录**，只应在受控网络开放。Swagger 调用真实接口，原有鉴权和业务副作用仍然生效。
+
+运行日志默认仅输出到控制台。若需同时写入滚动文件，将 `FREESIA_LOG_FILE` 设为私有可写文件路径；Compose 可用 `/var/log/freesia/freesia-admin.log`，该目录通过仅后端挂载的 `runtime-logs` 卷跨容器重建保留。空卷不会开启文件日志。每个进程使用独立文件，非容器环境自行准备目录和权限。
+
+- `FREESIA_LOG_MAX_FILE_SIZE` 默认 `10MB`，按大小和日期滚动，归档名为 `<文件名>.yyyy-MM-dd.<序号>.gz`。
+- `FREESIA_LOG_MAX_HISTORY` 默认 `7` 天，`FREESIA_LOG_TOTAL_SIZE_CAP` 默认 `200MB`，仅限制归档。应使用正值，总量不小于单卷大小。启动和滚动时执行清理，并非磁盘硬配额，不包含当前文件和容器控制台日志。
+- 限制日志访问，不开启敏感调试或请求正文日志。运行文件不替代或改变数据库中的登录、操作和访问审计。
+
 ### 环境配置与开发数据库
 
-部署配置位于 `freesia-server/src/main/resources/`：`application.yml` 为公共配置，`application-dev.yml`、`application-prod.yml`、`application-test.yml` 分别提供开发、生产、测试环境连接配置。未指定环境时默认 `dev`，连接自行准备的本地依赖。
+部署配置位于 `freesia-server/src/main/resources/`：`application.yml` 保留健康探针、迁移安全约束、文档路径等公共约定；`application-dev.yml`、`application-prod.yml`、`application-test.yml` 分别配置端口、密钥挂载、数据库与 Valkey、迁移语言、缓存容量、文件存储、可信代理、Cookie 安全、密码计算成本、IP 库、文档开关和滚动日志。未指定环境时默认 `dev`，连接自行准备的本地依赖。
 
 通过 `SPRING_PROFILES_ACTIVE=prod` 或 `--spring.profiles.active=prod` 切换环境；测试环境选择 `test`，一次只选择一个环境。`prod`／`test` 必须提供 `FREESIA_DB_URL`、`FREESIA_DB_USERNAME`、`FREESIA_DB_PASSWORD`、`FREESIA_REDIS_HOST`；`FREESIA_REDIS_PORT` 默认 6379。生产还须显式设置 `FREESIA_REDIS_PASSWORD`（无认证时显式设空），测试默认无认证；这些环境不会回退到开发库。普通启动和 `bootstrap-admin` 必须使用相同的环境与连接参数。
 
@@ -82,7 +100,7 @@ PostgreSQL 最低支持版本为 18。实体 ID 契约为数据库生成的 UUID
 - `zh/V1__create_product_schema.sql`：中文 SQL 说明、数据库表／字段注释、角色和菜单种子文案；默认选择。
 - `en/V1__create_product_schema.sql`：英文注释及英文种子文案。
 
-两份是同一基线的语言选项，只执行一份。首次初始化前设置 `FREESIA_DB_LANGUAGE=en` 选择英文（中文为 `zh`），也可修改公共配置的 `spring.flyway.locations` 指向单个语言目录；不要同时选择两版或扫描父目录。普通启动与 `bootstrap-admin` 保持相同选择，例如：
+两份是同一基线的语言选项，只执行一份。首次初始化前设置 `FREESIA_DB_LANGUAGE=en` 选择英文（中文为 `zh`），也可修改所选环境的 `spring.flyway.locations` 指向单个语言目录；不要同时选择两版或扫描父目录。普通启动与 `bootstrap-admin` 保持相同选择，例如：
 
 ```sh
 export FREESIA_DB_LANGUAGE=en
@@ -229,7 +247,7 @@ make check-test-docker
 make check-commits BASE_REF=origin/main HEAD_REF=HEAD
 ```
 
-后端测试显式使用 `test` 环境及临时 PostgreSQL 和 Valkey 容器，不连接本地开发库。前端检查包含 ESLint、TypeScript 和生产构建。
+后端集成测试使用临时 PostgreSQL 和 Valkey 容器，不连接本地开发库。除生产文档关闭等明确的环境验证外，默认使用 `test`。前端检查包含 ESLint、TypeScript 和生产构建。
 
 安全 HTTP 回归覆盖关闭 TOTP 的审计回滚、MFA 账号生命周期，以及因素已验证但登录尚未激活时的密码／因素变更。通过公开 API 检查 Access 与 Refresh 撤销、因素与恢复码保留，以及无关会话不受影响。
 生命周期回归验证异常状态账号仍可发起新的 MFA 登录，重新启用后保留因素，但不恢复旧 Access、Refresh 或待验证挑战。

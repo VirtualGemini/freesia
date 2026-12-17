@@ -1,6 +1,7 @@
 package com.freesia.system.audit.internal.management.dto;
 
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ public record LogRecord(UUID id, UUID accountId, String username, UUID organizat
         public Instant time() { return eventTime; }
     }
 
+    @Schema(name = "ApiAccessEvent")
     public record Access(Instant apiTime, String requestMethod, String requestUri, int httpStatus, Integer businessCode,
                          long costTimeMs, Long requestSize, Long responseSize) implements Event {
         public Instant time() { return apiTime; }
