@@ -76,11 +76,24 @@
     "logOutTips": "您是否要退出登录?",
     "iconPicker": {
       "title": "选择图标",
-      "subtitle": "支持预设图标快速筛选",
       "placeholder": "请选择图标",
-      "searchPlaceholder": "输入图标名称筛选",
-      "count": "共 {count} 个图标",
-      "unmatched": "未匹配到预设图标"
+      "clear": "清空图标",
+      "searchPlaceholder": "搜索中文、英文或粘贴 ri: 图标名",
+      "category": "图标分类",
+      "allCategories": "全部分类",
+      "style": "图标风格",
+      "all": "全部",
+      "line": "线框",
+      "fill": "填充",
+      "recent": "最近使用",
+      "results": "搜索结果",
+      "count": "{count} 个图标",
+      "unmatched": "当前图标不在可选范围内，未重新选择时保留原值。",
+      "none": "未选择图标",
+      "empty": "没有匹配的图标",
+      "reset": "清除筛选",
+      "failed": "图标目录加载失败",
+      "retry": "重试"
     },
     "status": {
       "enabled": "启用",

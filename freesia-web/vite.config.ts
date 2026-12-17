@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite'
+import { remixIcons } from './tooling/remix-icons'
 import vue from '@vitejs/plugin-vue'
 import path from 'path'
 import { fileURLToPath } from 'url'
@@ -87,6 +88,7 @@ export default async ({ mode }: { mode: string }) => {
     },
     plugins: [
       vue(),
+      remixIcons(root),
       tailwindcss(),
       {
         name: 'freesia-license',

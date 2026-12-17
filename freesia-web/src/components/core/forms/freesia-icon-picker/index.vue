@@ -1,206 +1,155 @@
 <template>
-  <ElInput
-    v-model="inputValue"
-    class="freesia-icon-picker"
-    :clearable="clearable"
-    :placeholder="resolvedPlaceholder"
-    :disabled="disabled"
-    v-bind="$attrs"
-    @clear="handleClear"
+  <DefinePanel>
+    <IconPickerPanel
+      ref="panel"
+      v-if="open"
+      :model-value="modelValue"
+      :icons="icons"
+      :title="title"
+      :subtitle="subtitle"
+      :page-size="pageSize"
+      :account-id="accountId"
+      @select="select"
+      @cancel="close"
+    />
+  </DefinePanel>
+  <ElPopover
+    ref="popover"
+    v-model:visible="desktopOpen"
+    trigger="click"
+    placement="bottom-start"
+    :width="488"
+    :show-arrow="false"
+    :hide-after="0"
+    :disabled="disabled || mobile"
+    :persistent="false"
+    :offset="8"
+    :trigger-keys="[]"
+    :popper-options="popperOptions"
+    :popper-class="['freesia-icon-picker-popover', popperClass || '']"
+    :popper-style="{ padding: '0', '--picker-room': `${room}px` }"
   >
-    <template #prefix>
-      <ElPopover
-        v-model:visible="popoverVisible"
-        placement="bottom-start"
-        :width="dynamicPopoverWidth"
-        trigger="click"
-        :popper-class="popperClass"
-        :fallback-placements="['bottom-start', 'top-start']"
+    <template #reference>
+      <div
+        class="freesia-icon-picker"
+        v-bind="$attrs"
+        :class="{ 'is-disabled': disabled, 'is-open': open }"
       >
-        <template #reference>
-          <ElButton link class="freesia-icon-picker__trigger" :disabled="disabled" @click.stop>
-            <FreesiaSvgIcon :icon="selectedIcon" class="freesia-icon-picker__trigger-icon" />
-          </ElButton>
-        </template>
-
-        <div class="freesia-icon-picker__panel">
-          <div class="freesia-icon-picker__header">
-            <div>
-              <div class="freesia-icon-picker__title">{{ resolvedTitle }}</div>
-              <div class="freesia-icon-picker__subtitle">{{ resolvedSubtitle }}</div>
-            </div>
-            <div class="freesia-icon-picker__preview">
-              <FreesiaSvgIcon :icon="selectedIcon" class="freesia-icon-picker__preview-icon" />
-            </div>
-          </div>
-
-          <div class="freesia-icon-picker__toolbar">
-            <ElInput
-              v-model="keyword"
-              clearable
-              :placeholder="t('common.iconPicker.searchPlaceholder')"
-            >
-              <template #prefix>
-                <FreesiaSvgIcon icon="ri:search-line" class="text-base text-g-500" />
-              </template>
-            </ElInput>
-          </div>
-
-          <div class="freesia-icon-picker__meta">
-            <span>{{ t('common.iconPicker.count', { count: filteredIcons.length }) }}</span>
-            <span v-if="inputValue && !isPresetIcon">{{ t('common.iconPicker.unmatched') }}</span>
-          </div>
-
-          <ElScrollbar
-            :max-height="windowWidth <= 768 ? 240 : 320"
-            class="freesia-icon-picker__scrollbar"
-          >
-            <div class="freesia-icon-picker__grid">
-              <button
-                v-for="icon in pagedIcons"
-                :key="icon"
-                type="button"
-                class="freesia-icon-picker__item"
-                :class="{ 'is-active': icon === inputValue }"
-                @click="handleSelect(icon)"
-              >
-                <FreesiaSvgIcon :icon="icon" class="freesia-icon-picker__item-icon" />
-              </button>
-            </div>
-          </ElScrollbar>
-
-          <div class="freesia-icon-picker__footer">
-            <ElPagination
-              v-model:current-page="currentPage"
-              :page-size="pageSize"
-              :pager-count="5"
-              layout="prev, pager, next"
-              :total="filteredIcons.length"
-              :hide-on-single-page="filteredIcons.length <= pageSize"
-              small
-            />
-          </div>
-        </div>
-      </ElPopover>
+        <button
+          ref="trigger"
+          type="button"
+          :disabled="disabled"
+          :aria-label="`${title || t('common.iconPicker.title')}: ${modelValue || label}`"
+          aria-haspopup="dialog"
+          :aria-expanded="open"
+          @click="openMobile"
+        >
+          <FreesiaSvgIcon :icon="modelValue?.startsWith('ri:') ? modelValue : defaultIcon" />
+          <span :class="{ 'is-placeholder': !modelValue }">{{ modelValue || label }}</span>
+          <FreesiaSvgIcon :icon="open ? 'ri:arrow-up-s-line' : 'ri:arrow-down-s-line'" />
+        </button>
+        <button
+          v-if="clearable && modelValue && !disabled"
+          type="button"
+          class="freesia-icon-picker__clear"
+          :aria-label="t('common.iconPicker.clear')"
+          @click.stop="select('')"
+        >
+          <FreesiaSvgIcon icon="ri:close-circle-line" />
+        </button>
+      </div>
     </template>
-  </ElInput>
+    <ReusePanel v-if="!mobile" />
+  </ElPopover>
+  <ElDrawer
+    v-if="mobile"
+    v-model="open"
+    direction="btt"
+    @opened="panel?.focusSearch()"
+    :title="title || t('common.iconPicker.title')"
+    :with-header="false"
+    size="auto"
+    append-to-body
+    destroy-on-close
+    class="freesia-icon-sheet"
+    body-class="freesia-icon-sheet__body"
+  >
+    <ReusePanel />
+  </ElDrawer>
 </template>
 
 <script setup lang="ts">
-  import FreesiaSvgIcon from '@/components/core/base/freesia-svg-icon/index.vue'
-  import { REMIX_ICON_OPTIONS } from './icons'
-  import { useWindowSize } from '@vueuse/core'
+  import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
+  import type { PopoverInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import { useAccountStore } from '@/store/modules/user'
+  import IconPickerPanel from './IconPickerPanel.vue'
+  import { rememberIcon } from './recent'
 
-  defineOptions({
-    name: 'FreesiaIconPicker',
-    inheritAttrs: false
-  })
-
-  interface Props {
-    modelValue?: string
-    placeholder?: string
-    disabled?: boolean
-    clearable?: boolean
-    title?: string
-    subtitle?: string
-    defaultIcon?: string
-    popperClass?: string
-    pageSize?: number
-    icons?: readonly string[]
-  }
-
-  interface Emits {
-    (e: 'update:modelValue', value: string): void
-  }
-
-  const props = withDefaults(defineProps<Props>(), {
-    modelValue: '',
-    placeholder: '',
-    disabled: false,
-    clearable: true,
-    title: '',
-    subtitle: '',
-    defaultIcon: 'ri:apps-2-line',
-    popperClass: 'freesia-icon-picker-popover',
-    pageSize: 20,
-    icons: () => REMIX_ICON_OPTIONS
-  })
-
-  const emit = defineEmits<Emits>()
-  const { width: windowWidth } = useWindowSize()
+  defineOptions({ name: 'FreesiaIconPicker', inheritAttrs: false })
+  const props = withDefaults(
+    defineProps<{
+      modelValue?: string
+      placeholder?: string
+      disabled?: boolean
+      clearable?: boolean
+      title?: string
+      subtitle?: string
+      defaultIcon?: string
+      popperClass?: string
+      pageSize?: number
+      icons?: readonly string[]
+    }>(),
+    { clearable: true, defaultIcon: 'ri:apps-2-line' }
+  )
+  const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+  const [DefinePanel, ReusePanel] = createReusableTemplate()
   const { t } = useI18n()
-
-  const popoverVisible = ref(false)
-  const currentPage = ref(1)
-  const keyword = ref('')
-
-  const inputValue = computed({
-    get: () => props.modelValue,
-    set: (value: string) => emit('update:modelValue', value)
-  })
-
-  const resolvedPlaceholder = computed(
-    () => props.placeholder || t('common.iconPicker.placeholder')
+  const account = useAccountStore()
+  const accountId = computed(() => (account.canReadUserCache ? account.activeUserId : ''))
+  const label = computed(() => props.placeholder || t('common.iconPicker.placeholder'))
+  const mobile = useMediaQuery('(max-width: 768px)')
+  const open = ref(false)
+  const trigger = ref<HTMLButtonElement>()
+  const popover = ref<PopoverInstance>()
+  const panel = ref<InstanceType<typeof IconPickerPanel>>()
+  const { top, bottom, update } = useElementBounding(trigger)
+  const { height } = useWindowSize()
+  const room = computed(() => Math.max(354, top.value - 20, height.value - bottom.value - 20))
+  // The recent row appears after the catalogue resolves and disappears on search.
+  useResizeObserver(
+    () => panel.value?.$el,
+    () => popover.value?.popperRef?.popperInstanceRef?.update()
   )
-  const resolvedTitle = computed(() => props.title || t('common.iconPicker.title'))
-  const resolvedSubtitle = computed(() => props.subtitle || t('common.iconPicker.subtitle'))
-
-  const selectedIcon = computed(() => {
-    if (!inputValue.value) return props.defaultIcon
-    return inputValue.value.startsWith('ri:') ? inputValue.value : props.defaultIcon
-  })
-
-  const isPresetIcon = computed(() => props.icons.includes(inputValue.value))
-
-  const filteredIcons = computed(() => {
-    const currentKeyword = keyword.value.trim().toLowerCase()
-
-    if (!currentKeyword) return props.icons
-
-    return props.icons.filter((icon) => icon.toLowerCase().includes(currentKeyword))
-  })
-
-  const pagedIcons = computed(() => {
-    const start = (currentPage.value - 1) * props.pageSize
-    const end = start + props.pageSize
-    return filteredIcons.value.slice(start, end)
-  })
-
-  const dynamicPopoverWidth = computed(() => {
-    if (windowWidth.value <= 768) {
-      return Math.min(windowWidth.value, 240)
+  const desktopOpen = computed({
+    get: () => open.value && !mobile.value,
+    set: (value) => {
+      if (value) update()
+      if (!mobile.value && !props.disabled) open.value = value
     }
-    return 340
   })
-
-  const handleSelect = (icon: string) => {
-    inputValue.value = icon
-    popoverVisible.value = false
+  const popperOptions = {
+    modifiers: [{ name: 'preventOverflow', options: { altAxis: true, padding: 8, tether: false } }]
   }
+  watch([mobile, accountId, () => props.disabled], () => {
+    open.value = false
+  })
 
-  const handleClear = () => {
-    inputValue.value = ''
+  function openMobile() {
+    if (mobile.value && !props.disabled) open.value = true
   }
-
-  watch(
-    () => popoverVisible.value,
-    (visible) => {
-      if (!visible) {
-        keyword.value = ''
-        currentPage.value = 1
-      }
-    }
-  )
-
-  watch(
-    () => keyword.value,
-    () => {
-      currentPage.value = 1
-    }
-  )
+  function close() {
+    open.value = false
+    trigger.value?.focus({ preventScroll: true })
+  }
+  function select(value: string) {
+    if (props.disabled) return
+    if (value) rememberIcon(accountId.value, value)
+    emit('update:modelValue', value)
+    close()
+  }
 </script>
 
-<style lang="scss" scoped>
+<style lang="scss">
   @use './style';
 </style>
