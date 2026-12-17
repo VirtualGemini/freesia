@@ -22,12 +22,12 @@ class ProductionDocumentationTest extends IntegrationTest {
     void productionDoesNotPublishDocumentationOrUiAssets() throws Exception {
         var client = HttpClient.newHttpClient();
         for (var path : List.of("/swagger-ui.html", "/swagger-ui/index.html", "/swagger-ui/swagger-initializer.js",
-                "/v3/api-docs", "/v3/api-docs?lang=zh", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config",
+                "/v3/api-docs", "/v3/api-docs?lang=en", "/v3/api-docs.yaml", "/v3/api-docs/swagger-config",
                 "/webjars/swagger-ui/index.html")) {
             var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build();
             var response = client.send(request, HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).as(path).isEqualTo(404);
-            assertThat(response.body()).contains("\"code\":404");
+            assertThat(response.body()).contains("\"code\":404", "内容不存在");
             assertThat(response.headers().firstValue("X-Trace-Id")).isPresent();
         }
     }

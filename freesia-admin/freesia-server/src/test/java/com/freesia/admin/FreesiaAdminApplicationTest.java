@@ -81,6 +81,26 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
         assertThat(get("/api/nowhere?lang=zh").body()).contains("This content could not be found");
     }
 
+    @Test
+    void documentDistinguishesFullLogDeletionLoginOutcomesAndFileErrors() throws Exception {
+        var api = document("/v3/api-docs");
+        var paths = api.path("paths");
+        var clear = paths.path("/api/log/{kind}/clean").path("delete");
+        assertThat(clear.path("summary").asString()).containsIgnoringCase("all logs");
+        assertThat(clear.path("parameters").toString()).contains("confirm", "true").doesNotContain("params");
+        var data = api.at("/components/schemas/PasswordLoginResponse/properties/data/oneOf");
+        assertThat(data.toString()).contains("/Access", "/Challenge");
+        assertThat(api.at("/components/schemas/Challenge/properties").propertyNames()).contains("mfaChallenge", "mfaMethods");
+        assertThat(api.at("/components/schemas/Access/properties").propertyNames()).contains("token", "sessionId")
+                .doesNotContain("refreshToken");
+        for (var path : new String[]{"/api/auth/mfa/challenge/verify", "/api/auth/login-code/login"}) {
+            assertThat(paths.path(path).path("post").path("responses").path("200").toString()).contains("/RAccess");
+        }
+        assertThat(paths.path("/api/file/get").path("get").at("/responses/404").toString()).contains("13002");
+        assertThat(paths.path("/api/file/direct/complete").path("post").path("responses").propertyNames())
+                .contains("404", "409", "410", "413", "503");
+    }
+
     private JsonNode document(String path) throws Exception {
         var response = get(path);
         assertThat(response.statusCode()).as(path).isEqualTo(200);

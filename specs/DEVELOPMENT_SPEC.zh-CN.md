@@ -17,7 +17,7 @@
 
 `freesia-server` 仅为可执行启动模块：生产代码只保留 `com.freesia.admin.FreesiaAdminApplication`，生产资源只保留 `application.yml` 与 `application-dev.yml`、`application-prod.yml`、`application-test.yml` 部署配置，负责启动、引入业务装配并生成 `freesia-admin.jar`；不放业务 Controller、用例、Mapper、SQL、翻译、离线数据或业务专属依赖。
 
-`application.yml` 维护共同配置，通过 `spring.profiles.default=dev` 默认选择本地开发环境；不得用固定 `spring.profiles.active` 阻止部署选择环境。端口、凭据、连接与超时、缓存限额、存储、可信代理、Cookie 安全、密码成本、IP 库、迁移语言、文档开关和滚动日志参数等部署选择放对应环境文件，使用 `SPRING_PROFILES_ACTIVE` 或 `--spring.profiles.active` 显式选择 `prod`／`test`，一次只选择一个部署环境。只有 `dev` 提供本地编排地址与开发口令；`prod`／`test` 必须注入专用数据库连接、凭据和 Valkey 地址，不回退开发库。生产 Valkey 密码必须显式提供，未启用认证时显式设空；自动化测试显式使用 `test` 和临时容器，不依赖本地服务。共享国际化、安全、迁移和探针约定不因环境拆分而弱化。
+`application.yml` 维护共同配置，通过 `spring.profiles.default=dev` 默认选择本地开发环境；不得用固定 `spring.profiles.active` 阻止部署选择环境。端口、凭据、连接与超时、缓存限额、存储、可信代理、Cookie 安全、密码成本、IP 库、迁移语言、文档开关和滚动日志参数等部署选择放对应环境文件，使用 `SPRING_PROFILES_ACTIVE` 或 `--spring.profiles.active` 显式选择 `prod`／`test`，一次只选择一个部署环境。只有 `dev` 提供本地编排地址与开发口令；`prod`／`test` 必须注入专用数据库连接、凭据和 Valkey 地址，不回退开发库。生产 Valkey 密码必须显式提供，未启用认证时显式设空；自动化测试显式使用 `test` 和临时容器，不依赖本地服务。仅环境专项验证可以在依赖隔离或不连接外部服务时加载其他环境。共享国际化、安全、迁移和探针约定不因环境拆分而弱化。
 
 `freesia-system` 为普通 JAR 业务实现模块，根包为 `com.freesia.system`，由 `FreesiaSystemConfiguration` 装配。五个直接业务子包仍是 `iam`、`file`、`notification`、`audit`、`dashboard`，不因 Maven 拆分改变领域边界。登录开关、验证策略和 TOTP 归入 `iam`；模块根包只放 `package-info.java`，对其他模块或启动模块公开的 Java 契约、DTO 和事件放 `api/` 并声明 `@NamedInterface("api")`，实现放 `internal/<capability>/`。`api/` 不等于 HTTP 接口层，Controller 和仅供本能力使用的请求／响应 DTO 属于内部实现。模块的表、SQL、消息资源、离线数据及对应第三方声明随 system JAR 分发。
 
@@ -104,6 +104,7 @@ S3 直传 `POST /api/file/direct` 只签发独占暂存键；`POST /api/file/dir
 ### 3.1 后端国际化
 
 - 使用 Spring `MessageSource` 与 UTF-8 `.properties` 资源，不另建翻译框架、数据库翻译中心或后台翻译管理。固定系统文案随代码审核和发布；账号昵称、自定义角色名、备注等业务数据保持原文，不自动翻译。
+- 仅启用的 OpenAPI 文档使用 Swagger 语言选择器（默认英文 `lang=en`，简体中文 `lang=zh`）；关闭后的路径沿用下述错误语言协商。
 - 对外支持 `zh`（简体中文）和 `en`。HTTP 按 `Accept-Language` 的偏好顺序及权重协商；`zh-CN`、`zh-TW` 等中文标签统一选择现有简体资源，`en-US` 等选择英文资源，不暗示支持繁体等额外译本。缺失或没有支持语言时默认 `zh`，不以 URL `lang`、Cookie、服务器区域或 IP 推断语言。
 - 请求使用 Spring 自带的语言上下文，不增加第二套 ThreadLocal、静态 Spring 容器或静态 `MessageUtils`。邮件、导出和后台任务显式接收语言／`Locale`，不从残留请求线程推断收件语言；locale 不改变普通 API 的 UTC 时间、数值类型或字段名。
 - 操作反馈、确认正文、校验和业务错误提示使用完整的句末标点：中文补「。」，英文补「.」，已有问号、感叹号、省略号等标点时保留原样。输入框占位、标题和按钮文案与提示分开维护。

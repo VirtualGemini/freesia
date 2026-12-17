@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.auth.filter;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.iam.internal.auth.config.BrowserCredentials;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,10 +25,6 @@ import java.util.Set;
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 30)
 class BrowserCredentialProtection extends OncePerRequestFilter {
-    static final Set<String> ENDPOINTS = Set.of("/api/auth/login", "/api/auth/refresh", "/api/auth/logout",
-            "/api/auth/forgot-password/code", "/api/auth/forgot-password/reset",
-            "/api/auth/login-code/send", "/api/auth/login-code/login", "/api/auth/mfa/challenge/verify",
-            "/api/auth/mfa/challenge/send-code");
     private final ObjectProvider<HandlerExceptionResolver> errors;
     private final ObjectProvider<LocaleResolver> locales;
 
@@ -44,14 +41,14 @@ class BrowserCredentialProtection extends OncePerRequestFilter {
         String path = org.springframework.web.util.ServletRequestPathUtils.parse(request).pathWithinApplication()
                 .elements().stream().map(element -> element instanceof org.springframework.http.server.PathContainer.PathSegment segment
                         ? segment.valueToMatch() : element.value()).collect(java.util.stream.Collectors.joining());
-        if (ENDPOINTS.contains(path)) {
+        if (BrowserCredentials.ENDPOINTS.contains(path)) {
             response.setHeader("Cache-Control", "no-store");
-            var csrf = Collections.list(request.getHeaders("X-Freesia-CSRF"));
+            var csrf = Collections.list(request.getHeaders(BrowserCredentials.CSRF_HEADER));
             var site = Collections.list(request.getHeaders("Sec-Fetch-Site"));
             var origin = Collections.list(request.getHeaders("Origin"));
             boolean hostile = site.size() > 1 || site.stream().anyMatch(value -> !Set.of("same-origin", "none").contains(value))
                     || origin.size() > 1 || origin.stream().anyMatch(value -> !validOrigin(value));
-            if ("POST".equals(request.getMethod()) && (csrf.size() != 1 || !"1".equals(csrf.getFirst()) || hostile)) {
+            if ("POST".equals(request.getMethod()) && (csrf.size() != 1 || !BrowserCredentials.CSRF_VALUE.equals(csrf.getFirst()) || hostile)) {
                 var previous = LocaleContextHolder.getLocaleContext();
                 try {
                     // DispatcherServlet has not established the negotiated request locale yet.

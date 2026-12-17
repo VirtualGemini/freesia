@@ -49,7 +49,8 @@ public class ApiDocumentation {
                 .addProperty("code", new IntegerSchema()).addProperty("msg", new StringSchema())
                 .addProperty("data", new Schema<>().types(Set.of("null"))));
         for (var code : List.of(CommonErrorCode.BAD_REQUEST, CommonErrorCode.UNAUTHORIZED, CommonErrorCode.FORBIDDEN,
-                CommonErrorCode.TOO_MANY_REQUESTS, CommonErrorCode.INTERNAL_ERROR, CommonErrorCode.SERVICE_UNAVAILABLE)) {
+                CommonErrorCode.PAYLOAD_TOO_LARGE, CommonErrorCode.TOO_MANY_REQUESTS, CommonErrorCode.INTERNAL_ERROR,
+                CommonErrorCode.BAD_GATEWAY, CommonErrorCode.SERVICE_UNAVAILABLE)) {
             api.getComponents().addResponses("Error" + code.httpStatus(), new ApiResponse()
                     .description(messages.getMessage(code.i18nKey(), null, locale))
                     .content(new Content().addMediaType("application/json", new MediaType()

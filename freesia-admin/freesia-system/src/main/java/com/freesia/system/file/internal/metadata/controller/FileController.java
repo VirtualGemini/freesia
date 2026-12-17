@@ -54,6 +54,9 @@ class FileController {
     }
     @RequireAuthenticated
     @Operation(summary = "file.message.openapi.file.get")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "file.message.openapi.missing",
+            content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
     @GetMapping("/get") R<FileView> get(@RequestHeader("Authorization") String token, @RequestParam UUID id) {
         return R.ok(reads.query(token, scope -> files.get(id, scope).file()));
     }

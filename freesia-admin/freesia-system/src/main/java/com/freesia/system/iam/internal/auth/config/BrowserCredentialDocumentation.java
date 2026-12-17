@@ -1,4 +1,4 @@
-package com.freesia.system.iam.internal.auth.filter;
+package com.freesia.system.iam.internal.auth.config;
 
 import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.framework.security.RequirePermission;
@@ -56,14 +56,14 @@ class BrowserCredentialDocumentation implements OperationCustomizer, OpenApiLoca
         api.getComponents().addSecuritySchemes(ACCESS, new SecurityScheme().name(ACCESS)
                 .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.HEADER)
                 .description(messages.getMessage("iam.message.openapi.authorization", null, locale)));
-        api.getComponents().addSecuritySchemes("RefreshCookie", new SecurityScheme().name("freesia_refresh")
+        api.getComponents().addSecuritySchemes("RefreshCookie", new SecurityScheme().name(BrowserCredentials.COOKIE)
                 .type(SecurityScheme.Type.APIKEY).in(SecurityScheme.In.COOKIE));
         api.getPaths().forEach((path, item) -> {
-            if (item.getPost() == null || !BrowserCredentialProtection.ENDPOINTS.contains(path)) return;
+            if (item.getPost() == null || !BrowserCredentials.ENDPOINTS.contains(path)) return;
             var post = item.getPost();
-            post.addParametersItem(new HeaderParameter().name("X-Freesia-CSRF").required(true)
+            post.addParametersItem(new HeaderParameter().name(BrowserCredentials.CSRF_HEADER).required(true)
                     .description(messages.getMessage("iam.message.openapi.csrf", null, locale))
-                    .schema(new StringSchema()._enum(List.of("1"))._default("1")));
+                    .schema(new StringSchema()._enum(List.of(BrowserCredentials.CSRF_VALUE))._default(BrowserCredentials.CSRF_VALUE)));
             post.getResponses().addApiResponse("403", error("403"));
         });
     }

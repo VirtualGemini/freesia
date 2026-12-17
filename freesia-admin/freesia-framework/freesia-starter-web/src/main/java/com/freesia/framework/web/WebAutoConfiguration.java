@@ -59,12 +59,14 @@ public class WebAutoConfiguration {
     /** Simplified Chinese unless the client asks for a supported language through Accept-Language. */
     @Bean(name = DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME)
     @ConditionalOnMissingBean(name = DispatcherServlet.LOCALE_RESOLVER_BEAN_NAME)
-    LocaleResolver localeResolver(@Value("${springdoc.api-docs.path:/v3/api-docs}") String docsPath) {
+    LocaleResolver localeResolver(@Value("${springdoc.api-docs.path:/v3/api-docs}") String docsPath,
+                                  @Value("${springdoc.api-docs.enabled:false}") boolean docsEnabled) {
         var resolver = new AcceptHeaderLocaleResolver() {
             @Override
             public Locale resolveLocale(HttpServletRequest request) {
                 String path = request.getServletPath();
-                if (docsPath.equals(path) || (docsPath + ".yaml").equals(path)) {
+                if (docsEnabled && "GET".equals(request.getMethod())
+                        && (docsPath.equals(path) || (docsPath + ".yaml").equals(path))) {
                     return "zh".equals(request.getParameter("lang")) ? Locale.CHINESE : Locale.ENGLISH;
                 }
                 return super.resolveLocale(request);

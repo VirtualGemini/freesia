@@ -8,6 +8,9 @@ import com.freesia.system.file.internal.metadata.dto.FileView;
 import com.freesia.system.file.internal.metadata.service.DirectTransfers;
 import com.freesia.system.file.internal.storage.dto.SignedLink;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -33,6 +36,16 @@ class DirectTransferController {
         return R.ok(transfers.apply(token, request));
     }
     @Operation(summary = "file.message.openapi.direct-transfer.complete")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "404", description = "file.message.openapi.missing",
+            content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "409", description = "file.message.openapi.conflict",
+            content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "410", description = "file.message.openapi.expired",
+            content = @Content(schema = @Schema(ref = "#/components/schemas/ApiError")))
+    @ApiResponse(responseCode = "413", ref = "#/components/responses/Error413")
+    @ApiResponse(responseCode = "502", ref = "#/components/responses/Error502")
+    @ApiResponse(responseCode = "503", ref = "#/components/responses/Error503")
     @PostMapping("/direct/complete") R<FileView> complete(@RequestHeader("Authorization") String token, @RequestParam UUID id) {
         return R.ok(transfers.complete(token, id));
     }
