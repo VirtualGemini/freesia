@@ -1,22 +1,26 @@
 <!-- 更多按钮 -->
 <template>
   <div>
-    <ElDropdown v-if="hasAnyAuthItem">
-      <FreesiaIconButton icon="ri:more-2-fill" class="!size-8 bg-g-200 dark:bg-g-300/45 text-sm" />
+    <ElDropdown v-if="visibleItems.length" :trigger="touch ? 'click' : 'hover'">
+      <FreesiaIconButton
+        role="button"
+        :aria-label="t('table.actions.more')"
+        icon="ri:more-2-fill"
+        class="!size-8 bg-g-200 dark:bg-g-300/45 text-sm"
+      />
       <template #dropdown>
         <ElDropdownMenu>
-          <template v-for="item in list" :key="item.key">
-            <ElDropdownItem
-              v-if="!item.auth || hasAuth(item.auth)"
-              :disabled="item.disabled"
-              @click="handleClick(item)"
-            >
-              <div class="flex-c gap-2" :style="{ color: item.color }">
-                <FreesiaSvgIcon v-if="item.icon" :icon="item.icon" />
-                <span>{{ resolveLabel(item.label) }}</span>
-              </div>
-            </ElDropdownItem>
-          </template>
+          <ElDropdownItem
+            v-for="item in visibleItems"
+            :key="item.key"
+            :disabled="item.disabled"
+            @click="handleClick(item)"
+          >
+            <div class="flex-c gap-2" :style="{ color: item.color }">
+              <FreesiaSvgIcon v-if="item.icon" :icon="item.icon" />
+              <span>{{ resolveLabel(item.label) }}</span>
+            </div>
+          </ElDropdownItem>
         </ElDropdownMenu>
       </template>
     </ElDropdown>
@@ -24,11 +28,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useMediaQuery } from '@vueuse/core'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
 
   defineOptions({ name: 'FreesiaButtonMore' })
 
+  const touch = useMediaQuery('(hover: none)')
   const { hasAuth } = useAuth()
   const { t, te, locale } = useI18n()
 
@@ -37,6 +43,7 @@
     key: string | number
     /** 按钮文本 */
     label: string
+    onSelect?: () => void
     /** 是否禁用 */
     disabled?: boolean
     /** 权限标识 */
@@ -58,10 +65,7 @@
 
   const props = withDefaults(defineProps<Props>(), {})
 
-  // 检查是否有任何有权限的 item
-  const hasAnyAuthItem = computed(() => {
-    return props.list.some((item) => !item.auth || hasAuth(item.auth))
-  })
+  const visibleItems = computed(() => props.list.filter((item) => !item.auth || hasAuth(item.auth)))
 
   const emit = defineEmits<{
     (e: 'click', item: ButtonMoreItem): void
@@ -73,6 +77,7 @@
   }
 
   const handleClick = (item: ButtonMoreItem) => {
+    if (item.onSelect) return item.onSelect()
     emit('click', item)
   }
 </script>

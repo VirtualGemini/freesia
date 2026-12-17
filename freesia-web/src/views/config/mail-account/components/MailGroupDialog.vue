@@ -9,7 +9,10 @@
   } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import FreesiaTable from '@/components/core/tables/freesia-table/index.vue'
   import {
     fetchMailGroupCreate,
@@ -103,19 +106,22 @@
     {
       prop: 'operation',
       label: t('pages.config.mailAccount.group.columns.operation'),
-      width: 110,
+      width: 120,
       fixed: 'right' as const,
-      formatter: (row: MailGroup) =>
-        h('div', { class: 'flex items-center' }, [
-          hasAuth('system:mail-group:update')
-            ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openEdit(row) })
-            : null,
-          hasAuth('system:mail-group:delete')
-            ? h(FreesiaButtonTable, { type: 'delete', onClick: () => deleteGroups([row], false) })
-            : null
-        ])
+      formatter: (row: MailGroup) => h(FreesiaButtonMore, { list: buildActionList(row) })
     }
   ])
+
+  function buildActionList(row: MailGroup): ButtonMoreItem[] {
+    return [
+      { ...editAction, auth: 'system:mail-group:update', onSelect: () => openEdit(row) },
+      {
+        ...deleteAction,
+        auth: 'system:mail-group:delete',
+        onSelect: () => deleteGroups([row], false)
+      }
+    ]
+  }
 
   const canQuery = computed(() => hasAuth('system:mail-group:query'))
   const switching = reactive(new Set<string>())

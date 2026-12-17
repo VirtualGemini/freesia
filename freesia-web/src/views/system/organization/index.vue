@@ -47,30 +47,11 @@
         />
         <ElTableColumn
           :label="t('pages.system.organization.fields.operation')"
-          :width="headerWidth(t('pages.system.organization.fields.operation'), 170)"
+          :width="headerWidth(t('pages.system.organization.fields.operation'), 120)"
           fixed="right"
         >
           <template #default="{ row }">
-            <div class="freesia-table-actions">
-              <FreesiaButtonTable
-                v-if="allowed('create')"
-                type="add"
-                :title="t('pages.system.organization.actions.addChild')"
-                @click="open(undefined, row)"
-              />
-              <FreesiaButtonTable
-                v-if="allowed('update')"
-                type="edit"
-                :title="t('pages.system.organization.actions.edit')"
-                @click="open(row)"
-              />
-              <FreesiaButtonTable
-                v-if="!row.root && allowed('delete')"
-                type="delete"
-                :title="t('pages.system.organization.actions.delete')"
-                @click="remove(row)"
-              />
-            </div>
+            <FreesiaButtonMore :list="buildActionList(row)" />
           </template>
         </ElTableColumn>
       </ElTable>
@@ -130,7 +111,10 @@
   import { headerWidth } from '@/utils/table/column-width'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox, ElMessage } from 'element-plus'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     getOrganizations,
@@ -169,6 +153,30 @@
     visit(organizations.value, 0)
     return options
   })
+
+  function buildActionList(row: Organization): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = []
+    if (allowed('create'))
+      items.push({
+        key: 'add',
+        label: 'pages.system.organization.actions.addChild',
+        icon: 'ri:add-line',
+        onSelect: () => open(undefined, row)
+      })
+    if (allowed('update'))
+      items.push({
+        ...editAction,
+        label: 'pages.system.organization.actions.edit',
+        onSelect: () => open(row)
+      })
+    if (!row.root && allowed('delete'))
+      items.push({
+        ...deleteAction,
+        label: 'pages.system.organization.actions.delete',
+        onSelect: () => remove(row)
+      })
+    return items
+  }
 
   async function load() {
     loading.value = true
@@ -244,10 +252,3 @@
   }
   onMounted(load)
 </script>
-
-<style scoped>
-  .freesia-table-actions {
-    display: flex;
-    align-items: center;
-  }
-</style>

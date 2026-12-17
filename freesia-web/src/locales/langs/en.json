@@ -2051,6 +2051,12 @@
     }
   },
   "table": {
+    "actions": {
+      "more": "More actions",
+      "view": "View",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
     "emptyText": "No data",
     "form": {
       "reset": "Reset",

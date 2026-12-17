@@ -508,9 +508,6 @@
   import { QuestionFilled } from '@element-plus/icons-vue'
   import {
     ElButton,
-    ElDropdown,
-    ElDropdownItem,
-    ElDropdownMenu,
     ElMessage,
     ElMessageBox,
     ElSwitch,
@@ -526,7 +523,14 @@
   import { formatDisplayTime, pickerInstant } from '@/utils/time'
   import { useAuth } from '@/hooks/core/useAuth'
   import { browserSessionId } from '@/utils/http/browser-session'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import {
+    viewAction,
+    editAction,
+    deleteAction
+  } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileConfig,
     type FileConfigSaveCommand,
@@ -878,12 +882,11 @@
         {
           prop: 'operation',
           label: 'pages.config.fileConfig.columns.operation',
-          width: 194,
+          width: 120,
           get fixed() {
             return isMobile.value ? false : ('right' as const)
           },
-          align: 'left',
-          formatter: (row: FileConfig) => renderOperationButtons(row)
+          formatter: (row: FileConfig) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
@@ -958,57 +961,39 @@
     }
   }
 
-  function renderOperationButtons(row: FileConfig) {
-    const moreItems: ReturnType<typeof h>[] = []
-
-    if (
-      canAccess('system:file-config:master') &&
-      row.enabled === 1 &&
-      !row.master &&
-      isSupportedStorage(row.storage)
-    ) {
-      moreItems.push(
-        h(ElDropdownItem, { onClick: () => handleSetMaster(row) }, () =>
-          t('pages.config.fileConfig.actions.setMaster')
-        )
-      )
+  function buildActionList(row: FileConfig): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = [
+      {
+        ...viewAction,
+        label: 'pages.config.fileConfig.details',
+        onSelect: () => openDetail(row, 'view')
+      },
+      { ...editAction, auth: 'system:file-config:update', onSelect: () => openDetail(row, 'edit') }
+    ]
+    if (isSupportedStorage(row.storage)) {
+      if (row.enabled === 1 && !row.master) {
+        items.push({
+          key: 'master',
+          label: 'pages.config.fileConfig.actions.setMaster',
+          icon: 'ri:star-line',
+          auth: 'system:file-config:master',
+          onSelect: () => handleSetMaster(row)
+        })
+      }
+      items.push({
+        key: 'test',
+        label: 'pages.config.fileConfig.actions.test',
+        icon: 'ri:plug-line',
+        auth: 'system:file-config:test',
+        onSelect: () => handleTestConfig(row)
+      })
     }
-
-    if (canAccess('system:file-config:test') && isSupportedStorage(row.storage)) {
-      moreItems.push(
-        h(ElDropdownItem, { onClick: () => handleTestConfig(row) }, () =>
-          t('pages.config.fileConfig.actions.test')
-        )
-      )
-    }
-
-    return h(
-      'div',
-      { class: 'file-config-operation-buttons flex items-center' },
-      [
-        h(FreesiaButtonTable, {
-          type: 'view',
-          label: t('pages.config.fileConfig.details'),
-          onClick: () => openDetail(row, 'view')
-        }),
-        canAccess('system:file-config:update')
-          ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openDetail(row, 'edit') })
-          : null,
-        canAccess('system:file-config:delete')
-          ? h(FreesiaButtonTable, { type: 'delete', onClick: () => handleDelete(row) })
-          : null,
-        moreItems.length > 0
-          ? h(
-              ElDropdown,
-              { trigger: 'click' },
-              {
-                default: () => h(FreesiaButtonTable, { type: 'more' }),
-                dropdown: () => h(ElDropdownMenu, {}, () => moreItems)
-              }
-            )
-          : null
-      ].filter(Boolean)
-    )
+    items.push({
+      ...deleteAction,
+      auth: 'system:file-config:delete',
+      onSelect: () => handleDelete(row)
+    })
+    return items
   }
 
   function resolveConfigId(row?: Pick<FileConfig, 'id'>) {
@@ -1464,12 +1449,6 @@
         min-width: 0;
         margin-left: 0 !important;
       }
-    }
-  }
-
-  .file-config-operation-buttons {
-    :deep(> *:last-child) {
-      margin-right: 0;
     }
   }
 </style>

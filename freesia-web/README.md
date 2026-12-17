@@ -61,6 +61,7 @@ To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM`
 
 ```sh
 pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/components/core/forms/freesia-button-more/__tests__/actions.test.mjs \
   src/components/core/layouts/freesia-screen-lock/__tests__/lock.test.mjs \
   src/views/config/mail-template/__tests__/editor.test.mjs \
   src/views/auth/__tests__/login.test.mjs \
@@ -76,6 +77,10 @@ Check a production build in one browser session, using dedicated menus and retai
 5. Hide an enabled menu without removing its use permission. Its navigation entry disappears, but its existing tab and direct route remain usable.
 
 Use app navigation throughout steps 1–5: a full reload destroys the old cache and can conceal refresh defects. A final reload may separately verify saved settings, not replace these checks.
+
+### Table row actions
+
+Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog and both menu and permission rows. Status switches and bulk actions stay outside this menu.
 
 ### Upload and avatar regression
 
