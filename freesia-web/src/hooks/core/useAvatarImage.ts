@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { readAvatar } from '@/api/profile'
 import { browserSessionId } from '@/utils/http/browser-session'
 import { mittBus } from '@/utils/sys'
@@ -38,4 +38,13 @@ export function useAvatarImage(path: () => string | null | undefined) {
     { immediate: true, flush: 'sync' }
   )
   return url
+}
+
+export function useAccountAvatar(account: () => Partial<Api.Auth.AccountInfo> | undefined) {
+  const userAvatar = useAvatarImage(() => account()?.avatar)
+  const avatarInitial = computed(() => {
+    const info = account()
+    return Array.from((info?.nickname || info?.userName || '').trim())[0] || '?'
+  })
+  return { userAvatar, avatarInitial }
 }

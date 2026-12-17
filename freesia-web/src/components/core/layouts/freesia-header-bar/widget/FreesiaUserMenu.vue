@@ -61,7 +61,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useAvatarImage } from '@/hooks/core/useAvatarImage'
+  import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { ElMessageBox } from 'element-plus'
@@ -77,10 +77,7 @@
 
   const { getUserInfo: userInfo } = storeToRefs(userStore)
   const userMenuPopover = ref()
-  const userAvatar = useAvatarImage(() => userInfo.value.avatar)
-  const avatarInitial = computed(
-    () => Array.from((userInfo.value.nickname || userInfo.value.userName || '').trim())[0] || '?'
-  )
+  const { userAvatar, avatarInitial } = useAccountAvatar(() => userInfo.value)
 
   /**
    * 页面跳转

@@ -31,6 +31,8 @@ A successful user unlock shares the same cooldown; failed unlocks do not report.
 
 Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. The cover survives reloads in the same session. Tab storage (`freesia-admin:screen-lock:v1`) holds the session identifier and a salted lock verifier, never the password. Unlocking, signing out or switching sessions clears it. Sign out before leaving the device unattended.
 
+Compare the header avatar with the lock dialog and the locked screen, then reload while locked. All three should show the current account’s avatar. If it is unavailable, they should show the first character of the nickname or username instead.
+
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.

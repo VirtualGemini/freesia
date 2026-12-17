@@ -11,7 +11,9 @@
         @closed="formData.password = ''"
       >
         <div class="flex-c flex-col">
-          <img class="w-16 h-16 rounded-full" src="@imgs/user/avatar.webp" alt="用户头像" />
+          <ElAvatar :size="64" :src="userAvatar" :alt="userInfo.userName">{{
+            avatarInitial
+          }}</ElAvatar>
           <div class="mt-7.5 mb-3.5 text-base font-medium">{{ userInfo.userName }}</div>
           <ElForm
             ref="formRef"
@@ -54,7 +56,9 @@
     <!-- 解锁界面 -->
     <div v-else class="unlock-content">
       <div class="flex-c flex-col w-80 max-w-full">
-        <img class="w-16 h-16 mt-5 rounded-full" src="@imgs/user/avatar.webp" alt="用户头像" />
+        <ElAvatar class="mt-5" :size="64" :src="userAvatar" :alt="userInfo.userName">{{
+          avatarInitial
+        }}</ElAvatar>
         <div class="mt-3 mb-3.5 text-base font-medium">
           {{ userInfo.userName }}
         </div>
@@ -108,6 +112,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
   import { logger } from '@/utils/sys/logger'
   import { Lock, Unlock } from '@element-plus/icons-vue'
   import type { FormInstance, FormRules, InputInstance } from 'element-plus'
@@ -124,6 +129,9 @@
 
   // 响应式数据
   const visible = ref(false)
+  const { userAvatar, avatarInitial } = useAccountAvatar(() =>
+    visible.value || isLock.value ? userInfo.value : undefined
+  )
   const submitting = ref(false)
   const lockInputRef = ref<InputInstance>()
   const unlockInputRef = ref<InputInstance>()
