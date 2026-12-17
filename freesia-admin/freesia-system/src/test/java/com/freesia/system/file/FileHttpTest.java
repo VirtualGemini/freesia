@@ -168,7 +168,9 @@ class FileHttpTest extends FileHttpFixture {
         assertThat(event.path("organizationId").asString()).isEqualTo(from);
         String detail = "/api/log/operation/" + event.path("id").asString();
         data(call("GET", detail, originalTeam.token(), null));
-        assertThat(data(call("GET", history, newTeam.token(), null)).path("total").asInt()).isZero();
+        var hidden = data(call("GET", history, newTeam.token(), null));
+        assertThat(hidden.path("total").asInt()).isZero();
+        assertThat(hidden.path("records")).isEqualTo(json.createArrayNode());
         assertThat(call("GET", detail, newTeam.token(), null).statusCode()).isEqualTo(404);
 
         data(call("PUT", "/api/role/" + logs + "/status", owner, Map.of("enabled", false)));
