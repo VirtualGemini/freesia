@@ -15,6 +15,7 @@
  */
 
 import { defineAsyncComponent } from 'vue'
+import ScreenLock from '@/components/core/layouts/freesia-screen-lock/index.vue'
 
 /**
  * 全局组件配置列表
@@ -39,9 +40,8 @@ export const globalComponentsConfig: GlobalComponentConfig[] = [
   {
     name: '锁屏',
     key: 'screen-lock',
-    component: defineAsyncComponent(
-      () => import('@/components/core/layouts/freesia-screen-lock/index.vue')
-    ),
+    // Render a restored cover in the first layout frame.
+    component: ScreenLock,
     enabled: true
   },
   {

@@ -29,6 +29,10 @@ pnpm dev
 
 用户成功解锁时也按同一规则上报，解锁失败不上报。
 
+手动锁屏只遮住当前标签页，用本次自设的锁屏密码解锁。锁屏不会退出登录，也不限制右键、快捷键或刷新。同一会话刷新后仍需解锁。标签页在 `freesia-admin:screen-lock:v1` 中暂存会话标识和锁屏密码的加盐校验值，不保存密码，解锁、退出或切换会话后清除。离开设备时请退出登录。
+
+表格搜索、翻页和刷新都向后端请求数据。请求重叠时只采用最后一次请求的结果。若当前页已不存在，则重新请求最后一个有数据的页面。菜单页面缓存仍可保留筛选、分页、列显隐和列顺序，邮件模板草稿独立保存。
+
 刷新账号列表或切回已缓存的账号页时，重新查询并保留当前筛选条件和每页条数。若状态变化使当前页不再存在，列表会重新加载最后一个有数据的页面。
 
 浏览器须支持安全上下文中的 Web Locks（HTTPS，本地开发可用回环 HTTP）；认证变更使用专用的跨标签锁，Access 更新通过临时 BroadcastChannel 消息传递，不通过存储事件传递凭据。
@@ -57,6 +61,7 @@ pnpm build
 
 ```sh
 pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/components/core/layouts/freesia-screen-lock/__tests__/lock.test.mjs \
   src/views/config/mail-template/__tests__/editor.test.mjs \
   src/views/auth/__tests__/login.test.mjs \
   src/views/system/account/security-email.test.mjs

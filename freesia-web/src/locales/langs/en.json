@@ -273,6 +273,7 @@
     "noticeUnconfirmed": "Your password was reset, but the security notice was not confirmed. Sign in with the new password."
   },
   "lockScreen": {
+    "failed": "Could not update the screen lock. Please try again.",
     "pwdError": "Password error.",
     "lock": {
       "required": "Please input lock screen password.",

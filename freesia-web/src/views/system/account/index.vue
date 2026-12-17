@@ -298,15 +298,6 @@
             )
         }
       ]
-    },
-    performance: { enableCache: false },
-    hooks: {
-      onSuccess(rows, response) {
-        // useTable clamps the page number, but the empty rows still belong to the old page.
-        if (!rows.length && response.total && (response.current ?? 1) > pagination.current) {
-          void refreshData()
-        }
-      }
     }
   })
 

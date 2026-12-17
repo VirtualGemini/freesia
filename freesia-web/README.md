@@ -29,6 +29,10 @@ Real clicks, key presses and wheel events on visible, unlocked pages trigger act
 
 A successful user unlock shares the same cooldown; failed unlocks do not report.
 
+Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. The cover survives reloads in the same session. Tab storage (`freesia-admin:screen-lock:v1`) holds the session identifier and a salted lock verifier, never the password. Unlocking, signing out or switching sessions clears it. Sign out before leaving the device unattended.
+
+Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
+
 Refreshing or returning to a cached account list fetches fresh results and retains the filters and page size. If a status change removes the current page, the list reloads the last available page.
 
 Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Authentication mutations share a dedicated cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.
@@ -57,6 +61,7 @@ To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM`
 
 ```sh
 pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/components/core/layouts/freesia-screen-lock/__tests__/lock.test.mjs \
   src/views/config/mail-template/__tests__/editor.test.mjs \
   src/views/auth/__tests__/login.test.mjs \
   src/views/system/account/security-email.test.mjs
