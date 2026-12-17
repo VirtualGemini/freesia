@@ -13,7 +13,6 @@ import { fetchGetMenuList } from '@/api/system-manage'
 import { asyncRoutes } from '../routes/asyncRoutes'
 import { RoutesAlias } from '../routesAlias'
 import { formatMenuTitle } from '@/utils'
-import { logTitleKey } from '@/utils/navigation/log-titles'
 import { logger, logText } from '@/utils/sys/logger'
 
 export class MenuProcessor {
@@ -141,11 +140,9 @@ export class MenuProcessor {
         : item.children
 
       const redirect = item.redirect || this.resolveDefaultRedirect(children)
-      const key = logTitleKey(String(item.name), item.meta?.title)
 
       return {
         ...item,
-        meta: key ? { ...item.meta, title: key } : item.meta,
         path: fullPath,
         redirect,
         children

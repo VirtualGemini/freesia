@@ -435,18 +435,22 @@ export const useWorktabStore = defineStore(
     const validateWorktabs = (routerInstance: Router): void => {
       try {
         // 标签按实际跳转地址校验；同名路由迁走或仅命中 404 兜底都已失效。
-        const isTabRouteValid = (tab: Partial<WorkTab>): boolean => {
+        const validateTabRoute = (tab: Partial<WorkTab>): boolean => {
           try {
             if (tab.path) {
               const resolved = routerInstance.resolve({
                 path: tab.path,
                 query: (tab.query as LocationQueryRaw) || undefined
               })
-              return (
+              const valid =
                 resolved.matched.length > 0 &&
                 resolved.name !== 'Exception404' &&
                 (!tab.name || resolved.name === tab.name)
-              )
+              // 持久化的标签可能仍含旧标题或翻译键；保留用户单独设置的 customTitle。
+              if (valid && typeof resolved.meta.title === 'string') {
+                tab.title = resolved.meta.title
+              }
+              return valid
             }
             return false
           } catch {
@@ -455,7 +459,7 @@ export const useWorktabStore = defineStore(
         }
 
         // 过滤出有效的标签页
-        const validTabs = opened.value.filter((tab) => isTabRouteValid(tab))
+        const validTabs = opened.value.filter((tab) => validateTabRoute(tab))
 
         if (validTabs.length !== opened.value.length) {
           logger.warn('tabCleaned')
@@ -463,7 +467,7 @@ export const useWorktabStore = defineStore(
         }
 
         // 验证当前激活标签的有效性
-        const isCurrentValid = current.value && isTabRouteValid(current.value)
+        const isCurrentValid = current.value && validateTabRoute(current.value)
 
         if (!isCurrentValid && validTabs.length > 0) {
           logger.warn('tabSwitched')

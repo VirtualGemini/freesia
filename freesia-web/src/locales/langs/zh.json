@@ -331,13 +331,7 @@
       "title": "日志管理",
       "login": "登录日志",
       "operation": "操作日志",
-      "api": "访问日志",
-      "loginDelete": "删除登录日志",
-      "loginClean": "全部清空登录日志",
-      "operationDelete": "删除操作日志",
-      "operationClean": "全部清空操作日志",
-      "apiDelete": "删除访问日志",
-      "apiClean": "全部清空访问日志"
+      "api": "访问日志"
     },
     "result": {
       "title": "结果页面",

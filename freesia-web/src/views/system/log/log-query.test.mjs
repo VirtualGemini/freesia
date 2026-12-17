@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { logTitleKey } from '../../../utils/navigation/log-titles.ts'
 import { actionTagType, formatClient, formatCostTime } from './utils.ts'
 import { adjacentPages, linkedQuery } from './log-query.ts'
 
@@ -43,14 +42,6 @@ test('a late response cannot replace a newer boundary and retry after a failure 
   await assert.rejects(page({ current: 2, sessionId: 'new' }), /offline/)
   await page({ current: 2, sessionId: 'new' })
   assert.deepEqual(calls, [undefined, undefined, 'new-page', undefined])
-})
-
-test('built-in log titles follow the UI language without replacing edited titles', () => {
-  assert.equal(logTitleKey('OperationLog', '操作审计'), 'menus.log.operation')
-  assert.equal(logTitleKey('ApiLog', 'Access Logs'), 'menus.log.api')
-  assert.equal(logTitleKey('ApiLogClean', '全部清空访问日志'), 'menus.log.apiClean')
-  assert.equal(logTitleKey('OperationLog', 'Custom History'), undefined)
-  assert.equal(logTitleKey('Custom', '操作日志'), undefined)
 })
 
 test('operation colors, missing durations and unidentified browsers retain their distinct displays', () => {
