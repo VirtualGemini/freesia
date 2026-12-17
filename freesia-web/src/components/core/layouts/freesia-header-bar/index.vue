@@ -151,7 +151,14 @@
 
         <!-- 设置按钮 -->
         <div v-if="shouldShowSettings">
-          <ElPopover :visible="showSettingGuide" placement="bottom-start" :width="190" :offset="0">
+          <!-- 引导留在顶栏层级内，不能盖住锁屏或全屏表格。 -->
+          <ElPopover
+            :visible="showSettingGuide"
+            :teleported="false"
+            placement="bottom-start"
+            :width="190"
+            :offset="0"
+          >
             <template #reference>
               <div class="flex-cc">
                 <FreesiaIconButton
