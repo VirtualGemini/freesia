@@ -700,6 +700,10 @@
         "actions": {
           "addMenu": "添加菜单",
           "addPermission": "新增权限",
+          "editMenu": "编辑菜单",
+          "deleteMenu": "删除菜单",
+          "editPermission": "编辑权限",
+          "deletePermission": "删除权限",
           "expand": "展开",
           "collapse": "收起"
         },
@@ -1174,7 +1178,9 @@
         "actions": {
           "uploadFile": "上传文件",
           "download": "下载",
-          "upload": "上传"
+          "upload": "上传",
+          "downloadFile": "下载文件",
+          "deleteFile": "删除文件"
         },
         "dialog": {
           "title": "上传文件",
@@ -1241,9 +1247,9 @@
             "clean": "清空"
           },
           "actions": {
-            "detail": "详情",
+            "detail": "日志详情",
             "clean": "清空",
-            "delete": "删除"
+            "delete": "删除日志"
           },
           "search": {
             "username": "账号",
@@ -1471,8 +1477,11 @@
         "details": "存储配置详情",
         "actions": {
           "addConfig": "新增配置",
-          "setMaster": "设为默认存储",
-          "test": "测试"
+          "setMaster": "设为默认",
+          "test": "测试配置",
+          "detail": "配置详情",
+          "edit": "编辑配置",
+          "delete": "删除配置"
         },
         "form": {
           "titles": {
@@ -1627,7 +1636,9 @@
           "group": "分组管理",
           "channel": "发件渠道",
           "test": "测试发信",
-          "recover": "手动恢复"
+          "recover": "手动恢复",
+          "edit": "编辑邮箱",
+          "delete": "删除邮箱"
         },
         "form": {
           "titles": {
@@ -1798,10 +1809,11 @@
       "mailTemplate": {
         "actions": {
           "add": "新增模板",
-          "edit": "编辑",
+          "edit": "编辑模版",
           "editMail": "邮件编辑器",
-          "preview": "预览",
-          "copy": "复制"
+          "preview": "预览模版",
+          "copy": "复制模版",
+          "delete": "删除模版"
         },
         "form": {
           "titles": {

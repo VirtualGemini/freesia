@@ -163,7 +163,7 @@
   })
 
   function buildActionList(row: MailRecord): ButtonMoreItem[] {
-    return [{ ...viewAction, label: 'mail.record.detail', onSelect: () => openDetail(row.id) }]
+    return [{ ...viewAction, label: 'mail.record.sendDetails', onSelect: () => openDetail(row.id) }]
   }
 
   const searchItems = computed(() => {

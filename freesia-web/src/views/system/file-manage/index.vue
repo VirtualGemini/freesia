@@ -485,13 +485,18 @@
     if (row.state === 'READY') {
       items.push({
         key: 'download',
-        label: 'pages.system.fileManage.actions.download',
+        label: 'pages.system.fileManage.actions.downloadFile',
         icon: 'ri:download-line',
         auth: 'system:file:download',
         onSelect: () => handleDownload(row)
       })
     }
-    items.push({ ...deleteAction, auth: 'system:file:delete', onSelect: () => handleDelete(row) })
+    items.push({
+      ...deleteAction,
+      label: 'pages.system.fileManage.actions.deleteFile',
+      auth: 'system:file:delete',
+      onSelect: () => handleDelete(row)
+    })
     return items
   }
 

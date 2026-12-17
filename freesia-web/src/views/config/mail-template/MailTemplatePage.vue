@@ -687,7 +687,11 @@
   function buildActionList(row: MailTemplate): ButtonMoreItem[] {
     const items: ButtonMoreItem[] = []
     if (row.templateType === 'CUSTOM' && canAccess('system:mail-template:update')) {
-      items.push({ ...editAction, onSelect: () => openEditDialog(row) })
+      items.push({
+        ...editAction,
+        label: 'pages.config.mailTemplate.actions.edit',
+        onSelect: () => openEditDialog(row)
+      })
     } else {
       items.push({
         ...viewAction,
@@ -699,7 +703,7 @@
       {
         key: 'preview',
         label: 'pages.config.mailTemplate.actions.preview',
-        icon: 'ri:search-eye-line',
+        icon: viewAction.icon,
         auth: 'system:mail-template:query',
         onSelect: () => openPreviewFromRow(row)
       },
@@ -714,6 +718,7 @@
     if (row.templateType !== 'SYSTEM') {
       items.push({
         ...deleteAction,
+        label: 'pages.config.mailTemplate.actions.delete',
         auth: 'system:mail-template:delete',
         onSelect: () => handleDelete(row)
       })

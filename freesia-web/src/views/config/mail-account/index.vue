@@ -341,6 +341,7 @@
     return [
       {
         ...editAction,
+        label: 'pages.config.mailAccount.actions.edit',
         auth: 'system:mail-account:update',
         onSelect: () => openAccount('edit', row)
       },
@@ -353,6 +354,7 @@
       },
       {
         ...deleteAction,
+        label: 'pages.config.mailAccount.actions.delete',
         auth: 'system:mail-account:delete',
         onSelect: () => deleteRows([row], false)
       }

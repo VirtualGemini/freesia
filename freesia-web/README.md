@@ -80,7 +80,7 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 
 ### Table row actions
 
-Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog and both menu and permission rows. Status switches and bulk actions stay outside this menu.
+Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog. In Menu Management, verify that top-level rows show **Edit Menu** and **Delete Menu**, while child rows show **Edit Permission** and **Delete Permission**. Status switches and bulk actions stay outside this menu.
 
 ### Upload and avatar regression
 

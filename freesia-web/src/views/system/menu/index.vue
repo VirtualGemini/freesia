@@ -330,11 +330,17 @@
     items.push(
       {
         ...editAction,
+        label: row.parentId
+          ? 'pages.system.menu.actions.editPermission'
+          : 'pages.system.menu.actions.editMenu',
         auth: 'system:menu:update',
         onSelect: () => (isButton ? handleEditAuth(row) : handleEditMenu(row))
       },
       {
         ...deleteAction,
+        label: row.parentId
+          ? 'pages.system.menu.actions.deletePermission'
+          : 'pages.system.menu.actions.deleteMenu',
         auth: 'system:menu:delete',
         onSelect: () => (isButton ? handleDeleteAuth(row) : handleDeleteMenu(row))
       }

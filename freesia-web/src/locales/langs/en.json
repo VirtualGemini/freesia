@@ -700,6 +700,10 @@
         "actions": {
           "addMenu": "Add Menu",
           "addPermission": "Add Permission",
+          "editMenu": "Edit Menu",
+          "deleteMenu": "Delete Menu",
+          "editPermission": "Edit Permission",
+          "deletePermission": "Delete Permission",
           "expand": "Expand",
           "collapse": "Collapse"
         },
@@ -1174,7 +1178,9 @@
         "actions": {
           "uploadFile": "Upload File",
           "download": "Download",
-          "upload": "Upload"
+          "upload": "Upload",
+          "downloadFile": "Download File",
+          "deleteFile": "Delete File"
         },
         "dialog": {
           "title": "Upload File",
@@ -1241,9 +1247,9 @@
             "clean": "Clean"
           },
           "actions": {
-            "detail": "Details",
+            "detail": "Log Details",
             "clean": "Clean",
-            "delete": "Delete"
+            "delete": "Delete Log"
           },
           "search": {
             "username": "Account",
@@ -1471,8 +1477,11 @@
         "details": "Storage details",
         "actions": {
           "addConfig": "Add Config",
-          "setMaster": "Set as default storage",
-          "test": "Test"
+          "setMaster": "Set as Default",
+          "test": "Test Configuration",
+          "detail": "Configuration Details",
+          "edit": "Edit Configuration",
+          "delete": "Delete Configuration"
         },
         "form": {
           "titles": {
@@ -1627,7 +1636,9 @@
           "group": "Groups",
           "channel": "Channels",
           "test": "Send Test",
-          "recover": "Recover"
+          "recover": "Recover",
+          "edit": "Edit Mailbox",
+          "delete": "Delete Mailbox"
         },
         "form": {
           "titles": {
@@ -1798,10 +1809,11 @@
       "mailTemplate": {
         "actions": {
           "add": "Add Template",
-          "edit": "Edit",
+          "edit": "Edit Template",
           "editMail": "Mail Editor",
-          "preview": "Preview",
-          "copy": "Copy"
+          "preview": "Preview Template",
+          "copy": "Copy Template",
+          "delete": "Delete Template"
         },
         "form": {
           "titles": {

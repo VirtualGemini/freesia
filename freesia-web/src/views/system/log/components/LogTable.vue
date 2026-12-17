@@ -226,7 +226,11 @@
       }
     ]
     if (canDelete.value) {
-      items.push({ ...deleteAction, onSelect: () => remove([row]) })
+      items.push({
+        ...deleteAction,
+        label: 'pages.system.log.common.actions.delete',
+        onSelect: () => remove([row])
+      })
     }
     return items
   }

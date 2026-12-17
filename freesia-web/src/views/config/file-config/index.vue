@@ -965,10 +965,15 @@
     const items: ButtonMoreItem[] = [
       {
         ...viewAction,
-        label: 'pages.config.fileConfig.details',
+        label: 'pages.config.fileConfig.actions.detail',
         onSelect: () => openDetail(row, 'view')
       },
-      { ...editAction, auth: 'system:file-config:update', onSelect: () => openDetail(row, 'edit') }
+      {
+        ...editAction,
+        label: 'pages.config.fileConfig.actions.edit',
+        auth: 'system:file-config:update',
+        onSelect: () => openDetail(row, 'edit')
+      }
     ]
     if (isSupportedStorage(row.storage)) {
       if (row.enabled === 1 && !row.master) {
@@ -990,6 +995,7 @@
     }
     items.push({
       ...deleteAction,
+      label: 'pages.config.fileConfig.actions.delete',
       auth: 'system:file-config:delete',
       onSelect: () => handleDelete(row)
     })
