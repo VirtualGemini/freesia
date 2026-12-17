@@ -149,8 +149,15 @@ class SecurityLoginHttpTest {
         String second = challenge(username);
         assertThat(first).isNotEqualTo(second);
         try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
-            var local = pool.submit(() -> totpAt(port, first, "755224"));
-            var remote = pool.submit(() -> totpAt(peerPort, second, "755224"));
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var local = pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return totpAt(port, first, "755224");
+            });
+            var remote = pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return totpAt(peerPort, second, "755224");
+            });
             var responses = List.of(local.get(), remote.get());
             assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 400);
             for (var response : responses) {

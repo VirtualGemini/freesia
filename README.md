@@ -327,7 +327,7 @@ Lifecycle coverage verifies fresh MFA login while an account is abnormal and che
 Response-loss regressions discard committed binding and recovery-code responses at an HTTP proxy, then verify that replay cannot retrieve the codes and a fresh authenticator proof can replace them. Administrator reset regressions pause Valkey after authorization for email-only and combined MFA accounts, check that no credentials escape during the outage, and verify recovery and explicit reset without restoring old sessions.
 Email regressions cover administrator changes and clears, owner activation, password sign-in and MFA while pending, code expiry in Valkey, and single consumption under concurrent direct logins.
 
-Two JVMs share PostgreSQL and Valkey in the verification tests. Extending the password window retains earlier failures. Lowering the MFA limit pauses verification on both instances; raising it allows a pending challenge to finish. Changing the email code limit on one instance counts previous errors on the other, and raising the limit cannot restore an invalidated code. Two concurrent challenges for the same TOTP binding and time step yield one success and one replay error.
+Two JVMs share PostgreSQL and Valkey in the verification tests. Extending the password window retains earlier failures. Lowering the MFA limit pauses verification on both instances; raising it allows a pending challenge to finish. Changing the email code limit on one instance counts previous errors on the other, and raising the limit cannot restore an invalidated code. The test waits for both clients to be ready, then submits two different challenges for the same TOTP binding and time step. One succeeds and the other returns a replay error.
 
 ## Documentation
 
