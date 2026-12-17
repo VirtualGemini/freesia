@@ -1,3 +1,5 @@
 /node_modules/*
 /dist/*
 /src/main.ts
+# Preserve the upstream Remix Icon tag file verbatim.
+/vendor/remix-icon/tags.json

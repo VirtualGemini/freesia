@@ -53,6 +53,14 @@ pnpm build
 
 Build output is written to `dist/`. Use `pnpm serve` to preview it locally.
 
+### Menu icons
+
+Search Remix Icon by English or Chinese keywords, a full name such as `ri:pie-chart-line`, category or style. Press Down in search to enter the grid, use arrow keys to move, Enter to select and Escape to cancel. Narrow screens use a bottom sheet. The browser stores up to ten recent choices per account. A legacy value outside the available selection stays unchanged until replaced or cleared.
+
+Navigation and the picker use local icons. The build extracts common UI icons from the pinned `@iconify-json/ri` package and splits the rest into lazy chunks. The search index loads only when the picker opens. Keep the Remix Icon version, `vendor/remix-icon/tags.json`, categories, tests and [license notice](./public/licenses/remix-icon.txt) in sync when upgrading. The current set is Remix Icon 4.8.0 (Apache-2.0).
+
+Run `pnpm exec tsx --test src/components/core/forms/freesia-icon-picker/__tests__/*.test.mjs`. On the test site, block external icon services, save an uncommon menu icon and reload. Check navigation before opening the picker.
+
 ### Navigation refresh regression
 
 Switch between Storage Configuration, Mail Accounts, Mail Templates and Mail Records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
