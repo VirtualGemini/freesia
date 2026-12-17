@@ -271,7 +271,7 @@ download or update is performed.
 
 ### Connected workflows and demos
 
-`/api/product` provides product information. After initialization, use dedicated test accounts to check password login and independent sessions, configure organizations, accounts, roles, menus and button grants, then verify grants and revocations in an existing session. Filter accounts by activity and correlate login and operation logs by session ID. Verification settings control password throttling. See the [frontend regression steps](./freesia-web/README.md). The personal center, email and TOTP, file management and access logs are also connected, with their own configuration and permission requirements.
+`/api/product` provides product information. After initialization, use dedicated test accounts to check password login and independent sessions, configure organizations, accounts, roles, menus and button grants, then verify grants and revocations in an existing session. Filter accounts by activity and correlate login and operation logs by session ID. Verification settings control password and MFA pauses and the error limit for email codes. See the [frontend regression steps](./freesia-web/README.md). The personal center, email and TOTP, file management and access logs are also connected, with their own configuration and permission requirements.
 
 Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Freesia does not offer self-registration or in-app log backups.
 
@@ -325,7 +325,9 @@ Backend integration tests use temporary PostgreSQL/Valkey containers, not the lo
 Security HTTP regressions exercise audit rollback when disabling TOTP, MFA account lifecycle operations, and password or factor changes while a verified login awaits activation. They check both Access and Refresh revocation, retained factors and recovery codes, and unrelated sessions through public APIs.
 Lifecycle coverage verifies fresh MFA login while an account is abnormal and checks that re-enabling an account preserves its factors without restoring old Access, Refresh, or pending challenges.
 Response-loss regressions discard committed binding and recovery-code responses at an HTTP proxy, then verify that replay cannot retrieve the codes and a fresh authenticator proof can replace them. Administrator reset regressions pause Valkey after authorization for email-only and combined MFA accounts, check that no credentials escape during the outage, and verify recovery and explicit reset without restoring old sessions.
-Email regressions cover administrator changes and clears, owner activation, password sign-in and MFA while pending, code expiry in Valkey, and single consumption under concurrent direct logins. Verification-policy tests use two application instances to check that extending a live window retains earlier failures and applies the new threshold on both instances.
+Email regressions cover administrator changes and clears, owner activation, password sign-in and MFA while pending, code expiry in Valkey, and single consumption under concurrent direct logins.
+
+Two JVMs share PostgreSQL and Valkey in the verification tests. Extending the password window retains earlier failures. Lowering the MFA limit pauses verification on both instances; raising it allows a pending challenge to finish. Changing the email code limit on one instance counts previous errors on the other, and raising the limit cannot restore an invalidated code. Two concurrent challenges for the same TOTP binding and time step yield one success and one replay error.
 
 ## Documentation
 

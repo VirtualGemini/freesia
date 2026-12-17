@@ -475,24 +475,28 @@ class PersonalSecurityMailHttpTest {
         data(call("POST", "/api/account", owner,
                 Map.of("username", "mail-invalid", "password", "password", "roleIds", List.of())));
         String actor = login("mail-invalid", "password"), proof = identity(actor, "password");
-        data(call("PUT", "/api/settings/verification-settings/email-code", owner,
-                Map.of("maxAttempts", 1, "windowSeconds", 300, "recoverySeconds", 60)));
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);
-        try (var peer = new LoopbackSmtp(identity, true)) {
+        try (var server = SecurityTestPeer.start(POSTGRES, VALKEY, temporary);
+             var peer = new LoopbackSmtp(identity, true)) {
             String sender = sender(peer);
             try {
                 data(call("POST", "/api/account/security/email/rebind/send-code", actor,
                         Map.of("proofTicket", proof, "newEmail", "invalid@example.test")));
                 peer.await();
                 String correct = code(peer.message());
-                var bad = call("PUT", "/api/account/security/email/rebind", actor,
-                        Map.of("proofTicket", proof, "newEmail", "invalid@example.test", "newEmailCode", "nonsense"));
-                assertThat(bad.statusCode()).isEqualTo(400);
-                assertThat(json.readTree(bad.body()).path("code").asInt()).isEqualTo(10109);
-                data(call("PUT", "/api/settings/verification-settings/email-code", owner,
-                        Map.of("maxAttempts", 5, "windowSeconds", 300, "recoverySeconds", 60)));
-                var reused = call("PUT", "/api/account/security/email/rebind", actor,
+                String path = "/api/account/security/email/rebind";
+                var malformed = Map.of("proofTicket", proof, "newEmail", "invalid@example.test", "newEmailCode", "nonsense");
+                var first = call("PUT", path, actor, malformed);
+                assertThat(first.statusCode()).isEqualTo(400);
+                assertThat(json.readTree(first.body()).path("code").asInt()).isEqualTo(10102);
+                // Change the limit remotely while this code already has one failed attempt.
+                emailLimit(server.port(), 2);
+                var exhausted = call("PUT", path, actor, malformed);
+                assertThat(exhausted.statusCode()).isEqualTo(400);
+                assertThat(json.readTree(exhausted.body()).path("code").asInt()).isEqualTo(10109);
+                emailLimit(server.port(), 5);
+                var reused = call("PUT", path, actor,
                         Map.of("proofTicket", proof, "newEmail", "invalid@example.test", "newEmailCode", correct));
                 assertThat(reused.statusCode()).isEqualTo(400);
                 assertThat(json.readTree(reused.body()).path("code").asInt()).isEqualTo(10109);
@@ -500,9 +504,13 @@ class PersonalSecurityMailHttpTest {
             } finally { data(call("DELETE", "/api/mail-account/delete?id=" + sender, owner, null)); }
         } finally {
             SSLContext.setDefault(old);
-            data(call("PUT", "/api/settings/verification-settings/email-code", owner,
-                    Map.of("maxAttempts", 5, "windowSeconds", 300, "recoverySeconds", 60)));
+            emailLimit(port, 5);
         }
+    }
+
+    private void emailLimit(int server, int attempts) throws Exception {
+        data(callAt(server, "PUT", "/api/settings/verification-settings/email-code", owner,
+                Map.of("maxAttempts", attempts, "windowSeconds", 300, "recoverySeconds", 60)));
     }
 
     @Test void pendingSecurityEmailIsAPasswordAliasWithoutGrantingActivation() throws Exception {
@@ -1550,7 +1558,10 @@ class PersonalSecurityMailHttpTest {
         return json.readTree(response.body()).path("data");
     }
     HttpResponse<String> call(String method, String path, String access, Object body) throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(30))
+        return callAt(port, method, path, access, body);
+    }
+    private HttpResponse<String> callAt(int server, String method, String path, String access, Object body) throws Exception {
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + server + path)).timeout(Duration.ofSeconds(30))
                 .header("Accept-Language", "en").header("X-Freesia-CSRF", "1")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
