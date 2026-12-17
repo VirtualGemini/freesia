@@ -32,7 +32,7 @@
       class="role-rights-tree"
       :data="permissionTree"
       node-key="id"
-      :props="{ label: permissionLabel }"
+      :props="{ label: 'title' }"
       show-checkbox
       check-strictly
       @check="readPermissions"
@@ -44,7 +44,7 @@
     class="role-rights-tree"
     :data="permissionTree"
     node-key="id"
-    :props="{ label: permissionLabel }"
+    :props="{ label: 'title' }"
     show-checkbox
     check-strictly
     @check="readPermissions"
@@ -53,7 +53,6 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import { logTitleKey } from '@/utils/navigation/log-titles'
   import type { TreeInstance } from 'element-plus'
   import type { Organization } from '@/api/organization'
 
@@ -81,11 +80,6 @@
   const grantTree = ref<TreeInstance>()
   const organizationTree = ref<TreeInstance>()
   const linked = ref(true)
-  function permissionLabel(node: Record<string, unknown>) {
-    const title = String(node.title ?? '')
-    const key = logTitleKey(String(node.name), title)
-    return key ? t(key) : title
-  }
   const permissionTree = computed(() => {
     const nodes = new Map(
       props.permissions.map((node) => [node.id, { ...node, children: [] as PermissionNode[] }])

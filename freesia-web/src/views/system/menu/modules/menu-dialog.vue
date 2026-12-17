@@ -6,13 +6,14 @@
     :width="width > 892 ? '860px' : 'calc(100vw - 32px)'"
     align-center
     class="menu-dialog"
-    @closed="handleClosed"
+    @closed="resetForm"
   >
     <FreesiaForm
       ref="formRef"
       v-model="form"
       :items="formItems"
       :rules="rules"
+      :validate-on-rule-change="false"
       :span="width > 640 ? 12 : 24"
       :gutter="20"
       label-width="auto"
@@ -20,12 +21,9 @@
       :show-submit="false"
     >
       <template #menuType>
-        <ElRadioGroup v-model="form.menuType" :disabled="disableMenuType">
-          <ElRadioButton value="menu" label="menu">
-            {{ t('pages.system.menu.dialog.types.menu') }}
-          </ElRadioButton>
-          <ElRadioButton value="button" label="button">
-            {{ t('pages.system.menu.dialog.types.button') }}
+        <ElRadioGroup v-model="form.menuType" :disabled="isEdit">
+          <ElRadioButton v-for="type in availableTypes" :key="type" :value="type">
+            {{ t(`pages.system.menu.types.${type}`) }}
           </ElRadioButton>
         </ElRadioGroup>
       </template>
@@ -52,6 +50,7 @@
   import { ElIcon, ElTooltip } from 'element-plus'
   import { QuestionFilled } from '@element-plus/icons-vue'
   import { formatMenuTitle } from '@/utils/router'
+  import { menuNodeType, type MenuNodeType } from '../menu-node'
   import type { AppRouteRecord } from '@/types/router'
   import type { FormItem } from '@/components/core/forms/freesia-form/index.vue'
   import FreesiaForm from '@/components/core/forms/freesia-form/index.vue'
@@ -83,10 +82,9 @@
       ])
   }
 
-  interface MenuFormData {
+  export interface MenuFormData {
     parentId: string
-    id: string
-    menuType: 'menu' | 'button'
+    menuType: MenuNodeType
     name: string
     path: string
     label: string
@@ -95,7 +93,6 @@
     icon: string
     isEnable: boolean
     sort: number
-    isMenu: boolean
     keepAlive: boolean
     isHide: boolean
     isHideTab: boolean
@@ -108,16 +105,13 @@
     isFullPage: boolean
     authName: string
     authLabel: string
-    authIcon: string
     authSort: number
   }
 
   interface Props {
     visible: boolean
-    editData?: AppRouteRecord | any
+    editData?: AppRouteRecord | null
     parentData?: AppRouteRecord | null
-    type?: 'menu' | 'button'
-    lockType?: boolean
     saving?: boolean
   }
 
@@ -128,20 +122,20 @@
 
   const props = withDefaults(defineProps<Props>(), {
     visible: false,
-    type: 'menu',
-    lockType: false,
     saving: false
   })
 
   const emit = defineEmits<Emits>()
 
   const formRef = ref()
-  const isEdit = ref(false)
+  const isEdit = computed(() => Boolean(props.editData))
+  const availableTypes = computed<MenuNodeType[]>(() =>
+    props.parentData || isEdit.value ? ['menu', 'directory', 'button'] : ['menu', 'directory']
+  )
 
   const form = reactive<MenuFormData>({
     parentId: '',
     menuType: 'menu',
-    id: '',
     name: '',
     path: '',
     label: '',
@@ -150,7 +144,6 @@
     icon: '',
     isEnable: true,
     sort: 1,
-    isMenu: true,
     keepAlive: true,
     isHide: false,
     isHideTab: false,
@@ -163,28 +156,28 @@
     isFullPage: false,
     authName: '',
     authLabel: '',
-    authIcon: '',
     authSort: 1
   })
 
+  const typeName = computed(() => t(`pages.system.menu.types.${form.menuType}`))
   const rules = computed<FormRules>(() => ({
     name: [
       {
         required: true,
-        message: t('pages.system.menu.dialog.validation.nameRequired'),
+        message: t('pages.system.menu.dialog.validation.nameRequired', { type: typeName.value }),
         trigger: 'blur'
       },
       {
         min: 2,
         max: 20,
-        message: t('pages.system.menu.dialog.validation.nameLength'),
+        message: t('pages.system.menu.dialog.validation.nameLength', { type: typeName.value }),
         trigger: 'blur'
       }
     ],
     path: [
       {
         required: true,
-        message: t('pages.system.menu.dialog.validation.pathRequired'),
+        message: t('pages.system.menu.dialog.validation.pathRequired', { type: typeName.value }),
         trigger: 'blur'
       }
     ],
@@ -223,14 +216,16 @@
     const switchSpan = width.value < 640 ? 12 : 6
     const switchLabelWidth = width.value < 640 ? '82px' : undefined
 
-    if (form.menuType === 'menu') {
+    if (form.menuType !== 'button') {
       return [
         ...baseItems,
         {
-          label: t('pages.system.menu.dialog.fields.name'),
+          label: t('pages.system.menu.dialog.fields.name', { type: typeName.value }),
           key: 'name',
           type: 'input',
-          props: { placeholder: t('pages.system.menu.dialog.placeholders.name') }
+          props: {
+            placeholder: t('pages.system.menu.dialog.placeholders.name', { type: typeName.value })
+          }
         },
         {
           label: createLabelTooltip(
@@ -263,6 +258,7 @@
             t('pages.system.menu.dialog.tooltips.component')
           ),
           key: 'component',
+          hidden: form.menuType === 'directory' && !isEdit.value,
           type: 'input',
           props: { placeholder: t('pages.system.menu.dialog.placeholders.component') }
         },
@@ -276,7 +272,7 @@
           props: { placeholder: t('pages.system.menu.dialog.placeholders.icon') }
         },
         {
-          label: t('pages.system.menu.dialog.fields.sort'),
+          label: t('pages.system.menu.dialog.fields.sort', { type: typeName.value }),
           key: 'sort',
           type: 'number',
           props: { min: 1, controlsPosition: 'right', style: { width: '100%' } }
@@ -284,6 +280,7 @@
         {
           label: t('pages.system.menu.dialog.fields.link'),
           key: 'link',
+          hidden: form.menuType === 'directory',
           type: 'input',
           props: { placeholder: t('pages.system.menu.dialog.placeholders.link') }
         },
@@ -326,6 +323,7 @@
         {
           label: t('pages.system.menu.dialog.fields.isIframe'),
           key: 'isIframe',
+          hidden: form.menuType === 'directory',
           type: 'switch',
           labelWidth: switchLabelWidth,
           span: switchSpan
@@ -385,24 +383,9 @@
   })
 
   const dialogTitle = computed(() => {
-    if (form.menuType === 'menu') {
-      return isEdit.value
-        ? t('pages.system.menu.dialog.titles.editMenu')
-        : t('pages.system.menu.dialog.titles.createMenu')
-    }
-
-    return isEdit.value
-      ? t('pages.system.menu.dialog.titles.editButton')
-      : t('pages.system.menu.dialog.titles.createButton')
-  })
-
-  /**
-   * 是否禁用菜单类型切换
-   */
-  const disableMenuType = computed(() => {
-    if (isEdit.value) return true
-    if (!isEdit.value && form.menuType === 'menu' && props.lockType) return true
-    return false
+    if (props.parentData) return t('pages.system.menu.actions.addChild')
+    const action = isEdit.value ? 'edit' : 'create'
+    return t(`pages.system.menu.actions.${action}.${form.menuType}`)
   })
 
   /**
@@ -411,7 +394,6 @@
   const resetForm = (): void => {
     formRef.value?.reset()
     form.parentId = ''
-    form.id = ''
     form.menuType = 'menu'
   }
 
@@ -421,20 +403,16 @@
   const loadFormData = (): void => {
     if (!props.editData) return
 
-    isEdit.value = true
-
-    if (form.menuType === 'menu') {
-      const row = props.editData
-      form.id = row.id || ''
-      form.parentId = row.parentId || ''
+    const row = props.editData
+    form.parentId = row.parentId || ''
+    if (form.menuType !== 'button') {
       form.name = formatMenuTitle(row.meta?.title || '')
       form.path = row.path || ''
-      form.label = row.name || ''
+      form.label = String(row.name ?? '')
       form.menuAuthMark = row.meta?.authMark || ''
-      form.component = row.component || ''
+      form.component = typeof row.component === 'string' ? row.component : ''
       form.icon = row.meta?.icon || ''
       form.sort = row.meta?.sort ?? 1
-      form.isMenu = row.meta?.isMenu ?? true
       form.keepAlive = row.meta?.keepAlive ?? false
       form.isHide = row.meta?.isHide ?? false
       form.isHideTab = row.meta?.isHideTab ?? false
@@ -447,14 +425,10 @@
       form.activePath = row.meta?.activePath || ''
       form.isFullPage = row.meta?.isFullPage ?? false
     } else {
-      const row = props.editData
-      form.id = row.id || ''
-      form.parentId = row.parentId || ''
-      form.authName = row.title || ''
-      form.authLabel = row.authMark || ''
-      form.authIcon = row.icon || ''
-      form.authSort = row.sort ?? 1
-      form.isEnable = row.isEnable ?? true
+      form.authName = row.meta.title || ''
+      form.authLabel = row.meta.authMark || ''
+      form.authSort = row.meta.sort ?? 1
+      form.isEnable = row.meta.isEnable ?? true
     }
   }
 
@@ -464,7 +438,22 @@
   const handleSubmit = async (): Promise<void> => {
     if (!formRef.value) return
 
-    if (await formRef.value.validate().catch(() => false)) emit('submit', { ...form })
+    if (!(await formRef.value.validate().catch(() => false))) return
+    if (
+      form.menuType === 'menu' &&
+      !props.editData?.redirect &&
+      !form.link?.trim() &&
+      (!form.component?.trim() || form.component.trim() === '/index/index')
+    ) {
+      ElMessage.error(t('pages.system.menu.dialog.validation.destinationRequired'))
+      return
+    }
+    // Never send a previous page draft's destination when creating a directory.
+    if (form.menuType === 'directory' && !isEdit.value) {
+      emit('submit', { ...form, component: '', link: '', isIframe: false })
+      return
+    }
+    emit('submit', { ...form })
   }
 
   /**
@@ -475,41 +464,27 @@
   }
 
   /**
-   * 对话框关闭后的回调
-   */
-  const handleClosed = (): void => {
-    resetForm()
-    isEdit.value = false
-  }
-
-  /**
    * 监听对话框显示状态
    */
   watch(
     () => props.visible,
     (newVal) => {
       if (newVal) {
-        form.menuType = props.type
+        form.menuType = props.editData
+          ? menuNodeType(props.editData)
+          : props.parentData
+            ? 'button'
+            : 'menu'
         form.parentId = props.parentData?.id || ''
-        nextTick(() => {
-          if (props.editData) {
-            loadFormData()
-          }
-        })
+        if (props.editData) nextTick(loadFormData)
       }
     }
   )
 
-  /**
-   * 监听菜单类型变化
-   */
   watch(
-    () => props.type,
-    (newType) => {
-      if (props.visible) {
-        form.menuType = newType
-      }
-    }
+    () => form.menuType,
+    () => formRef.value?.ref?.clearValidate(),
+    { flush: 'post' }
   )
 
   // An empty link must not leave a stale iframe selection in the existing form.

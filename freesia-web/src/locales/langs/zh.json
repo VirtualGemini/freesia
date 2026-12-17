@@ -331,13 +331,7 @@
       "title": "日志管理",
       "login": "登录日志",
       "operation": "操作日志",
-      "api": "访问日志",
-      "loginDelete": "删除登录日志",
-      "loginClean": "全部清空登录日志",
-      "operationDelete": "删除操作日志",
-      "operationClean": "全部清空操作日志",
-      "apiDelete": "删除访问日志",
-      "apiClean": "全部清空访问日志"
+      "api": "访问日志"
     },
     "result": {
       "title": "结果页面",
@@ -712,35 +706,36 @@
       "menu": {
         "actions": {
           "addMenu": "添加菜单",
-          "addPermission": "新增权限",
-          "editMenu": "编辑菜单",
-          "deleteMenu": "删除菜单",
-          "editPermission": "编辑权限",
-          "deletePermission": "删除权限",
+          "addChild": "新增下级",
+          "create": {
+            "menu": "新增菜单",
+            "directory": "新增目录",
+            "button": "新增按钮"
+          },
+          "edit": {
+            "menu": "编辑菜单",
+            "directory": "编辑目录",
+            "button": "编辑按钮"
+          },
+          "delete": {
+            "menu": "删除菜单",
+            "directory": "删除目录",
+            "button": "删除按钮"
+          },
           "expand": "展开",
           "collapse": "收起"
         },
         "dialog": {
-          "titles": {
-            "createMenu": "新建菜单",
-            "editMenu": "编辑菜单",
-            "createButton": "新建按钮",
-            "editButton": "编辑按钮"
-          },
-          "types": {
-            "menu": "菜单",
-            "button": "按钮"
-          },
           "fields": {
-            "menuType": "菜单类型",
-            "name": "菜单名称",
+            "menuType": "类型",
+            "name": "{type}名称",
             "path": "路由地址",
             "label": "路由名称",
             "menuAuthMark": "权限标识",
             "component": "组件路径",
             "icon": "图标",
             "roles": "角色权限",
-            "sort": "菜单排序",
+            "sort": "{type}排序",
             "link": "外部链接",
             "showTextBadge": "文本徽章",
             "activePath": "激活路径",
@@ -752,16 +747,16 @@
             "fixedTab": "固定标签",
             "isHideTab": "标签隐藏",
             "isFullPage": "全屏页面",
-            "authName": "权限名称",
+            "authName": "按钮名称",
             "authLabel": "权限标识",
-            "authSort": "权限排序"
+            "authSort": "按钮排序"
           },
           "placeholders": {
-            "name": "请输入菜单名称",
+            "name": "请输入{type}名称",
             "path": "如：/dashboard 或 console",
             "label": "如：User",
             "menuAuthMark": "如：system:user:query",
-            "component": "如：/system/account 或留空",
+            "component": "如：/system/account",
             "icon": "请选择图标",
             "roles": "请选择角色",
             "link": "如：https://www.example.com",
@@ -773,18 +768,19 @@
           "tooltips": {
             "path": "一级菜单：以 / 开头的绝对路径（如 /dashboard）\n二级及以下：相对路径（如 console、user）",
             "menuAuthMark": "请输入权限标识，例如 system:user:query。",
-            "component": "一级父级菜单：填写 /index/index\n具体页面：填写组件路径（如 /system/account）\n目录菜单：留空",
+            "component": "菜单填写组件路径（如 /system/account）或外部链接。目录可留空，顶级布局可使用 /index/index。",
             "icon": "请选择图标。",
             "roles": "仅用于前端权限模式：配置角色标识（如 R_SUPER、R_ADMIN）\n后端权限模式：无需配置",
             "activePath": "用于详情页等隐藏菜单，指定高亮显示的父级菜单路径\n例如：用户详情页高亮显示'用户管理'菜单"
           },
           "validation": {
-            "nameRequired": "请输入菜单名称。",
-            "nameLength": "长度在 2 到 20 个字符。",
-            "pathRequired": "请输入菜单路径。",
-            "labelRequired": "请输入权限标识。",
-            "authNameRequired": "请输入权限名称。",
-            "authLabelRequired": "请输入权限标识。"
+            "nameRequired": "请输入{type}名称。",
+            "nameLength": "{type}名称长度应为 2 到 20 个字符。",
+            "pathRequired": "请输入{type}的路由地址。",
+            "labelRequired": "请输入路由名称。",
+            "authNameRequired": "请输入按钮名称。",
+            "authLabelRequired": "请输入按钮的权限标识。",
+            "destinationRequired": "请填写菜单的页面组件路径或外部链接。"
           }
         },
         "search": {
@@ -814,22 +810,23 @@
           "operation": "操作"
         },
         "types": {
-          "button": "按钮",
-          "directory": "目录",
-          "iframe": "内嵌",
           "menu": "菜单",
-          "link": "外链"
+          "directory": "目录",
+          "button": "按钮"
         },
         "messages": {
-          "missingMenuId": "无法读取这条菜单信息，请刷新列表后重试。",
-          "fetchFailed": "获取菜单失败。",
+          "missingMenuId": "无法读取节点信息，请刷新列表后重试。",
+          "missingId": "无法读取{type}信息，请刷新列表后重试。",
           "authCount": "{count} 个权限标识",
-          "createSuccess": "新增成功。",
-          "updateSuccess": "编辑成功。",
-          "confirmDeleteMenu": "确定删除菜单“{name}”吗？删除后无法恢复。",
-          "confirmDeletePermission": "确认删除权限“{name}”吗？删除后无法恢复。",
-          "deleteSuccess": "删除成功。",
-          "deleteFailed": "未能删除，请刷新列表后核对。"
+          "createSuccess": "新增{type}成功。",
+          "updateSuccess": "编辑{type}成功。",
+          "confirmDelete": "确定删除{type}“{name}”吗？删除后无法恢复。",
+          "deleteSuccess": "删除{type}成功。",
+          "operationError": "{action}“{name}”：{reason}",
+          "hasChildren": "请先删除所有下级。",
+          "invalidParent": "上级必须是菜单或目录，且不能是自身或自己的下级。",
+          "duplicateButton": "按钮标识或权限标识已存在。",
+          "duplicateRoute": "路由名称或权限标识已存在。"
         }
       },
       "accountCenter": {

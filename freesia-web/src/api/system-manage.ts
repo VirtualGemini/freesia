@@ -308,6 +308,7 @@ export function fetchGetManagedMenus() {
 
 export function fetchCreateMenu(data: Api.SystemManage.MenuSaveCommand) {
   return request.post<string>({
+    showErrorMessage: false,
     url: '/api/v3/system/menus',
     data
   })
@@ -316,6 +317,7 @@ export function fetchCreateMenu(data: Api.SystemManage.MenuSaveCommand) {
 export function fetchUpdateMenu(menuId: string, data: Api.SystemManage.MenuSaveCommand) {
   const normalizedMenuId = requireId(menuId, 'menu')
   return request.put<boolean>({
+    showErrorMessage: false,
     url: `/api/v3/system/menus/${normalizedMenuId}`,
     data
   })
@@ -324,6 +326,7 @@ export function fetchUpdateMenu(menuId: string, data: Api.SystemManage.MenuSaveC
 export function fetchDeleteMenu(menuId: string) {
   const normalizedMenuId = requireId(menuId, 'menu')
   return request.del<boolean>({
+    showErrorMessage: false,
     url: `/api/v3/system/menus/${normalizedMenuId}`
   })
 }

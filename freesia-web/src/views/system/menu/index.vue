@@ -47,10 +47,8 @@
       <!-- 菜单弹窗 -->
       <MenuDialog
         v-model:visible="dialogVisible"
-        :type="dialogType"
         :editData="editData"
         :parentData="parentData"
-        :lockType="lockMenuType"
         :saving="saving"
         @submit="handleSubmit"
       />
@@ -66,7 +64,8 @@
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
-  import MenuDialog from './modules/menu-dialog.vue'
+  import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
+  import { menuNodeType, menuErrorKey, nodeTag, type MenuNodeType } from './menu-node'
   import {
     fetchCreateMenu,
     fetchDeleteMenu,
@@ -92,10 +91,8 @@
   // 弹窗相关
   const dialogVisible = ref(false)
   const saving = ref(false)
-  const dialogType = ref<'menu' | 'button'>('menu')
-  const editData = ref<AppRouteRecord | any>(null)
+  const editData = ref<AppRouteRecord | null>(null)
   const parentData = ref<AppRouteRecord | null>(null)
-  const lockMenuType = ref(false)
 
   // 搜索相关
   const initialSearchState = {
@@ -166,13 +163,38 @@
     getMenuList()
   })
 
-  const resolveMenuId = (row?: Pick<AppRouteRecord, 'id'> | null) => {
-    const menuId = row?.id?.trim()
-    if (!menuId) {
-      ElMessage.error(t('pages.system.menu.messages.missingMenuId'))
-      return null
+  const typeName = (type: MenuNodeType) => t(`pages.system.menu.types.${type}`)
+
+  function resolveMenuId(row: AppRouteRecord) {
+    const id = row.id?.trim()
+    if (!id) {
+      ElMessage.error(
+        t('pages.system.menu.messages.missingId', { type: typeName(menuNodeType(row)) })
+      )
     }
-    return menuId
+    return id
+  }
+
+  function showMutationError(
+    error: unknown,
+    action: 'create' | 'edit' | 'delete',
+    type: MenuNodeType,
+    name: string
+  ) {
+    if (error instanceof HttpError && error.cancelled) return
+    const key = error instanceof HttpError ? menuErrorKey(error.code, type) : undefined
+    const reason = key
+      ? t(`pages.system.menu.messages.${key}`)
+      : error instanceof HttpError
+        ? error.message
+        : t(action === 'delete' ? 'httpMsg.deleteUnknown' : 'httpMsg.saveUnknown')
+    ElMessage.error(
+      t('pages.system.menu.messages.operationError', {
+        action: t(`pages.system.menu.actions.${action}.${type}`),
+        name,
+        reason
+      })
+    )
   }
 
   /**
@@ -190,36 +212,6 @@
     } finally {
       loading.value = false
     }
-  }
-
-  /**
-   * 获取菜单类型标签颜色
-   * @param row 菜单行数据
-   * @returns 标签颜色类型
-   */
-  const getMenuTypeTag = (
-    row: AppRouteRecord
-  ): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
-    if (row.meta?.isAuthButton) return 'danger'
-    if (row.children?.length) return 'info'
-    if (row.meta?.link && row.meta?.isIframe) return 'success'
-    if (row.path) return 'primary'
-    if (row.meta?.link) return 'warning'
-    return 'info'
-  }
-
-  /**
-   * 获取菜单类型文本
-   * @param row 菜单行数据
-   * @returns 菜单类型文本
-   */
-  const getMenuTypeText = (row: AppRouteRecord): string => {
-    if (row.meta?.isAuthButton) return t('pages.system.menu.types.button')
-    if (row.children?.length) return t('pages.system.menu.types.directory')
-    if (row.meta?.link && row.meta?.isIframe) return t('pages.system.menu.types.iframe')
-    if (row.path) return t('pages.system.menu.types.menu')
-    if (row.meta?.link) return t('pages.system.menu.types.link')
-    return t('common.status.unknown')
   }
 
   /**
@@ -253,7 +245,8 @@
       label: 'pages.system.menu.columns.type',
       minWidth: 152,
       formatter: (row: AppRouteRecord) => {
-        return h(ElTag, { type: getMenuTypeTag(row) }, () => getMenuTypeText(row))
+        const type = menuNodeType(row)
+        return h(ElTag, { type: nodeTag[type] }, () => typeName(type))
       }
     },
     {
@@ -316,33 +309,29 @@
   ])
 
   function buildActionList(row: AppRouteRecord): ButtonMoreItem[] {
-    const isButton = row.meta?.isAuthButton
+    const type = menuNodeType(row)
     const items: ButtonMoreItem[] = []
-    if (!isButton) {
+    if (type !== 'button') {
       items.push({
         key: 'add',
-        label: 'pages.system.menu.actions.addPermission',
+        label: 'pages.system.menu.actions.addChild',
         icon: 'ri:add-line',
         auth: 'system:menu:create',
-        onSelect: () => handleAddAuth(row)
+        onSelect: () => handleAddChild(row)
       })
     }
     items.push(
       {
         ...editAction,
-        label: row.parentId
-          ? 'pages.system.menu.actions.editPermission'
-          : 'pages.system.menu.actions.editMenu',
+        label: `pages.system.menu.actions.edit.${type}`,
         auth: 'system:menu:update',
-        onSelect: () => (isButton ? handleEditAuth(row) : handleEditMenu(row))
+        onSelect: () => handleEditMenu(row)
       },
       {
         ...deleteAction,
-        label: row.parentId
-          ? 'pages.system.menu.actions.deletePermission'
-          : 'pages.system.menu.actions.deleteMenu',
+        label: `pages.system.menu.actions.delete.${type}`,
         auth: 'system:menu:delete',
-        onSelect: () => (isButton ? handleDeleteAuth(row) : handleDeleteMenu(row))
+        onSelect: () => handleDeleteMenu(row)
       }
     )
     return items
@@ -508,84 +497,24 @@
     return convertAuthListToChildren(searchedData)
   })
 
-  /**
-   * 添加菜单
-   */
-  const handleAddMenu = (): void => {
-    dialogType.value = 'menu'
+  function handleAddMenu() {
     editData.value = null
     parentData.value = null
-    lockMenuType.value = true
     dialogVisible.value = true
   }
 
-  /**
-   * 添加权限按钮
-   */
-  const handleAddAuth = (row: AppRouteRecord): void => {
-    dialogType.value = 'button'
+  function handleAddChild(row: AppRouteRecord) {
+    if (!resolveMenuId(row)) return
     editData.value = null
     parentData.value = row
-    lockMenuType.value = false
     dialogVisible.value = true
   }
 
-  /**
-   * 编辑菜单
-   * @param row 菜单行数据
-   */
-  const handleEditMenu = (row: AppRouteRecord): void => {
-    if (!resolveMenuId(row)) {
-      return
-    }
-    dialogType.value = 'menu'
+  function handleEditMenu(row: AppRouteRecord) {
+    if (!resolveMenuId(row)) return
     editData.value = row
     parentData.value = null
-    lockMenuType.value = true
     dialogVisible.value = true
-  }
-
-  /**
-   * 编辑权限按钮
-   * @param row 权限行数据
-   */
-  const handleEditAuth = (row: AppRouteRecord): void => {
-    const menuId = resolveMenuId(row)
-    if (!menuId) {
-      return
-    }
-    dialogType.value = 'button'
-    editData.value = {
-      id: menuId,
-      parentId: (row as any).parentId,
-      title: row.meta?.title,
-      authMark: row.meta?.authMark,
-      sort: row.meta?.sort,
-      isEnable: row.meta?.isEnable
-    }
-    parentData.value = null
-    lockMenuType.value = false
-    dialogVisible.value = true
-  }
-
-  /**
-   * 菜单表单数据类型
-   */
-  interface MenuFormData {
-    parentId: string
-    id: string
-    name: string
-    path: string
-    label: string
-    menuAuthMark: string
-    authName: string
-    authLabel: string
-    authSort: number
-    menuType: 'menu' | 'button'
-    component?: string
-    icon?: string
-    sort?: number
-    [key: string]: any
   }
 
   /**
@@ -593,11 +522,9 @@
    * @param formData 表单数据
    */
   const handleSubmit = async (formData: MenuFormData): Promise<void> => {
-    const isEdit = Boolean(editData.value)
-    const menuId = isEdit ? resolveMenuId({ id: formData.id }) : null
-    if (isEdit && !menuId) {
-      return
-    }
+    const menuId = editData.value && resolveMenuId(editData.value)
+    if (editData.value && !menuId) return
+    const type = formData.menuType
 
     const payload: Api.SystemManage.MenuSaveCommand =
       formData.menuType === 'button'
@@ -638,75 +565,43 @@
     try {
       if (menuId) {
         await fetchUpdateMenu(menuId, payload)
-        ElMessage.success(t('pages.system.menu.messages.updateSuccess'))
+        ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
       } else {
         await fetchCreateMenu(payload)
-        ElMessage.success(t('pages.system.menu.messages.createSuccess'))
+        ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
       }
       dialogVisible.value = false
       editData.value = null
       parentData.value = null
       await getMenuList()
-    } catch {
-      // Keep the editor and its input intact; the shared HTTP boundary displays the error.
+    } catch (error) {
+      showMutationError(error, menuId ? 'edit' : 'create', type, payload.title)
     } finally {
       saving.value = false
     }
   }
 
-  /**
-   * 删除菜单
-   */
-  const handleDeleteMenu = async (row: AppRouteRecord): Promise<void> => {
+  async function handleDeleteMenu(row: AppRouteRecord) {
+    const id = resolveMenuId(row)
+    if (!id) return
+    const type = menuNodeType(row)
+    const name = formatMenuTitle(row.meta.title)
     try {
       await ElMessageBox.confirm(
-        t('pages.system.menu.messages.confirmDeleteMenu', {
-          name: formatMenuTitle(row.meta?.title || '')
-        }),
-        t('common.tips'),
+        t('pages.system.menu.messages.confirmDelete', { type: typeName(type), name }),
+        t(`pages.system.menu.actions.delete.${type}`),
         {
           confirmButtonText: t('common.confirmAction'),
           cancelButtonText: t('common.cancel'),
           type: 'warning'
         }
       )
-      const menuId = resolveMenuId(row)
-      if (!menuId) return
-      await fetchDeleteMenu(menuId)
-      ElMessage.success(t('pages.system.menu.messages.deleteSuccess'))
-      getMenuList()
+      await fetchDeleteMenu(id)
+      ElMessage.success(t('pages.system.menu.messages.deleteSuccess', { type: typeName(type) }))
+      await getMenuList()
     } catch (error) {
-      if (error !== 'cancel' && error !== 'close' && !(error instanceof HttpError)) {
-        ElMessage.error(t('pages.system.menu.messages.deleteFailed'))
-      }
-    }
-  }
-
-  /**
-   * 删除权限按钮
-   */
-  const handleDeleteAuth = async (row: AppRouteRecord): Promise<void> => {
-    try {
-      await ElMessageBox.confirm(
-        t('pages.system.menu.messages.confirmDeletePermission', {
-          name: formatMenuTitle(row.meta?.title || '')
-        }),
-        t('common.tips'),
-        {
-          confirmButtonText: t('common.confirmAction'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      )
-      const menuId = resolveMenuId(row)
-      if (!menuId) return
-      await fetchDeleteMenu(menuId)
-      ElMessage.success(t('pages.system.menu.messages.deleteSuccess'))
-      getMenuList()
-    } catch (error) {
-      if (error !== 'cancel' && error !== 'close' && !(error instanceof HttpError)) {
-        ElMessage.error(t('pages.system.menu.messages.deleteFailed'))
-      }
+      if (error === 'cancel' || error === 'close') return
+      showMutationError(error, 'delete', type, name)
     }
   }
 

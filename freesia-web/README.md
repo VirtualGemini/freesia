@@ -21,6 +21,8 @@ The login slider is local interaction, not server-side protection; no captcha ti
 
 Only explicit Access expiry permits one refresh and one continuation of the unexecuted request. Concurrent requests share refresh work; network/503 failures and uncertain refresh responses retain the page/session without automatically replaying business operations. Logout synchronizes across tabs. Same-account login can restore work tabs after permission checks; account changes clear them. Existing dashboard content remains a demo.
 
+In backend mode, switching the UI language leaves menu, breadcrumb, work tab and role permission names as returned by the server. Page controls still follow the UI language.
+
 Menu maintenance refreshes the current account's usable navigation without reloading the app. Clearing a cached iframe menu's external link switches back to its internal page without leaving an empty iframe above it. Tabs whose paths are no longer registered are removed, including fixed tabs; the 404 fallback does not make a stale tab valid. Hidden but usable pages remain valid.
 
 Login, refresh and logout send `X-Freesia-CSRF: 1` through the same-origin `/api` proxy. Production requires HTTPS and Secure cookies; do not enable cross-origin credential access as a workaround.
@@ -92,7 +94,7 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 
 ### Table row actions
 
-Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog. In Menu Management, verify that top-level rows show **Edit Menu** and **Delete Menu**, while child rows show **Edit Permission** and **Delete Permission**. Status switches and bulk actions stay outside this menu.
+Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog. In Menu Management, only menus and directories offer **Add Child**. Verify that type tags, edit and delete actions, dialogs and error messages distinguish menus, directories and buttons regardless of depth. A page with only button children remains a menu. Status switches and bulk actions stay outside this menu.
 
 ### Upload and avatar regression
 
