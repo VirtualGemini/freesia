@@ -38,7 +38,10 @@
 <script setup lang="ts">
   import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { useAccountStore } from '@/store/modules/user'
@@ -151,18 +154,17 @@
         {
           prop: 'operation',
           label: 'pages.config.mailAccount.columns.operation',
-          width: 90,
+          width: 120,
           fixed: 'right',
-          formatter: (row: MailRecord) =>
-            h(FreesiaButtonTable, {
-              type: 'view',
-              label: t('mail.record.detail'),
-              onClick: () => openDetail(row.id)
-            })
+          formatter: (row: MailRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
   })
+
+  function buildActionList(row: MailRecord): ButtonMoreItem[] {
+    return [{ ...viewAction, label: 'mail.record.sendDetails', onSelect: () => openDetail(row.id) }]
+  }
 
   const searchItems = computed(() => {
     // A records-only viewer must never enumerate account configuration, including deleted accounts.

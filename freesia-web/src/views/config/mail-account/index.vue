@@ -69,29 +69,18 @@
   </div>
 </template>
 
-<style scoped>
-  .mail-account-operation-buttons :deep(> *:last-child) {
-    margin-right: 0;
-  }
-</style>
-
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import {
-    ElDropdown,
-    ElDropdownItem,
-    ElDropdownMenu,
-    ElMessage,
-    ElMessageBox,
-    ElSwitch,
-    ElTag
-  } from 'element-plus'
+  import { ElMessage, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { useAccountStore } from '@/store/modules/user'
   import { isHttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import MailAccountFormDialog from './components/MailAccountFormDialog.vue'
   import MailGroupDialog from './components/MailGroupDialog.vue'
   import { isMailAddress, stripAddressSpaces } from './form'
@@ -238,10 +227,9 @@
         {
           prop: 'operation',
           label: 'pages.config.mailAccount.columns.operation',
-          width: 168,
+          width: 120,
           fixed: 'right',
-          align: 'left',
-          formatter: renderOperationButtons
+          formatter: (row: MailAccount) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
@@ -349,30 +337,28 @@
     refreshAccounts()
   }
 
-  function renderOperationButtons(row: MailAccount) {
-    return h('div', { class: 'mail-account-operation-buttons flex items-center' }, [
-      hasAuth('system:mail-account:update')
-        ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openAccount('edit', row) })
-        : null,
-      hasAuth('system:mail-account:delete')
-        ? h(FreesiaButtonTable, { type: 'delete', onClick: () => deleteRows([row], false) })
-        : null,
-      hasAuth('system:mail-account:test')
-        ? h(
-            ElDropdown,
-            { trigger: 'click' },
-            {
-              default: () => h(FreesiaButtonTable, { type: 'more' }),
-              dropdown: () =>
-                h(ElDropdownMenu, {}, () =>
-                  h(ElDropdownItem, { onClick: () => handleTest(row) }, () =>
-                    t('pages.config.mailAccount.actions.test')
-                  )
-                )
-            }
-          )
-        : null
-    ])
+  function buildActionList(row: MailAccount): ButtonMoreItem[] {
+    return [
+      {
+        ...editAction,
+        label: 'pages.config.mailAccount.actions.edit',
+        auth: 'system:mail-account:update',
+        onSelect: () => openAccount('edit', row)
+      },
+      {
+        key: 'test',
+        label: 'pages.config.mailAccount.actions.test',
+        icon: 'ri:mail-send-line',
+        auth: 'system:mail-account:test',
+        onSelect: () => handleTest(row)
+      },
+      {
+        ...deleteAction,
+        label: 'pages.config.mailAccount.actions.delete',
+        auth: 'system:mail-account:delete',
+        onSelect: () => deleteRows([row], false)
+      }
+    ]
   }
 
   async function openAccount(mode: DialogMode, row?: MailAccount) {

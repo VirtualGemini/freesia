@@ -232,9 +232,6 @@
   import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue'
   import { QuestionFilled } from '@element-plus/icons-vue'
   import {
-    ElDropdown,
-    ElDropdownItem,
-    ElDropdownMenu,
     ElIcon,
     ElMessage,
     ElMessageBox,
@@ -249,7 +246,14 @@
   import { useWindowSize } from '@vueuse/core'
   import { useTable } from '@/hooks/core/useTable'
   import { useAuth } from '@/hooks/core/useAuth'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import {
+    viewAction,
+    editAction,
+    deleteAction
+  } from '@/components/core/forms/freesia-button-more/row-actions'
   import MailPreviewDialog from './components/MailPreviewDialog.vue'
   import MailEditor from './components/MailEditor.vue'
   import {
@@ -624,10 +628,9 @@
         {
           prop: 'operation',
           label: 'pages.config.mailTemplate.columns.operation',
-          width: 136,
+          width: 120,
           fixed: 'right',
-          align: 'center',
-          formatter: (row: MailTemplate) => renderOperationButtons(row)
+          formatter: (row: MailTemplate) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
@@ -681,49 +684,46 @@
     }
   }
 
-  function renderOperationButtons(row: MailTemplate) {
-    const moreItems: ReturnType<typeof h>[] = []
-
-    if (canAccess('system:mail-template:query')) {
-      moreItems.push(
-        h(ElDropdownItem, { onClick: () => openPreviewFromRow(row) }, () =>
-          t('pages.config.mailTemplate.actions.preview')
-        )
-      )
+  function buildActionList(row: MailTemplate): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = []
+    if (row.templateType === 'CUSTOM' && canAccess('system:mail-template:update')) {
+      items.push({
+        ...editAction,
+        label: 'pages.config.mailTemplate.actions.edit',
+        onSelect: () => openEditDialog(row)
+      })
+    } else {
+      items.push({
+        ...viewAction,
+        auth: 'system:mail-template:query',
+        onSelect: () => openEditorById(row.id)
+      })
     }
-
-    if (canAccess('system:mail-template:create')) {
-      moreItems.push(
-        h(ElDropdownItem, { onClick: () => openCopyDialog(row) }, () =>
-          t('pages.config.mailTemplate.actions.copy')
-        )
-      )
-    }
-
-    return h(
-      'div',
-      { class: 'mail-template-operation-buttons flex items-center justify-center' },
-      [
-        canAccess('system:mail-template:update') && row.templateType === 'CUSTOM'
-          ? h(FreesiaButtonTable, { type: 'edit', onClick: () => openEditDialog(row) })
-          : canAccess('system:mail-template:query')
-            ? h(FreesiaButtonTable, { type: 'view', onClick: () => openEditorById(row.id) })
-            : null,
-        canAccess('system:mail-template:delete') && row.templateType !== 'SYSTEM'
-          ? h(FreesiaButtonTable, { type: 'delete', onClick: () => handleDelete(row) })
-          : null,
-        moreItems.length > 0
-          ? h(
-              ElDropdown,
-              { trigger: 'click' },
-              {
-                default: () => h(FreesiaButtonTable, { type: 'more' }),
-                dropdown: () => h(ElDropdownMenu, {}, () => moreItems)
-              }
-            )
-          : null
-      ].filter(Boolean)
+    items.push(
+      {
+        key: 'preview',
+        label: 'pages.config.mailTemplate.actions.preview',
+        icon: viewAction.icon,
+        auth: 'system:mail-template:query',
+        onSelect: () => openPreviewFromRow(row)
+      },
+      {
+        key: 'copy',
+        label: 'pages.config.mailTemplate.actions.copy',
+        icon: 'ri:file-copy-line',
+        auth: 'system:mail-template:create',
+        onSelect: () => openCopyDialog(row)
+      }
     )
+    if (row.templateType !== 'SYSTEM') {
+      items.push({
+        ...deleteAction,
+        label: 'pages.config.mailTemplate.actions.delete',
+        auth: 'system:mail-template:delete',
+        onSelect: () => handleDelete(row)
+      })
+    }
+    return items
   }
 
   function resolveTemplateId(row?: Pick<MailTemplate, 'id'>) {
@@ -1374,12 +1374,6 @@
         min-width: 0;
         margin-left: 0 !important;
       }
-    }
-  }
-
-  .mail-template-operation-buttons {
-    :deep(> *:last-child) {
-      margin-right: 0;
     }
   }
 </style>

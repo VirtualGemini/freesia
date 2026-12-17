@@ -112,6 +112,7 @@
       "targets": "Recipients",
       "attempts": "Send attempts",
       "reason": "Details",
+      "sendDetails": "Sending Details",
       "detail": "Mail record details",
       "noAttempts": "No send attempts recorded",
       "chinese": "Simplified Chinese",

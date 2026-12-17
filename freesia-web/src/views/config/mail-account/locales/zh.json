@@ -112,6 +112,7 @@
       "targets": "收件人",
       "attempts": "发送尝试",
       "reason": "结果说明",
+      "sendDetails": "发件详情",
       "detail": "发送记录详情",
       "noAttempts": "暂无发送尝试记录",
       "chinese": "简体中文",

@@ -68,7 +68,10 @@
 </template>
 
 <script setup lang="ts">
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { viewAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
@@ -208,26 +211,30 @@
           prop: 'operation',
           label: 'pages.system.log.common.columns.operation',
           fixed: 'right',
-          width: 110,
-          formatter: (row: LogRecord) =>
-            h('div', [
-              h(FreesiaButtonTable, {
-                type: 'view',
-                label: t('pages.system.log.common.actions.detail'),
-                onClick: () => showDetail(row)
-              }),
-              canDelete.value
-                ? h(FreesiaButtonTable, {
-                    type: 'delete',
-                    label: t('pages.system.log.common.actions.delete'),
-                    onClick: () => remove([row])
-                  })
-                : null
-            ])
+          width: 120,
+          formatter: (row: LogRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
   })
+  function buildActionList(row: LogRecord): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = [
+      {
+        ...viewAction,
+        label: 'pages.system.log.common.actions.detail',
+        onSelect: () => showDetail(row)
+      }
+    ]
+    if (canDelete.value) {
+      items.push({
+        ...deleteAction,
+        label: 'pages.system.log.common.actions.delete',
+        onSelect: () => remove([row])
+      })
+    }
+    return items
+  }
+
   const detailTabs = ['overview', 'identity', 'environment', 'audit'].map((name) => ({
     name,
     label: `pages.system.log.common.sections.${name}`

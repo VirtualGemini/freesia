@@ -84,7 +84,14 @@
 
 <script setup lang="ts">
   import { getActiveStatusConfig } from './active-status'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import {
+    viewAction,
+    editAction,
+    deleteAction
+  } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useTable } from '@/hooks/core/useTable'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
@@ -270,36 +277,40 @@
         {
           prop: 'operation',
           label: 'pages.system.account.columns.operation',
-          width: 180,
+          width: 120,
           fixed: 'right',
-          formatter: (row: AccountListItem) =>
-            h(
-              'div',
-              [
-                hasAuth('system:account:query')
-                  ? h(FreesiaButtonTable, {
-                      type: 'view',
-                      onClick: () => openDrawer(row, 'detail')
-                    })
-                  : null,
-                canOpenEditor(row)
-                  ? h(FreesiaButtonTable, {
-                      type: 'edit',
-                      onClick: () => openDrawer(row, 'edit')
-                    })
-                  : null,
-                hasAuth('system:account:delete') && !row.protectedAccount
-                  ? h(FreesiaButtonTable, {
-                      type: 'delete',
-                      onClick: () => deleteAccount(row)
-                    })
-                  : null
-              ].filter(Boolean)
-            )
+          formatter: (row: AccountListItem) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
   })
+
+  function buildActionList(row: AccountListItem): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = [
+      {
+        ...viewAction,
+        label: 'pages.system.account.detailCard.title',
+        auth: 'system:account:query',
+        onSelect: () => openDrawer(row, 'detail')
+      }
+    ]
+    if (canOpenEditor(row)) {
+      items.push({
+        ...editAction,
+        label: 'pages.system.account.editDrawer.title',
+        onSelect: () => openDrawer(row, 'edit')
+      })
+    }
+    if (!row.protectedAccount) {
+      items.push({
+        ...deleteAction,
+        label: 'pages.system.account.lifecycle.delete',
+        auth: 'system:account:delete',
+        onSelect: () => deleteAccount(row)
+      })
+    }
+    return items
+  }
 
   // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
   const loadingDetail = ref(false)

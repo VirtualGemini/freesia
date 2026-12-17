@@ -198,7 +198,7 @@
 
 <script setup lang="ts">
   import { ElButton, ElMessage, ElMessageBox, ElTag, ElUpload, ElIcon } from 'element-plus'
-  import { Download, Upload } from '@element-plus/icons-vue'
+  import { Upload } from '@element-plus/icons-vue'
   import { useMediaQuery } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { useTable } from '@/hooks/core/useTable'
@@ -207,7 +207,10 @@
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
   import { browserSessionId } from '@/utils/http/browser-session'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { viewAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileRecord,
     fetchFileList,
@@ -448,12 +451,11 @@
         {
           prop: 'operation',
           label: 'pages.system.fileManage.columns.operation',
-          width: 164,
+          width: 120,
           get fixed() {
             return isMobile.value ? false : ('right' as const)
           },
-          align: 'left',
-          formatter: (row: FileRecord) => renderOperationButtons(row)
+          formatter: (row: FileRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     }
@@ -476,31 +478,26 @@
     return `${(size / 1024 / 1024 / 1024).toFixed(1)} GB`
   }
 
-  function renderOperationButtons(row: FileRecord) {
-    return h(
-      'div',
-      { class: 'flex items-center justify-start' },
-      [
-        h(FreesiaButtonTable, { type: 'view', onClick: () => openDetail(row.id) }),
-        canAccess('system:file:download') && row.state === 'READY'
-          ? h(
-              FreesiaButtonTable,
-              {
-                type: 'view',
-                label: t('pages.system.fileManage.actions.download'),
-                onClick: () => handleDownload(row)
-              },
-              () => h(ElIcon, null, () => h(Download))
-            )
-          : null,
-        canAccess('system:file:delete')
-          ? h(FreesiaButtonTable, {
-              type: 'delete',
-              onClick: () => handleDelete(row)
-            })
-          : null
-      ].filter(Boolean)
-    )
+  function buildActionList(row: FileRecord): ButtonMoreItem[] {
+    const items: ButtonMoreItem[] = [
+      { ...viewAction, label: 'pages.system.fileManage.detail', onSelect: () => openDetail(row.id) }
+    ]
+    if (row.state === 'READY') {
+      items.push({
+        key: 'download',
+        label: 'pages.system.fileManage.actions.downloadFile',
+        icon: 'ri:download-line',
+        auth: 'system:file:download',
+        onSelect: () => handleDownload(row)
+      })
+    }
+    items.push({
+      ...deleteAction,
+      label: 'pages.system.fileManage.actions.deleteFile',
+      auth: 'system:file:delete',
+      onSelect: () => handleDelete(row)
+    })
+    return items
   }
 
   async function handleDownload(row: FileRecord) {

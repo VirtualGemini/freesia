@@ -65,6 +65,7 @@ pnpm build
 
 ```sh
 pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/navigation.test.mjs \
+  src/components/core/forms/freesia-button-more/__tests__/actions.test.mjs \
   src/components/core/layouts/freesia-screen-lock/__tests__/lock.test.mjs \
   src/views/config/mail-template/__tests__/editor.test.mjs \
   src/views/auth/__tests__/login.test.mjs \
@@ -80,6 +81,10 @@ pnpm exec tsx --test src/components/core/layouts/freesia-page-content/__tests__/
 5. 仅隐藏已启用菜单、不撤销使用权限，确认导航入口消失，但已有 Tab 和手工路由仍可使用。
 
 步骤 1–5 全程使用应用内导航：整页刷新会销毁旧缓存，可能掩盖刷新缺陷。最后可另行刷新核对持久化值，不能替代上述验证。
+
+### 表格行操作回归
+
+在操作列通过「更多」（⋮）选择操作。即使发送记录只有「发件详情」一项，也应显示「更多」；没有可用权限时不显示入口。检查存储和邮件配置的操作是否在同一层菜单中，有删除权限且允许删除时，删除项应在末尾标红。同时检查邮件分组弹窗。菜单管理中，顶级行显示「编辑菜单」「删除菜单」，子级行显示「编辑权限」「删除权限」。独立状态开关和批量操作仍在原位置。
 
 ### 上传和头像回归
 

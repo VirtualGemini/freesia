@@ -60,9 +60,11 @@
 
 <script setup lang="ts">
   import { formatMenuTitle } from '@/utils/router'
-  import FreesiaButtonTable from '@/components/core/forms/freesia-button-table/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
-  import { useAuth } from '@/hooks/core/useAuth'
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog from './modules/menu-dialog.vue'
   import {
@@ -78,7 +80,6 @@
 
   defineOptions({ name: 'Menus' })
 
-  const { hasAuth } = useAuth()
   const { t } = useI18n()
   const router = useRouter()
 
@@ -308,57 +309,44 @@
     {
       prop: 'operation',
       label: 'pages.system.menu.columns.operation',
-      width: 180,
+      width: 120,
       fixed: 'right',
-      align: 'left',
-      formatter: (row: AppRouteRecord) => {
-        const buttonStyle = { style: 'text-align: left' }
-
-        if (row.meta?.isAuthButton) {
-          return h('div', buttonStyle, [
-            hasAuth('system:menu:update')
-              ? h(FreesiaButtonTable, {
-                  type: 'edit',
-                  onClick: () => handleEditAuth(row)
-                })
-              : null,
-            hasAuth('system:menu:delete')
-              ? h(FreesiaButtonTable, {
-                  type: 'delete',
-                  onClick: () => handleDeleteAuth(row)
-                })
-              : null
-          ])
-        }
-
-        return h(
-          'div',
-          buttonStyle,
-          [
-            hasAuth('system:menu:create')
-              ? h(FreesiaButtonTable, {
-                  type: 'add',
-                  onClick: () => handleAddAuth(row),
-                  title: t('pages.system.menu.actions.addPermission')
-                })
-              : null,
-            hasAuth('system:menu:update')
-              ? h(FreesiaButtonTable, {
-                  type: 'edit',
-                  onClick: () => handleEditMenu(row)
-                })
-              : null,
-            hasAuth('system:menu:delete')
-              ? h(FreesiaButtonTable, {
-                  type: 'delete',
-                  onClick: () => handleDeleteMenu(row)
-                })
-              : null
-          ].filter(Boolean)
-        )
-      }
+      formatter: (row: AppRouteRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
     }
   ])
+
+  function buildActionList(row: AppRouteRecord): ButtonMoreItem[] {
+    const isButton = row.meta?.isAuthButton
+    const items: ButtonMoreItem[] = []
+    if (!isButton) {
+      items.push({
+        key: 'add',
+        label: 'pages.system.menu.actions.addPermission',
+        icon: 'ri:add-line',
+        auth: 'system:menu:create',
+        onSelect: () => handleAddAuth(row)
+      })
+    }
+    items.push(
+      {
+        ...editAction,
+        label: row.parentId
+          ? 'pages.system.menu.actions.editPermission'
+          : 'pages.system.menu.actions.editMenu',
+        auth: 'system:menu:update',
+        onSelect: () => (isButton ? handleEditAuth(row) : handleEditMenu(row))
+      },
+      {
+        ...deleteAction,
+        label: row.parentId
+          ? 'pages.system.menu.actions.deletePermission'
+          : 'pages.system.menu.actions.deleteMenu',
+        auth: 'system:menu:delete',
+        onSelect: () => (isButton ? handleDeleteAuth(row) : handleDeleteMenu(row))
+      }
+    )
+    return items
+  }
 
   // 数据相关
   const tableData = ref<AppRouteRecord[]>([])
