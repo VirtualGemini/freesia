@@ -33,10 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
-import java.time.Clock;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -48,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "freesia.iam.security.keys.current=test",
         "freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-@Import(SecurityLoginHttpTest.Vector.class)
+@Import({SecurityLoginHttpTest.Vector.class, SecurityTestPeer.VectorTime.class})
 class SecurityLoginHttpTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
             .withDatabaseName("security_login").withUsername("freesia").withPassword("test-only");
@@ -81,7 +78,6 @@ class SecurityLoginHttpTest {
             if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals(failedAction))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
-        @Bean Clock securityClock() { return Clock.fixed(Instant.ofEpochSecond(59), ZoneOffset.UTC); }
         @Bean SecureRandom securityRandom() {
             return new SecureRandom() {
                 @Override public void nextBytes(byte[] bytes) {
@@ -98,7 +94,7 @@ class SecurityLoginHttpTest {
     String owner;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.core.env.ConfigurableEnvironment environment;
     @org.springframework.beans.factory.annotation.Autowired org.springframework.jdbc.core.simple.JdbcClient jdbc;
-    Process peer;
+    SecurityTestPeer peer;
     int peerPort;
 
     @BeforeAll void initialize() throws Exception {
@@ -116,28 +112,11 @@ class SecurityLoginHttpTest {
         assertThat(process.exitValue()).as(Files.readString(output)).isZero();
         owner = data(call("POST", "/api/auth/login", null,
                 Map.of("userName", "login-owner", "password", "login-owner-password"))).path("token").asString();
-        Path peerLog = temporary.resolve("peer.log");
-        peer = new ProcessBuilder(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
-                SystemTestApplication.class.getName(), "--server.port=0",
-                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(), "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword(),
-                "--spring.data.redis.host=" + VALKEY.getHost(), "--spring.data.redis.port=" + VALKEY.getMappedPort(6379),
-                "--freesia.iam.security.keys.current=test",
-                "--freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="))
-                .redirectErrorStream(true).redirectOutput(peerLog.toFile()).start();
-        for (int i=0;i<200 && peer.isAlive();i++) {
-            var found = java.util.regex.Pattern.compile("Tomcat started on port ([0-9]+)").matcher(Files.readString(peerLog));
-            if (found.find()) { peerPort=Integer.parseInt(found.group(1)); break; }
-            Thread.sleep(100);
-        }
-        assertThat(peerPort).as(Files.readString(peerLog)).isPositive();
+        peer = SecurityTestPeer.start(POSTGRES, VALKEY, temporary);
+        peerPort = peer.port();
     }
     @org.junit.jupiter.api.AfterAll void stopPeer() throws Exception {
-        if (peer != null) {
-            peer.destroy();
-            if (!peer.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)) peer.destroyForcibly();
-        }
+        if (peer != null) peer.close();
     }
 
     @Test void passwordOnlyCreatesARestrictedChallengeAndEachTotpStepCanSucceedOnceAcrossPurposes() throws Exception {
@@ -159,6 +138,70 @@ class SecurityLoginHttpTest {
         assertThat(call("GET", "/api/account/info", token, null).statusCode()).isEqualTo(200);
         assertThat(call("POST", "/api/auth/mfa/challenge/verify", null,
                 Map.of("challenge", ticket, "factor", "recovery", "code", codes.getFirst())).statusCode()).isEqualTo(400);
+    }
+
+    @Test void twoInstancesCanAcceptOnlyOneChallengeForTheSameTotpStep() throws Exception {
+        String username = "login-shared-step";
+        bind(username);
+        // Binding consumed step 1. Prove the peer accepts step 2 before racing on step 0.
+        assertThat(data(totpAt(peerPort, challenge(username), "359152")).path("token").asString()).isNotBlank();
+        String first = challenge(username);
+        String second = challenge(username);
+        assertThat(first).isNotEqualTo(second);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var start = new java.util.concurrent.CyclicBarrier(2);
+            var local = pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return totpAt(port, first, "755224");
+            });
+            var remote = pool.submit(() -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return totpAt(peerPort, second, "755224");
+            });
+            var responses = List.of(local.get(), remote.get());
+            assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 400);
+            for (var response : responses) {
+                if (response.statusCode() == 200) assertThat(data(response).path("token").asString()).isNotBlank();
+                else assertReplayed(response);
+            }
+        }
+        for (int server : List.of(port, peerPort)) assertReplayed(totpAt(server, challenge(username), "755224"));
+    }
+
+    private void assertReplayed(HttpResponse<String> response) {
+        assertThat(response.statusCode()).isEqualTo(400);
+        assertThat(json.readTree(response.body()).path("code").asInt()).isEqualTo(10106);
+        assertThat(response.headers().allValues("Set-Cookie")).isEmpty();
+    }
+
+    private HttpResponse<String> totpAt(int server, String challenge, String code) throws Exception {
+        return callAt(server, "POST", "/api/auth/mfa/challenge/verify", null,
+                Map.of("challenge", challenge, "factor", "totp", "code", code), null);
+    }
+
+    @Test void bothInstancesReevaluateAnExistingMfaFailureWhenTheThresholdChanges() throws Exception {
+        String username = "login-live-policy";
+        bind(username);
+        assertReplayed(totpAt(peerPort, challenge(username), "287082"));
+        String pending = challenge(username);
+        try {
+            mfaLimit(port, 1);
+            for (int server : List.of(port, peerPort)) {
+                var paused = totpAt(server, pending, "755224");
+                assertThat(paused.statusCode()).isEqualTo(429);
+                assertThat(json.readTree(paused.body()).path("code").asInt()).isEqualTo(10021);
+                assertThat(paused.headers().allValues("Set-Cookie")).isEmpty();
+            }
+            mfaLimit(peerPort, 5);
+            assertThat(data(totpAt(port, pending, "755224")).path("token").asString()).isNotBlank();
+        } finally {
+            mfaLimit(port, 5);
+        }
+    }
+
+    private void mfaLimit(int server, int attempts) throws Exception {
+        data(callAt(server, "PUT", "/api/settings/verification-settings/login-mfa", owner,
+                Map.of("maxAttempts", attempts, "windowSeconds", 900, "recoverySeconds", 900), null));
     }
 
     @Test void aRecoveryCodeIsConsumedOnceWithoutDisablingTotpAndRequiresANewPasswordChallenge() throws Exception {

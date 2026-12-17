@@ -142,6 +142,43 @@ class FileHttpTest extends FileHttpFixture {
         assertThat(call("GET", retained.path("url").asString(), colleague.token(), null).body()).isEqualTo("same-content");
     }
 
+    @Test void fileAccessAndUploadHistoryFollowIndependentGrantsAfterTransfer() throws Exception {
+        String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
+        String from = organization(root, "HISTORY_FROM"), to = organization(root, "HISTORY_TO");
+        String upload = role("HISTORY_UPLOAD", "SELF", "system:file:upload");
+        String files = role("HISTORY_FILES", "ALL", "system:file:query");
+        String logs = role("HISTORY_LOGS", "ORG", "system:log:operation:query");
+        var uploader = account("history-uploader", from, upload);
+        var originalTeam = account("history-original", from, files, logs);
+        var newTeam = account("history-new", to, files, logs);
+        use(createStorage("file history", 1, Map.of()));
+        var response = upload(uploader.token(), "report.txt", "private contents".getBytes());
+        String fileId = data(response).path("id").asString();
+        String trace = response.headers().firstValue("X-Trace-Id").orElseThrow();
+        String history = "/api/log/operation/list?traceId=" + trace;
+        String file = "/api/file/get?id=" + fileId;
+
+        data(call("PUT", "/api/account/" + uploader.id() + "/organization", owner, Map.of("organizationId", to)));
+        assertThat(data(call("GET", file, newTeam.token(), null)).path("organizationId").asString()).isEqualTo(from);
+        var events = data(call("GET", history, originalTeam.token(), null));
+        assertThat(events.path("total").asInt()).isOne();
+        var event = events.path("records").get(0);
+        assertThat(event.path("actionName").asString()).isEqualTo("system:file:upload");
+        assertThat(event.path("targetId").asString()).isEqualTo(fileId);
+        assertThat(event.path("organizationId").asString()).isEqualTo(from);
+        String detail = "/api/log/operation/" + event.path("id").asString();
+        data(call("GET", detail, originalTeam.token(), null));
+        var hidden = data(call("GET", history, newTeam.token(), null));
+        assertThat(hidden.path("total").asInt()).isZero();
+        assertThat(hidden.path("records")).isEqualTo(json.createArrayNode());
+        assertThat(call("GET", detail, newTeam.token(), null).statusCode()).isEqualTo(404);
+
+        data(call("PUT", "/api/role/" + logs + "/status", owner, Map.of("enabled", false)));
+        assertThat(call("GET", history, originalTeam.token(), null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", detail, originalTeam.token(), null).statusCode()).isEqualTo(403);
+        assertThat(data(call("GET", file, originalTeam.token(), null)).path("id").asString()).isEqualTo(fileId);
+    }
+
     private void expectFiles(User user, String... expected) throws Exception {
         var page = data(call("GET", "/api/file/page?name=same.txt", user.token(), null));
         assertThat(page.path("total").asInt()).isEqualTo(expected.length);
