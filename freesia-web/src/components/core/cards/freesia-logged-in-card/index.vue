@@ -5,11 +5,13 @@
     :class="selected ? 'is-selected' : 'is-default'"
     @click="onSelect"
   >
-    <img class="size-9 mr-2.5 rounded-full object-cover shrink-0" :src="avatar" alt="avatar" />
+    <ElAvatar class="mr-2.5 shrink-0" :size="36" :src="userAvatar">{{ avatarInitial }}</ElAvatar>
 
     <div class="flex-1 min-w-0">
       <p class="m-0 text-sm font-medium text-g-800 truncate leading-tight">{{ displayName }}</p>
-      <p class="mt-0.5 text-xs text-g-500 truncate leading-tight">{{ subLine }}</p>
+      <p v-if="securityEmail" class="mt-0.5 text-xs text-g-500 truncate leading-tight">{{
+        securityEmail
+      }}</p>
     </div>
 
     <div
@@ -24,7 +26,9 @@
 </template>
 
 <script setup lang="ts">
-  import avatarImg from '@imgs/user/avatar.webp'
+  import { fetchPersonalSecurityStatus } from '@/api/security'
+  import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
+  import { browserSessionId } from '@/utils/http/browser-session'
 
   defineOptions({ name: 'FreesiaLoggedInCard' })
 
@@ -44,11 +48,27 @@
     logout: []
   }>()
 
-  const avatar = computed(() => props.userInfo.avatar || avatarImg)
-
+  const { userAvatar, avatarInitial } = useAccountAvatar(() => props.userInfo)
   const displayName = computed(() => props.userInfo.userName || props.userInfo.accountId || '')
 
-  const subLine = computed(() => props.userInfo.email || props.userInfo.userName || '')
+  // AccountInfo.email is the contact address, not the security email.
+  const securityEmail = ref('')
+  watch(
+    [browserSessionId, () => props.userInfo.accountId],
+    async ([session, accountId], _, onCleanup) => {
+      securityEmail.value = ''
+      if (!session || !accountId) return
+      const controller = new AbortController()
+      onCleanup(() => controller.abort())
+      const { signal } = controller
+      const status = await fetchPersonalSecurityStatus({ signal, showErrorMessage: false }).catch(
+        () => null
+      )
+      if (!signal.aborted) securityEmail.value = status?.email?.trim() || ''
+    },
+    { immediate: true }
+  )
+
   const logoutVisible = computed(() => props.logoutVisible)
 
   const onSelect = () => emit('select')

@@ -369,8 +369,10 @@ async function mountSecurity(t, statuses) {
     { detail: {} }
   )
   app.directive('loading', () => {})
-  for (const name of ['ElSpace', 'ElTag'])
-    app.component(name, (_, { slots }) => h('div', slots.default?.()))
+  app.component('ElSpace', (_, { slots }) => h('div', slots.default?.()))
+  app.component('ElTag', ({ type }, { slots }) =>
+    h('span', { 'data-tag': type }, slots.default?.())
+  )
   app.component('ElButton', (p, { slots }) =>
     h('button', { onClick: p.onClick }, slots.default?.())
   )
@@ -383,10 +385,21 @@ async function mountSecurity(t, statuses) {
 }
 
 test('recovery codes have their own row immediately after enabled TOTP, even when none remain', async (t) => {
-  const statuses = [false, true, true, false].map((totp, i) => ({
-    mfa: { totp },
-    recoveryRemaining: i === 1 ? 7 : 0
-  }))
+  const counts = [
+    [12, 'success'],
+    [9, 'success'],
+    [8, 'warning'],
+    [5, 'warning'],
+    [4, 'danger'],
+    [1, 'danger'],
+    [0, 'danger']
+  ]
+  const disabled = { mfa: { totp: false }, recoveryRemaining: 0 }
+  const statuses = [
+    disabled,
+    ...counts.map(([recoveryRemaining]) => ({ mfa: { totp: true }, recoveryRemaining })),
+    disabled
+  ]
   const root = await mountSecurity(t, statuses)
   const rows = () => [...root.querySelectorAll('.setting-row')]
   const refresh = async () => {
@@ -394,16 +407,16 @@ test('recovery codes have their own row immediately after enabled TOTP, even whe
     await flush()
   }
   assert.doesNotMatch(root.textContent, /security.recoveryCount|security.regenerate/)
-  for (const remaining of [7, 0]) {
+  for (const [remaining, type] of counts) {
     await refresh()
     const index = rows().findIndex((row) => row.textContent.includes('mfa.items.totp'))
     assert.ok(index >= 0)
     assert.equal(rows()[index].querySelector('button'), null)
     const recovery = rows()[index + 1]
-    assert.equal(
-      recovery.querySelector('.font-medium').textContent,
-      `security.recoveryCount:${remaining}`
-    )
+    const tag = recovery.querySelector('.font-medium [data-tag]')
+    assert.match(recovery.textContent, /security.recoveryCount/)
+    assert.equal(tag.textContent, String(remaining))
+    assert.equal(tag.dataset.tag, type)
     assert.match(recovery.textContent, /security.recoveryDescription/)
     assert.equal(recovery.querySelector('button').textContent, 'security.regenerate')
     assert.match(rows()[index + 2].textContent, /mfa.items.email/)
