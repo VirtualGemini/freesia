@@ -61,7 +61,7 @@ Build output is written to `dist/`. Use `pnpm serve` to preview it locally.
 
 ### Menu icons
 
-Search Remix Icon by English or Chinese keywords, a full name such as `ri:pie-chart-line`, category or style. Press Down in search to enter the grid, use arrow keys to move, Enter to select and Escape to cancel. Narrow screens use a bottom sheet. The browser stores up to ten recent choices per account. A legacy value outside the available selection stays unchanged until replaced or cleared.
+Click the icon field to open the picker or use the clear button on the right to remove the selection. Search Remix Icon by English or Chinese keywords, a full name such as `ri:pie-chart-line`, category or style. Press Down in search to enter the grid, use arrow keys to move, Enter to select and Escape to cancel. Narrow screens use a bottom sheet. A legacy value outside the available selection stays unchanged until replaced or cleared.
 
 Navigation and the picker use local icons. The build extracts common UI icons from the pinned `@iconify-json/ri` package and splits the rest into lazy chunks. The search index loads only when the picker opens. Keep the Remix Icon version, `vendor/remix-icon/tags.json`, categories, tests and [license notice](./public/licenses/remix-icon.txt) in sync when upgrading. The current set is Remix Icon 4.8.0 (Apache-2.0).
 

@@ -1,14 +1,15 @@
 <template>
+  <!-- Let the popover and drawer unmount the panel after their leave transitions. -->
   <DefinePanel>
     <IconPickerPanel
       ref="panel"
-      v-if="open"
       :model-value="modelValue"
       :icons="icons"
       :title="title"
       :subtitle="subtitle"
       :page-size="pageSize"
-      :account-id="accountId"
+      :role="mobile ? undefined : 'dialog'"
+      :aria-label="mobile ? undefined : title || t('common.iconPicker.title')"
       @select="select"
       @cancel="close"
     />
@@ -46,7 +47,6 @@
         >
           <FreesiaSvgIcon :icon="modelValue?.startsWith('ri:') ? modelValue : defaultIcon" />
           <span :class="{ 'is-placeholder': !modelValue }">{{ modelValue || label }}</span>
-          <FreesiaSvgIcon :icon="open ? 'ri:arrow-up-s-line' : 'ri:arrow-down-s-line'" />
         </button>
         <button
           v-if="clearable && modelValue && !disabled"
@@ -82,9 +82,7 @@
   import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
   import type { PopoverInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import { useAccountStore } from '@/store/modules/user'
   import IconPickerPanel from './IconPickerPanel.vue'
-  import { rememberIcon } from './recent'
 
   defineOptions({ name: 'FreesiaIconPicker', inheritAttrs: false })
   const props = withDefaults(
@@ -105,8 +103,6 @@
   const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
   const [DefinePanel, ReusePanel] = createReusableTemplate()
   const { t } = useI18n()
-  const account = useAccountStore()
-  const accountId = computed(() => (account.canReadUserCache ? account.activeUserId : ''))
   const label = computed(() => props.placeholder || t('common.iconPicker.placeholder'))
   const mobile = useMediaQuery('(max-width: 768px)')
   const open = ref(false)
@@ -116,7 +112,6 @@
   const { top, bottom, update } = useElementBounding(trigger)
   const { height } = useWindowSize()
   const room = computed(() => Math.max(354, top.value - 20, height.value - bottom.value - 20))
-  // The recent row appears after the catalogue resolves and disappears on search.
   useResizeObserver(
     () => panel.value?.$el,
     () => popover.value?.popperRef?.popperInstanceRef?.update()
@@ -131,7 +126,7 @@
   const popperOptions = {
     modifiers: [{ name: 'preventOverflow', options: { altAxis: true, padding: 8, tether: false } }]
   }
-  watch([mobile, accountId, () => props.disabled], () => {
+  watch([mobile, () => props.disabled], () => {
     open.value = false
   })
 
@@ -144,7 +139,6 @@
   }
   function select(value: string) {
     if (props.disabled) return
-    if (value) rememberIcon(accountId.value, value)
     emit('update:modelValue', value)
     close()
   }

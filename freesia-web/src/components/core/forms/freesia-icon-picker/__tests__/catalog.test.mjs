@@ -59,6 +59,16 @@ test('invalid input and names outside the custom list cannot become selections',
   assert.deepEqual(search(subset, '邮件', '', 'line'), subset)
 })
 
+test('switching styles reuses the first lazy chunk for the initial grid and scroll buffer', () => {
+  const { common, chunks } = splitIcons(new Set(['home-4-line', 'apps-2-fill']))
+  // Ten columns, six visible rows and up to four buffered rows.
+  for (const style of ['all', 'line', 'fill']) {
+    for (const { name } of find('', '', style).slice(0, 100)) {
+      assert.ok(common.icons[name] || chunks[0].data.icons[name], `${style}: ${name}`)
+    }
+  }
+})
+
 test('local chunks cover every icon, hidden name and alias without the picker or public API', () => {
   const { common, chunks, featured } = splitIcons(new Set(['pie-chart-line', 'home-4-line']))
   assert.equal(Object.keys(common.icons).length, 2)
