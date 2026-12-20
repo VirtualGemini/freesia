@@ -10,69 +10,31 @@ export const configRoutes: AppRouteRecord = {
   },
   children: [
     {
-      path: 'file-config',
-      name: 'FileConfig',
-      component: '/config/file-config',
+      path: 'access-control',
+      name: 'AccessControl',
+      component: '/settings/access-control',
       meta: {
-        title: '存储配置',
+        title: 'menus.config.accessControl',
         keepAlive: true,
+        roles: ['R_SUPER'],
         authList: [
-          { title: '查询', authMark: 'system:file-config:query' },
-          { title: '新增', authMark: 'system:file-config:create' },
-          { title: '编辑', authMark: 'system:file-config:update' },
-          { title: '启停', authMark: 'system:file-config:enable' },
-          { title: '切换默认存储', authMark: 'system:file-config:master' },
-          { title: '测试存储', authMark: 'system:file-config:test' },
-          { title: '删除', authMark: 'system:file-config:delete' }
+          { title: '查看访问控制', authMark: 'settings:access-control:query' },
+          { title: '忘记密码管理', authMark: 'settings:access-control:forgot-password' }
         ]
       }
     },
     {
-      path: 'mail-account',
-      name: 'MailAccount',
-      component: '/config/mail-account',
+      path: 'verification-settings',
+      name: 'Verification',
+      component: '/settings/verification-settings',
       meta: {
-        title: 'menus.config.mailAccount',
+        title: 'menus.config.verification',
         keepAlive: true,
+        roles: ['R_SUPER'],
         authList: [
-          { title: '查询', authMark: 'system:mail-account:query' },
-          { title: '新增', authMark: 'system:mail-account:create' },
-          { title: '编辑', authMark: 'system:mail-account:update' },
-          { title: '删除', authMark: 'system:mail-account:delete' },
-          { title: '启停', authMark: 'system:mail-account:enable' },
-          { title: '指定试发', authMark: 'system:mail-account:test' },
-          { title: '查询分组', authMark: 'system:mail-group:query' },
-          { title: '新增分组', authMark: 'system:mail-group:create' },
-          { title: '编辑分组', authMark: 'system:mail-group:update' },
-          { title: '启停分组', authMark: 'system:mail-group:enable' },
-          { title: '删除分组', authMark: 'system:mail-group:delete' }
+          { title: '查询', authMark: 'system:verification:query' },
+          { title: '修改', authMark: 'system:verification:update' }
         ]
-      }
-    },
-    {
-      path: 'mail-template',
-      name: 'EmailTemplate',
-      component: '/config/mail-template',
-      meta: {
-        title: 'menus.config.mailTemplate',
-        keepAlive: true,
-        authList: [
-          { title: '查询', authMark: 'system:mail-template:query' },
-          { title: '新增', authMark: 'system:mail-template:create' },
-          { title: '编辑', authMark: 'system:mail-template:update' },
-          { title: '删除', authMark: 'system:mail-template:delete' },
-          { title: '启停', authMark: 'system:mail-template:enable' }
-        ]
-      }
-    },
-    {
-      path: 'mail-record',
-      name: 'MailRecord',
-      component: '/config/mail-record',
-      meta: {
-        title: 'menus.config.mailRecord',
-        keepAlive: true,
-        authList: [{ title: '查询', authMark: 'system:mail-record:query' }]
       }
     }
   ]

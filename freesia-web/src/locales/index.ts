@@ -56,8 +56,7 @@ const messages = {
         ...enMessages.pages.config,
         mailTemplate: { ...enMessages.pages.config.mailTemplate, ...enTemplate }
       }
-    },
-    menus: { ...enMessages.menus, ...enMail.menus }
+    }
   },
   [LanguageEnum.ZH]: {
     ...zhMessages,
@@ -69,8 +68,7 @@ const messages = {
         ...zhMessages.pages.config,
         mailTemplate: { ...zhMessages.pages.config.mailTemplate, ...zhTemplate }
       }
-    },
-    menus: { ...zhMessages.menus, ...zhMail.menus }
+    }
   }
 }
 

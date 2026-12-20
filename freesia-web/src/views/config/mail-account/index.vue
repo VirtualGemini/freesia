@@ -26,9 +26,6 @@
             >
               {{ t('pages.config.mailAccount.actions.add') }}
             </ElButton>
-            <ElButton v-if="canOpenGroups" @click="groupDialogVisible = true" v-ripple>
-              {{ t('pages.config.mailAccount.actions.group') }}
-            </ElButton>
             <ElButton
               v-if="canQuery && hasAuth('system:mail-account:delete')"
               class="freesia-batch-delete"
@@ -65,7 +62,6 @@
       :providers="formProviders"
       @saved="refreshAccounts"
     />
-    <MailGroupDialog v-model:visible="groupDialogVisible" @changed="handleGroupChanged" />
   </div>
 </template>
 
@@ -82,7 +78,6 @@
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import MailAccountFormDialog from './components/MailAccountFormDialog.vue'
-  import MailGroupDialog from './components/MailGroupDialog.vue'
   import { isMailAddress, stripAddressSpaces } from './form'
   import { instant, mailTimeRange, useMailLabels } from '../mail-record/presentation'
   import {
@@ -115,16 +110,12 @@
   const active = ref(false)
   const owner = computed(() => (active.value ? user.info.accountId : undefined))
   const canQuery = computed(() => hasAuth('system:mail-account:query'))
-  const canOpenGroups = computed(
-    () => hasAuth('system:mail-group:query') || hasAuth('system:mail-group:create')
-  )
   const searchForm = ref<SearchForm>({})
   const showSearchBar = ref(false)
   const selectedRows = ref<MailAccount[]>([])
   const searchGroups = ref<MailGroupOption[]>([])
   const dialogVisible = ref(false)
   const dialogMode = ref<DialogMode>('create')
-  const groupDialogVisible = ref(false)
   const editDetail = ref<MailAccount>()
   const formGroups = ref<MailGroupOption[]>([])
   const formProviders = ref<MailProvider[]>([])
@@ -182,7 +173,13 @@
           minWidth: 120,
           showOverflowTooltip: true
         },
-        { prop: 'priority', label: 'mail.account.priority', minWidth: 90, align: 'center' },
+        {
+          prop: 'priority',
+          sortable: true,
+          label: 'mail.account.priority',
+          minWidth: 90,
+          align: 'center'
+        },
         {
           prop: 'healthStatus',
           label: 'pages.config.mailAccount.columns.healthStatus',
@@ -193,11 +190,20 @@
               label('health', row.healthStatus)
             )
         },
-        { prop: 'failCount', label: 'mail.account.failCount', minWidth: 110, align: 'center' },
+        {
+          prop: 'failCount',
+          sortable: true,
+          label: 'mail.account.failCount',
+          minWidth: 110,
+          align: 'center'
+        },
         {
           prop: 'nextRetryTime',
           label: 'mail.account.nextRetry',
           minWidth: 170,
+          sortable: true,
+          sortBy: (row: MailAccount) =>
+            row.nextRetryTime ? Date.parse(row.nextRetryTime) : -Infinity,
           formatter: (row: MailAccount) => time(row.nextRetryTime)
         },
         {
@@ -216,12 +222,16 @@
           prop: 'createTime',
           label: 'pages.config.mailAccount.columns.createTime',
           minWidth: 180,
+          sortable: true,
+          sortBy: (row: MailAccount) => Date.parse(row.createTime),
           formatter: (row: MailAccount) => time(row.createTime)
         },
         {
           prop: 'updateTime',
           label: 'pages.config.mailAccount.columns.updateTime',
           minWidth: 180,
+          sortable: true,
+          sortBy: (row: MailAccount) => Date.parse(row.updateTime),
           formatter: (row: MailAccount) => time(row.updateTime)
         },
         {
@@ -330,11 +340,6 @@
     } catch {
       if (current === groupOptionsVersion) searchGroups.value = []
     }
-  }
-  function handleGroupChanged() {
-    groupOptionsVersion++
-    searchGroups.value = []
-    refreshAccounts()
   }
 
   function buildActionList(row: MailAccount): ButtonMoreItem[] {
@@ -510,7 +515,6 @@
       selectedRows.value = []
       searchGroups.value = []
       dialogVisible.value = false
-      groupDialogVisible.value = false
       editDetail.value = undefined
       formProviders.value = []
       formGroups.value = []
@@ -518,7 +522,4 @@
     },
     { flush: 'sync' }
   )
-  watch(canOpenGroups, (ok) => {
-    if (!ok) groupDialogVisible.value = false
-  })
 </script>

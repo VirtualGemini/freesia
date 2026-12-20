@@ -91,6 +91,32 @@ class MailAccountHttpTest {
             permissions.put(option.path("authMark").asString(""), option.path("id").asString());
     }
 
+    @Test void groupPageFiltersNameAndBothTimeRangesBeforePagination() throws Exception {
+        String match = group(), other = group();
+        String prefix = "Group-" + UUID.randomUUID();
+        jdbc.sql("""
+                UPDATE freesia.mail_group SET name=:prefix || id::text, created_at='2025-01-02T00:00:00Z',
+                    updated_at=CASE WHEN id=:match THEN '2025-02-02T00:00:00Z'::timestamptz ELSE '2025-03-02T00:00:00Z'::timestamptz END
+                WHERE id IN (:match,:other)
+                """).param("prefix",prefix).param("match",UUID.fromString(match)).param("other",UUID.fromString(other)).update();
+        String path = "/api/mail-group/page?size=1&name=" + prefix.toLowerCase(java.util.Locale.ROOT);
+        assertThat(data(call("GET", path, owner, null)).path("total").asInt()).isEqualTo(2);
+        String created = "&createTimeStart=2025-01-02T00:00:00Z&createTimeEnd=2025-01-02T00:00:00Z";
+        String edited = "&updateTimeStart=2025-02-02T00:00:00Z&updateTimeEnd=2025-02-02T00:00:00Z";
+        var result = data(call("GET", path + created + edited, owner, null));
+        assertThat(result.path("total").asInt()).isOne();
+        var item = result.path("records").get(0);
+        assertThat(item.path("id").asString()).isEqualTo(match);
+        assertThat(item.path("createTime").asString()).isEqualTo("2025-01-02T00:00:00Z");
+        assertThat(item.path("updateTime").asString()).isEqualTo("2025-02-02T00:00:00Z");
+        for (var limit : List.of("createTimeStart=2025-01-03", "createTimeEnd=2025-01-01",
+                "updateTimeStart=2025-03-03", "updateTimeEnd=2025-02-01")) {
+            var empty = data(call("GET", path + "&" + limit + "T00:00:00Z", owner, null));
+            assertThat(empty.path("total").asInt()).isZero();
+            assertThat(empty.path("records").size()).isZero();
+        }
+    }
+
     @Test void accountsRequireALiveGroupAndBatchDeletionNeverPartiallyDeletes() throws Exception {
         var input = sender(UUID.randomUUID().toString());
         error(call("POST", "/api/mail-account/create", owner, input), 404, 12002);

@@ -1,12 +1,4 @@
 {
-  "menus": {
-    "config": {
-      "title": "Configuration",
-      "mailAccount": "Mail Accounts",
-      "mailTemplate": "Mail Templates",
-      "mailRecord": "Mail Records"
-    }
-  },
   "mail": {
     "account": {
       "fromHint": "The sender address can differ from the login name.",

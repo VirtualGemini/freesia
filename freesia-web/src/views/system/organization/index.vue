@@ -17,7 +17,8 @@
       <ElTable
         v-loading="loading"
         :empty-text="loading ? '' : undefined"
-        :data="organizations"
+        :data="sortedRows"
+        @sort-change="handleSortChange"
         row-key="id"
         height="calc(100vh - 292px)"
         stripe
@@ -36,8 +37,9 @@
         />
         <ElTableColumn
           prop="sort"
+          sortable="custom"
           :label="t('pages.system.organization.fields.sort')"
-          :width="headerWidth(t('pages.system.organization.fields.sort'), 100)"
+          :width="headerWidth(t('pages.system.organization.fields.sort'), 120)"
         />
         <ElTableColumn
           prop="remark"
@@ -115,6 +117,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     getOrganizations,
@@ -130,6 +133,10 @@
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = ref<Organization[]>([])
+  const { sortedRows, handleSortChange } = useTreeSort(
+    () => organizations.value,
+    (row) => row.sort
+  )
   const loading = ref(true)
   const saving = ref(false)
   const visible = ref(false)

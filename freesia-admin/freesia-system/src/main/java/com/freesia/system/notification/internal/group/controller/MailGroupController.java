@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.slf4j.MDC;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.web.bind.annotation.*;
 import java.util.*;
 import static com.freesia.system.notification.internal.management.dto.MailFields.*;
@@ -39,8 +40,8 @@ class MailGroupController {
     @Operation(summary = "notification.message.openapi.mail-group.get")
     @GetMapping("/get") R<Group> get(@RequestHeader("Authorization") String token,@RequestParam UUID id){return R.ok(access.read(access.actor(token),PERM+"query",()->groups.get(id)));}
     @Operation(summary = "notification.message.openapi.mail-group.page")
-    @GetMapping("/page") R<MailPage<Group>> page(@RequestHeader("Authorization") String token,@RequestParam(defaultValue="1")int page,@RequestParam(defaultValue="20")int size){
-        return R.ok(access.read(access.actor(token),PERM+"query",()->groups.page(page,size)));
+    @GetMapping("/page") R<MailPage<Group>> page(@RequestHeader("Authorization") String token,@ParameterObject @ModelAttribute GroupQueries.Filter filter){
+        return R.ok(access.read(access.actor(token),PERM+"query",()->groups.page(filter)));
     }
     @Operation(summary = "notification.message.openapi.mail-group.create")
     @PostMapping("/create") R<UUID> create(@RequestHeader("Authorization") String token,@RequestBody Input in){

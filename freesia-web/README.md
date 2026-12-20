@@ -39,6 +39,8 @@ Before opening Settings for the first time, enter table fullscreen, exit with Es
 
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 
+Use the sortable column headers to sort times and quantities on the current page. Menu and organization trees sort siblings under each parent. Clearing the sort restores the original order without changing saved values.
+
 Refreshing or returning to a cached account list fetches fresh results and retains the filters and page size. If a status change removes the current page, the list reloads the last available page.
 
 Use a browser supporting Web Locks in a secure context (HTTPS, or loopback HTTP for development). Authentication mutations share a dedicated cross-tab lock; Access updates use ephemeral BroadcastChannel messages, never credential-bearing storage events.
@@ -69,7 +71,7 @@ Run `pnpm exec tsx --test src/components/core/forms/freesia-icon-picker/__tests_
 
 ### Navigation refresh regression
 
-Switch between Storage Configuration, Mail Accounts, Mail Templates and Mail Records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
 
 To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.
 
@@ -94,7 +96,7 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 
 ### Table row actions
 
-Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. Check the mail group dialog. In Menu Management, only menus and directories offer **Add Child**. Verify that type tags, edit and delete actions, dialogs and error messages distinguish menus, directories and buttons regardless of depth. A page with only button children remains a menu. Status switches and bulk actions stay outside this menu.
+Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. In **Mail management → Mailbox groups**, filter by group name, creation time and last edit time together. Check both timestamps and the total count, **Edit Group** and **Delete Group** under **More actions**, and creation, activation, deactivation and batch deletion. Mailbox settings should still offer group filtering and selection but no group management dialog. In Menu Management, only menus and directories offer **Add Child**. Verify that type tags, edit and delete actions, dialogs and error messages distinguish menus, directories and buttons regardless of depth. A page with only button children remains a menu. Status switches and bulk actions stay outside this menu.
 
 ### Upload and avatar regression
 

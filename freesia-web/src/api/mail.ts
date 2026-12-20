@@ -29,17 +29,20 @@ export interface MailAccount {
   updateTime: string
 }
 
-export interface MailAccountQuery {
+export interface MailGroupQuery {
   page?: number
   size?: number
   name?: string
-  groupId?: string
-  healthStatus?: MailHealthStatus
-  enabled?: MailFlag
   createTimeStart?: string
   createTimeEnd?: string
   updateTimeStart?: string
   updateTimeEnd?: string
+}
+
+export interface MailAccountQuery extends MailGroupQuery {
+  groupId?: string
+  healthStatus?: MailHealthStatus
+  enabled?: MailFlag
 }
 
 export interface MailAccountSaveCommand {
@@ -133,6 +136,10 @@ export function fetchMailAccountTest(id: string, toEmail: string, language: Mail
     data: { id, toEmail, language },
     timeout: 60000
   })
+}
+
+export function fetchMailGroupPage(params: MailGroupQuery) {
+  return request.get<MailPage<MailGroup>>({ url: '/api/mail-group/page', params })
 }
 
 export function fetchMailGroupList() {

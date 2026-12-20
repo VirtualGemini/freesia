@@ -207,10 +207,18 @@ class MenuManagementTest {
     void globalMailResourcesDoNotBorrowScopeFromAnotherFunctionOrGrantPermission() throws Exception {
         String readGroups = option("authMark", "system:mail-group:query");
         String readRecords = option("authMark", "system:mail-record:query");
-        String allowGroups = role("MAIL_GROUP_READER", "ALL", List.of(readGroups), List.of(readRecords));
+        String allowGroups = role("MAIL_GROUP_READER", "ALL", List.of(option("name", "MailGroup"), readGroups), List.of(readRecords));
         String localRecords = role("MAIL_LOCAL_RECORDS", "SELF", List.of(readRecords), List.of());
         account("mail-group-reader", List.of(allowGroups, localRecords));
         String reader = access("mail-group-reader");
+        JsonNode navigation = data(call("GET", "/api/v3/system/menus/simple", reader, null));
+        JsonNode mail = named(navigation, "MailManagement");
+        assertThat(mail.path("children").size()).isEqualTo(1);
+        JsonNode groups = named(mail.path("children"), "MailGroup");
+        assertThat(groups.path("component").asString()).isEqualTo("/config/mail-group");
+        assertThat(groups.path("meta").path("authList").size()).isEqualTo(1);
+        assertThat(groups.path("meta").path("authList").get(0).path("authMark").asString()).isEqualTo("system:mail-group:query");
+        assertThat(named(navigation, "MailAccount")).isNull();
         assertThat(call("GET", "/api/mail-group/page?page=1&size=5", reader, null).statusCode()).isEqualTo(200);
         assertThat(call("GET", "/api/mail-record/page?page=1&size=5", reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", "/api/mail-record/get?id=" + UUID.randomUUID(), reader, null).statusCode()).isEqualTo(403);

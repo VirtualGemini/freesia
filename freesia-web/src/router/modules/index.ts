@@ -3,7 +3,8 @@ import { dashboardRoutes } from './dashboard'
 import { systemRoutes } from './system'
 import { configRoutes } from './config'
 import { logRoutes } from './log'
-import { settingsRoutes } from './settings'
+import { mailRoutes } from './mail'
+import { storageRoutes } from './storage'
 
 /**
  * 导出所有模块化路由
@@ -11,7 +12,8 @@ import { settingsRoutes } from './settings'
 export const routeModules: AppRouteRecord[] = [
   dashboardRoutes,
   systemRoutes,
+  mailRoutes,
+  storageRoutes,
   configRoutes,
-  logRoutes,
-  settingsRoutes
+  logRoutes
 ]

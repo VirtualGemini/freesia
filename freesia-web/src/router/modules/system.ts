@@ -44,22 +44,6 @@ export const systemRoutes: AppRouteRecord = {
           { title: '删除', authMark: 'system:menu:delete' }
         ]
       }
-    },
-    {
-      path: 'file-manage',
-      name: 'FileManage',
-      component: '/system/file-manage',
-      meta: {
-        title: '文件管理',
-        keepAlive: true,
-        authList: [
-          { title: '查询', authMark: 'system:file:query' },
-          { title: '公开与转私有', authMark: 'system:file:publish' },
-          { title: '删除', authMark: 'system:file:delete' },
-          { title: '下载', authMark: 'system:file:download' },
-          { title: '上传', authMark: 'system:file:upload' }
-        ]
-      }
     }
   ]
 }

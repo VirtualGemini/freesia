@@ -105,6 +105,8 @@
           prop: 'createdAt',
           label: 'mail.record.createdAt',
           minWidth: 170,
+          sortable: true,
+          sortBy: (row: MailRecord) => Date.parse(row.createdAt),
           formatter: (row: MailRecord) => time(row.createdAt)
         },
         {
@@ -143,12 +145,16 @@
           prop: 'attemptCount',
           label: 'mail.record.attemptCount',
           minWidth: 110,
+          sortable: true,
+          sortBy: (row: MailRecord) => row.attemptCount ?? -1,
           formatter: (row: MailRecord) => row.attemptCount ?? t('common.status.unknown')
         },
         {
           prop: 'targets',
           label: 'mail.record.targets',
           minWidth: 120,
+          sortable: true,
+          sortBy: 'targets.length',
           formatter: (row: MailRecord) => row.targets.length
         },
         {
