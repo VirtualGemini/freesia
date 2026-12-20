@@ -3,10 +3,23 @@
     ref="viewport"
     class="freesia-icon-grid"
     @scroll="scrollTop = viewport?.scrollTop ?? 0"
-    @mouseleave="emit('preview')"
     @focusout="emit('preview')"
   >
-    <div :style="{ height: `${rows * size}px` }">
+    <div
+      class="freesia-icon-grid__track"
+      :style="{ height: `${rows * size}px` }"
+      @mouseleave="leave"
+    >
+      <div
+        v-if="hovered !== undefined"
+        class="freesia-icon-grid__highlight"
+        aria-hidden="true"
+        :style="{
+          width: `${100 / columns}%`,
+          height: `${size}px`,
+          transform: `translate(${(hovered % columns) * 100}%, ${Math.floor(hovered / columns) * 100}%)`
+        }"
+      />
       <div
         class="freesia-icon-grid__window"
         :style="{
@@ -24,7 +37,7 @@
           :data-index="start + i"
           :tabindex="i === 0 ? 0 : -1"
           @focus="emit('preview', entry)"
-          @mouseenter="emit('preview', entry)"
+          @mouseenter="hover(start + i, entry)"
           @click="emit('select', entry)"
           @keydown="move($event, start + i)"
         >
@@ -43,6 +56,7 @@
   const viewport = ref<HTMLElement>()
   const { width, height } = useElementSize(viewport)
   const scrollTop = ref(0)
+  const hovered = ref<number>()
   const columns = computed(() => Math.max(1, Math.floor(width.value / size)))
   const rows = computed(() => Math.ceil(props.entries.length / columns.value))
   // pageSize now controls the pre-render buffer, not the number of selectable icons.
@@ -56,9 +70,20 @@
     return props.entries.slice(start.value, endRow * columns.value)
   })
   watch([() => props.entries, columns], () => {
+    leave()
     scrollTop.value = 0
     if (viewport.value) viewport.value.scrollTop = 0
   })
+
+  function hover(index: number, entry: Entry) {
+    hovered.value = index
+    emit('preview', entry)
+  }
+
+  function leave() {
+    hovered.value = undefined
+    emit('preview')
+  }
 
   async function focus(index: number) {
     const el = viewport.value

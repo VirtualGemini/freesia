@@ -29,9 +29,9 @@ export function splitIcons(common: Set<string>) {
     height: icons.height,
     icons: Object.fromEntries(keys.map((name) => [name, entries[name]]))
   })
-  // Keep the picker’s common results in the first lazy chunk, not the app entry.
+  // Load both styles together so the first style switch can reuse the visible grid’s icons.
   const featured = [...priority.keys()]
-    .map((base) => `${base}-line`)
+    .flatMap((base) => [`${base}-line`, `${base}-fill`])
     .filter((name) => entries[name] && !common.has(name))
   const rest = names.filter((name) => !common.has(name) && !featured.includes(name))
   const chunks = []

@@ -1,10 +1,5 @@
 <template>
-  <section
-    class="freesia-icon-panel"
-    role="dialog"
-    :aria-label="title || t('common.iconPicker.title')"
-    @keydown.esc.stop="escape"
-  >
+  <section class="freesia-icon-panel" @keydown.esc.stop="escape">
     <strong v-if="title">{{ title }}</strong>
     <span v-if="subtitle">{{ subtitle }}</span>
     <div class="freesia-icon-panel__search">
@@ -27,38 +22,29 @@
       /></button>
     </div>
     <div class="freesia-icon-panel__controls">
-      <label>
-        <FreesiaSvgIcon icon="ri:layout-grid-line" />
-        <select v-model="category" :aria-label="t('common.iconPicker.category')">
-          <option value="">{{ t('common.iconPicker.allCategories') }}</option>
-          <option v-for="(_, key) in library?.categories" :key="key" :value="key">{{
-            categoryLabel(key)
-          }}</option>
-        </select>
-        <FreesiaSvgIcon icon="ri:arrow-down-s-line" />
-      </label>
+      <ElSelect
+        v-model="category"
+        :aria-label="t('common.iconPicker.category')"
+        :empty-values="[null, undefined]"
+        :teleported="false"
+        :validate-event="false"
+        @visible-change="categoryOpen = $event"
+        @keydown.esc.capture="!categoryOpen && escape($event)"
+      >
+        <template #prefix><FreesiaSvgIcon icon="ri:layout-grid-line" /></template>
+        <ElOption value="" :label="t('common.iconPicker.allCategories')" />
+        <ElOption
+          v-for="(_, key) in library?.categories"
+          :key="key"
+          :value="key"
+          :label="categoryLabel(key)"
+        />
+      </ElSelect>
       <ElSegmented v-model="style" :options="styles" :aria-label="t('common.iconPicker.style')" />
     </div>
     <span v-if="library && modelValue && !selected" class="freesia-icon-panel__warning">{{
       t('common.iconPicker.unmatched')
     }}</span>
-    <div v-if="recent.length" class="freesia-icon-panel__recent">
-      {{ t('common.iconPicker.recent') }}
-      <div @mouseleave="preview = undefined" @focusout="preview = undefined">
-        <button
-          v-for="entry in recent"
-          :key="entry.id"
-          type="button"
-          class="freesia-icon-tile"
-          :aria-label="entry.id"
-          :aria-pressed="entry.id === modelValue"
-          @click="choose(entry)"
-          @mouseenter="preview = entry"
-          @focus="preview = entry"
-          ><FreesiaSvgIcon :icon="entry.id"
-        /></button>
-      </div>
-    </div>
     <div class="freesia-icon-panel__info">
       <strong>{{
         keyword.trim()
@@ -113,7 +99,6 @@
   import type { InputInstance } from 'element-plus'
   import IconPickerGrid from './IconPickerGrid.vue'
   import type { Category, Entry, Style } from './icons'
-  import { recentIcons } from './recent'
 
   const props = defineProps<{
     modelValue?: string
@@ -121,7 +106,6 @@
     subtitle?: string
     icons?: readonly string[]
     pageSize?: number
-    accountId: string
   }>()
   const emit = defineEmits<{ select: [id: string]; cancel: [] }>()
   const { t, locale } = useI18n()
@@ -131,6 +115,7 @@
   const grid = ref<InstanceType<typeof IconPickerGrid>>()
   const keyword = ref('')
   const category = ref<Category | ''>('')
+  const categoryOpen = ref(false)
   const style = ref<Style>('all')
   const preview = shallowRef<Entry>()
   const styles = computed(() =>
@@ -148,12 +133,6 @@
   const results = computed(
     () => library.value?.search(entries.value, keyword.value, category.value, style.value) ?? []
   )
-  const recent = computed(() => {
-    if (keyword.value.trim() || category.value || style.value !== 'all') return []
-    return recentIcons(props.accountId)
-      .map((id) => byId.value.get(id))
-      .filter((entry): entry is Entry => !!entry)
-  })
   watch(results, () => {
     preview.value = undefined
   })
