@@ -37,6 +37,8 @@ Compare the header avatar with the lock dialog and the locked screen, then reloa
 
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
+Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.
+
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 
 Use the sortable column headers to sort times and quantities on the current page. Menu and organization trees sort siblings under each parent. Clearing the sort restores the original order without changing saved values.
@@ -72,6 +74,10 @@ Run `pnpm exec tsx --test src/components/core/forms/freesia-icon-picker/__tests_
 ### Navigation refresh regression
 
 Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+
+Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
+
+Scroll down on the dashboard. Throttle the network, open Login, Operation and Access logs for the first time, then switch quickly. The menu highlight, work tab and browser title should follow the confirmed route. Cancelled navigations must not leave tabs behind. The previous page should exit at its current scroll position and the new page should start at the top.
 
 To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.
 

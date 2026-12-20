@@ -150,10 +150,10 @@ export const useAccountStore = defineStore(
         checkAndClearWorktabs()
         const remoteLang = data.language as LanguageEnum | undefined
         if (unchangedLanguage && remoteLang && Object.values(LanguageEnum).includes(remoteLang)) {
-          setLanguage(remoteLang)
           const locale = i18n.global.locale
           if (typeof locale === 'string') i18n.global.locale = remoteLang
           else locale.value = remoteLang
+          setLanguage(remoteLang)
         }
         return info.value as Api.Auth.AccountInfo
       })()

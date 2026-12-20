@@ -28,6 +28,10 @@ export function isIframe(url: string): boolean {
   return url.startsWith('/outside/iframe/')
 }
 
+export const isExternalLink = (item: AppRouteRecord): boolean => {
+  return !!(item.meta.link && !item.meta.isIframe)
+}
+
 /**
  * 判断菜单项自身是否可显示为可点击页面，供侧栏和顶部菜单共用。
  * 与默认导航落点规则分开：隐藏的全屏页面可作为首页，但不应显示为菜单项。

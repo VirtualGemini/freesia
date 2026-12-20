@@ -2,6 +2,7 @@
 <template>
   <div class="flex-1 overflow-hidden">
     <ElMenu
+      router
       :ellipsis="true"
       mode="horizontal"
       :default-active="routerPath"
