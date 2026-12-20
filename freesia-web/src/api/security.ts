@@ -1,7 +1,9 @@
 import request from '@/utils/http'
 
-export function fetchPersonalSecurityStatus() {
-  return request.get<Api.SecurityV2.Status>({ url: '/api/account/security/status' })
+export function fetchPersonalSecurityStatus(
+  options: { signal?: AbortSignal; showErrorMessage?: boolean } = {}
+) {
+  return request.get<Api.SecurityV2.Status>({ url: '/api/account/security/status', ...options })
 }
 
 export function fetchVerifyEmailRebindProof(data: Api.SecurityV2.ProofInput) {

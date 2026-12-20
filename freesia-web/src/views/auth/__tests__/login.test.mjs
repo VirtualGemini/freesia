@@ -405,3 +405,57 @@ test('a verification submitted before expiry may complete without a timeout noti
   assert.equal(mfaNotice.value, null)
   assert.deepEqual(replacements, [])
 })
+
+test('signed-in card loads the protected avatar and never substitutes contact email or username for security email', async (t) => {
+  const session = ref('first')
+  const path = '/api/account/avatar/account/file'
+  const pending = []
+  modules['@/utils/http/browser-session'].browserSessionId = session
+  modules['@/utils/sys'] = { mittBus: { on() {}, off() {} } }
+  modules['@/api/profile'] = {
+    readAvatar: async (source) => {
+      assert.equal(source, path)
+      return new Blob(['avatar'], { type: 'image/png' })
+    }
+  }
+  modules['@/api/security'] = {
+    fetchPersonalSecurityStatus: ({ signal }) =>
+      new Promise((resolve) => pending.push({ signal, resolve }))
+  }
+  modules['@/hooks/core/useAvatarImage'] = load('../../../hooks/core/useAvatarImage.ts')
+  const Card = load('../../../components/core/cards/freesia-logged-in-card/index.vue').default
+  const app = createApp(Card, {
+    userInfo: {
+      accountId: 'account',
+      userName: 'alex',
+      email: 'contact@example.test',
+      avatar: path
+    },
+    logoutVisible: false
+  })
+  app.component('ElAvatar', require('element-plus').ElAvatar)
+  app.component('FreesiaSvgIcon', () => null)
+  const root = document.createElement('main')
+  app.mount(root)
+  t.after(() => app.unmount())
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  const lines = () => [...root.querySelectorAll('p')].map((p) => p.textContent)
+  pending[0].resolve({ email: null })
+  await flush()
+  assert.match(root.querySelector('img').src, /^blob:/)
+  assert.deepEqual(lines(), ['alex'])
+  session.value = 'second'
+  await flush()
+  session.value = 'third'
+  await flush()
+  assert.ok(pending[1].signal.aborted)
+  pending[2].resolve({ email: 'security@example.test' })
+  await flush()
+  pending[1].resolve({ email: 'stale@example.test' })
+  await flush()
+  assert.deepEqual(lines(), ['alex', 'security@example.test'])
+  session.value = ''
+  await flush()
+  assert.equal(root.querySelector('img'), null)
+  assert.deepEqual(lines(), ['alex'])
+})

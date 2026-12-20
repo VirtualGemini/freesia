@@ -13,7 +13,7 @@ export const securityMessages = {
       enableTotp: '启用验证器',
       disableTotp: '关闭验证器',
       regenerate: '重新生成恢复码',
-      recoveryCount: '剩余恢复码：{count}',
+      recoveryCount: '剩余恢复码：',
       recoveryDescription: '每个恢复码只能用于一次登录验证。重新生成后，原有恢复码将全部失效。',
       scan: '使用验证器扫码，或手工输入密钥，再输入新动态码。',
       showSecret: '显示密钥',
@@ -68,7 +68,7 @@ export const securityMessages = {
       enableTotp: 'Enable authenticator',
       disableTotp: 'Disable authenticator',
       regenerate: 'Regenerate recovery codes',
-      recoveryCount: 'Recovery codes remaining: {count}',
+      recoveryCount: 'Recovery codes remaining:',
       recoveryDescription:
         'Each code can be used once to sign in. Generating a new set invalidates all previous codes.',
       scan: 'Scan with your authenticator or enter the secret manually, then enter the new code.',

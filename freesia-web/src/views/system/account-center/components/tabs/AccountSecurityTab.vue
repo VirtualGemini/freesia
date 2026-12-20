@@ -224,8 +224,20 @@
 
             <div v-if="totpMfaOn" class="setting-row">
               <div class="setting-main">
-                <div class="text-sm font-medium">
-                  {{ t('security.recoveryCount', { count: status.recoveryRemaining }) }}
+                <div class="flex items-center gap-1 text-sm font-medium">
+                  {{ t('security.recoveryCount') }}
+                  <ElTag
+                    size="small"
+                    :type="
+                      status.recoveryRemaining >= 9
+                        ? 'success'
+                        : status.recoveryRemaining >= 5
+                          ? 'warning'
+                          : 'danger'
+                    "
+                  >
+                    {{ status.recoveryRemaining }}
+                  </ElTag>
                 </div>
                 <div class="mt-1 text-xs text-g-500">{{ t('security.recoveryDescription') }}</div>
               </div>
