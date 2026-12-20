@@ -87,24 +87,12 @@
           @click="toggleFullScreen"
         />
 
-        <ElPopover v-if="userStore.showTimeZone" trigger="click" :width="300">
-          <template #reference>
-            <FreesiaIconButton icon="ri:time-zone-line" :title="profileT('timeZone.label')" />
-          </template>
-          <ElSelect
-            :model-value="userStore.timeZone || ''"
-            :empty-values="[null, undefined]"
-            filterable
-            :disabled="savingTimeZone"
-            :aria-label="profileT('timeZone.label')"
-            class="w-full"
-            @change="changeTimeZone"
-          >
-            <ElOption :value="''" :label="profileT('timeZone.device', { zone: deviceZone })" />
-            <ElOption v-for="zone in availableTimeZones" :key="zone" :value="zone" :label="zone" />
-          </ElSelect>
-          <p class="mt-2 text-xs text-g-600">{{ timePreview }}</p>
-        </ElPopover>
+        <FreesiaTimeZoneMenu
+          v-if="userStore.showTimeZone"
+          :selected="userStore.timeZone"
+          :saving="savingTimeZone"
+          @select="changeTimeZone"
+        />
 
         <!-- 国际化按钮 -->
         <ElDropdown
@@ -218,7 +206,7 @@
   import { browserSessionId, captureSession, isSameSession } from '@/utils/http/browser-session'
   import { HttpError } from '@/utils/http/error'
   import { ElMessage } from 'element-plus'
-  import { deviceTimeZone, formatDisplayTime, timeZoneOptions } from '@/utils/time'
+  import FreesiaTimeZoneMenu from './widget/FreesiaTimeZoneMenu.vue'
 
   defineOptions({ name: 'FreesiaHeaderBar' })
 
@@ -231,12 +219,10 @@
     useScope: 'local',
     messages: {
       zh: {
-        timeZone: { label: '显示时区', device: '跟随当前设备（{zone}）' },
         languageFailed: '显示语言未保存，请重试。',
         zoneFailed: '时区未保存，请重试。'
       },
       en: {
-        timeZone: { label: 'Display time zone', device: 'Follow this device ({zone})' },
         languageFailed: 'Could not save the display language. Try again.',
         zoneFailed: 'Could not save the time zone. Try again.'
       }
@@ -287,19 +273,10 @@
     },
     { flush: 'sync' }
   )
-  const deviceZone = deviceTimeZone()
-  const availableTimeZones = computed(() => timeZoneOptions(userStore.timeZone))
-  const timePreview = computed(() => {
-    // Read store state so an accepted change updates the example without remounting the page.
-    void userStore.timeZone
-    void userStore.language
-    return formatDisplayTime(new Date())
-  })
-  const changeTimeZone = async (value: string) => {
-    if (savingTimeZone.value) return
+  const changeTimeZone = async (zone: string | null) => {
+    if (userStore.timeZone === zone || savingTimeZone.value) return
     const session = captureSession()
     if (!session) return
-    const zone = value || null
     const request = ++timeZoneRequest
     savingTimeZone.value = true
     try {
