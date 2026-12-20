@@ -50,6 +50,8 @@
           </template>
         </ElTableColumn>
         <ElTableColumn
+          prop="percentage"
+          sortable
           :label="t('table.newUser.progress')"
           :width="headerWidth(t('table.newUser.progress'), 240)"
         >

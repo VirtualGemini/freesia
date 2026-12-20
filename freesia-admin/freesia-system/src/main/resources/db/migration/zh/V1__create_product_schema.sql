@@ -427,15 +427,18 @@ UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE nam
 UPDATE freesia.sys_menu action SET parent_id=page.id FROM freesia.sys_menu page
 WHERE action.menu_type='button' AND action.parent_id IS NULL AND page.menu_type='menu'
   AND lower(page.name)=split_part(action.auth_mark,':',2);
--- 邮件管理沿用配置路由；独立授权查询、管理和试发。
+-- 邮箱、存储和配置独立导航；邮箱与分组分别授权。
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
+    ('MailManagement','menu','邮箱管理','/mail','/index/index','ri:mail-line',50),
+    ('StorageManagement','menu','存储管理','/storage','/index/index','ri:database-2-line',60),
     ('Config','menu','配置管理','/config','/index/index','ri:settings-3-line',70);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
 SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort FROM freesia.sys_menu root CROSS JOIN (VALUES
-    ('MailAccount','邮件配置','mail-account','/config/mail-account',1),
-    ('EmailTemplate','邮件模板','mail-template','/config/mail-template',2),
-    ('MailRecord','发送记录','mail-record','/config/mail-record',3)
-) AS page(name,title,path,component,sort) WHERE root.name='Config';
+    ('MailAccount','邮箱配置','mail-account','/config/mail-account',1),
+    ('MailGroup','邮箱分组','mail-group','/config/mail-group',2),
+    ('EmailTemplate','邮件模版','mail-template','/config/mail-template',3),
+    ('MailRecord','发送记录','mail-record','/config/mail-record',4)
+) AS page(name,title,path,component,sort) WHERE root.name='MailManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page JOIN (VALUES
     ('MailAccount','MailAccountQuery','查询发件账号','system:mail-account:query',1),
@@ -444,11 +447,11 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('MailAccount','MailAccountDelete','删除发件账号','system:mail-account:delete',4),
     ('MailAccount','MailAccountEnable','启停发件账号','system:mail-account:enable',5),
     ('MailAccount','MailAccountTest','指定试发发件账号','system:mail-account:test',6),
-    ('MailAccount','MailGroupQuery','查询发件分组','system:mail-group:query',7),
-    ('MailAccount','MailGroupCreate','新增发件分组','system:mail-group:create',8),
-    ('MailAccount','MailGroupUpdate','编辑发件分组','system:mail-group:update',9),
-    ('MailAccount','MailGroupEnable','启停发件分组','system:mail-group:enable',17),
-    ('MailAccount','MailGroupDelete','删除发件分组','system:mail-group:delete',10),
+    ('MailGroup','MailGroupQuery','查询发件分组','system:mail-group:query',1),
+    ('MailGroup','MailGroupCreate','新增发件分组','system:mail-group:create',2),
+    ('MailGroup','MailGroupUpdate','编辑发件分组','system:mail-group:update',3),
+    ('MailGroup','MailGroupEnable','启停发件分组','system:mail-group:enable',4),
+    ('MailGroup','MailGroupDelete','删除发件分组','system:mail-group:delete',5),
     ('EmailTemplate','MailTemplateQuery','查询邮件模板','system:mail-template:query',11),
     ('EmailTemplate','MailTemplateCreate','新增邮件模板','system:mail-template:create',12),
     ('EmailTemplate','MailTemplateUpdate','编辑邮件模板','system:mail-template:update',13),
@@ -879,10 +882,12 @@ WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT N
 COMMENT ON INDEX freesia.mail_message_open_owner IS '仅索引未结束且已受理的所有者，按本机命名空间和未完成邮件定位；历史终态不参与扫描。';
 
 -- 账号安全与验证设置的实际能力。
-INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('AccessControl','menu','访问控制','/settings/access-control','/settings/access-control',69);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'AccessControl','menu','访问控制','access-control','/settings/access-control',1 FROM freesia.sys_menu WHERE name='Config';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','查看访问控制','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRecovery','button','修改密码找回开关','settings:access-control:forgot-password',20 FROM freesia.sys_menu WHERE name='AccessControl';
-INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('Verification','menu','验证设置','/settings/verification-settings','/settings/verification-settings',70);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'Verification','menu','验证设置','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
@@ -990,7 +995,7 @@ COMMENT ON COLUMN freesia.sys_file_object.updated_at IS '最后状态变化时�
 CREATE INDEX file_object_revision ON freesia.sys_file_object(revision_id) WHERE state<>'DELETED';
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
-SELECT id,'FileConfig','menu','存储配置','file-config','/config/file-config',true,4 FROM freesia.sys_menu WHERE name='Config';
+SELECT id,'FileConfig','menu','存储配置','file-config','/config/file-config',true,2 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
     ('FileConfigQuery','查看存储配置','system:file-config:query',1),
@@ -1053,7 +1058,7 @@ CREATE INDEX file_by_actor ON freesia.sys_file(uploader_id,uploaded_at DESC,id D
 CREATE INDEX file_by_org ON freesia.sys_file(organization_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
-SELECT id,'FileManage','menu','文件管理','file-manage','/system/file-manage',true,50 FROM freesia.sys_menu WHERE name='System';
+SELECT id,'FileManage','menu','文件管理','file-manage','/system/file-manage',true,1 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
     ('FileUpload','上传文件','system:file:upload',1),

@@ -82,6 +82,24 @@ class LocalizedInitializationTest {
                 .query(String.class).list()).containsExactlyElementsOf(language.equals("en")
                 ? List.of("Login Logs", "Operation Logs", "Access Logs") : List.of("登录日志", "操作日志", "访问日志"));
 
+        assertThat(jdbc.sql("""
+                SELECT parent.title || '/' || page.title FROM freesia.sys_menu parent
+                JOIN freesia.sys_menu page ON page.parent_id=parent.id
+                WHERE parent.parent_id IS NULL AND parent.name IN ('MailManagement','StorageManagement','Config')
+                ORDER BY parent.sort,page.sort
+                """).query(String.class).list()).containsExactlyElementsOf(language.equals("en")
+                ? List.of("Mail management/Mailbox settings", "Mail management/Mailbox groups",
+                    "Mail management/Mail templates", "Mail management/Send records",
+                    "Storage management/Files", "Storage management/Storage settings",
+                    "Configuration/Access control", "Configuration/Verification settings")
+                : List.of("邮箱管理/邮箱配置", "邮箱管理/邮箱分组", "邮箱管理/邮件模版", "邮箱管理/发送记录",
+                    "存储管理/文件管理", "存储管理/存储配置", "配置管理/访问控制", "配置管理/验证设置"));
+        assertThat(jdbc.sql("""
+                SELECT action.auth_mark FROM freesia.sys_menu page JOIN freesia.sys_menu action ON action.parent_id=page.id
+                WHERE page.name='MailGroup' ORDER BY action.sort
+                """).query(String.class).list()).containsExactly("system:mail-group:query", "system:mail-group:create",
+                "system:mail-group:update", "system:mail-group:enable", "system:mail-group:delete");
+
         List<String> tableComments = jdbc.sql("""
                 SELECT obj_description(c.oid, 'pg_class') FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname

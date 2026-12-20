@@ -42,6 +42,7 @@
         :stripe="false"
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
         :default-expand-all="false"
+        @sort-change="handleSortChange"
       />
 
       <!-- 菜单弹窗 -->
@@ -62,6 +63,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
@@ -289,14 +291,14 @@
       prop: 'meta.createTime',
       label: 'pages.system.menu.columns.createTime',
       minWidth: 210,
-      sortable: true,
+      sortable: 'custom',
       formatter: (row: AppRouteRecord) => row.meta?.createTime || '-'
     },
     {
       prop: 'meta.updateTime',
       label: 'pages.system.menu.columns.updateTime',
       minWidth: 210,
-      sortable: true,
+      sortable: 'custom',
       formatter: (row: AppRouteRecord) => row.meta?.updateTime || '-'
     },
     {
@@ -491,11 +493,12 @@
     return results
   }
 
-  // 过滤后的表格数据
-  const filteredTableData = computed(() => {
-    const searchedData = searchMenu(tableData.value)
-    return convertAuthListToChildren(searchedData)
-  })
+  const { sortedRows: filteredTableData, handleSortChange } = useTreeSort(
+    () => convertAuthListToChildren(searchMenu(tableData.value)),
+    (row, prop) =>
+      parseDateTime(prop === 'meta.createTime' ? row.meta.createTime : row.meta.updateTime) ??
+      Number.MIN_SAFE_INTEGER
+  )
 
   function handleAddMenu() {
     editData.value = null

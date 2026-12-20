@@ -114,7 +114,13 @@ test('a menu switch lays out one page at a time and preserves only cached tabs',
 
 // Keep the real menu lifecycle, request state and empty slot. Only the network,
 // session, unrelated dialogs and column layout are replaced in this fixture.
-const configMenus = ['mail-record', 'mail-account', 'file-config', 'mail-template']
+const listPaths = [
+  '/mail/mail-record',
+  '/mail/mail-account',
+  '/mail/mail-group',
+  '/storage/file-config',
+  '/mail/mail-template'
+]
 function mountLists(t, { cacheAccounts = false } = {}) {
   const sourceRoot = new URL('../../../../../', import.meta.url)
   const requests = []
@@ -149,7 +155,10 @@ function mountLists(t, { cacheAccounts = false } = {}) {
       mailPurposes: [],
       mailResults: []
     },
-    '@/api/mail': { fetchMailAccountPage: request('mail-account') },
+    '@/api/mail': {
+      fetchMailAccountPage: request('mail-account'),
+      fetchMailGroupPage: request('mail-group')
+    },
     '@/api/file': {
       fetchFileConfigList: request('file-config'),
       fetchSupportedFileStorages: async () => [],
@@ -216,19 +225,26 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     )
     return exports
   }
+  labels.instant = load('utils/time.ts').pickerInstant
   mocks['@/hooks/core/useTable'] = load('hooks/core/useTable.ts')
   const Table = load('components/core/tables/freesia-table/index.vue').default
   mocks['./MailTemplatePage.vue'] = load('views/config/mail-template/MailTemplatePage.vue').default
-  const paths = [
-    ...configMenus.map((name) => `config/${name}`),
-    'system/account',
-    'system/organization',
-    'system/file-manage'
+  const modules = [
+    load('router/modules/mail.ts').mailRoutes,
+    load('router/modules/storage.ts').storageRoutes
   ]
+  const views = new Map(
+    modules.flatMap((root) =>
+      root.children.map((child) => [`${root.path}/${child.path}`, child.component])
+    )
+  )
+  const paths = [...listPaths, '/system/account', '/system/organization', '/storage/file-manage']
   const routes = paths.map((path) => ({
-    path: '/' + path,
-    component: load(`views/${path}/index.vue`).default,
-    meta: { keepAlive: path === 'system/account' ? cacheAccounts : path !== 'system/organization' }
+    path,
+    component: load(`views${views.get(path) ?? path}/index.vue`).default,
+    meta: {
+      keepAlive: path === '/system/account' ? cacheAccounts : path !== '/system/organization'
+    }
   }))
   routes.push({ path: '/other', component: { render: () => h('div', 'Other menu') } })
   const router = createRouter({ history: createMemoryHistory(), routes })
@@ -261,7 +277,20 @@ function mountLists(t, { cacheAccounts = false } = {}) {
       h('button', { class: `page-${page}`, onClick: () => onCurrentChange(page) })
     )
   )
-  app.component('FreesiaSearchBar', () => h('section'))
+  app.component('FreesiaSearchBar', ({ onSearch, onReset }) =>
+    h('section', [
+      h('button', {
+        class: 'group-search',
+        onClick: () =>
+          onSearch({
+            name: ' Team ',
+            createTimeRange: ['1735689600000', '1735776000000'],
+            updateTimeRange: ['1735862400000', '1735948800000']
+          })
+      }),
+      h('button', { class: 'group-reset', onClick: onReset })
+    ])
+  )
   app.component('ElCard', (_, { slots }) => h('div', slots.default?.()))
   app.directive('loading', {})
   app.directive('ripple', {})
@@ -273,6 +302,34 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   app.config.warnHandler = () => {}
   return { app, root, requests, router, settings }
 }
+
+test('group searches replace both date ranges and reset pagination and filters', async (t) => {
+  const { app, root, requests, router } = mountLists(t)
+  await router.push('/mail/mail-group')
+  app.use(router).mount(root)
+  await settle()
+  const reply = async () => {
+    const request = requests.shift()
+    request.resolve({ records: [{ id: 'row' }], total: 41, page: request.params.page, size: 20 })
+    await new Promise((resolve) => setImmediate(resolve))
+    return request.params
+  }
+  await reply()
+  root.querySelector('.page-2').click()
+  assert.equal((await reply()).page, 2)
+  root.querySelector('.group-search').click()
+  assert.deepEqual(await reply(), {
+    page: 1,
+    size: 20,
+    name: 'Team',
+    createTimeStart: '2025-01-01T00:00:00.000Z',
+    createTimeEnd: '2025-01-02T00:00:00.000Z',
+    updateTimeStart: '2025-01-03T00:00:00.000Z',
+    updateTimeEnd: '2025-01-04T00:00:00.000Z'
+  })
+  root.querySelector('.group-reset').click()
+  assert.deepEqual(await reply(), { page: 1, size: 20 })
+})
 
 test('switching between configuration lists or leaving them does not flash an empty result', async (t) => {
   const { app, root, requests, router, settings } = mountLists(t)
@@ -287,7 +344,7 @@ test('switching between configuration lists or leaving them does not flash an em
     await flush()
     if (records.length) assert.ok(root.querySelector('.el-table__row'), name)
   }
-  await router.push('/config/mail-record')
+  await router.push('/mail/mail-record')
   app.use(router).mount(root)
   noEmptyMessage('initial render')
   await settle(() => noEmptyMessage('first query pending'))
@@ -306,48 +363,48 @@ test('switching between configuration lists or leaving them does not flash an em
     // The template list can already be populated when its cached tab returns.
     assert.ok(root.querySelector('.el-table__row'), path)
   }
-  for (const from of configMenus) {
-    for (const to of configMenus) {
+  for (const from of listPaths) {
+    for (const to of listPaths) {
       if (to === from) continue
-      await showList(`/config/${from}`)
-      await showList(`/config/${to}`)
+      await showList(from)
+      await showList(to)
     }
-    await showList(`/config/${from}`)
+    await showList(from)
     await showList('/system/account')
   }
   settings.pageTransition.value = 'fade'
-  await showList('/config/mail-account')
-  await showList('/system/file-manage')
-  await showList('/config/file-config')
+  await showList('/mail/mail-account')
+  await showList('/storage/file-manage')
+  await showList('/storage/file-config')
   await showList('/system/organization')
-  await showList('/config/mail-template')
+  await showList('/mail/mail-template')
   await visit('/system/organization')
   await finish('organization', [])
   assert.equal(root.querySelector('.el-table__empty-text')?.textContent, '暂无数据')
-  await router.push('/config/mail-template')
+  await router.push('/mail/mail-template')
   await settle()
   assert.ok(root.querySelector('.el-table__row'))
   await visit('/other')
-  await visit('/config/mail-record')
+  await visit('/mail/mail-record')
   // Late replies from a cancelled query must not end the new query or erase its rows.
   for (const outcome of ['resolve', 'reject']) {
     const old = requests.shift()
     assert.equal(old.name, 'mail-record')
     await visit('/other')
-    await visit('/config/mail-record')
+    await visit('/mail/mail-record')
     old[outcome](outcome === 'resolve' ? { records: [], total: 0 } : new Error('old request'))
     await flush()
     noEmptyMessage(`late ${outcome} after re-entry`)
   }
   const old = requests.shift()
   await visit('/other')
-  await visit('/config/mail-record')
+  await visit('/mail/mail-record')
   await finish('mail-record')
   old.reject(new Error('superseded query'))
   await flush()
   assert.ok(root.querySelector('.el-table__row'))
   await visit('/other')
-  await visit('/config/mail-record')
+  await visit('/mail/mail-record')
   await finish('mail-record', [])
   assert.equal(root.querySelector('.el-empty__description')?.textContent, '暂无数据')
   assert.equal(requests.length, 0)
@@ -432,7 +489,7 @@ test('rapid page changes fetch the last selection and ignore late results', asyn
 
 test('refreshing a vanished page loads the last available page, including custom page keys', async (t) => {
   const { app, root, requests, router } = mountLists(t)
-  await router.push('/config/mail-record')
+  await router.push('/mail/mail-record')
   app.use(router).mount(root)
   await settle()
   const answer = async (page, total, count) => {

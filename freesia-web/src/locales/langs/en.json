@@ -311,6 +311,23 @@
     "gohome": "Go Home"
   },
   "menus": {
+    "config": {
+      "title": "Configuration",
+      "accessControl": "Access control",
+      "verification": "Verification settings"
+    },
+    "storage": {
+      "title": "Storage management",
+      "files": "Files",
+      "settings": "Storage settings"
+    },
+    "mail": {
+      "title": "Mail management",
+      "mailAccount": "Mailbox settings",
+      "mailGroup": "Mailbox groups",
+      "mailTemplate": "Mail templates",
+      "mailRecord": "Send records"
+    },
     "login": {
       "title": "Login"
     },
@@ -1642,7 +1659,6 @@
       "mailAccount": {
         "actions": {
           "add": "Add Mailbox",
-          "group": "Groups",
           "channel": "Channels",
           "test": "Send Test",
           "recover": "Recover",
@@ -1740,8 +1756,8 @@
           "dead": "Dead"
         },
         "group": {
-          "title": "Group Management",
           "add": "Add Group",
+          "delete": "Delete Group",
           "columns": {
             "name": "Name",
             "active": "Active",

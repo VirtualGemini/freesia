@@ -1,12 +1,4 @@
 {
-  "menus": {
-    "config": {
-      "title": "配置管理",
-      "mailAccount": "邮件配置",
-      "mailTemplate": "邮件模板",
-      "mailRecord": "发送记录"
-    }
-  },
   "mail": {
     "account": {
       "fromHint": "收件人看到的发件地址，可以和登录账号不同。",

@@ -427,15 +427,18 @@ UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE nam
 UPDATE freesia.sys_menu action SET parent_id=page.id FROM freesia.sys_menu page
 WHERE action.menu_type='button' AND action.parent_id IS NULL AND page.menu_type='menu'
   AND lower(page.name)=split_part(action.auth_mark,':',2);
--- Mail configuration keeps the existing routes, with separate query, management and test permissions.
+-- Separate mail, storage and configuration navigation. Mailboxes and groups have independent grants.
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
+    ('MailManagement','menu','Mail management','/mail','/index/index','ri:mail-line',50),
+    ('StorageManagement','menu','Storage management','/storage','/index/index','ri:database-2-line',60),
     ('Config','menu','Configuration','/config','/index/index','ri:settings-3-line',70);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
 SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort FROM freesia.sys_menu root CROSS JOIN (VALUES
-    ('MailAccount','Mail accounts','mail-account','/config/mail-account',1),
-    ('EmailTemplate','Mail templates','mail-template','/config/mail-template',2),
-    ('MailRecord','Send records','mail-record','/config/mail-record',3)
-) AS page(name,title,path,component,sort) WHERE root.name='Config';
+    ('MailAccount','Mailbox settings','mail-account','/config/mail-account',1),
+    ('MailGroup','Mailbox groups','mail-group','/config/mail-group',2),
+    ('EmailTemplate','Mail templates','mail-template','/config/mail-template',3),
+    ('MailRecord','Send records','mail-record','/config/mail-record',4)
+) AS page(name,title,path,component,sort) WHERE root.name='MailManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page JOIN (VALUES
     ('MailAccount','MailAccountQuery','View sending accounts','system:mail-account:query',1),
@@ -444,11 +447,11 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('MailAccount','MailAccountDelete','Delete sending accounts','system:mail-account:delete',4),
     ('MailAccount','MailAccountEnable','Enable or disable sending accounts','system:mail-account:enable',5),
     ('MailAccount','MailAccountTest','Test sending accounts','system:mail-account:test',6),
-    ('MailAccount','MailGroupQuery','View sending groups','system:mail-group:query',7),
-    ('MailAccount','MailGroupCreate','Create sending groups','system:mail-group:create',8),
-    ('MailAccount','MailGroupUpdate','Edit sending groups','system:mail-group:update',9),
-    ('MailAccount','MailGroupEnable','Enable or disable sending groups','system:mail-group:enable',17),
-    ('MailAccount','MailGroupDelete','Delete sending groups','system:mail-group:delete',10),
+    ('MailGroup','MailGroupQuery','View sending groups','system:mail-group:query',1),
+    ('MailGroup','MailGroupCreate','Create sending groups','system:mail-group:create',2),
+    ('MailGroup','MailGroupUpdate','Edit sending groups','system:mail-group:update',3),
+    ('MailGroup','MailGroupEnable','Enable or disable sending groups','system:mail-group:enable',4),
+    ('MailGroup','MailGroupDelete','Delete sending groups','system:mail-group:delete',5),
     ('EmailTemplate','MailTemplateQuery','View mail templates','system:mail-template:query',11),
     ('EmailTemplate','MailTemplateCreate','Create mail templates','system:mail-template:create',12),
     ('EmailTemplate','MailTemplateUpdate','Edit mail templates','system:mail-template:update',13),
@@ -879,10 +882,12 @@ WHERE acceptance='ACCEPTED' AND finished_at IS NULL AND execution_owner IS NOT N
 COMMENT ON INDEX freesia.mail_message_open_owner IS 'Find unfinished accepted work by local owner namespace and message without scanning completed history.';
 
 -- Account security and live verification settings.
-INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('AccessControl','menu','Access control','/settings/access-control','/settings/access-control',69);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'AccessControl','menu','Access control','access-control','/settings/access-control',1 FROM freesia.sys_menu WHERE name='Config';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','Read access control','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRecovery','button','Change password recovery','settings:access-control:forgot-password',20 FROM freesia.sys_menu WHERE name='AccessControl';
-INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('Verification','menu','Verification settings','/settings/verification-settings','/settings/verification-settings',70);
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'Verification','menu','Verification settings','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','Update verification settings','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
@@ -990,7 +995,7 @@ COMMENT ON COLUMN freesia.sys_file_object.updated_at IS 'Last transition instant
 CREATE INDEX file_object_revision ON freesia.sys_file_object(revision_id) WHERE state<>'DELETED';
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
-SELECT id,'FileConfig','menu','Storage settings','file-config','/config/file-config',true,4 FROM freesia.sys_menu WHERE name='Config';
+SELECT id,'FileConfig','menu','Storage settings','file-config','/config/file-config',true,2 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
     ('FileConfigQuery','View storage settings','system:file-config:query',1),
@@ -1053,7 +1058,7 @@ CREATE INDEX file_by_actor ON freesia.sys_file(uploader_id,uploaded_at DESC,id D
 CREATE INDEX file_by_org ON freesia.sys_file(organization_id,uploaded_at DESC,id DESC) WHERE deleted_at IS NULL;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
-SELECT id,'FileManage','menu','Files','file-manage','/system/file-manage',true,50 FROM freesia.sys_menu WHERE name='System';
+SELECT id,'FileManage','menu','Files','file-manage','/system/file-manage',true,1 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
     ('FileUpload','Upload files','system:file:upload',1),

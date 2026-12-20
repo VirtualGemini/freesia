@@ -311,6 +311,23 @@
     "gohome": "返回首页"
   },
   "menus": {
+    "config": {
+      "title": "配置管理",
+      "accessControl": "访问控制",
+      "verification": "验证设置"
+    },
+    "storage": {
+      "title": "存储管理",
+      "files": "文件管理",
+      "settings": "存储配置"
+    },
+    "mail": {
+      "title": "邮箱管理",
+      "mailAccount": "邮箱配置",
+      "mailGroup": "邮箱分组",
+      "mailTemplate": "邮件模版",
+      "mailRecord": "发送记录"
+    },
     "login": {
       "title": "登录"
     },
@@ -1642,7 +1659,6 @@
       "mailAccount": {
         "actions": {
           "add": "新增邮箱",
-          "group": "分组管理",
           "channel": "发件渠道",
           "test": "测试发信",
           "recover": "手动恢复",
@@ -1740,8 +1756,8 @@
           "dead": "死亡"
         },
         "group": {
-          "title": "分组管理",
           "add": "新增分组",
+          "delete": "删除分组",
           "columns": {
             "name": "分组名称",
             "active": "生效",
