@@ -42,11 +42,6 @@
           @click="reload"
         />
 
-        <!-- 快速入口 -->
-        <FreesiaFastEnter v-if="shouldShowFastEnter && width >= headerBarFastEnterMinWidth">
-          <FreesiaIconButton icon="ri:function-line" class="ml-2" />
-        </FreesiaFastEnter>
-
         <!-- 面包屑 -->
         <FreesiaBreadcrumb
           v-if="(shouldShowBreadcrumb && isLeftMenu) || (shouldShowBreadcrumb && isDualMenu)"
@@ -106,9 +101,9 @@
                 <ElDropdownItem
                   :command="item.value"
                   :disabled="savingLanguage"
-                  :class="{ 'is-selected': locale === item.value }"
+                  :aria-current="locale === item.value"
                 >
-                  <span class="menu-txt">{{ item.label }}</span>
+                  <span class="menu-txt flex-1">{{ item.label }}</span>
                   <FreesiaSvgIcon icon="ri:check-fill" v-if="locale === item.value" />
                 </ElDropdownItem>
               </div>
@@ -238,7 +233,6 @@
   const {
     shouldShowMenuButton,
     shouldShowRefreshButton,
-    shouldShowFastEnter,
     shouldShowBreadcrumb,
     shouldShowGlobalSearch,
     shouldShowFullscreen,
@@ -246,8 +240,7 @@
     shouldShowChat,
     shouldShowLanguage,
     shouldShowSettings,
-    shouldShowThemeToggle,
-    fastEnterMinWidth: headerBarFastEnterMinWidth
+    shouldShowThemeToggle
   } = useHeaderBar()
 
   const { menuOpen, systemThemeColor, showSettingGuide, menuType, isDark, tabStyle } =

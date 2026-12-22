@@ -2,17 +2,23 @@ import type { ObjectDirective } from 'vue'
 import { highlightBox } from './track'
 
 // Use the existing list as the track: no extra children in menus, grids or Sortable lists.
-type Variant = 'background' | 'border' | 'underline'
-const disabled = '.is-disabled, :disabled, [aria-disabled="true"]'
+interface TrackOptions {
+  variant?: 'background' | 'border' | 'underline' | 'table'
+  active?: boolean
+  sortable?: boolean
+  restore?: string
+}
+const disabled =
+  '.is-disabled, :disabled, [aria-disabled="true"], .el-sub-menu.is-disabled > .el-sub-menu__title, ' +
+  '[aria-disabled="true"] > .el-tree-node__content'
 
 function createTrack(
   root: HTMLElement,
   selector: string,
-  active: boolean,
-  variant: Variant,
-  sortable = false
+  { active, variant = 'background', sortable, restore }: TrackOptions = {}
 ) {
   let current: HTMLElement | undefined
+  let hovering = false
   let dragging = false
   const events = new window.AbortController()
   const { signal } = events
@@ -30,7 +36,9 @@ function createTrack(
     // Only changes of selection within the same group should animate.
     if (
       current &&
-      (snap || !root.contains(current) || (!active && crossesDivider(current, item)))
+      (snap ||
+        !root.contains(current) ||
+        (!active && variant !== 'table' && crossesDivider(current, item)))
     ) {
       clear()
     }
@@ -44,26 +52,48 @@ function createTrack(
   }
 
   function refresh(snap = false) {
-    if (active) place(root.querySelector<HTMLElement>(selector), snap)
-    else if (current && (snap || !root.contains(current) || current.matches(disabled))) clear()
+    if (current && hovering && root.contains(current) && !current.matches(disabled)) {
+      if (snap) place(current, true)
+      return
+    }
+    hovering = false
+    const selected = active ? selector : restore
+    place(selected ? root.querySelector<HTMLElement>(selected) : null, snap)
+  }
+
+  function leave() {
+    hovering = false
+    refresh()
   }
 
   if (!active) {
     root.addEventListener(
       'pointerover',
       (event) => {
-        if (event.pointerType === 'touch') return clear()
+        if (event.pointerType === 'touch') return leave()
         if (!(event.target instanceof Element)) return
         const item = event.target.closest<HTMLElement>(selector)
         if (item && item.closest('[data-spring]') !== root) return
-        if (item) place(item)
-        else if (event.target !== root) clear()
+        if (item) {
+          if (item.matches(disabled)) return leave()
+          place(item)
+          hovering = current === item
+          return
+        }
+        if (variant === 'table') return clear()
+        if (restore) return
+        // Keep the track alive across the gaps between tree nodes.
+        if (
+          event.target !== root &&
+          !event.target.matches('.el-tree-node, .el-tree-node__children')
+        )
+          clear()
       },
       { signal }
     )
-    root.addEventListener('pointerleave', clear, { signal })
-    root.addEventListener('pointercancel', clear, { signal })
-    root.addEventListener('keydown', clear, { signal, capture: true })
+    root.addEventListener('pointerleave', leave, { signal })
+    root.addEventListener('pointercancel', leave, { signal })
+    root.addEventListener('keydown', leave, { signal, capture: true })
     if (sortable) {
       root.addEventListener(
         'start',
@@ -84,12 +114,7 @@ function createTrack(
   }
 
   const resize =
-    typeof ResizeObserver === 'undefined'
-      ? undefined
-      : new ResizeObserver(() => {
-          if (active || !root.offsetWidth) refresh(true)
-          else if (current) place(current, true)
-        })
+    typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => refresh(true))
   resize?.observe(root)
   refresh()
   return {
@@ -117,20 +142,19 @@ function crossesDivider(from: HTMLElement, to: HTMLElement) {
 
 const tracks = new WeakMap<HTMLElement, ReturnType<typeof createTrack>>()
 
-/** v-spring follows the pointer; .active follows the rendered selection, never the click. */
+/** .active only follows selection; .restore returns to it after hover. */
 export const vSpring: ObjectDirective<HTMLElement, string | undefined> = {
   mounted(root, { value, modifiers }) {
     const variant = modifiers.underline ? 'underline' : modifiers.border ? 'border' : 'background'
     const active = !!modifiers.active || variant !== 'background'
     tracks.set(
       root,
-      createTrack(
-        root,
-        value ?? (active ? ':scope > .is-active' : 'li'),
+      createTrack(root, value ?? (active ? ':scope > .is-active' : 'li'), {
         active,
         variant,
-        modifiers.sortable
-      )
+        sortable: modifiers.sortable,
+        restore: modifiers.restore ? '.is-active' : undefined
+      })
     )
   },
   updated(root) {
@@ -142,30 +166,33 @@ export const vSpring: ObjectDirective<HTMLElement, string | undefined> = {
   }
 }
 
-// ElMenu owns its <ul> and may teleport nested lists. Scope each track to the
-// actual parent, including collapsed and overflow menus, never to the page.
+// Inline submenus share the sidebar track. Teleported menus get their own track.
 const menus = new WeakMap<HTMLElement, { track: ReturnType<typeof createTrack>; count: number }>()
 export const vMenuSpring: ObjectDirective<HTMLElement> = {
   mounted(item) {
     const root = item.parentElement
-    if (!root) return
+    if (!root || root.classList.contains('el-menu--inline')) return
     let group = menus.get(root)
     if (!group) {
-      const popup = root.classList.contains('el-menu--popup')
       const horizontal = root.classList.contains('el-menu--horizontal')
-      const selector = popup
-        ? '.el-menu-item, .el-sub-menu__title'
-        : horizontal || root.classList.contains('el-menu--collapse')
-          ? ':scope > .is-active.el-menu-item, :scope > .is-active > .el-sub-menu__title'
-          : ':scope > .is-active.el-menu-item'
-      const track = createTrack(root, selector, !popup, horizontal ? 'underline' : 'background')
+      const track = horizontal
+        ? createTrack(
+            root,
+            ':scope > .is-active.el-menu-item, :scope > .is-active > .el-sub-menu__title',
+            { active: true, variant: 'underline' }
+          )
+        : createTrack(root, '.el-menu-item, .el-sub-menu__title', {
+            restore:
+              '.el-menu-item.is-active, :scope.el-menu--collapse > .el-sub-menu.is-active > .el-sub-menu__title'
+          })
       group = { track, count: 0 }
       menus.set(root, group)
     }
     group.count++
   },
   updated(item) {
-    if (item.parentElement) menus.get(item.parentElement)?.track.refresh()
+    const root = item.closest<HTMLElement>('[data-spring]')
+    if (root) menus.get(root)?.track.refresh()
   },
   beforeUnmount(item) {
     const root = item.parentElement
@@ -175,5 +202,46 @@ export const vMenuSpring: ObjectDirective<HTMLElement> = {
       group.track.stop()
       menus.delete(root)
     }
+  }
+}
+
+// Element Plus owns these internal containers (including teleported popovers and
+// dialog tables). Bind just the hovered track before the first pointerover bubbles.
+export function setupElementSprings(doc: Document) {
+  let active: { root: HTMLElement; track: ReturnType<typeof createTrack> } | undefined
+
+  function stop() {
+    active?.track.stop()
+    active = undefined
+  }
+
+  function enter(event: PointerEvent) {
+    if (event.pointerType === 'touch' || !(event.target instanceof Element)) return
+    if (active && !active.root.isConnected) stop()
+    if (active?.root.contains(event.target)) return
+    const list = event.target.closest<HTMLElement>(
+      '.el-select-dropdown__list, .el-table__header-wrapper, .el-table__body-wrapper .el-scrollbar__view'
+    )
+    if (!list) return
+    stop()
+    if (list.classList.contains('el-select-dropdown__list')) {
+      const root = list.querySelector<HTMLElement>('.el-tree') ?? list
+      const selector = root === list ? '.el-select-dropdown__item' : '.el-tree-node__content'
+      active = { root, track: createTrack(root, selector) }
+    } else {
+      const header = list.classList.contains('el-table__header-wrapper')
+      const selector = header ? 'th.el-table__cell:not(.gutter)' : 'tr.el-table__row'
+      active = { root: list, track: createTrack(list, selector, { variant: 'table' }) }
+    }
+  }
+
+  // Element Plus keeps .is-hovering on the last row after pointerleave. Leave the
+  // empty track in place until keyboard navigation or another list takes over.
+  doc.addEventListener('pointerover', enter, true)
+  doc.addEventListener('keydown', stop, true)
+  return () => {
+    doc.removeEventListener('pointerover', enter, true)
+    doc.removeEventListener('keydown', stop, true)
+    stop()
   }
 }

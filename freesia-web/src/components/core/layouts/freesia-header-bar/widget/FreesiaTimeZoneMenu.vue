@@ -3,6 +3,7 @@
     ref="dropdown"
     :trigger="touch ? 'click' : 'hover'"
     placement="bottom-end"
+    :show-timeout="50"
     :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 12 } }] }"
     popper-class="langDropDownStyle"
     :aria-busy="saving"
@@ -15,12 +16,12 @@
     <template #dropdown>
       <ElDropdownMenu class="flex flex-row-reverse" @keydown.capture="navigate">
         <ElScrollbar :max-height="height" class="zone-areas" @mouseleave="cancelHover">
-          <div v-spring.active="'[aria-expanded=true]'">
+          <div v-spring="'.el-dropdown-menu__item'">
             <div v-for="area in groups" :key="area.value" class="lang-btn-item">
               <ElDropdownItem
                 :command="area.value"
                 :data-area="area.value"
-                :class="{ 'is-selected': area === active }"
+                :aria-current="area === current"
                 aria-haspopup="menu"
                 :aria-expanded="area === active"
                 @mouseenter="!touch && hover(area.value)"
@@ -32,7 +33,7 @@
             <div v-if="menuSelected && menuSelected !== 'UTC' && !current" class="lang-btn-item">
               <ElDropdownItem
                 :command="menuSelected"
-                class="is-selected"
+                aria-current="true"
                 @mouseenter="!touch && hover()"
               >
                 <span class="menu-txt flex-1">{{ menuSelected }}</span>
@@ -56,7 +57,7 @@
                 :command="city.command"
                 :title="city.value"
                 :disabled="!city.offset"
-                :class="{ 'is-selected': city.selected }"
+                :aria-current="city.selected"
               >
                 <span class="zone-label flex flex-1 items-center justify-between gap-x-3">
                   <span>{{ city.label }}</span>
@@ -142,7 +143,7 @@
   )
 
   // Allow diagonal pointer movement from a group into its submenu.
-  const { start: hover, stop: cancelHover } = useTimeoutFn(expand, 120, { immediate: false })
+  const { start: hover, stop: cancelHover } = useTimeoutFn(expand, 60, { immediate: false })
 
   function onVisible(visible: boolean) {
     cancelHover()
@@ -168,7 +169,7 @@
   function alignCities() {
     dropdown.value?.popperRef?.updatePopper()
     const wrap = cityMenu.value?.wrapRef
-    const selected = wrap?.querySelector<HTMLElement>('.is-selected')
+    const selected = wrap?.querySelector<HTMLElement>('[aria-current=true]')
     if (wrap && selected)
       wrap.scrollTop = selected.offsetTop - (wrap.clientHeight - selected.offsetHeight) / 2
   }
@@ -199,7 +200,7 @@
       nextTick(() => {
         const wrap = cityMenu.value?.wrapRef
         const target =
-          wrap?.querySelector<HTMLElement>('.is-selected') ??
+          wrap?.querySelector<HTMLElement>('[aria-current=true]') ??
           wrap?.querySelector<HTMLElement>('[role=menuitem]:not(.is-disabled)')
         target?.focus()
       })
@@ -213,6 +214,8 @@
 
 <style lang="scss" scoped>
   .zone-areas {
+    --freesia-slide-duration: 180ms;
+
     width: 148px;
   }
 

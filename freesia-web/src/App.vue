@@ -12,6 +12,7 @@
 </template>
 
 <script setup lang="ts">
+  import { setupElementSprings } from './components/core/base/freesia-spring-highlight/directive'
   import { reportActivity } from './api/auth'
   import { observeActivity } from './utils/http/activity'
   import { captureSession } from './utils/http/browser-session'
@@ -31,6 +32,7 @@
     en: en
   }
 
+  const stopElementSprings = setupElementSprings(document)
   const activity = observeActivity(
     document,
     () => (accountStore.isLogin && !accountStore.isLock ? captureSession()?.sessionId : undefined),
@@ -39,6 +41,7 @@
   mittBus.on('screenUnlocked', activity.report)
   onUnmounted(() => {
     mittBus.off('screenUnlocked', activity.report)
+    stopElementSprings()
     activity.stop()
   })
 

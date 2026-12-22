@@ -50,11 +50,6 @@
 
 // 语言切换选中样式
 .langDropDownStyle {
-  // 选中项背景颜色
-  .is-selected {
-    background-color: var(--freesia-el-active-color) !important;
-  }
-
   // 语言切换按钮菜单样式优化
   .lang-btn-item {
     .el-dropdown-menu__item {

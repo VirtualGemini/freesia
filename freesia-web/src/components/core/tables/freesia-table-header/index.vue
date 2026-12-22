@@ -32,12 +32,11 @@
               :key="item.value"
               class="table-size-btn-item [&_.el-dropdown-menu__item]:!mb-[3px] last:[&_.el-dropdown-menu__item]:!mb-0"
             >
-              <ElDropdownItem
-                :key="item.value"
-                :command="item.value"
-                :class="tableSize === item.value ? '!bg-g-300/55' : ''"
-              >
-                {{ item.label }}
+              <ElDropdownItem :command="item.value" :aria-current="tableSize === item.value">
+                <span class="flex-1">{{ item.label }}</span>
+                <span class="ml-2 w-3.5 shrink-0">
+                  <FreesiaSvgIcon v-if="tableSize === item.value" icon="ri:check-fill" />
+                </span>
               </ElDropdownItem>
             </div>
           </ElDropdownMenu>

@@ -2,6 +2,7 @@
   <ElTabs v-model="tab" class="edit-tabs" :class="{ 'tabs-no-anim': !ready }">
     <ElTabPane name="menu" :label="t('pages.system.role.permissions.use')">
       <ElTree
+        v-spring="'.el-tree-node__content'"
         ref="menuTree"
         class="role-rights-tree"
         :data="permissionTree"
@@ -22,6 +23,7 @@
         />
       </ElSelect>
       <ElTree
+        v-spring="'.el-tree-node__content'"
         v-if="value.dataScope === 'CUSTOM_ORGS'"
         ref="organizationTree"
         class="mt-4"
@@ -37,6 +39,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useI18n } from 'vue-i18n'
   import type { TreeInstance, TreeOptionProps } from 'element-plus'
   import type { Organization } from '@/api/organization'
@@ -144,6 +147,11 @@
 
   .tabs-no-anim :deep(.el-tabs__item) {
     transition: none !important;
+  }
+
+  .edit-tabs :deep(.el-tree[data-spring]) {
+    --spring-background: var(--freesia-hover-color);
+    --spring-radius: 4px;
   }
 
   .role-rights-tree,

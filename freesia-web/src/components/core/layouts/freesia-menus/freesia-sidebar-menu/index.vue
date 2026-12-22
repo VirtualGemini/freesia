@@ -14,7 +14,7 @@
       <FreesiaLogo class="logo" @click="navigateToHome" />
 
       <ElScrollbar style="height: calc(100% - 135px)">
-        <ul v-spring.active="'li > .is-active'">
+        <ul v-spring.restore="'li > div'">
           <li v-for="menu in firstLevelMenus" :key="menu.path" @click="handleMenuJump(menu, true)">
             <ElTooltip
               class="box-item"

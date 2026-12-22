@@ -28,6 +28,31 @@
   border-radius: var(--spring-radius, 6px);
 }
 
+// 表格的固定列和斑马纹有独立底色，使用一层不拦截点击的半透明高亮。
+[data-spring='table']::before {
+  z-index: calc(var(--el-table-index) + 2);
+  background: color-mix(in srgb, var(--el-text-color-primary) 6%, transparent);
+}
+
+// 横向滚动时，未固定的表头滑入固定列下方，高亮也跟着被固定列遮住。
+.el-table__header-wrapper[data-spring='table']:not(
+    :has(th:is(.el-table-fixed-column--left, .el-table-fixed-column--right):hover)
+  )::before {
+  z-index: calc(var(--el-table-index) + 1);
+}
+
+.el-table__body-wrapper [data-spring='table'] .el-table__row {
+  --el-table-row-hover-bg-color: var(--el-table-tr-bg-color);
+
+  &.el-table__row--striped {
+    --el-table-row-hover-bg-color: var(--el-fill-color-lighter);
+  }
+
+  &.current-row {
+    --el-table-row-hover-bg-color: var(--el-table-current-row-bg-color);
+  }
+}
+
 [data-spring='border']::before {
   z-index: 1;
   background: transparent;
@@ -59,8 +84,12 @@
 .el-dropdown-menu[data-spring] {
   .el-dropdown-menu__item:not(.is-disabled) {
     &:hover,
-    &:focus:not(:focus-visible) {
+    &:focus {
       background-color: transparent !important;
+    }
+
+    &[aria-current] {
+      color: var(--el-text-color-regular) !important;
     }
 
     &:focus-visible:not(:hover) {
@@ -68,10 +97,6 @@
       outline-offset: -2px;
     }
   }
-}
-
-.langDropDownStyle .zone-areas [data-spring] [aria-expanded] {
-  background-color: transparent !important;
 }
 
 .el-menu--horizontal[data-spring='underline'] {

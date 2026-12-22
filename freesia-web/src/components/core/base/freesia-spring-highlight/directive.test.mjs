@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { vSpring, vMenuSpring } from './directive.ts'
+import { setupElementSprings, vSpring, vMenuSpring } from './directive.ts'
 
 const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 const { window } = new JSDOM()
@@ -83,4 +83,155 @@ test('horizontal menu items share one underline until the last item unmounts', (
   assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
   vMenuSpring.beforeUnmount(second)
   assert.equal(root.dataset.spring, undefined)
+})
+
+test('sidebar shares one track with inline items and returns to the latest active route', () => {
+  const [root, first, parent] = list()
+  const [inline, , child] = list()
+  root.className = 'el-menu--vertical'
+  first.className = 'el-menu-item is-active'
+  parent.className = 'el-sub-menu'
+  inline.className = 'el-menu--inline'
+  child.className = 'el-menu-item'
+  parent.append(inline)
+  vMenuSpring.mounted(first)
+  vMenuSpring.mounted(child)
+  const x = () => root.style.getPropertyValue('--spring-x')
+  assert.equal(x(), '0px')
+  hover(child)
+  hover(inline)
+  vMenuSpring.updated(first)
+  assert.equal(inline.hasAttribute('data-spring'), false)
+  assert.equal(x(), '80px')
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(root.hasAttribute('data-spring-visible'), true)
+  assert.equal(x(), '0px')
+  hover(first)
+  first.classList.remove('is-active')
+  child.classList.add('is-active')
+  vMenuSpring.updated(child)
+  assert.equal(x(), '0px')
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(x(), '80px')
+  child.classList.remove('is-active')
+  vMenuSpring.updated(child)
+  assert.equal(root.hasAttribute('data-spring-visible'), false)
+  vMenuSpring.beforeUnmount(child)
+  vMenuSpring.beforeUnmount(first)
+})
+
+test('dual sidebar restores its active item on leave without dropping the background', () => {
+  const [root, first, second] = list()
+  second.className = 'is-active'
+  vSpring.mounted(root, { modifiers: { restore: true } })
+  assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
+  hover(first)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '0px')
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(root.hasAttribute('data-spring-visible'), true)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
+  vSpring.beforeUnmount(root)
+})
+
+test('teleported selects start on the first hover and yield to the combobox keyboard', () => {
+  const [root, first, second] = list()
+  root.className = 'el-select-dropdown__list'
+  first.className = 'el-select-dropdown__item is-selected'
+  second.className = 'el-select-dropdown__item'
+  const stop = setupElementSprings(window.document)
+  window.document.body.append(root)
+  hover(first, 'touch')
+  assert.equal(root.dataset.spring, undefined)
+  hover(first)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '0px')
+  hover(second)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
+  assert.equal(first.classList.contains('is-selected'), true)
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(root.hasAttribute('data-spring-visible'), false)
+  window.document.body.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }))
+  assert.equal(root.dataset.spring, undefined)
+  hover(first)
+  assert.equal(root.dataset.spring, 'background')
+  stop()
+  hover(second)
+  assert.equal(root.dataset.spring, undefined)
+  root.remove()
+})
+
+test('tree selects highlight the full row, skip disabled nodes and leave standalone trees alone', () => {
+  const [tree, first, second] = list()
+  tree.className = 'el-tree'
+  first.className = second.className = 'el-tree-node__content'
+  const stop = setupElementSprings(window.document)
+  window.document.body.append(tree)
+  hover(first)
+  assert.equal(tree.dataset.spring, undefined)
+  const popup = window.document.createElement('div')
+  popup.className = 'el-select-dropdown__list'
+  window.document.body.append(popup)
+  popup.append(tree)
+  const node = window.document.createElement('div')
+  node.setAttribute('aria-disabled', 'true')
+  tree.append(node)
+  node.append(second)
+  first.innerHTML = '<span class="el-select-dropdown__item"></span>'
+  hover(first.firstChild)
+  assert.equal(tree.style.getPropertyValue('--spring-width'), '80px')
+  hover(second)
+  assert.equal(tree.hasAttribute('data-spring-visible'), false)
+  stop()
+  popup.remove()
+})
+
+test('rights trees move between node contents without changing check state', () => {
+  const [root, first, second] = list()
+  root.className = 'el-tree'
+  first.className = second.className = 'el-tree-node__content'
+  second.innerHTML = '<input type="checkbox" checked />'
+  vSpring.mounted(root, { value: '.el-tree-node__content', modifiers: {} })
+  hover(first)
+  hover(second.firstChild)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
+  assert.equal(second.firstChild.checked, true)
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(root.hasAttribute('data-spring-visible'), false)
+  vSpring.beforeUnmount(root)
+})
+
+test('table tracks move between header cells and full body rows, not individual data cells', () => {
+  const table = window.document.createElement('div')
+  table.innerHTML = `
+    <div class="el-table__header-wrapper"><table><thead><tr>
+      <th class="el-table__cell"></th><th class="el-table__cell"></th>
+    </tr></thead></table></div>
+    <div class="el-table__body-wrapper"><div class="el-scrollbar__view"><table><tbody>
+      <tr class="el-table__row"><td></td><td></td></tr>
+      <tr class="el-table__row"><td></td><td></td></tr>
+    </tbody></table></div></div>`
+  window.document.body.append(table)
+  const stop = setupElementSprings(window.document)
+  const header = table.querySelector('.el-table__header-wrapper')
+  const body = table.querySelector('.el-scrollbar__view')
+  const [first, second] = header.querySelectorAll('th')
+  const rows = body.querySelectorAll('tr')
+  for (const [index, item] of [first, second, ...rows].entries()) {
+    Object.defineProperties(item, {
+      offsetWidth: { value: index < 2 ? 80 : 160 },
+      offsetLeft: { value: index === 1 ? 80 : 0 },
+      offsetTop: { value: index === 3 ? 40 : 0 }
+    })
+  }
+  hover(first)
+  hover(second)
+  assert.equal(header.style.getPropertyValue('--spring-x'), '80px')
+  hover(rows[0].firstChild)
+  assert.equal(header.dataset.spring, undefined)
+  assert.equal(body.style.getPropertyValue('--spring-width'), '160px')
+  hover(rows[1].lastChild)
+  assert.equal(body.style.getPropertyValue('--spring-y'), '40px')
+  body.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(body.hasAttribute('data-spring-visible'), false)
+  stop()
+  table.remove()
 })

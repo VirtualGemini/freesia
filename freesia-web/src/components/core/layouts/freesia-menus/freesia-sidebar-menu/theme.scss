@@ -4,7 +4,6 @@
 $menu-height: 42px;
 $menu-icon-size: 20px;
 $menu-font-size: 14px;
-$hover-bg-color: var(--freesia-gray-200);
 $popup-menu-height: 40px;
 $popup-menu-padding: 8px;
 $popup-menu-margin: 5px;
@@ -21,26 +20,27 @@ $popup-menu-radius: 6px;
   }
 }
 
-// 通用 hover 样式
-@mixin menu-hover($bg-color) {
-  .el-sub-menu__title:hover,
-  .el-menu-item:not(.is-active):hover {
-    background: $bg-color !important;
+// 悬浮和当前路由共用同一块滑动背景。
+.el-menu[data-spring='background'] {
+  .el-sub-menu__title,
+  .el-menu-item,
+  .el-menu--inline {
+    background-color: transparent !important;
   }
-}
 
-// 通用选中样式
-@mixin menu-active($color, $bg-color, $icon-color: var(--theme-color)) {
-  --spring-background: #{$bg-color};
-
-  .el-menu-item.is-active {
-    color: $color !important;
-
-    .menu-icon {
-      .freesia-svg-icon {
-        color: $icon-color !important;
-      }
+  .el-menu-item.is-active,
+  &.el-menu--collapse > .el-sub-menu.is-active > .el-sub-menu__title {
+    &,
+    .menu-name,
+    .freesia-svg-icon {
+      color: var(--theme-color) !important;
     }
+  }
+
+  .el-menu-item:focus-visible,
+  .el-sub-menu:focus-visible > .el-sub-menu__title {
+    outline: 2px solid var(--theme-color);
+    outline-offset: -2px;
   }
 }
 
@@ -68,24 +68,12 @@ $popup-menu-radius: 6px;
 }
 
 // 弹窗菜单通用样式
-@mixin popup-menu-base($hover-bg, $active-color, $active-bg) {
+.el-menu--popup-container {
   .el-menu--popup {
-    --spring-background: #{$hover-bg};
-
     padding: $popup-menu-padding;
-
-    &[data-spring] > .el-sub-menu > .el-sub-menu__title,
-    &[data-spring] > .el-menu-item:not(.is-active) {
-      background-color: transparent !important;
-    }
 
     .el-menu-item {
       @include popup-menu-item;
-
-      &.is-active {
-        color: $active-color !important;
-        background-color: $active-bg !important;
-      }
     }
 
     .el-sub-menu {
@@ -139,30 +127,9 @@ $popup-menu-radius: 6px;
     font-size: 13px !important;
   }
 
-  .el-menu-item.is-active,
-  .el-menu--collapse .el-sub-menu.is-active > .el-sub-menu__title {
-    background-color: transparent !important;
-  }
-
-  // 菜单折叠
-  .el-menu--collapse {
-    .el-sub-menu.is-active {
-      .el-sub-menu__title {
-        .menu-icon {
-          .freesia-svg-icon {
-            // 选中菜单图标颜色
-            color: var(--theme-color) !important;
-          }
-        }
-      }
-    }
-  }
-
   // ---------------------- Design theme menu ----------------------
   .el-menu-design {
     @include theme-menu-base;
-    @include menu-active(var(--theme-color), var(--el-color-primary-light-9));
-    @include menu-hover($hover-bg-color);
 
     .el-sub-menu__icon-arrow {
       color: var(--freesia-gray-600);
@@ -171,9 +138,9 @@ $popup-menu-radius: 6px;
 
   // ---------------------- Dark theme menu ----------------------
   .el-menu-dark {
+    --spring-background: #27282d;
+
     @include theme-menu-base;
-    @include menu-active(#fff, #27282d, #fff);
-    @include menu-hover(#0f1015);
 
     .el-sub-menu__icon-arrow {
       color: var(--freesia-gray-400);
@@ -182,13 +149,7 @@ $popup-menu-radius: 6px;
 
   // ---------------------- Light theme menu ----------------------
   .el-menu-light {
-    --spring-background: var(--el-color-primary-light-9);
     --spring-radius: 0;
-
-    [data-spring-visible]::before,
-    &[data-spring-visible]::before {
-      border-left: 4px solid var(--theme-color);
-    }
 
     .el-sub-menu__title,
     .el-menu-item {
@@ -196,14 +157,6 @@ $popup-menu-radius: 6px;
         margin-left: 1px;
       }
     }
-
-    .el-menu-item.is-active {
-      .freesia-svg-icon {
-        color: var(--theme-color) !important;
-      }
-    }
-
-    @include menu-hover($hover-bg-color);
 
     .el-sub-menu__icon-arrow {
       color: var(--freesia-gray-600);
@@ -225,36 +178,13 @@ $popup-menu-radius: 6px;
   }
 }
 
-// 菜单折叠 hover 弹窗样式（浅色主题）
-.el-menu--vertical,
-.el-menu--popup-container {
-  @include popup-menu-base(
-    var(--freesia-gray-200),
-    var(--freesia-gray-900),
-    var(--freesia-gray-200)
-  );
-}
-
 // 暗黑模式菜单样式
 .dark {
-  .el-menu--vertical,
-  .el-menu--popup-container {
-    @include popup-menu-base(var(--freesia-gray-200), var(--freesia-gray-900), #292a2e);
-  }
-
   .layout-sidebar {
     // 图标颜色、文字颜色
     .menu-icon .freesia-svg-icon,
     .menu-name {
       color: var(--freesia-gray-800) !important;
-    }
-
-    // 选中的文字颜色跟图标颜色
-    .el-menu-item.is-active {
-      span,
-      .menu-icon .freesia-svg-icon {
-        color: var(--theme-color) !important;
-      }
     }
 
     // 右侧箭头颜色
