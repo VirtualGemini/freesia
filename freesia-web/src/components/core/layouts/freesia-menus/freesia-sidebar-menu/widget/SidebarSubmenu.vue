@@ -61,7 +61,7 @@
   import { computed } from 'vue'
   import type { AppRouteRecord } from '@/types/router'
   import { formatMenuTitle } from '@/utils/router'
-  import { handleMenuJump, isVisibleNavigableRoute } from '@/utils/navigation'
+  import { handleMenuJump, isExternalLink, isVisibleNavigableRoute } from '@/utils/navigation'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum } from '@/enums/appEnum'
 
@@ -139,7 +139,8 @@
    */
   const goPage = (item: AppRouteRecord): void => {
     closeMenu()
-    handleMenuJump(item)
+    // 内部页面由 ElMenu 在路由确认后高亮，外链不参与路由导航。
+    if (isExternalLink(item)) handleMenuJump(item)
   }
 
   /**
@@ -192,15 +193,6 @@
     // 递归检查是否有可见的子菜单
     const filteredChildren = filterRoutes(item.children)
     return filteredChildren.length > 0
-  }
-
-  /**
-   * 判断是否为外部链接
-   * @param item 菜单项数据
-   * @returns 是否为外部链接
-   */
-  const isExternalLink = (item: AppRouteRecord): boolean => {
-    return !!(item.meta.link && !item.meta.isIframe)
   }
 
   /**

@@ -487,6 +487,27 @@ html.dark .el-card {
   }
 }
 
+// 让遮罩与面板滑动同步合成，避免主线程繁忙时背景色突然跳变。
+// 只淡入淡出遮罩，沿用 Element Plus 在外层设置的过渡时长和曲线。
+.el-overlay.is-drawer {
+  background-color: transparent;
+  transition-property: opacity;
+
+  &::before {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    content: '';
+    background-color: var(--el-overlay-color-lighter);
+    transition: inherit;
+  }
+
+  &.el-drawer-fade-enter-from::before,
+  &.el-drawer-fade-leave-to::before {
+    opacity: 0;
+  }
+}
+
 // 账号详情/编辑抽屉：保留默认变暗遮罩（与日志管理抽屉一致，打开时页面背景变暗），并替换面板阴影。
 // 1) 遮罩：使用 Element Plus 默认遮罩（var(--el-overlay-color-lighter)），让抽屉下方页面整体变暗。
 // 2) 替换面板自带的 var(--el-box-shadow-dark)：原阴影含 48px 模糊 + 16px 扩散的大范围暗色层，

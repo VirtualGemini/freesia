@@ -1,17 +1,26 @@
 import { nextTick } from 'vue'
 import { useSettingStore } from '@/store/modules/setting'
-import { Router } from 'vue-router'
+import { useUserStore } from '@/store/modules/user'
+import type { Router } from 'vue-router'
+import { setWorktab } from '@/utils/navigation'
+import { setPageTitle } from '@/utils/router'
 import NProgress from 'nprogress'
 import { useCommon } from '@/hooks/core/useCommon'
 import { loadingService } from '@/utils/ui'
-import { getPendingLoading, resetPendingLoading } from './beforeEach'
+import { getPendingLoading, getRouteInitFailed, resetPendingLoading } from './beforeEach'
 
 /** 路由全局后置守卫 */
 export function setupAfterEachGuard(router: Router) {
   const { scrollToTop } = useCommon()
 
-  router.afterEach(() => {
-    scrollToTop()
+  router.afterEach((to, from, failure) => {
+    // 等待异步组件加载成功，取消的导航不能留下标签或覆盖当前标题。
+    if (!failure) {
+      if (useUserStore().isLogin && !getRouteInitFailed()) setWorktab(to)
+      setPageTitle(to)
+      // 同路径更新不会触发页面离场，仍在这里重置滚动位置。
+      if (from.path === to.path) scrollToTop()
+    }
 
     // 关闭进度条
     const settingStore = useSettingStore()

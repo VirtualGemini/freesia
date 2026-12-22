@@ -28,7 +28,7 @@
 
   <ElMenuItem
     v-else-if="isNavigableRoute"
-    :index="item.path || item.meta.title"
+    :index="isExternalLink(item) ? undefined : item.path || item.meta.title"
     @click="goPage(item)"
   >
     <FreesiaSvgIcon
@@ -53,7 +53,7 @@
 <script lang="ts" setup>
   import { computed, type PropType } from 'vue'
   import { AppRouteRecord } from '@/types/router'
-  import { handleMenuJump, isVisibleNavigableRoute } from '@/utils/navigation'
+  import { handleMenuJump, isExternalLink, isVisibleNavigableRoute } from '@/utils/navigation'
   import { formatMenuTitle } from '@/utils/router'
 
   const props = defineProps({
@@ -89,7 +89,8 @@
 
   const goPage = (item: AppRouteRecord) => {
     closeMenu()
-    handleMenuJump(item)
+    // 内部页面由 ElMenu 在路由确认后高亮，外链不参与路由导航。
+    if (isExternalLink(item)) handleMenuJump(item)
   }
 
   const closeMenu = () => {

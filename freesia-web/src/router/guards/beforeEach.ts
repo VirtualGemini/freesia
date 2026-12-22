@@ -9,8 +9,6 @@
  * - 动态路由注册和权限控制
  * - 菜单数据获取和处理（前端/后端模式）
  * - 用户信息获取和缓存
- * - 页面标题设置
- * - 工作标签页管理
  * - 进度条和加载动画控制
  * - 静态路由识别和处理
  * - 错误处理和异常跳转
@@ -28,9 +26,8 @@
  * 1. 检查登录状态，未登录跳转到登录页
  * 2. 首次访问时获取用户信息和菜单数据
  * 3. 根据权限动态注册路由
- * 4. 设置页面标题和工作标签页
- * 5. 处理根路径重定向到首页
- * 6. 未匹配路由跳转到 404 页面
+ * 4. 处理根路径重定向到首页
+ * 5. 未匹配路由跳转到 404 页面
  *
  * @module router/guards/beforeEach
  */
@@ -40,8 +37,6 @@ import NProgress from 'nprogress'
 import { useSettingStore } from '@/store/modules/setting'
 import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
-import { setWorktab } from '@/utils/navigation'
-import { setPageTitle } from '@/utils/router'
 import { RoutesAlias } from '../routesAlias'
 import { staticRoutes } from '../routes/staticRoutes'
 import { loadingService } from '@/utils/ui'
@@ -222,8 +217,6 @@ async function handleRouteGuard(
 
   // 5. 处理已匹配的路由
   if (to.matched.length > 0) {
-    setWorktab(to)
-    setPageTitle(to)
     next()
     return
   }

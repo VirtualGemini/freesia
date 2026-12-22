@@ -15,8 +15,13 @@
     </div>
 
     <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
-      <!-- 共用一次先出后入，避免跨缓存类型切换时两个页面同时占位。 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
+      <!-- 旧页面离场后再回到顶部，避免退出时闪现上一页的顶部。 -->
+      <Transition
+        :name="showTransitionMask ? '' : actualTransition"
+        mode="out-in"
+        appear
+        @after-leave="scrollToTop"
+      >
         <KeepAlive :max="10" :exclude="keepAliveExclude">
           <component
             v-if="route.meta.keepAlive"
@@ -43,6 +48,7 @@
 <script setup lang="ts">
   import type { CSSProperties, FunctionalComponent } from 'vue'
   import { useRoute } from 'vue-router'
+  import { useCommon } from '@/hooks/core/useCommon'
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
   import { useSettingStore } from '@/store/modules/setting'
   import { useWorktabStore } from '@/store/modules/worktab'
@@ -53,6 +59,7 @@
   const UncachedPage: FunctionalComponent = (_, { slots }) => slots.default?.()[0]
 
   const route = useRoute()
+  const { scrollToTop } = useCommon()
   const { containerMinHeight } = useAutoLayoutHeight()
   const { pageTransition, containerWidth, refresh } = storeToRefs(useSettingStore())
   const { keepAliveExclude } = storeToRefs(useWorktabStore())

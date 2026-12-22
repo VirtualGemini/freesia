@@ -83,3 +83,51 @@ test('restored work tabs refresh stale translation keys and keep user-defined ti
   assert.equal(tabs.current.title, '登录日志')
   assert.equal(tabs.opened[0].customTitle, 'My history')
 })
+
+test('only confirmed log routes publish a work tab and title, even after a slow first visit', async () => {
+  const pending = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: backendMenu.children.map(({ path, name, meta }, index) => ({
+      path: `/log/${path}`,
+      name,
+      meta,
+      component: async () => {
+        if (index === 1) {
+          started.resolve()
+          await pending.promise
+        }
+        return { name }
+      }
+    }))
+  })
+  const tabs = []
+  const pageTitles = []
+  let scrolls = 0
+  const { setupAfterEachGuard } = load('../guards/afterEach.ts', {
+    '@/store/modules/setting': { useSettingStore: () => ({ showNprogress: false }) },
+    '@/store/modules/user': { useUserStore: () => ({ isLogin: true }) },
+    '@/utils/navigation': { setWorktab: (to) => tabs.push(to.path) },
+    '@/utils/router': { setPageTitle: (to) => pageTitles.push(to.meta.title) },
+    '@/utils/ui': {},
+    '@/hooks/core/useCommon': { useCommon: () => ({ scrollToTop: () => scrolls++ }) },
+    './beforeEach': { getPendingLoading: () => false, getRouteInitFailed: () => false }
+  })
+  setupAfterEachGuard(router)
+  await router.push('/log/login')
+  const slow = router.push('/log/operation')
+  await started.promise
+  assert.deepEqual(tabs, ['/log/login'])
+  assert.deepEqual(pageTitles, [titles[0]])
+  await router.push('/log/api')
+  pending.resolve()
+  assert.ok(await slow)
+  assert.deepEqual(tabs, ['/log/login', '/log/api'])
+  assert.deepEqual(pageTitles, [titles[0], titles[2]])
+  assert.equal(scrolls, 0)
+  await router.push('/log/operation')
+  assert.equal(pageTitles.at(-1), titles[1])
+  await router.push('/log/operation?traceId=example')
+  assert.equal(scrolls, 1)
+})

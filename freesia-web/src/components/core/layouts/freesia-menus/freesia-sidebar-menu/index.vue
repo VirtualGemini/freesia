@@ -89,6 +89,7 @@
       </div>
       <ElScrollbar :style="scrollbarStyle">
         <ElMenu
+          router
           :class="'el-menu-' + getMenuTheme.theme"
           :collapse="!menuOpen"
           :default-active="routerPath"

@@ -13,6 +13,8 @@ const frames = []
 Object.assign(globalThis, {
   window,
   document: window.document,
+  innerWidth: window.innerWidth,
+  innerHeight: window.innerHeight,
   SVGElement: window.SVGElement,
   HTMLElement: window.HTMLElement,
   Node: window.Node,
@@ -49,6 +51,9 @@ function loadLayout(settings, worktabs) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
   const mocks = {
+    '@/hooks/core/useCommon': {
+      useCommon: () => ({ scrollToTop: () => (document.querySelector('main').scrollTop = 0) })
+    },
     '@/hooks/core/useLayoutHeight': {
       useAutoLayoutHeight: () => ({ containerMinHeight: ref('') })
     },
@@ -90,11 +95,15 @@ test('a menu switch lays out one page at a time and preserves only cached tabs',
   const current = () => document.querySelector('.freesia-page-view')
   async function visit(path, page) {
     const previous = current()
+    const main = document.querySelector('main')
+    main.scrollTop = 500
     await router.push(path)
     await nextTick()
     assert.ok(previous.classList.contains(`${settings.pageTransition.value}-leave-active`))
     assert.equal(document.querySelectorAll('.freesia-page-view').length, 1, path)
-    await settle()
+    await settle(() => {
+      assert.equal(main.scrollTop, current() === previous ? 500 : 0, path)
+    })
     assert.equal(current().textContent, page)
     return current()
   }
@@ -300,8 +309,49 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   app.component('ElTable', ElTable)
   app.component('ElEmpty', ElEmpty)
   app.config.warnHandler = () => {}
-  return { app, root, requests, router, settings }
+  return { app, root, requests, router, settings, load, mocks }
 }
+
+test('theme snapshots and fallback switches keep the loaded page mounted', async (t) => {
+  const { app, root, requests, router, settings, load, mocks } = mountLists(t)
+  await router.push('/mail/mail-record')
+  app.use(router).mount(root)
+  await settle()
+  requests.shift().resolve({ records: [{ id: 'row' }], total: 1, page: 1, size: 20 })
+  await new Promise((resolve) => setImmediate(resolve))
+  const row = root.querySelector('.el-table__row')
+  assert.ok(row)
+
+  const store = {
+    systemThemeType: 'light',
+    reload: () => (settings.refresh.value = !settings.refresh.value)
+  }
+  mocks['@/store/modules/setting'] = { useSettingStore: () => store }
+  mocks['@/store/modules/menu'] = { useMenuStore: () => ({}) }
+  mocks['@/hooks/core/useCommon'] = load('hooks/core/useCommon.ts')
+  mocks['@/hooks/core/useTheme'] = {
+    useTheme: () => ({ switchThemeStyles: (mode) => (store.systemThemeType = mode) })
+  }
+  mocks['@/enums/appEnum'] = load('enums/appEnum.ts')
+  const { themeAnimation } = load('utils/ui/animation.ts')
+  const click = new window.MouseEvent('click', { clientX: 100, clientY: 30 })
+  let update
+  document.startViewTransition = (change) => (update = change())
+  t.after(() => {
+    delete document.startViewTransition
+  })
+  themeAnimation(click)
+  await update
+  assert.equal(store.systemThemeType, 'dark')
+  assert.ok(row.isConnected, 'the new snapshot must include the loaded row')
+  await settle()
+  delete document.startViewTransition
+  themeAnimation(click)
+  await settle()
+  assert.equal(store.systemThemeType, 'light')
+  assert.ok(row.isConnected)
+  assert.equal(requests.length, 0)
+})
 
 test('group searches replace both date ranges and reset pagination and filters', async (t) => {
   const { app, root, requests, router } = mountLists(t)
