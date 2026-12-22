@@ -15,7 +15,7 @@
               ref="formRef"
               :model="formData"
               :rules="rules"
-              :key="formKey"
+              :validate-on-rule-change="false"
               @keyup.enter="handleSubmit"
               style="margin-top: 25px"
             >
@@ -123,14 +123,8 @@
   const settingStore = useSettingStore()
   const { isDark } = storeToRefs(settingStore)
   const { t, locale } = useI18n()
-  const formKey = ref(0)
 
   const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
-
-  // 监听语言切换，重置表单
-  watch(locale, () => {
-    formKey.value++
-  })
 
   const dragVerify = ref()
 
@@ -140,6 +134,7 @@
   const isPassing = ref(false)
   const isClickPass = ref(false)
   const formRef = ref<FormInstance>()
+  watch(locale, () => formRef.value?.clearValidate())
 
   const formData = reactive({
     username: readRememberedAccount(),

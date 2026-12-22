@@ -16,7 +16,7 @@
               ref="formRef"
               :model="formData"
               :rules="rules"
-              :key="formKey"
+              :validate-on-rule-change="false"
               @keyup.enter="handleSubmit"
               style="margin-top: 25px"
             >
@@ -91,7 +91,7 @@
   const userStore = useUserStore()
 
   const formRef = ref<FormInstance>()
-  const formKey = ref(0)
+  watch(locale, () => formRef.value?.clearValidate())
   const loading = ref(false)
   const sendingCode = ref(false)
   const countdown = ref(0)
@@ -100,10 +100,6 @@
   const formData = reactive({
     email: '',
     code: ''
-  })
-
-  watch(locale, () => {
-    formKey.value++
   })
 
   const emailRegex = /^[\w.+-]+@[\w-]+\.[\w.-]+$/

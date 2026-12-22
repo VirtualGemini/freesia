@@ -41,9 +41,10 @@ const store = {
   setLoginStatus() {},
   hydrateAccountInfo: async () => ({ userName: 'canonical-name' })
 }
+const locale = ref('zh')
 const modules = {
   vue,
-  'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
+  'vue-i18n': { useI18n: () => ({ t: (key) => key, locale }) },
   'element-plus': { ElNotification() {} },
   '@/store/modules/user': { useUserStore: () => store },
   '@/store/modules/setting': { useSettingStore: () => ({ isDark: ref(false) }) },
@@ -121,7 +122,7 @@ function mount(component) {
   } else {
     app.component('ElFormItem', slot)
     app.component('ElForm', {
-      methods: { validate: async () => true, validateField: async () => true },
+      methods: { validate: async () => true, validateField: async () => true, clearValidate() {} },
       render() {
         return h('div', this.$slots.default())
       }
@@ -199,6 +200,23 @@ test('recovery is always linked; password and email forms switch directly and pr
     'login.passwordLogin'
   )
   code.close()
+})
+
+test('changing language preserves the mounted sign-in controls and their input', async () => {
+  const previous = options.config.value
+  options.config.value = { loginMethods: ['password', 'email_code'] }
+  for (const component of [Login, CodeLogin]) {
+    const page = mount(component)
+    const field = page.root.querySelector('input')
+    input(field, 'sample@example.test')
+    locale.value = 'en'
+    await nextTick()
+    assert.ok(field === page.root.querySelector('input'), 'the form must not remount')
+    assert.equal(field.value, 'sample@example.test')
+    page.close()
+    locale.value = 'zh'
+  }
+  options.config.value = previous
 })
 
 test('a failed recovery send retains the address and lets the user retry immediately', async () => {
