@@ -15,6 +15,7 @@ import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
 import com.freesia.system.iam.internal.verification.service.PasswordRequestLimit;
+import com.freesia.system.notification.api.MailAddressMask;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
@@ -111,18 +112,13 @@ public class PasswordLogin {
                 events.publishEvent(new OperationAudit(current.accountId(),"iam:auth:challenge","account",
                         current.accountId().toString(),true,"OK",origin.traceId(),Instant.now()));
                 return new LoginResult.Challenge(challenge,methods,methods.getFirst(),
-                        current.state().emailMfa() ? mask(current.state().securityEmail()) : null,6,SecurityProofs.TTL);
+                        current.state().emailMfa() ? MailAddressMask.format(current.state().securityEmail()) : null,6,SecurityProofs.TTL);
             });
         } catch (ApiException failed) {
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
                 failure(verified.account().id(), verified.account().username(), origin, "INVALID_CREDENTIALS");
             throw failed;
         }
-    }
-    private static String mask(String email) {
-        if (email==null) return null;
-        int at=email.indexOf('@');
-        return email.substring(0,1)+"***"+email.substring(at);
     }
     private void failure(UUID account, String username, ClientOrigin origin, String outcome) {
         try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN",

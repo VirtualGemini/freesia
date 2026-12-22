@@ -1123,12 +1123,17 @@ class PersonalSecurityMailHttpTest {
                 String bindingCode = code(peer.message());
                 data(call("PUT", "/api/account/security/email/rebind", actor,
                         Map.of("proofTicket", proof, "newEmail", "factors@example.test", "newEmailCode", bindingCode)));
+                var status = data(call("GET", "/api/account/security/status", actor, null));
+                assertThat(status.path("email").asString()).isEqualTo("factors@example.test");
+                assertThat(status.path("emailMasked").asString()).isEqualTo("f*****s@example.test");
                 data(call("PUT", "/api/account/security/mfa/email", actor,
                         Map.of("enabled", true, "currentPassword", "password")));
                 assertThat(peer.connections.get()).isOne();
                 assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(401);
                 var pending = data(call("POST", "/api/auth/login", null, Map.of("userName", "mail-factors", "password", "password")));
                 assertThat(pending.path("token").isMissingNode()).isTrue();
+                assertThat(pending.path("mfaEmailMasked").asString()).isEqualTo("f*****s@example.test");
+                assertThat(pending.toString()).doesNotContain("factors@example.test");
                 String challenge = pending.path("mfaChallenge").asString();
                 data(call("POST", "/api/auth/mfa/challenge/send-code", null, Map.of("challenge", challenge)));
                 String mfaCode = code(peer.message());

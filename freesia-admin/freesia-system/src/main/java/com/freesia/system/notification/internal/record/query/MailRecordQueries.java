@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.record.query;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailResult.Acceptance;
 import com.freesia.system.notification.api.MailResult.Result;
@@ -108,8 +109,9 @@ public final class MailRecordQueries {
                 rs.getString("account_name"), new ArrayList<>());
     }
     private static MailRecord.Target target(ResultSet rs, String result) throws SQLException {
+        // Older snapshots retain the same endpoints with an underscore between them.
         return new MailRecord.Target(rs.getString("display_code"), rs.getString("role"),
-                rs.getString("masked_address"), rs.getString(result));
+                MailAddressMask.format(rs.getString("masked_address")), rs.getString(result));
     }
     private static Instant time(ResultSet rs, String column) throws SQLException {
         Timestamp t = rs.getTimestamp(column); return t == null ? null : t.toInstant();
