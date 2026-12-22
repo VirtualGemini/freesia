@@ -104,7 +104,7 @@ COMMENT ON COLUMN freesia.sys_profile.phone IS '可空的个人资料联系电�
 COMMENT ON COLUMN freesia.sys_profile.language IS '账号偏好语言，仅 zh/en；默认与所选初始化脚本一致，不改变 HTTP 语言协商。';
 COMMENT ON COLUMN freesia.sys_profile.time_zone IS '可空的账号显示时区；不改变数据库和 API 的 UTC 时间契约。';
 
--- 角色定义；只有一个内置超管，无等级或所属组织，M 与 G 独立。
+-- 角色定义；只有一个内置超管，无等级或所属组织，数据范围仅用于主动接入的功能。
 
 CREATE TABLE freesia.sys_account_security (
     account_id uuid PRIMARY KEY REFERENCES freesia.sys_account(id),
@@ -182,7 +182,7 @@ CREATE TABLE freesia.sys_role (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE freesia.sys_role IS '角色定义；只有一个内置超管，无等级或所属组织，M 与 G 独立。';
+COMMENT ON TABLE freesia.sys_role IS '角色定义；只有一个内置超管，无等级或所属组织，数据范围仅用于主动接入的功能。';
 COMMENT ON COLUMN freesia.sys_role.id IS '角色主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_role.role_code IS '稳定角色编码；仅内置 R_SUPER，不随语言改变。';
 COMMENT ON COLUMN freesia.sys_role.role_name IS '角色显示名称；内置种子文案随初始化语言选择，业务自定义名称保留原文。';
@@ -195,7 +195,7 @@ COMMENT ON COLUMN freesia.sys_role.created_at IS '角色创建时间，带时区
 COMMENT ON COLUMN freesia.sys_role.updated_at IS '角色最近更新时间，带时区；后续更新由写入用例维护。';
 CREATE UNIQUE INDEX uk_role_code_active ON freesia.sys_role(role_code) WHERE NOT deleted;
 COMMENT ON INDEX freesia.uk_role_code_active IS '仅对未删除角色保证稳定编码唯一。';
--- 唯一内置角色，实际使用与可分配权限由各自关联明确授予。
+-- 唯一内置角色，明确授予所有菜单及按钮权限。
 INSERT INTO freesia.sys_role(role_code, role_name, built_in, data_scope) VALUES ('R_SUPER','超级管理员',true,'ALL');
 
 -- 账号与角色关联；复合主键防止同一角色重复分配。
@@ -280,19 +280,11 @@ COMMENT ON TABLE freesia.sys_role_menu_permission IS '角色与菜单/按钮授�
 COMMENT ON COLUMN freesia.sys_role_menu_permission.role_id IS '被授予权限的角色主键，引用 sys_role。';
 COMMENT ON COLUMN freesia.sys_role_menu_permission.menu_id IS '被授予的菜单或按钮主键，引用 sys_menu。';
 
-CREATE TABLE freesia.sys_role_grant_permission (
-    role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
-    menu_id uuid NOT NULL REFERENCES freesia.sys_menu(id),
-    PRIMARY KEY (role_id,menu_id)
-);
 CREATE TABLE freesia.sys_role_scope_organization (
     role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
     organization_id uuid NOT NULL REFERENCES freesia.sys_organization(id),
     PRIMARY KEY (role_id,organization_id)
 );
-COMMENT ON TABLE freesia.sys_role_grant_permission IS '角色可分配权限，不授予持有者直接使用权限。';
-COMMENT ON COLUMN freesia.sys_role_grant_permission.role_id IS '角色主键。';
-COMMENT ON COLUMN freesia.sys_role_grant_permission.menu_id IS '可授出的菜单或按钮主键。';
 COMMENT ON TABLE freesia.sys_role_scope_organization IS '指定组织范围明确勾选的节点，不自动包含未来子节点。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.role_id IS '角色主键。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确选中的组织主键。';
@@ -474,7 +466,6 @@ FROM freesia.sys_menu page JOIN (VALUES
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
 WHERE role.role_code='R_SUPER';
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT role.id,menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu WHERE role.role_code='R_SUPER';
 
 
 -- 审计模块拥有独立快照；不建立跨模块外键，不保留任何登录凭据。
@@ -891,13 +882,11 @@ SELECT id,'Verification','menu','验证设置','verification-settings','/setting
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountManageSecurityEmail','button','管理安全邮箱','system:account:manage-security-email',182 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
 
 -- 共享存储：最多一个启用中的默认目标；位置变动追加版本，旧对象不搬迁。
 
@@ -1010,10 +999,6 @@ INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
 SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
 WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
 ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
-ON CONFLICT DO NOTHING;
 
 CREATE TABLE freesia.sys_file (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -1067,10 +1052,6 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('FilePublish','管理文件公开状态','system:file:publish',4)
 ) AS action(name,title,auth_mark,sort) WHERE page.name='FileManage';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
-ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
 SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
 WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
 ON CONFLICT DO NOTHING;

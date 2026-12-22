@@ -156,11 +156,11 @@ class MenuManagementTest {
     }
 
     @Test
-    void globalMaintenanceAndGrantRightsNeverExpandTheAccountsUsableNavigation() throws Exception {
+    void menuMaintenanceDoesNotExpandNavigation() throws Exception {
         String console = option("name", "Console");
         String query = option("authMark", "system:menu:query");
-        String viewRole = role("CONSOLE_ONLY", "SELF", List.of(console), List.of());
-        String maintenance = role("GLOBAL_MENU_READER", "ALL", List.of(query), List.of());
+        String viewRole = role("CONSOLE_ONLY", "SELF", List.of(console));
+        String maintenance = role("GLOBAL_MENU_READER", "ALL", List.of(query));
         String account = account("menu-directory-reader", List.of(viewRole, maintenance));
         String access = access("menu-directory-reader");
         assertThat(data(call("GET", "/api/v3/system/menus", access, null)).toString()).contains("Account", "Role", "Menus");
@@ -174,9 +174,9 @@ class MenuManagementTest {
                 "{\"menuType\":\"menu\",\"name\":\"NoCreate\",\"title\":\"No create\",\"path\":\"/no-create\",\"component\":\"/system/menu\"}")
                 .statusCode()).isEqualTo(403);
 
-        String grantRole = role("MENU_GRANT_ONLY", "ALL", List.of(), List.of(query, console));
-        account("menu-grant-only", List.of(grantRole));
-        String grantAccess = access("menu-grant-only");
+        String emptyRole = role("MENU_EMPTY", "ALL", List.of());
+        account("menu-empty", List.of(emptyRole));
+        String grantAccess = access("menu-empty");
         assertThat(call("GET", "/api/v3/system/menus", grantAccess, null).statusCode()).isEqualTo(403);
         assertThat(data(call("GET", "/api/v3/system/menus/simple", grantAccess, null)).size()).isZero();
         assertThat(call("PUT", "/api/account/" + account + "/roles", token,
@@ -185,30 +185,30 @@ class MenuManagementTest {
     }
 
     @Test
-    void eachMaintenanceFunctionRequiresItsOwnAllDataRangeRatherThanAnotherFunctionsRange() throws Exception {
+    void menuMaintenanceUsesFunctionPermissionsWithoutDataScope() throws Exception {
         String query = option("authMark", "system:menu:query");
         String update = option("authMark", "system:menu:update");
-        String local = role("MENU_LOCAL_UPDATE", "SELF", List.of(update), List.of());
-        String global = role("MENU_GLOBAL_QUERY", "ALL", List.of(query), List.of());
+        String local = role("MENU_LOCAL_UPDATE", "SELF", List.of(update));
+        String global = role("MENU_GLOBAL_QUERY", "ALL", List.of(query));
         account("menu-local-update", List.of(local, global));
         String access = access("menu-local-update");
         assertThat(call("GET", "/api/v3/system/menus", access, null).statusCode()).isEqualTo(200);
         assertThat(call("PUT", "/api/v3/system/menus/" + option("name", "Console"), access,
-                "{\"title\":\"Must not change\"}").statusCode()).isEqualTo(403);
+                "{\"title\":\"Global title\"}").statusCode()).isEqualTo(200);
         assertThat(named(data(call("GET", "/api/v3/system/menus", token, null)), "Console")
-                .path("meta").path("title").asString()).isNotEqualTo("Must not change");
-        String self = role("MENU_SELF_QUERY", "SELF", List.of(query), List.of());
+                .path("meta").path("title").asString()).isEqualTo("Global title");
+        String self = role("MENU_SELF_QUERY", "SELF", List.of(query));
         account("menu-self-reader", List.of(self));
-        assertThat(call("GET", "/api/v3/system/menus", access("menu-self-reader"), null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/v3/system/menus", access("menu-self-reader"), null).statusCode()).isEqualTo(200);
         assertThat(call("GET", "/api/v3/system/menus", null, null).statusCode()).isEqualTo(401);
     }
 
     @Test
-    void globalMailResourcesDoNotBorrowScopeFromAnotherFunctionOrGrantPermission() throws Exception {
+    void globalMailResourcesNeedTheMatchingActionButNotAllData() throws Exception {
         String readGroups = option("authMark", "system:mail-group:query");
         String readRecords = option("authMark", "system:mail-record:query");
-        String allowGroups = role("MAIL_GROUP_READER", "ALL", List.of(option("name", "MailGroup"), readGroups), List.of(readRecords));
-        String localRecords = role("MAIL_LOCAL_RECORDS", "SELF", List.of(readRecords), List.of());
+        String allowGroups = role("MAIL_GROUP_READER", "ALL", List.of(option("name", "MailGroup"), readGroups));
+        String localRecords = role("MAIL_LOCAL_RECORDS", "SELF", List.of(readRecords));
         account("mail-group-reader", List.of(allowGroups, localRecords));
         String reader = access("mail-group-reader");
         JsonNode navigation = data(call("GET", "/api/v3/system/menus/simple", reader, null));
@@ -220,8 +220,8 @@ class MenuManagementTest {
         assertThat(groups.path("meta").path("authList").get(0).path("authMark").asString()).isEqualTo("system:mail-group:query");
         assertThat(named(navigation, "MailAccount")).isNull();
         assertThat(call("GET", "/api/mail-group/page?page=1&size=5", reader, null).statusCode()).isEqualTo(200);
-        assertThat(call("GET", "/api/mail-record/page?page=1&size=5", reader, null).statusCode()).isEqualTo(403);
-        assertThat(call("GET", "/api/mail-record/get?id=" + UUID.randomUUID(), reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/mail-record/page?page=1&size=5", reader, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/api/mail-record/get?id=" + UUID.randomUUID(), reader, null).statusCode()).isEqualTo(404);
         assertThat(call("POST", "/api/mail-group/create", reader, "{\"name\":\"not-allowed\"}").statusCode()).isEqualTo(403);
     }
 
@@ -229,8 +229,8 @@ class MenuManagementTest {
     void groupEditorsAndGroupOperatorsCannotSubstituteForEachOther() throws Exception {
         String id=data(call("POST", "/api/mail-group/create", token, "{\"name\":\"separate-operations\"}")).asString();
         String update=option("authMark", "system:mail-group:update"), enable=option("authMark", "system:mail-group:enable");
-        account("mail-group-editor", List.of(role("MAIL_GROUP_EDITOR", "ALL", List.of(update), List.of(enable))));
-        account("mail-group-operator", List.of(role("MAIL_GROUP_OPERATOR", "ALL", List.of(enable), List.of())));
+        account("mail-group-editor", List.of(role("MAIL_GROUP_EDITOR", "ALL", List.of(update))));
+        account("mail-group-operator", List.of(role("MAIL_GROUP_OPERATOR", "ALL", List.of(enable))));
         String editor=access("mail-group-editor"), operator=access("mail-group-operator");
         String body=json.writeValueAsString(Map.of("id", id,"name", "separate-operations", "active", 0));
         assertThat(call("PUT", "/api/mail-group/update", editor, body).statusCode()).isEqualTo(403);
@@ -319,7 +319,7 @@ class MenuManagementTest {
         String button = data(call("POST", "/api/v3/system/menus", token, json.writeValueAsString(Map.of(
                 "menuType", "button", "name", "VisibilityAction", "title", "Action", "parentId", menu,
                 "authMark", "test:visibility:action", "sort", 1, "isEnable", true)))).asString();
-        String role = role("VISIBILITY_ROLE", "ALL", List.of(menu, button), List.of(button));
+        String role = role("VISIBILITY_ROLE", "ALL", List.of(menu, button));
         account("visibility-member", List.of(role));
         String access = access("visibility-member");
         assertThat(data(call("GET", "/api/iam/permissions", access, null)).toString()).contains("test:visibility:action");
@@ -337,10 +337,10 @@ class MenuManagementTest {
         assertThat(call("DELETE", "/api/v3/system/menus/" + button, token, null).statusCode()).isEqualTo(200);
         var profile = data(call("GET", "/api/iam/permission-profile", access, null));
         assertThat(profile.path("use").has("test:visibility:action")).isFalse();
-        assertThat(profile.path("grant").has("test:visibility:action")).isFalse();
+        assertThat(profile.has("grant")).isFalse();
         var definition = data(call("GET", "/api/role/" + role, token, null));
         assertThat(definition.path("menuIds").toString()).doesNotContain(button).contains(menu);
-        assertThat(definition.path("grantMenuIds").size()).isZero();
+        assertThat(definition.has("grantMenuIds")).isFalse();
         assertThat(call("DELETE", "/api/v3/system/menus/" + menu, token, null).statusCode()).isEqualTo(200);
         assertThat(named(data(call("GET", "/api/v3/system/menus/simple", access, null)), "VisibilityPage")).isNull();
     }
@@ -373,7 +373,7 @@ class MenuManagementTest {
     @Test
     void permissionRevocationWinsAgainstAMenuWriteWaitingForTheAuthoritativeTransactionLock() throws Exception {
         String menu = createMenu("RevocationTarget", null);
-        String editor = role("RACE_MENU_EDITOR", "ALL", List.of(option("authMark", "system:menu:update")), List.of());
+        String editor = role("RACE_MENU_EDITOR", "ALL", List.of(option("authMark", "system:menu:update")));
         account("race-menu-editor", List.of(editor));
         String access = access("race-menu-editor");
         AuditFault.heldTarget = editor;
@@ -535,10 +535,10 @@ class MenuManagementTest {
         throw new AssertionError("Missing option " + value);
     }
 
-    String role(String code, String scope, List<String> uses, List<String> grants) throws Exception {
+    String role(String code, String scope, List<String> uses) throws Exception {
         return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
                 "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses, "grantMenuIds", grants)))).asString();
+                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses)))).asString();
     }
 
     String account(String username, List<String> roles) throws Exception {

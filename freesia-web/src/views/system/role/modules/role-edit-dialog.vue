@@ -46,7 +46,16 @@
           :disabled="dialogType === 'edit' && !hasAuth('system:role:status')"
         />
       </ElFormItem>
+      <ElFormItem v-if="dialogType === 'add'" :label="t('pages.system.role.permissions.title')">
+        <ElButton @click="configure">{{ t('pages.system.role.actions.permission') }}</ElButton>
+      </ElFormItem>
     </ElForm>
+    <RolePermissionDrawer
+      ref="drawer"
+      v-model="configuring"
+      :draft="form"
+      @apply="Object.assign(form, $event)"
+    />
     <template #footer>
       <ElButton @click="handleClose">{{ t('common.cancel') }}</ElButton>
       <ElButton type="primary" @click="handleSubmit">{{ t('table.form.submit') }}</ElButton>
@@ -55,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+  import RolePermissionDrawer from './role-permission-drawer.vue'
   import { logger } from '@/utils/sys/logger'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -83,6 +93,16 @@
   const { t } = useI18n()
   const { hasAuth } = useAuth()
 
+  const drawer = ref<InstanceType<typeof RolePermissionDrawer>>()
+  const configuring = ref(false)
+  async function configure() {
+    try {
+      if ((await drawer.value?.prepare(true, 'system:role:create')) && visible.value)
+        configuring.value = true
+    } catch {
+      // The request layer displays the error. Keep the creation draft for retry.
+    }
+  }
   const formRef = ref<FormInstance>()
   const isSystemRole = computed(() => props.dialogType === 'edit' && props.roleData?.type === 0)
 
@@ -148,8 +168,7 @@
     enabled: true,
     dataScope: 'SELF',
     customOrganizationIds: [],
-    menuIds: [],
-    grantMenuIds: []
+    menuIds: []
   })
 
   /**
@@ -193,8 +212,7 @@
         enabled: true,
         dataScope: 'SELF',
         customOrganizationIds: [],
-        menuIds: [],
-        grantMenuIds: []
+        menuIds: []
       })
     }
   }
@@ -230,8 +248,7 @@
         enabled: form.enabled,
         dataScope: form.dataScope,
         customOrganizationIds: [...form.customOrganizationIds],
-        menuIds: [...form.menuIds],
-        grantMenuIds: [...form.grantMenuIds]
+        menuIds: [...form.menuIds]
       })
     } catch (error) {
       logger.debug('roleValidation', error instanceof Error ? error.name : undefined)

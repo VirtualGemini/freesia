@@ -11,9 +11,9 @@
       @open="handleOpen"
       @close="handleDrawerClose"
     >
-      <div class="drawer-con">
+      <ElScrollbar view-class="drawer-con">
         <slot />
-      </div>
+      </ElScrollbar>
     </ElDrawer>
   </div>
 </template>

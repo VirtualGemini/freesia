@@ -102,7 +102,7 @@ class FileHttpTest extends FileHttpFixture {
         error(call("DELETE", "/api/file-config/delete?id=" + id, owner, null), 409, 13003);
     }
 
-    @Test void identicalUploadsKeepTheirOrganizationAtUploadAndEachActionUsesItsOwnScope() throws Exception {
+    @Test void globalFilesKeepSeparateRecordsAndUploadTimeOrganization() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String a = organization(root, "FILE_A"), b = organization(root, "FILE_B");
         String org = role("FILE_ORG", "ORG", "system:file:query", "system:file:upload", "system:file:download", "system:file-config:query");
@@ -120,22 +120,18 @@ class FileHttpTest extends FileHttpFixture {
         var four = data(upload(solo.token(), "same.txt", identical));
         assertThat(four.path("organizationId").isNull()).isTrue();
         assertThat(Set.of(one, two, three, four.path("id").asString())).hasSize(4);
-        expectFiles(colleague, one);
-        expectFiles(li, three, two);
-        expectFiles(zhang, three, two);
-        expectFiles(solo, four.path("id").asString());
+        for (var viewer : List.of(colleague, li, zhang, solo)) expectFiles(viewer, four.path("id").asString(), three, two, one);
         assertThat(data(call("GET", "/api/file/get?id=" + one, colleague.token(), null)).path("organizationId").asString()).isEqualTo(a);
-        error(call("GET", "/api/file/get?id=" + one, li.token(), null), 404, 13002);
-        error(call("GET", "/api/file/download?id=" + three, colleague.token(), null), 404, 13002);
-        error(call("GET", "/api/file-config/page", li.token(), null), 403, 403);
+        data(call("GET", "/api/file/get?id=" + one, li.token(), null));
+        assertThat(call("GET", "/api/file/download?id=" + three, colleague.token(), null).body()).isEqualTo("same-content");
+        data(call("GET", "/api/file-config/page", li.token(), null));
         error(call("DELETE", "/api/file/delete?id=" + three, li.token(), null), 403, 403);
 
         data(call("PUT", "/api/account/" + zhang.id() + "/status", owner, Map.of("enabled", false)));
         var preview = data(call("GET", "/api/account/deletion-preview?ids=" + zhang.id(), owner, null));
         data(call("DELETE", "/api/account/" + zhang.id(), owner,
                 Map.of("confirmationToken", preview.path("confirmationToken").asString())));
-        expectFiles(colleague, one);
-        expectFiles(li, three, two);
+        expectFiles(colleague, four.path("id").asString(), three, two, one);
         var retained = data(call("GET", "/api/file/get?id=" + one, colleague.token(), null));
         assertThat(retained.path("createBy").asString()).isEqualTo(zhang.id());
         assertThat(retained.path("organizationId").asString()).isEqualTo(a);
@@ -169,9 +165,8 @@ class FileHttpTest extends FileHttpFixture {
         String detail = "/api/log/operation/" + event.path("id").asString();
         data(call("GET", detail, originalTeam.token(), null));
         var hidden = data(call("GET", history, newTeam.token(), null));
-        assertThat(hidden.path("total").asInt()).isZero();
-        assertThat(hidden.path("records")).isEqualTo(json.createArrayNode());
-        assertThat(call("GET", detail, newTeam.token(), null).statusCode()).isEqualTo(404);
+        assertThat(hidden.path("records")).isEqualTo(events.path("records"));
+        data(call("GET", detail, newTeam.token(), null));
 
         data(call("PUT", "/api/role/" + logs + "/status", owner, Map.of("enabled", false)));
         assertThat(call("GET", history, originalTeam.token(), null).statusCode()).isEqualTo(403);
@@ -301,7 +296,7 @@ class FileHttpTest extends FileHttpFixture {
         data(call("DELETE", "/api/file-config/delete?id=" + target, owner, null));
     }
 
-    @Test void anEditorCanReplaceOnlyInScopeAvatarsAndTheAccountAuditMustCommitWithTheBinding() throws Exception {
+    @Test void avatarReplacementIsGlobalAndTheAccountAuditMustCommitWithTheBinding() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String team = organization(root, "EDIT_PHOTO"), outside = organization(root, "OTHER_PHOTO");
         String writer = role("PHOTO_EDIT", "ORG", "system:account:update", "system:account:query");
@@ -333,16 +328,16 @@ class FileHttpTest extends FileHttpFixture {
         } finally { AuditFault.action = null; }
         assertThat(data(call("GET", "/api/account/detail", member.token(), null)).path("avatar").asString()).isEqualTo(path);
         data(call("PUT", "/api/account/" + member.id() + "/organization", owner, Map.of("organizationId", outside)));
-        error(sendBytes(editor.token(), endpoint, image), 403, 403);
-        error(call("GET", path, editor.token(), null), 403, 403);
+        assertThat(call("GET", path, editor.token(), null).statusCode()).isEqualTo(200);
+        data(sendBytes(editor.token(), endpoint, image));
         String own = data(sendBytes(member.token(), "/api/account/avatar", image)).asString();
         assertThat(call("GET", path, member.token(), null).statusCode()).isEqualTo(404);
         assertThat(call("GET", own, member.token(), null).statusCode()).isEqualTo(200);
     }
 
-    @Test void movingAnAccountDuringAvatarTransferPreventsRegistrationAndAuditsEachRejection() throws Exception {
+    @Test void revokingEditDuringAvatarTransferPreventsRegistrationAndAuditsEachRejection() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
-        String team = organization(root, "PHOTO_BEFORE"), outside = organization(root, "PHOTO_AFTER");
+        String team = organization(root, "PHOTO_BEFORE");
         var writer = role("PHOTO_LOCAL", "ORG", "system:account:update");
         var logs = role("PHOTO_AUDIT", "SELF", "system:log:operation:query");
         var editor = account("local-portrait-editor", team, writer, logs);
@@ -361,7 +356,7 @@ class FileHttpTest extends FileHttpFixture {
             var request = binary(editor.token(), endpoint).POST(HttpRequest.BodyPublishers.ofInputStream(() -> input)).build();
             var uploading = http.sendAsync(request, HttpResponse.BodyHandlers.ofString());
             awaitEntries(objects.resolve("moving-photo"), 1);
-            data(call("PUT", "/api/account/" + member.id() + "/organization", owner, Map.of("organizationId", outside)));
+            data(call("PUT", "/api/role/" + writer + "/status", owner, Map.of("enabled", false)));
             sender.write(png[png.length - 1]);
             sender.close();
             error(uploading.get(10, TimeUnit.SECONDS), 403, 403);
@@ -378,7 +373,7 @@ class FileHttpTest extends FileHttpFixture {
         }
     }
 
-    @Test void accountQueryScopeCanReadOnlyCurrentAvatarsOfVisibleAccounts() throws Exception {
+    @Test void accountQueryReadsCurrentAvatarsAcrossOrganizationsButNotStaleBindings() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String a = organization(root, "PHOTO_A"), b = organization(root, "PHOTO_B");
         var viewer = account("avatar-query", a, role("PHOTO_ORG", "ORG", "system:account:query"));
@@ -394,19 +389,20 @@ class FileHttpTest extends FileHttpFixture {
         error(call("GET", "/api/file/download?id=" + fileId, viewer.token(), null), 403, 403);
         error(call("PUT", "/api/account/profile", viewer.token(), Map.of("avatar", current)), 400, 400);
         data(call("PUT", "/api/account/" + member.id() + "/organization", owner, Map.of("organizationId", b)));
-        error(call("GET", current, viewer.token(), null), 403, 403);
+        assertThat(call("GET", current, viewer.token(), null).statusCode()).isEqualTo(200);
         assertThat(call("GET", current, member.token(), null).statusCode()).isEqualTo(200);
         var original = data(call("GET", "/api/file/get?id=" + fileId, owner, null));
         assertThat(original.path("organizationId").asString()).isEqualTo(a);
     }
 
-    @Test void suborganizationScopeOfALeafIsEmptyNotGlobalOrSelf() throws Exception {
+    @Test void leafOrganizationDoesNotRestrictGlobalFileActions() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String org = role("FILE_EMPTY_ORG", "SUB_ORG", "system:file:query", "system:file:upload");
         var viewer = account("leaf-file-org", organization(root, "LEAF"), org);
-        expectFiles(viewer);
-        assertThat(data(call("GET", "/api/file/types", viewer.token(), null)).size()).isZero();
-        error(upload(viewer.token(), "blocked.txt", new byte[] {1}), 403, 403);
+        use(createStorage("leaf uploads", 1, Map.of()));
+        var file = data(upload(viewer.token(), "leaf.txt", new byte[] {1}));
+        assertThat(data(call("GET", "/api/file/page?name=leaf.txt", viewer.token(), null)).toString()).contains(file.path("id").asString());
+        assertThat(data(call("GET", "/api/file/types", viewer.token(), null)).size()).isPositive();
     }
 
     @Test void changingOrganizationAndDirectoryDuringTransferUsesRegistrationOwnerAndOriginalLocation() throws Exception {
@@ -429,7 +425,7 @@ class FileHttpTest extends FileHttpFixture {
         assertThat(result.path("organizationId").asString()).isEqualTo(to);
         assertThat(call("GET", result.path("url").asString(), member.token(), null).body()).hasSize(32769);
         assertThat(call("GET", old.path("url").asString(), origin.token(), null).body()).isEqualTo("first");
-        error(call("GET", result.path("url").asString(), origin.token(), null), 404, 13002);
+        assertThat(call("GET", result.path("url").asString(), origin.token(), null).body()).hasSize(32769);
         assertThat(Files.exists(objects.resolve("end"))).isFalse();
         data(upload(member.token(), "later.txt", "later".getBytes()));
         assertThat(hasContent(objects.resolve("end"))).isTrue();
@@ -1159,8 +1155,7 @@ class FileHttpTest extends FileHttpFixture {
 
     @Test void createCapabilityDoesNotExposeOtherConfigurationsOrBorrowTheirRights() throws Exception {
         String creator = role("STORAGE_CREATOR", "ALL", "system:file-config:create");
-        String viewer = role("STORAGE_VIEWER", "SELF", "system:file-config:query", "system:file-config:master");
-        var user = account("write-only-storage", null, creator, viewer);
+        var user = account("write-only-storage", null, creator);
         var types = data(call("GET", "/api/file-config/supported-storages", user.token(), null));
         var supported = new HashSet<Integer>();
         types.forEach(type -> supported.add(type.asInt()));
@@ -1173,7 +1168,7 @@ class FileHttpTest extends FileHttpFixture {
         data(call("DELETE", "/api/file-config/delete?id=" + id, owner, null));
     }
 
-    @Test void broaderQueryCannotExpandDownloadPublishOrDeletionAndRevokedRolesStopWorking() throws Exception {
+    @Test void globalFileActionsWorkAcrossOwnersUntilRevoked() throws Exception {
         var list = role("LIST_FILES", "ALL", "system:file:query");
         var personal = role("PERSONAL_FILES", "SELF", "system:file:upload", "system:file:publish", "system:file:download", "system:file:delete");
         var user = account("independent-rights", null, list, personal);
@@ -1183,10 +1178,10 @@ class FileHttpTest extends FileHttpFixture {
         var mineId = mine.path("id").asString();
         var theirId = theirs.path("id").asString();
         data(call("GET", "/api/file/get?id=" + theirId, user.token(), null));
-        error(call("GET", theirs.path("url").asString(), user.token(), null), 404, 13002);
-        error(call("PUT", "/api/file/visibility", user.token(), Map.of("id", theirId, "visibility", "public")), 404, 13002);
+        assertThat(call("GET", theirs.path("url").asString(), user.token(), null).statusCode()).isEqualTo(200);
+        data(call("PUT", "/api/file/visibility", user.token(), Map.of("id", theirId, "visibility", "public")));
         var result = data(call("DELETE", "/api/file/delete-batch?ids=" + theirId + "," + mineId, user.token(), null));
-        assertThat(result.get(0).path("code").asInt()).isEqualTo(13002);
+        assertThat(result.get(0).path("deleted").asBoolean()).isTrue();
         assertThat(result.get(1).path("deleted").asBoolean()).isTrue();
         var kept = data(upload(user.token(), "kept.bin", new byte[] {3}));
         data(call("PUT", "/api/role/" + personal + "/status", owner, Map.of("enabled", false)));
@@ -1194,6 +1189,6 @@ class FileHttpTest extends FileHttpFixture {
         error(call("PUT", "/api/file/visibility", user.token(), Map.of("id", kept.path("id").asString(), "visibility", "public")), 403, 403);
         error(upload(user.token(), "kept.bin", new byte[] {4}), 403, 403);
         data(call("GET", "/api/file/get?id=" + kept.path("id").asString(), user.token(), null));
-        assertThat(call("GET", theirs.path("url").asString(), null, null).statusCode()).isEqualTo(401);
+        assertThat(call("GET", kept.path("url").asString(), null, null).statusCode()).isEqualTo(401);
     }
 }

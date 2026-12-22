@@ -132,7 +132,7 @@ abstract class FileHttpFixture {
     String role(String code, String scope, String... marks) throws Exception {
         var ids = Arrays.stream(marks).map(permissions::get).toList();
         return data(call("POST", "/api/role", owner, Map.of("roleCode", code, "roleName", code, "description", "",
-                "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", ids, "grantMenuIds", List.of()))).asString();
+                "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", ids))).asString();
     }
     record User(String id, String token) {}
     User account(String name, String organization, String... roles) throws Exception {

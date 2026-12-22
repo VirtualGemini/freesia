@@ -42,7 +42,7 @@ public final class MailAudit {
             independent.executeWithoutResult(status -> {
                 if (test) {
                     access.lockGrants(false);
-                    access.requireAllData(source.actorId(), TEST);
+                    access.requirePermission(source.actorId(), TEST);
                 }
                 fact(id, source, action, "TRIGGERED", true);
             });

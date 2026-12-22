@@ -72,6 +72,16 @@
       [
         h('p', message.value),
         h(
+          'p',
+          { class: 'mt-3' },
+          impact.value.accountsComplete
+            ? t('pages.system.role.deletion.summary', {
+                roles: impact.value.roles.length,
+                count: impact.value.visibleCount
+              })
+            : t('pages.system.role.deletion.partial')
+        ),
+        h(
           ElTable,
           {
             data: impact.value.roles,

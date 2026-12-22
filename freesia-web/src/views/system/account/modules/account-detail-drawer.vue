@@ -9,7 +9,7 @@
     class="account-detail-drawer"
     @opened="tabTransitionReady = true"
   >
-    <template v-if="detail">
+    <ElScrollbar v-if="detail">
       <div class="account-detail-page">
         <section class="detail-hero">
           <div class="hero-identity">
@@ -187,7 +187,7 @@
           />
         </div>
       </div>
-    </template>
+    </ElScrollbar>
   </ElDrawer>
 </template>
 
@@ -499,16 +499,10 @@
 </script>
 
 <style scoped>
-  .account-detail-drawer :deep(.el-drawer__body) {
-    padding: 0;
-  }
-
   .account-detail-page {
     width: min(100%, 760px);
-    height: 100%;
     padding: 20px 24px 28px;
     margin: 0 auto;
-    overflow-y: auto;
   }
 
   .detail-hero {

@@ -7,7 +7,7 @@
     destroy-on-close
     @closed="emit('closed')"
   >
-    <template v-if="record">
+    <ElScrollbar v-if="record">
       <ElDescriptions :column="width <= 640 ? 1 : 2" border>
         <ElDescriptionsItem :label="t('mail.record.id')" :span="2">{{
           record.id
@@ -87,7 +87,7 @@
           <TargetList :targets="attempt.targets" />
         </ElTimelineItem>
       </ElTimeline>
-    </template>
+    </ElScrollbar>
   </ElDrawer>
 </template>
 

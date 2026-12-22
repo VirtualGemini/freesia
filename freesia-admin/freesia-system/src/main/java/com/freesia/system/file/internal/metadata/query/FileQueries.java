@@ -35,16 +35,8 @@ public final class FileQueries {
 
     private PageQuery scoped(Scope scope) {
         var query = new PageQuery(FROM);
-        if (scope.all()) return query;
-        if (scope.organizations().isEmpty()) {
-            if (scope.self()) query.filter("actor", "f.uploader_id=:actor", scope.actor());
-            else query.where("false", Map.of());
-        } else if (scope.self()) {
-            query.where("(f.uploader_id=:actor OR f.organization_id IN (:orgs))",
-                    Map.of("actor", scope.actor(), "orgs", scope.organizations()));
-        } else {
-            query.filter("orgs", "f.organization_id IN (:orgs)", scope.organizations());
-        }
+        var params = new HashMap<String, Object>();
+        query.where(scope.range().predicate("f.uploader_id", "f.organization_id", params), params);
         return query;
     }
     public Page<FileView> page(Scope scope, Filter input) {

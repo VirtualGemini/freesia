@@ -31,7 +31,7 @@ class RoleManagementController {
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.list")
     @GetMapping("/api/role/list")
-    R<PageResult<RoleDetail>> list(@RequestHeader("Authorization") String token,
+    R<PageResult<RoleDetail>> list(
             @RequestParam(defaultValue="") String roleName, @RequestParam(defaultValue="") String roleCode,
             @RequestParam(defaultValue="")String description,@RequestParam(required=false)Boolean enabled,
             @RequestParam(required=false)Integer type,@RequestParam(required=false)java.time.Instant createTimeStart,
@@ -39,7 +39,7 @@ class RoleManagementController {
             @RequestParam(required=false)java.time.Instant updateTimeEnd,
             @RequestParam(defaultValue="1") int current, @RequestParam(defaultValue="20") int size) {
         var search=new RoleSearch(roleName,roleCode,description,enabled,type,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd);
-        var all = roles.list(sessions.authenticate(token), roleName, roleCode).stream().filter(search::matches).toList();
+        var all = roles.list(roleName, roleCode).stream().filter(search::matches).toList();
         int limit=Math.clamp(size,1,100), start=(int)Math.min(all.size(),Math.max(0L,(long)(current-1)*limit));
         return R.ok(new PageResult<>(all.subList(start,Math.min(all.size(),start+limit)),current,limit,all.size()));
     }
@@ -58,8 +58,8 @@ class RoleManagementController {
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.detail")
     @GetMapping("/api/role/{id}")
-    R<RoleDetail> detail(@RequestHeader("Authorization") String token, @PathVariable UUID id) {
-        return R.ok(roles.detail(sessions.authenticate(token), id));
+    R<RoleDetail> detail(@PathVariable UUID id) {
+        return R.ok(roles.detail(id));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.options")
@@ -68,14 +68,14 @@ class RoleManagementController {
         UUID actor=sessions.authenticate(token);var functions=permissions.permissionsOf(actor);
         if(java.util.Set.of("system:role:query","system:role:create","system:role:update","system:role:permission")
                 .stream().noneMatch(functions::contains))throw new ApiException(CommonErrorCode.FORBIDDEN);
-        return R.ok(roles.options(actor));
+        return R.ok(roles.options());
     }
     @RequirePermission("system:role:members")
     @Operation(summary = "iam.message.openapi.role-management.members")
     @GetMapping("/api/role/{id}/members")
-    R<VisibleRoleMembers> members(@RequestHeader("Authorization")String token,@PathVariable UUID id) {
-        UUID actor=sessions.authenticate(token);roles.detail(actor,id);
-        return R.ok(accounts.members(actor,id));
+    R<VisibleRoleMembers> members(@PathVariable UUID id) {
+        roles.detail(id);
+        return R.ok(accounts.members(id));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.permissions")

@@ -30,10 +30,7 @@ class RoleController {
     @Operation(summary = "iam.message.openapi.role.roles")
     @GetMapping("/api/role/options")
     R<List<RoleOption>> roles(@RequestHeader("Authorization") String token,
-                             @RequestParam(required=false)UUID accountId,@RequestParam(required=false)UUID organizationId,
-                             @RequestParam(defaultValue="false")boolean organizationSelected) {
-        UUID actor=sessions.authenticate(token);
-        return R.ok(accountId==null&&organizationId==null&&!organizationSelected
-                ? roles.assignableRoles(actor):roles.assignableRoles(actor,accountId,organizationId));
+                             @RequestParam(required=false)UUID accountId) {
+        return R.ok(roles.assignableRoles(sessions.authenticate(token), accountId));
     }
 }

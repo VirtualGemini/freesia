@@ -9,7 +9,7 @@
     class="log-detail-drawer"
     @opened="tabTransitionReady = true"
   >
-    <template v-if="record">
+    <ElScrollbar v-if="record">
       <div class="log-detail-page">
         <section class="detail-hero">
           <div class="hero-identity" :class="{ 'hero-identity--no-media': !heroIcon }">
@@ -74,7 +74,9 @@
                   }"
                 >
                   <span class="detail-label">{{ resolveLabel(row.label) }}</span>
-                  <pre v-if="row.code" class="detail-value detail-code">{{ formatRow(row) }}</pre>
+                  <ElScrollbar v-if="row.code" max-height="240px">
+                    <pre class="detail-value detail-code">{{ formatRow(row) }}</pre>
+                  </ElScrollbar>
                   <ElTag
                     v-else-if="row.tag"
                     class="detail-tag"
@@ -102,7 +104,7 @@
           />
         </div>
       </div>
-    </template>
+    </ElScrollbar>
   </ElDrawer>
 </template>
 
@@ -298,16 +300,10 @@
 </script>
 
 <style scoped>
-  .log-detail-drawer :deep(.el-drawer__body) {
-    padding: 0;
-  }
-
   .log-detail-page {
     width: min(100%, 760px);
-    height: 100%;
     padding: 20px 24px 28px;
     margin: 0 auto;
-    overflow-y: auto;
   }
 
   .detail-hero {
@@ -430,10 +426,8 @@
   }
 
   .detail-code {
-    max-height: 240px;
     padding: 10px 12px;
     margin: 0;
-    overflow: auto;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     font-size: 12px;
     line-height: 1.5;

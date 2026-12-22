@@ -26,17 +26,8 @@ public interface MenuWrites extends BaseMapper<MenuRow> {
             """)
     int ownerUse(UUID id);
 
-    @Insert("""
-            INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
-            SELECT id,#{id} FROM freesia.sys_role WHERE role_code='R_SUPER' AND built_in AND NOT deleted
-            """)
-    int ownerGrant(UUID id);
-
     @Delete("DELETE FROM freesia.sys_role_menu_permission WHERE menu_id=#{id}")
     int removeUse(UUID id);
-
-    @Delete("DELETE FROM freesia.sys_role_grant_permission WHERE menu_id=#{id}")
-    int removeGrant(UUID id);
 
     @Update("UPDATE freesia.sys_menu SET deleted=true,updated_at=now() WHERE id=#{id} AND NOT deleted")
     int remove(UUID id);

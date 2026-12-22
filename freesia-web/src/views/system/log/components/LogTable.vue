@@ -78,7 +78,6 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import {
-    canClearLog,
     type LogKind,
     type BaseLogQuery,
     type LogRecord,
@@ -118,7 +117,7 @@
   const route = useRoute()
   const router = useRouter()
   const canDelete = computed(() => hasAuth(`system:log:${kind}:delete`))
-  const canClean = ref(false)
+  const canClean = computed(() => hasAuth(`system:log:${kind}:clean`))
   const freesiaTableRef = ref()
   const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
@@ -367,13 +366,6 @@
   let inactive = false
   function enter() {
     if (route.path !== `/log/${kind}`) return
-    canClean.value = false
-    if (hasAuth(`system:log:${kind}:clean`))
-      void canClearLog(kind)
-        .then((value) => {
-          canClean.value = value
-        })
-        .catch(() => {})
     const query = linkedQuery(route.query)
     const link = JSON.stringify(query)
     if (link !== previousLink) {

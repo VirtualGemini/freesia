@@ -51,7 +51,7 @@ public final class MailManagement {
     }
 
     public UUID actor(String token) { return sessions.authenticate(token, false); }
-    public void require(UUID actor, String permission) { access.requireAllData(actor, permission); }
+    public void require(UUID actor, String permission) { access.requirePermission(actor, permission); }
 
     public <T> T transaction(Supplier<T> work) {
         try { return tx.execute(status -> work.get()); }

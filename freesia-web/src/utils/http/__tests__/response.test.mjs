@@ -92,20 +92,6 @@ test('proxy text and URL parameters stay out of prompts and logs; session loggin
   assert.doesNotMatch(JSON.stringify(logs), /internal text|private/)
   const denied = api.responseError(value(403, 'internal text'), 403, trace, 'GET', '/api/file/get')
   assert.equal(denied.message, 'httpMsg.forbidden')
-  for (const message of ['权限不足，请联系管理员。', '授予权限超出自身可授予范围。']) {
-    const scope = api.responseError(
-      value(10011, message),
-      403,
-      trace,
-      'PUT',
-      '/api/account/1/roles'
-    )
-    api.showError(scope)
-    assert.equal(notices.at(-1), message)
-    assert.equal(logs.at(-1)[0], 'roleScopeDenied')
-    assert.equal(logs.at(-1)[1].traceId, trace)
-    assert.doesNotMatch(JSON.stringify(logs), /权限不足|授予权限/)
-  }
   for (const status of [404, 405, 406, 409, 413, 415, 429, 500, 502, 503, 504]) {
     assert.notEqual(
       api.responseError(value(status, 'internal text'), status, trace, 'GET', '/api/file/get')

@@ -181,10 +181,3 @@ export function fetchLogOptions(kind: 'login' | 'operation') {
 export function fetchApiLogHttpStatuses() {
   return request.get<number[]>({ url: '/api/log/api/http-statuses' })
 }
-
-export async function canClearLog(kind: LogKind) {
-  const profile = await request.get<{ use: Record<string, { all: boolean }> }>({
-    url: '/api/iam/permission-profile'
-  })
-  return profile.use[`system:log:${kind}:clean`]?.all === true
-}

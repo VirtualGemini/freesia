@@ -110,8 +110,8 @@ class LocalizedInitializationTest {
                 JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
-        assertThat(tableComments).hasSize(35).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(316).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(tableComments).hasSize(34).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(314).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
@@ -157,10 +157,6 @@ class LocalizedInitializationTest {
                 SELECT r.role_code || '|' || m.name FROM freesia.sys_role_menu_permission p
                 JOIN freesia.sys_role r ON r.id=p.role_id JOIN freesia.sys_menu m ON m.id=p.menu_id
                 ORDER BY r.role_code, m.name
-                """).query(String.class).list());
-        snapshot.put("grant-permissions", jdbc.sql("""
-                SELECT r.role_code || '|' || m.name FROM freesia.sys_role_grant_permission p
-                JOIN freesia.sys_role r ON r.id=p.role_id JOIN freesia.sys_menu m ON m.id=p.menu_id ORDER BY r.role_code,m.name
                 """).query(String.class).list());
         snapshot.put("organizations",jdbc.sql("""
                 SELECT (to_jsonb(o) - ARRAY['id','parent_id','name','created_at','updated_at'])::text

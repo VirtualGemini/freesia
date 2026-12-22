@@ -188,7 +188,7 @@ const logged = new WeakSet<HttpError>()
  *
  * 错误经此函数提示用户后即视为「已处理」，按性质分级记录：
  * - 服务端 / 网络 / 超时类是真故障 → logger.error（生产可见、可上报）
- * - 普通 4xx / 业务校验 → logger.warn；授权范围检查被拒时保留排查所需的请求编号
+ * - 普通 4xx / 业务校验 → logger.warn
  *
  * @param error 错误对象
  * @param showMessage 是否显示错误消息
@@ -202,7 +202,6 @@ export function showError(error: HttpError, showMessage: boolean = true): void {
     return
   }
   if (error.abnormal) logger.error('invalidResponse', error.toLogData())
-  else if (error.code === 10011) logger.error('roleScopeDenied', error.toLogData())
   else if (isServerLevelError(error) || [405, 406, 415].includes(error.code)) {
     logger.error('httpFailed', error.toLogData())
   } else {

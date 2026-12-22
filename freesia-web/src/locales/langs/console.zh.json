@@ -17,7 +17,6 @@
   "sessionLoginUncertain": "[登录] 上次登录结果不明，需要重新登录或退出。",
   "sessionLogoutPending": "[登录] 正在退出，已阻止新的登录或需要登录的操作。",
   "httpFailed": "[HTTP] 请求失败。",
-  "roleScopeDenied": "[IAM] 角色权限范围检查未通过。请按 traceId 在后端运行日志中核对操作和权限项。",
   "accountSaveDenied": "[IAM] 当前账号缺少保存修改所需的权限，未提交请求。",
   "httpCancelled": "[HTTP] 请求已取消。",
   "vueError": "[Vue] 页面运行出错。",

@@ -4,7 +4,6 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.common.result.PageResult;
 import com.freesia.system.iam.internal.account.dto.*;
-import com.freesia.system.iam.internal.authorization.dto.DataRange;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import com.freesia.system.iam.internal.session.dto.PresenceAccount;
@@ -37,9 +36,8 @@ public class AccountManagementQueries {
         var asOf = activity.now();
         if (!List.of("", "1", "2", "3").contains(search.status())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
         var filter = search.activeStatus().isEmpty() ? null : PresenceStatus.fromCode(search.activeStatus());
-        DataRange range = authorization.rights(actor).range("system:account:query");
+        authorization.require(actor, "system:account:query");
         Map<String, Object> params = new HashMap<>();
-        params.put("actor", actor);
         params.put("username", "%" + search.username() + "%");
         params.put("email", "%" + search.email() + "%");
         params.put("remark", "%" + search.remark() + "%");
@@ -49,7 +47,7 @@ public class AccountManagementQueries {
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id
                 WHERE NOT a.deleted AND a.username ILIKE :username AND coalesce(p.email,'') ILIKE :email
                 AND coalesce(a.remark,'') ILIKE :remark AND (:status='' OR CASE WHEN NOT a.enabled THEN '2' WHEN a.abnormal THEN '3' ELSE '1' END=:status)
-                """+where(range,params);
+                """;
         if (search.createdAfter() != null) {
             condition += " AND a.created_at>=:createdAfter";
             params.put("createdAfter", search.createdAfter().atOffset(ZoneOffset.UTC));
@@ -163,21 +161,13 @@ public class AccountManagementQueries {
         activity.checkQueryBudget(asOf);
         return card;
     }
-    public VisibleRoleMembers members(UUID actor, UUID role) {
-        DataRange range=authorization.rights(actor).range("system:account:query");
-        var params=new HashMap<String,Object>();params.put("actor",actor);params.put("role",role);
+    public VisibleRoleMembers members(UUID role) {
         var members=jdbc.sql("""
                 SELECT a.id,a.username,p.nickname FROM freesia.sys_account a LEFT JOIN freesia.sys_profile p ON p.account_id=a.id JOIN freesia.sys_account_role ar ON ar.account_id=a.id
                 WHERE ar.role_id=:role AND NOT a.deleted
-                """+where(range,params)+" ORDER BY a.username,a.id").params(params)
+                ORDER BY a.username,a.id
+                """).param("role", role)
                 .query((rs,n)->new VisibleRoleMembers.Member(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
         return new VisibleRoleMembers(members,members.size());
-    }
-    private static String where(DataRange range,Map<String,Object> params) {
-        if(range.all())return "";
-        String self=range.self()?"a.id=:actor":"false";
-        if(range.organizationIds().isEmpty())return " AND ("+self+")";
-        params.put("scopeOrganizations",range.organizationIds());
-        return " AND ("+self+" OR a.organization_id IN (:scopeOrganizations))";
     }
 }

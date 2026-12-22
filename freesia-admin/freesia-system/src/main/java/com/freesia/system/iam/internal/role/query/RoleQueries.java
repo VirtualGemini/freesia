@@ -11,11 +11,10 @@ import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 @Component
 public class RoleQueries {
     private final JdbcClient jdbc;
-    private final RoleManagementQueries management;
     private final AuthorizationQueries authorization;
 
-    public RoleQueries(JdbcClient jdbc, RoleManagementQueries management,AuthorizationQueries authorization) {
-        this.jdbc = jdbc; this.management = management;this.authorization=authorization;
+    public RoleQueries(JdbcClient jdbc,  AuthorizationQueries authorization) {
+        this.jdbc = jdbc; this.authorization=authorization;
     }
 
     public List<String> roles(UUID id) {
@@ -26,22 +25,11 @@ public class RoleQueries {
                 """).param("id", id).query(String.class).list();
     }
 
-    public List<RoleOption> assignableRoles(UUID accountId) {
-        return management.assignable(accountId).stream()
-                .map(role -> new RoleOption(role.roleId(), role.roleCode(), role.roleName())).toList();
-    }
-    public List<RoleOption> assignableRoles(UUID actor,UUID target,UUID organization) {
-        if(target!=null) {
-            authorization.account(actor,"system:account:assign-role",target);
-            organization=jdbc.sql("SELECT organization_id FROM freesia.sys_account WHERE id=:id").param("id",target)
-                    .query((rs,n)->rs.getObject(1,UUID.class)).optional().orElse(null);
-        }
-        final UUID recipient=organization;var rights=authorization.rights(actor);
-        var range=rights.range("system:account:assign-role");
-        if(target==null&&recipient!=null&&!range.all()&&!range.organizationIds().contains(recipient))return List.of();
-        return management.assignable(actor).stream().filter(role->recipient!=null
-                        ||!java.util.Set.of("ORG","SUB_ORG","ORG_AND_SUB").contains(role.dataScope()))
-                .filter(role->management.deniedAssignment(rights,role,target,recipient).isEmpty())
-                .map(role->new RoleOption(role.roleId(),role.roleCode(),role.roleName())).toList();
+    public List<RoleOption> assignableRoles(UUID actor, UUID target) {
+        if (target != null) authorization.account(actor, "system:account:assign-role", target);
+        return jdbc.sql("""
+                SELECT id,role_code,role_name FROM freesia.sys_role
+                WHERE enabled AND NOT deleted AND NOT built_in ORDER BY created_at DESC,id DESC
+                """).query((rs, row) -> new RoleOption(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3))).list();
     }
 }

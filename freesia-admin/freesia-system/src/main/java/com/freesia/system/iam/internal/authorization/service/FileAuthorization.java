@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.authorization.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.file.api.FileAuthority;
+import com.freesia.framework.security.DataRange;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
@@ -22,15 +23,11 @@ final class FileAuthorization implements FileAuthority {
     }
     @Override public UUID activeOrganization(UUID actor) {
         if (!accounts.active(actor)) throw new ApiException(CommonErrorCode.FORBIDDEN);
-        return queries.rights(actor).organizationId();
+        return queries.organizationOf(actor);
     }
 
     @Override public Scope require(UUID actor, String permission) {
-        var rights = queries.rights(actor);
-        var range = rights.use().get(permission);
-        if (range == null || permission.equals("system:file:upload") && !range.allows(actor, actor, rights.organizationId())) {
-            throw new ApiException(CommonErrorCode.FORBIDDEN);
-        }
-        return new Scope(actor, rights.organizationId(), range.all(), range.self(), range.organizationIds());
+        queries.require(actor, permission);
+        return new Scope(queries.organizationOf(actor), DataRange.global(actor));
     }
 }

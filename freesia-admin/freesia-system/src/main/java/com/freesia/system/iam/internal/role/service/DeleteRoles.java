@@ -70,7 +70,6 @@ public class DeleteRoles {
             for (UUID id : ids) {
                 writes.clearMembers(id);
                 writes.clearUse(id);
-                writes.clearGrant(id);
                 writes.clearOrganizations(id);
                 if (writes.markDeleted(id) != 1) throw new ApiException(IamErrorCode.ROLE_DELETION_CHANGED);
             }

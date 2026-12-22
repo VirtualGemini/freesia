@@ -44,7 +44,7 @@ public final class FileActions {
     }
 
     public UUID actor(String token) { return sessions.authenticate(token, false); }
-    public void shared(UUID actor, String permission) { access.requireAllData(actor, permission); }
+    public void shared(UUID actor, String permission) { access.requirePermission(actor, permission); }
 
     public <T> T inspect(Supplier<T> work) {
         return tx.execute(status -> {

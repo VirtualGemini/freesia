@@ -1,7 +1,5 @@
 package com.freesia.system.iam.internal.authorization.service;
 
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -20,10 +18,8 @@ public final class GlobalAccess implements GlobalResourceAccess {
         this.jdbc = jdbc;
     }
 
-    @Override public void requireAllData(UUID account, String permission) {
-        if (account == null || !rights.rights(account).range(permission).all()) {
-            throw new ApiException(CommonErrorCode.FORBIDDEN);
-        }
+    @Override public void requirePermission(UUID account, String permission) {
+        rights.require(account, permission);
     }
 
     @Override public void lockGrants(boolean writing) {

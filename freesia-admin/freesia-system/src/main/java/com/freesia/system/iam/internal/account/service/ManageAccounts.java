@@ -41,14 +41,10 @@ public class ManageAccounts {
             if(input.roleIds()!=null&&input.roleIds().contains(null)||input.roleCodes()!=null&&input.roleCodes().contains(null)) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
-            var rights=authorization.rights(actor);var range=rights.range("system:account:create");
             if(input.organizationId()!=null) {
                 boolean root=jdbc.sql("SELECT is_root FROM freesia.sys_organization WHERE id=:id").param("id",input.organizationId())
                         .query(Boolean.class).optional().orElseThrow(()->new ApiException(CommonErrorCode.BAD_REQUEST));
                 if(root)throw new ApiException(CommonErrorCode.FORBIDDEN);
-            }
-            if(!range.all()&&(input.organizationId()==null||!range.organizationIds().contains(input.organizationId()))) {
-                throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
             var row=new AccountRow();row.setUsername(input.username());row.setRemark(input.remark());row.setOrganizationId(input.organizationId());
             row.setPasswordHash(passwords.hash(input.password()));ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.insertSelective(row));writes.createProfile(row.getId());
@@ -57,9 +53,8 @@ public class ManageAccounts {
                     SELECT id FROM freesia.sys_role WHERE role_code=:code AND NOT deleted
                     """).param("code",code).query(UUID.class).optional().orElseThrow(()->new ApiException(CommonErrorCode.BAD_REQUEST)));
             if(!roleIds.isEmpty()) {
-                if(!rights.use().containsKey("system:account:assign-role"))throw new ApiException(CommonErrorCode.FORBIDDEN);
                 authorization.account(actor,"system:account:assign-role",row.getId());
-                assignments.apply(actor,row.getId(),new RoleAssignmentInput(List.copyOf(roleIds),List.of()));
+                assignments.apply(row.getId(),new RoleAssignmentInput(List.copyOf(roleIds),List.of()));
             }
             return row.getId();
         });

@@ -12,7 +12,7 @@
     @opened="tabTransitionReady = true"
     @closed="handleClosed"
   >
-    <template v-if="localDetail">
+    <ElScrollbar v-if="localDetail">
       <div class="account-edit-page">
         <section class="edit-hero">
           <div class="hero-identity">
@@ -520,7 +520,7 @@
           />
         </div>
       </div>
-    </template>
+    </ElScrollbar>
     <template #footer>
       <div v-if="localDetail" class="account-edit-actions">
         <ElButton
@@ -1292,16 +1292,10 @@
 </script>
 
 <style scoped>
-  .account-edit-drawer :deep(.el-drawer__body) {
-    padding: 0;
-  }
-
   .account-edit-page {
     width: min(100%, 760px);
-    height: 100%;
     padding: 20px 24px 28px;
     margin: 0 auto;
-    overflow-y: auto;
   }
 
   .edit-hero {

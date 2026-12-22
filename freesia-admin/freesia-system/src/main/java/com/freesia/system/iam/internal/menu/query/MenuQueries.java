@@ -22,9 +22,7 @@ public class MenuQueries {
     }
 
     public void requireGlobal(UUID actor, String permission) {
-        if (!authorization.rights(actor).range(permission).all()) {
-            throw new ApiException(CommonErrorCode.FORBIDDEN);
-        }
+        authorization.require(actor, permission);
     }
 
     public List<Route> directory(UUID actor) {
@@ -99,10 +97,7 @@ public class MenuQueries {
     public boolean hasOrdinaryBindings(UUID id) {
         return jdbc.sql("""
                 SELECT EXISTS(
-                  SELECT 1 FROM freesia.sys_role r JOIN (
-                    SELECT role_id,menu_id FROM freesia.sys_role_menu_permission UNION ALL
-                    SELECT role_id,menu_id FROM freesia.sys_role_grant_permission
-                  ) p ON p.role_id=r.id WHERE p.menu_id=:id AND NOT r.built_in AND NOT r.deleted)
+                  SELECT 1 FROM freesia.sys_role r JOIN freesia.sys_role_menu_permission p ON p.role_id=r.id WHERE p.menu_id=:id AND NOT r.built_in AND NOT r.deleted)
                 """).param("id", id).query(Boolean.class).single();
     }
 

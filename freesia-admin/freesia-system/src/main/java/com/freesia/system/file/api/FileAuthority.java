@@ -1,13 +1,10 @@
 package com.freesia.system.file.api;
 
-import java.util.Set;
+import com.freesia.framework.security.DataRange;
 import java.util.UUID;
 
-/** IAM evaluates one use permission, never grant permissions, in the current actor context. */
 public interface FileAuthority {
-    record Scope(UUID actor, UUID organization, boolean all, boolean self, Set<UUID> organizations) {
-        public Scope { organizations = Set.copyOf(organizations); }
-    }
+    record Scope(UUID organization, DataRange range) {}
     /** Revalidate an operation already in progress, without permitting an automatic replay. */
     void recheckAfterTransfer(String token, UUID actor);
     UUID activeOrganization(UUID actor);

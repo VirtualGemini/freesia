@@ -267,7 +267,7 @@ class SecurityLoginHttpTest {
                 .findFirst().orElseThrow().path("id").asString();
         String auditRole=data(call("POST","/api/role",owner,Map.of(
                 "roleCode","DISABLE_AUDIT_READER","roleName","Disable audit reader","description","","enabled",true,
-                "dataScope","ALL","customOrganizationIds",List.of(),"menuIds",List.of(auditPermission),"grantMenuIds",List.of()))).asString();
+                "dataScope","ALL","customOrganizationIds",List.of(),"menuIds",List.of(auditPermission)))).asString();
         var codes=bind(username,auditRole);
         var first=recoverySession(username,"verbatim password ",codes.get(0));
         var second=recoverySession(username,"verbatim password ",codes.get(1));
