@@ -86,7 +86,7 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
-    :show-close="!saving"
+    :before-close="(done) => !saving && done()"
     :close-on-press-escape="!saving"
   >
     <p class="text-sm text-g-600">{{ t('security.qualifyHint') }}</p>

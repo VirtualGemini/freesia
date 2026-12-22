@@ -41,6 +41,8 @@ Open Account Details, Log Details and Settings repeatedly, then try the icon pic
 
 In dark mode the settings drawer should stand out against the dimmed page.
 
+Save a form with a fast response, then repeat with a slow response and a rejected request. Check that editable fields do not flash disabled colors, duplicate submissions are blocked, and a failed save leaves the draft available for retry.
+
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 
 Use the sortable column headers to sort times and quantities on the current page. Menu and organization trees sort siblings under each parent. Clearing the sort restores the original order without changing saved values.

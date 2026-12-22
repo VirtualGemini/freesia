@@ -76,7 +76,7 @@
       recoveryCodes.value = []
       showSecret.value = false
       requiresLogin.value = false
-      activeStep.value = 'identity'
+      if (props.visible) activeStep.value = 'identity'
       submitting.value = false
       sending.value = false
     },
@@ -203,7 +203,7 @@
   <ElDialog
     v-model="dialogVisible"
     :title="title"
-    :show-close="!submitting"
+    :before-close="(done) => !submitting && done()"
     :close-on-press-escape="!submitting"
     width="520px"
     align-center

@@ -13,7 +13,7 @@
     @closed="handleClosed"
   >
     <ElScrollbar v-if="localDetail">
-      <div class="account-edit-page">
+      <div class="account-edit-page" :inert="!!pending || undefined" :aria-busy="!!pending">
         <section class="edit-hero">
           <div class="hero-identity">
             <div class="hero-avatar relative">
@@ -76,7 +76,7 @@
                 ref="profileFormRef"
                 :model="profileForm"
                 :rules="profileRules"
-                :disabled="!!pending || !hasAuth('system:account:update')"
+                :disabled="!hasAuth('system:account:update')"
                 label-position="top"
                 class="edit-form edit-form--compact"
               >
@@ -227,7 +227,6 @@
                 ref="accountFormRef"
                 :model="accountForm"
                 :rules="accountRules"
-                :disabled="!!pending"
                 label-position="top"
                 class="edit-form edit-form--compact"
               >
@@ -237,7 +236,7 @@
                 >
                   <ElInput
                     v-model="accountForm.username"
-                    :disabled="!!pending || !hasAuth('system:account:update')"
+                    :disabled="!hasAuth('system:account:update')"
                   />
                 </ElFormItem>
                 <ElFormItem
@@ -359,7 +358,7 @@
                     />
                     <ElInput
                       v-model="passwordValue"
-                      :disabled="!canResetPassword || Boolean(pending)"
+                      :disabled="!canResetPassword"
                       type="password"
                       show-password
                       autocomplete="new-password"
@@ -400,7 +399,6 @@
                       v-model="emailValue"
                       class="setting-block"
                       :readonly="!canManageSecurityEmail"
-                      :disabled="!!pending"
                       :aria-label="t('pages.system.account.editDrawer.security.email.title')"
                       :placeholder="
                         t(
@@ -450,7 +448,6 @@
                       :disabled="
                         isSuperAccount ||
                         !hasAuth('system:account:disable-email-mfa') ||
-                        !!pending ||
                         !localDetail.security.emailMfaEnabled
                       "
                       :before-change="() => openRecovery('email')"
@@ -475,7 +472,6 @@
                       :disabled="
                         isSuperAccount ||
                         !hasAuth('system:account:reset-totp') ||
-                        !!pending ||
                         !localDetail.security.totpMfaEnabled
                       "
                       :before-change="() => openRecovery('totp')"
@@ -490,7 +486,7 @@
               <ElForm
                 label-position="top"
                 class="edit-form"
-                :disabled="!!pending || !hasAuth('system:account:update')"
+                :disabled="!hasAuth('system:account:update')"
               >
                 <ElFormItem :label="t('pages.system.account.dialog.fields.remark')">
                   <ElInput
@@ -550,17 +546,11 @@
       "
     >
       <p class="mb-4 text-sm text-g-700">{{ recoveryText.description }}</p>
-      <ElForm label-position="top">
+      <ElForm label-position="top" :inert="!!pending || undefined" :aria-busy="!!pending">
         <ElFormItem :label="recoveryText.reason"
-          ><ElInput
-            v-model="recoveryReason"
-            type="textarea"
-            :maxlength="1000"
-            :disabled="!!pending"
+          ><ElInput v-model="recoveryReason" type="textarea" :maxlength="1000"
         /></ElFormItem>
-        <ElCheckbox v-model="identityVerified" :disabled="!!pending">{{
-          recoveryText.identity
-        }}</ElCheckbox>
+        <ElCheckbox v-model="identityVerified">{{ recoveryText.identity }}</ElCheckbox>
       </ElForm>
       <template #footer>
         <ElButton :disabled="!!pending" @click="recoveryKind = null">{{
@@ -568,6 +558,7 @@
         }}</ElButton>
         <ElButton
           type="danger"
+          :aria-busy="!!pending"
           :disabled="!!pending || !identityVerified || !recoveryReason.trim()"
           @click="recoverFactor"
           >{{ recoveryText.confirm }}</ElButton
@@ -1203,12 +1194,16 @@
   const recoveryKind = ref<'totp' | 'email' | null>(null)
   const recoveryReason = ref('')
   const identityVerified = ref(false)
+  // Keep the selected method's warning until the dialog has finished leaving.
+  const recoveryMethod = computed<'totp' | 'email'>(
+    (previous) => recoveryKind.value ?? previous ?? 'email'
+  )
   const recoveryText = computed(() =>
     locale.value === 'en'
       ? {
           title: 'Turn off a verification method',
           description:
-            recoveryKind.value === 'totp'
+            recoveryMethod.value === 'totp'
               ? 'Turning this off permanently invalidates the linked authenticator and recovery codes. Proceed with caution.'
               : 'This account will no longer be able to use email codes for two-factor authentication. Proceed with caution.',
           reason: 'Reason',
@@ -1221,7 +1216,7 @@
       : {
           title: '关闭验证方式',
           description:
-            recoveryKind.value === 'totp'
+            recoveryMethod.value === 'totp'
               ? '关闭后，该账号所绑定的原验证器和恢复码将永久失效，请谨慎操作。'
               : '关闭后，该账号将无法使用邮箱验证码进行二次验证，请谨慎操作。',
           reason: '操作原因',

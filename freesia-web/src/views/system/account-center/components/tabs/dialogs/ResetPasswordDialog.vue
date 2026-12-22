@@ -148,8 +148,10 @@
   const resetForms = () => {
     submitting.value = false
     sendingCode.value = false
-    activeTab.value = 'password'
-    mfaType.value = props.totpMfaEnabled ? 'totp' : 'email'
+    if (props.visible) {
+      activeTab.value = 'password'
+      mfaType.value = props.totpMfaEnabled ? 'totp' : 'email'
+    }
     cooldown.value = 0
     passwordForm.currentPassword = ''
     passwordForm.newPassword = ''
@@ -237,7 +239,7 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
-    :show-close="!submitting"
+    :before-close="(done) => !submitting && done()"
     :close-on-press-escape="!submitting"
   >
     <ElTabs v-if="hasMfa" v-model="activeTab" class="mb-4">

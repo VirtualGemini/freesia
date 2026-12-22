@@ -8,9 +8,17 @@
     "
     width="30%"
     align-center
+    :before-close="(done) => !saving && done()"
     @closed="handleClosed"
   >
-    <ElForm ref="formRef" :model="form" :rules="rules" label-width="auto">
+    <ElForm
+      :inert="saving || undefined"
+      :aria-busy="saving"
+      ref="formRef"
+      :model="form"
+      :rules="rules"
+      label-width="auto"
+    >
       <ElFormItem v-if="dialogType === 'edit'" :label="t('pages.system.role.dialog.fields.type')">
         <ElInput
           :model-value="
@@ -49,8 +57,10 @@
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton @click="handleClose">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" @click="handleSubmit">{{ t('table.form.submit') }}</ElButton>
+      <ElButton :disabled="saving" @click="handleClose">{{ t('common.cancel') }}</ElButton>
+      <ElButton type="primary" :disabled="saving" :aria-busy="saving" @click="handleSubmit">{{
+        t('table.form.submit')
+      }}</ElButton>
     </template>
   </ElDialog>
 </template>
@@ -65,6 +75,7 @@
 
   interface Props {
     modelValue: boolean
+    saving: boolean
     dialogType: 'add' | 'edit'
     roleData?: RoleListItem
   }

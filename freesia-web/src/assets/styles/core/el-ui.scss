@@ -439,6 +439,23 @@ html.dark .el-card {
   }
 }
 
+// 保存锁仍阻止重复提交，但短请求不应让按钮在正常色和禁用色之间闪动。
+:is(.el-dialog, .el-drawer, .el-form, .vs-section, .mail-editor)
+  .el-button.is-disabled[aria-busy='true'],
+.el-dialog__footer:has(.el-button[aria-busy='true']) .el-button.is-disabled:not([aria-busy]) {
+  --el-button-disabled-text-color: var(--el-button-text-color);
+  --el-button-disabled-bg-color: var(--el-button-bg-color);
+  --el-button-disabled-border-color: var(--el-button-border-color);
+
+  cursor: progress;
+
+  &:hover {
+    --el-button-disabled-text-color: var(--el-button-hover-text-color);
+    --el-button-disabled-bg-color: var(--el-button-hover-bg-color);
+    --el-button-disabled-border-color: var(--el-button-hover-border-color);
+  }
+}
+
 // ---------- 圆角描边平滑：让按钮（尤其空心按钮）的圆角边框更顺滑、不发锯齿 ----------
 // 背景：Chrome 对 1px <border> 沿圆角的抗锯齿较差，在非 Retina / 远程缩放显示下，
 //      空心按钮的圆角边框会呈现明显锯齿（“像被很钝的锯子锯过一个角”）。
@@ -710,11 +727,17 @@ html.dark .el-drawer.rtl {
   }
 }
 
-.dialog-fade-leave-active {
-  animation: fade-out 0.2s linear;
+// 退出时只有遮罩容器做淡出。避免多层动画在不同帧结束，旧内容再次显现。
+.el-modal-dialog.dialog-fade-leave-active {
+  animation: freesia-dialog-leave 180ms ease-out both;
 
-  .el-dialog:not(.is-draggable) {
-    animation: dialog-close 0.5s;
+  > .el-overlay-dialog {
+    pointer-events: none;
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
   }
 }
 
@@ -730,25 +753,8 @@ html.dark .el-drawer.rtl {
   }
 }
 
-@keyframes dialog-close {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  100% {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-}
-
-// 遮罩层动画
-@keyframes fade-out {
-  0% {
-    opacity: 1;
-  }
-
-  100% {
+@keyframes freesia-dialog-leave {
+  to {
     opacity: 0;
   }
 }

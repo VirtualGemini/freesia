@@ -14,7 +14,12 @@
     @closed="handleClosed"
   >
     <ElScrollbar>
-      <ElForm class="permission-page" label-position="top" :disabled="saving">
+      <ElForm
+        class="permission-page"
+        label-position="top"
+        :inert="saving || undefined"
+        :aria-busy="saving"
+      >
         <RoleRightsFields
           ref="fields"
           v-model="rights"
@@ -34,13 +39,17 @@
         >
           {{ t('table.form.submit') }}
         </ElButton>
-        <div v-if="fields?.tab === 'menu'" class="permission-tools freesia-button-row">
-          <ElButton :disabled="saving" @click="fields.toggleSelection()">
+        <div
+          v-if="fields?.tab === 'menu'"
+          class="permission-tools freesia-button-row"
+          :inert="saving || undefined"
+        >
+          <ElButton @click="fields.toggleSelection()">
             {{
               t(`pages.system.role.permissions.${fields.selectedAll ? 'clearAll' : 'selectAll'}`)
             }}
           </ElButton>
-          <ElButton :disabled="saving" @click="fields.toggleExpansion()">
+          <ElButton @click="fields.toggleExpansion()">
             {{ t(`pages.system.role.permissions.${fields.expanded ? 'collapse' : 'expand'}`) }}
           </ElButton>
         </div>

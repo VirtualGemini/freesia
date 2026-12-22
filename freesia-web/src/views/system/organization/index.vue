@@ -76,7 +76,7 @@
       />
       <template #footer>
         <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" :disabled="saving" @click="save">
+        <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="save">
           {{ t('common.confirm') }}
         </ElButton>
       </template>

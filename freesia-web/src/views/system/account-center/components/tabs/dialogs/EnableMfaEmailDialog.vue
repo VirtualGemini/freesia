@@ -30,7 +30,7 @@
       attempted.value = false
       form.currentPassword = ''
       form.code = ''
-      form.factor = props.totpEnabled ? 'totp' : 'email'
+      if (props.visible) form.factor = props.totpEnabled ? 'totp' : 'email'
       submitting.value = false
       sending.value = false
       cooldown.value = 0
@@ -85,7 +85,7 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
-    :show-close="!submitting"
+    :before-close="(done) => !submitting && done()"
     :close-on-press-escape="!submitting"
   >
     <ElForm label-position="top">

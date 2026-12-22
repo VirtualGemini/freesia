@@ -53,6 +53,7 @@
     <RoleEditDialog
       v-model="dialogVisible"
       :dialog-type="dialogType"
+      :saving="saving"
       :role-data="currentRoleData"
       @submit="handleRoleSubmit"
     />
@@ -132,6 +133,7 @@
   const showSearchBar = ref(false)
 
   const dialogVisible = ref(false)
+  const saving = ref(false)
   const permissionDrawerRef = ref<InstanceType<typeof RolePermissionDrawer>>()
   const permissionDrawer = ref(false)
   const currentRoleData = ref<RoleListItem | undefined>(undefined)
@@ -270,17 +272,23 @@
   }
 
   const handleRoleSubmit = async (payload: Api.SystemManage.RoleSaveCommand) => {
-    if (dialogType.value === 'add') {
-      await fetchCreateRole(payload)
-      ElMessage.success(t('pages.system.role.messages.createSuccess'))
-    } else {
-      const roleId = resolveRoleId(currentRoleData.value)
-      if (!roleId) return
-      await fetchUpdateRole(roleId, payload)
-      ElMessage.success(t('pages.system.role.messages.updateSuccess'))
+    if (saving.value || !dialogVisible.value) return
+    saving.value = true
+    try {
+      if (dialogType.value === 'add') {
+        await fetchCreateRole(payload)
+        ElMessage.success(t('pages.system.role.messages.createSuccess'))
+      } else {
+        const roleId = resolveRoleId(currentRoleData.value)
+        if (!roleId) return
+        await fetchUpdateRole(roleId, payload)
+        ElMessage.success(t('pages.system.role.messages.updateSuccess'))
+      }
+      dialogVisible.value = false
+      refreshData()
+    } finally {
+      saving.value = false
     }
-    dialogVisible.value = false
-    refreshData()
   }
 
   /**

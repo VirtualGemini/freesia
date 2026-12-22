@@ -573,8 +573,6 @@
         ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
       }
       dialogVisible.value = false
-      editData.value = null
-      parentData.value = null
       await getMenuList()
     } catch (error) {
       showMutationError(error, menuId ? 'edit' : 'create', type, payload.title)
