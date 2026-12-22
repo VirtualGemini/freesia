@@ -6,7 +6,8 @@ interface TrackOptions {
   variant?: 'background' | 'border' | 'underline' | 'table'
   active?: boolean
   sortable?: boolean
-  restore?: string
+  restore?: () => HTMLElement | null
+  measure?: typeof highlightBox
 }
 const disabled =
   '.is-disabled, :disabled, [aria-disabled="true"], .el-sub-menu.is-disabled > .el-sub-menu__title, ' +
@@ -15,7 +16,7 @@ const disabled =
 function createTrack(
   root: HTMLElement,
   selector: string,
-  { active, variant = 'background', sortable, restore }: TrackOptions = {}
+  { active, variant = 'background', sortable, restore, measure = highlightBox }: TrackOptions = {}
 ) {
   let current: HTMLElement | undefined
   let hovering = false
@@ -42,7 +43,7 @@ function createTrack(
     ) {
       clear()
     }
-    const { x, y, width, height } = highlightBox(root, item)
+    const { x, y, width, height } = measure(root, item)
     root.style.setProperty('--spring-x', x)
     root.style.setProperty('--spring-y', y)
     root.style.setProperty('--spring-width', width)
@@ -57,8 +58,7 @@ function createTrack(
       return
     }
     hovering = false
-    const selected = active ? selector : restore
-    place(selected ? root.querySelector<HTMLElement>(selected) : null, snap)
+    place(active ? root.querySelector<HTMLElement>(selector) : (restore?.() ?? null), snap)
   }
 
   function leave() {
@@ -153,7 +153,7 @@ export const vSpring: ObjectDirective<HTMLElement, string | undefined> = {
         active,
         variant,
         sortable: modifiers.sortable,
-        restore: modifiers.restore ? '.is-active' : undefined
+        restore: modifiers.restore ? () => root.querySelector<HTMLElement>('.is-active') : undefined
       })
     )
   },
@@ -164,6 +164,34 @@ export const vSpring: ObjectDirective<HTMLElement, string | undefined> = {
     tracks.get(root)?.stop()
     tracks.delete(root)
   }
+}
+
+// A collapsed menu's popup is teleported. Element Plus keeps its trigger open
+// across the gap and while the pointer is inside the popup or a nested submenu.
+function menuTarget(root: HTMLElement) {
+  if (root.classList.contains('el-menu--collapse')) {
+    const open = root.querySelector<HTMLElement>(
+      ':scope > .el-sub-menu.is-opened > .el-sub-menu__title'
+    )
+    if (open) return open
+  }
+  return root.querySelector<HTMLElement>(
+    '.el-menu-item.is-active, :scope > .el-sub-menu.is-active:not(.is-opened) > .el-sub-menu__title'
+  )
+}
+
+// Follow the visible part of an opening or closing branch, not the hidden
+// child's final position, which may still be underneath another menu item.
+function menuBox(root: HTMLElement, item: HTMLElement) {
+  const box = highlightBox(root, item)
+  const inline = item.closest<HTMLElement>('.el-menu--vertical > .el-sub-menu > .el-menu--inline')
+  const title = inline?.previousElementSibling
+  if (inline && title && inline.clientHeight < inline.scrollHeight) {
+    const top = title.getBoundingClientRect().top
+    const offset = item.getBoundingClientRect().top - top
+    box.y = `${parseFloat(box.y) - offset * (1 - inline.clientHeight / inline.scrollHeight)}px`
+  }
+  return box
 }
 
 // Inline submenus share the sidebar track. Teleported menus get their own track.
@@ -182,8 +210,8 @@ export const vMenuSpring: ObjectDirective<HTMLElement> = {
             { active: true, variant: 'underline' }
           )
         : createTrack(root, '.el-menu-item, .el-sub-menu__title', {
-            restore:
-              '.el-menu-item.is-active, :scope.el-menu--collapse > .el-sub-menu.is-active > .el-sub-menu__title'
+            measure: menuBox,
+            restore: () => menuTarget(root)
           })
       group = { track, count: 0 }
       menus.set(root, group)
@@ -220,7 +248,7 @@ export function setupElementSprings(doc: Document) {
     if (active && !active.root.isConnected) stop()
     if (active?.root.contains(event.target)) return
     const list = event.target.closest<HTMLElement>(
-      '.el-select-dropdown__list, .el-table__header-wrapper, .el-table__body-wrapper .el-scrollbar__view'
+      '.el-select-dropdown__list, .el-table__body-wrapper .el-scrollbar__view'
     )
     if (!list) return
     stop()
@@ -229,9 +257,7 @@ export function setupElementSprings(doc: Document) {
       const selector = root === list ? '.el-select-dropdown__item' : '.el-tree-node__content'
       active = { root, track: createTrack(root, selector) }
     } else {
-      const header = list.classList.contains('el-table__header-wrapper')
-      const selector = header ? 'th.el-table__cell:not(.gutter)' : 'tr.el-table__row'
-      active = { root: list, track: createTrack(list, selector, { variant: 'table' }) }
+      active = { root: list, track: createTrack(list, 'tr.el-table__row', { variant: 'table' }) }
     }
   }
 

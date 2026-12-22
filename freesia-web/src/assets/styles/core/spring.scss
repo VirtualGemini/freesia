@@ -34,13 +34,6 @@
   background: color-mix(in srgb, var(--el-text-color-primary) 6%, transparent);
 }
 
-// 横向滚动时，未固定的表头滑入固定列下方，高亮也跟着被固定列遮住。
-.el-table__header-wrapper[data-spring='table']:not(
-    :has(th:is(.el-table-fixed-column--left, .el-table-fixed-column--right):hover)
-  )::before {
-  z-index: calc(var(--el-table-index) + 1);
-}
-
 .el-table__body-wrapper [data-spring='table'] .el-table__row {
   --el-table-row-hover-bg-color: var(--el-table-tr-bg-color);
 

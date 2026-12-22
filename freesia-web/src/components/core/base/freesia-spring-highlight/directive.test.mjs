@@ -120,6 +120,59 @@ test('sidebar shares one track with inline items and returns to the latest activ
   vMenuSpring.beforeUnmount(first)
 })
 
+test('sidebar highlight follows the visible fraction of the active branch', () => {
+  const [root, parent, other] = list()
+  const [inline, , child] = list()
+  const title = window.document.createElement('div')
+  root.className = 'el-menu--vertical'
+  parent.className = 'el-sub-menu is-active is-opened'
+  title.className = 'el-sub-menu__title'
+  inline.className = 'el-menu--inline'
+  child.className = 'el-menu-item is-active'
+  other.className = 'el-menu-item'
+  parent.append(title, inline)
+  let visible = 0
+  Object.defineProperties(inline, {
+    clientHeight: { get: () => visible },
+    scrollHeight: { value: 96 }
+  })
+  Object.defineProperty(child, 'offsetTop', { value: 96 })
+  title.getBoundingClientRect = () => ({ top: 32 })
+  child.getBoundingClientRect = () => ({ top: 96 })
+  vMenuSpring.mounted(parent)
+  const y = () => root.style.getPropertyValue('--spring-y')
+  assert.equal(y(), '32px')
+  for (const [height, expected] of [
+    [48, '64px'],
+    [96, '96px']
+  ]) {
+    visible = height
+    hover(other)
+    root.dispatchEvent(new window.Event('pointerleave'))
+    assert.equal(y(), expected)
+  }
+  vMenuSpring.beforeUnmount(parent)
+})
+
+test('collapsed sidebar keeps the popup trigger highlighted until its submenu closes', () => {
+  const [root, first, parent] = list()
+  const [, , title] = list()
+  root.className = 'el-menu--vertical el-menu--collapse'
+  first.className = 'el-menu-item is-active'
+  parent.className = 'el-sub-menu'
+  title.className = 'el-sub-menu__title'
+  parent.append(title)
+  vMenuSpring.mounted(parent)
+  hover(title)
+  parent.classList.add('is-opened')
+  root.dispatchEvent(new window.Event('pointerleave'))
+  assert.equal(root.style.getPropertyValue('--spring-x'), '80px')
+  parent.classList.remove('is-opened')
+  vMenuSpring.updated(parent)
+  assert.equal(root.style.getPropertyValue('--spring-x'), '0px')
+  vMenuSpring.beforeUnmount(parent)
+})
+
 test('dual sidebar restores its active item on leave without dropping the background', () => {
   const [root, first, second] = list()
   second.className = 'is-active'
@@ -199,7 +252,7 @@ test('rights trees move between node contents without changing check state', () 
   vSpring.beforeUnmount(root)
 })
 
-test('table tracks move between header cells and full body rows, not individual data cells', () => {
+test('tables only highlight full body rows, never headers or individual cells', () => {
   const table = window.document.createElement('div')
   table.innerHTML = `
     <div class="el-table__header-wrapper"><table><thead><tr>
@@ -215,18 +268,16 @@ test('table tracks move between header cells and full body rows, not individual 
   const body = table.querySelector('.el-scrollbar__view')
   const [first, second] = header.querySelectorAll('th')
   const rows = body.querySelectorAll('tr')
-  for (const [index, item] of [first, second, ...rows].entries()) {
+  for (const [index, item] of rows.entries()) {
     Object.defineProperties(item, {
-      offsetWidth: { value: index < 2 ? 80 : 160 },
-      offsetLeft: { value: index === 1 ? 80 : 0 },
-      offsetTop: { value: index === 3 ? 40 : 0 }
+      offsetWidth: { value: 160 },
+      offsetTop: { value: index * 40 }
     })
   }
   hover(first)
   hover(second)
-  assert.equal(header.style.getPropertyValue('--spring-x'), '80px')
-  hover(rows[0].firstChild)
   assert.equal(header.dataset.spring, undefined)
+  hover(rows[0].firstChild)
   assert.equal(body.style.getPropertyValue('--spring-width'), '160px')
   hover(rows[1].lastChild)
   assert.equal(body.style.getPropertyValue('--spring-y'), '40px')

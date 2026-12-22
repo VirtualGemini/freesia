@@ -92,17 +92,60 @@ $popup-menu-radius: 6px;
 .layout-sidebar {
   // ---------------------- Modify default style ----------------------
 
-  // 菜单折叠样式
+  // 高亮宽度直接跟随侧栏，不在宽度动画上叠加第二次过渡。
+  .el-menu--vertical {
+    width: 100%;
+
+    &[data-spring-visible]::before {
+      width: calc(100% - 2 * var(--spring-x));
+      transition-property: transform;
+    }
+  }
+
+  // 保留子菜单的展开状态，反向切换时可以从当前高度平滑恢复。
+  .el-menu--vertical > .el-sub-menu {
+    display: grid;
+    grid-template-rows: max-content 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    transition: grid-template-rows 0.3s
+      var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
+
+    > .el-menu--inline {
+      min-height: 0;
+      overflow: hidden;
+    }
+  }
+
   .menu-left-close {
-    .header {
-      .logo {
-        margin: 0 auto;
-      }
+    .el-menu--vertical > .el-sub-menu {
+      grid-template-rows: max-content 0fr;
+    }
+
+    .menu-name,
+    .el-sub-menu__icon-arrow,
+    .el-menu--inline {
+      opacity: 0;
+    }
+  }
+
+  .menu-name,
+  .el-sub-menu__icon-arrow {
+    transition: opacity 0.14s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .el-menu--vertical > .el-sub-menu,
+    .el-menu--inline,
+    .menu-name,
+    .el-sub-menu__icon-arrow {
+      transition: none !important;
     }
   }
 
   // 菜单图标
   .menu-icon {
+    flex-shrink: 0;
     margin-right: 8px;
     font-size: $menu-icon-size;
   }

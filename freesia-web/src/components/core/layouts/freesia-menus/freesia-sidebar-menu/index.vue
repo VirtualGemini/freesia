@@ -63,6 +63,7 @@
     <!-- 左侧菜单 || 双列菜单（右侧） -->
     <div
       v-show="menuList.length > 0"
+      ref="sidebar"
       class="menu-left"
       :class="`menu-left-${getMenuTheme.theme} menu-left-${!menuOpen ? 'close' : 'open'}`"
       :style="{ background: getMenuTheme.background }"
@@ -90,8 +91,9 @@
       <ElScrollbar :style="scrollbarStyle">
         <ElMenu
           router
+          :collapse-transition="false"
           :class="'el-menu-' + getMenuTheme.theme"
-          :collapse="!menuOpen"
+          :collapse="collapsed"
           :default-active="routerPath"
           :text-color="getMenuTheme.textColor"
           :unique-opened="uniqueOpened"
@@ -148,7 +150,6 @@
 
   const MOBILE_BREAKPOINT = 800
   const ANIMATION_DELAY = 350
-  const MENU_CLOSE_WIDTH = MenuWidth.CLOSE
 
   const route = useRoute()
   const router = useRouter()
@@ -165,9 +166,9 @@
   // 使用 VueUse 的窗口尺寸监听
   const { width } = useWindowSize()
 
-  // 菜单宽度相关
-  const menuopenwidth = computed(() => getMenuOpenWidth.value)
-  const menuclosewidth = computed(() => MENU_CLOSE_WIDTH)
+  const sidebar = ref<HTMLElement>()
+  const collapsed = ref(!menuOpen.value)
+  const closedWidth = MenuWidth.CLOSE
 
   // 菜单类型判断
   const isTopLeftMenu = computed(() => menuType.value === MenuTypeEnum.TOP_LEFT)
@@ -328,6 +329,24 @@
     }
   })
 
+  // ElMenu 切换 collapse 会重建菜单。先让外层收窄并收起内联子菜单，
+  // 宽度过渡结束后再启用浮层，避免过渡期间丢失高亮或末帧跳动。
+  watch(menuOpen, async (open, _, onCleanup) => {
+    if (open) {
+      collapsed.value = false
+      return
+    }
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+    await nextTick()
+    await Promise.allSettled(
+      sidebar.value?.getAnimations?.().map((animation) => animation.finished) ?? []
+    )
+    if (!cancelled) collapsed.value = true
+  })
+
   /**
    * 监听菜单开关状态变化
    */
@@ -356,14 +375,7 @@
   @use './theme';
 
   .layout-sidebar {
-    // 展开的宽度
-    .el-menu:not(.el-menu--collapse) {
-      width: v-bind(menuopenwidth);
-    }
-
-    // 折叠后宽度
-    .el-menu--collapse {
-      width: v-bind(menuclosewidth);
-    }
+    --sidebar-open-width: v-bind('getMenuOpenWidth');
+    --sidebar-closed-width: v-bind('closedWidth');
   }
 </style>
