@@ -107,6 +107,9 @@
       "builtin": "Built-in",
       "custom": "Custom"
     },
+    "newBuildTitle": "Update available",
+    "newBuildMessage": "A new version is available. Confirming or closing this dialog will reload the page. Unsaved changes will be lost.",
+    "close": "Close",
     "updated": "Updated to version {version}.",
     "updateTitle": "System update",
     "colorInvalid": "Choose a valid color.",

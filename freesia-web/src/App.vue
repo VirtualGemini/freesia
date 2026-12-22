@@ -12,6 +12,9 @@
 </template>
 
 <script setup lang="ts">
+  import { useI18n } from 'vue-i18n'
+  import { confirmAction } from './utils/ui/confirm'
+  import { observeWebUpdates } from './utils/sys/web-update'
   import { setupElementSprings } from './components/core/base/freesia-spring-highlight/directive'
   import { reportActivity } from './api/auth'
   import { observeActivity } from './utils/http/activity'
@@ -32,6 +35,16 @@
     en: en
   }
 
+  const { t } = useI18n()
+  const reload = () => window.location.reload()
+  const stopUpdates = observeWebUpdates(import.meta.env.BASE_URL, () => {
+    confirmAction(t('common.newBuildMessage'), t('common.newBuildTitle'), {
+      confirmButtonText: t('common.confirmAction'),
+      cancelButtonText: t('common.close'),
+      closeOnHashChange: false
+    }).then(reload, reload)
+  })
+
   const stopElementSprings = setupElementSprings(document)
   const activity = observeActivity(
     document,
@@ -41,6 +54,7 @@
   mittBus.on('screenUnlocked', activity.report)
   onUnmounted(() => {
     mittBus.off('screenUnlocked', activity.report)
+    stopUpdates()
     stopElementSprings()
     activity.stop()
   })

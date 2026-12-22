@@ -107,6 +107,9 @@
       "builtin": "内置",
       "custom": "自定义"
     },
+    "newBuildTitle": "发现新版本",
+    "newBuildMessage": "页面已有更新，点击「确认」或关闭此窗口都会刷新页面，未保存的内容将丢失。",
+    "close": "关闭",
     "updated": "已更新至 {version}。",
     "updateTitle": "系统升级公告",
     "colorInvalid": "请选择有效的颜色。",
