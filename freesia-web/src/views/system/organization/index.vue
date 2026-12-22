@@ -85,11 +85,12 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { formatDisplayTime } from '@/utils/time'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { ElMessageBox, ElMessage } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
@@ -431,7 +432,7 @@
   }
   async function remove(row: Organization) {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.system.organization.messages.confirmDelete', { name: row.name }),
         t('pages.system.organization.messages.deleteTitle'),
         {

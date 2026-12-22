@@ -1,12 +1,7 @@
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { computed, reactive, ref, watch, h } from 'vue'
-  import {
-    ElMessage,
-    ElMessageBox,
-    ElSwitch,
-    type FormInstance,
-    type FormRules
-  } from 'element-plus'
+  import { ElMessage, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
   import FreesiaButtonMore, {
@@ -357,7 +352,7 @@
     const current = viewVersion
     deleting = true
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         batch
           ? t('pages.config.mailAccount.group.messages.batchDeleteConfirm', { count: rows.length })
           : t('pages.config.mailAccount.group.messages.confirmDelete', { name: rows[0].name }),

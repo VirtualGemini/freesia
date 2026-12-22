@@ -73,13 +73,14 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { viewAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
-  import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
+  import { ElMessage, ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import {
@@ -340,7 +341,7 @@
     if (ids ? !canDelete.value || !ids.length : !canClean.value) return
     busy.value = true
     try {
-      const confirmed = await ElMessageBox.confirm(
+      const confirmed = await confirmAction(
         t(`pages.system.log.${kind}.messages.${ids ? 'confirmDelete' : 'confirmClean'}`, {
           count: ids?.length ?? 0
         }),

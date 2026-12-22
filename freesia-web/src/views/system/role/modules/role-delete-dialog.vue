@@ -3,7 +3,8 @@
 </template>
 
 <script setup lang="ts">
-  import { ElMessageBox, ElTable, ElTableColumn } from 'element-plus'
+  import { confirmAction } from '@/utils/ui/confirm'
+  import { ElTable, ElTableColumn } from 'element-plus'
   import {
     fetchBatchDeleteRole,
     fetchDeleteRole,
@@ -154,7 +155,7 @@
       if (current === confirmationGeneration) visible.value = false
     }
     try {
-      await ElMessageBox.confirm(() => renderMessage(onClosed), t('common.tips'), {
+      await confirmAction(() => renderMessage(onClosed), t('common.tips'), {
         confirmButtonText: t('common.confirmAction'),
         cancelButtonText: t('common.cancel'),
         type: '',

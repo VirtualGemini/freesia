@@ -37,6 +37,8 @@ Compare the header avatar with the lock dialog and the locked screen, then reloa
 
 On initial load and when switching lists, pagination appears with the rows, not with an empty loading table. It stays in place while visible rows are being refreshed.
 
+For confirmations such as deletion, logout and discarding edits, clicking the backdrop or pressing Esc must do nothing. Check that explicit cancel and close actions still work.
+
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
 Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.

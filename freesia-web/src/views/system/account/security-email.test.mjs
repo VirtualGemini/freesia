@@ -30,6 +30,7 @@ function load(text, imports = {}) {
 }
 
 function loadComponent(filename, imports) {
+  imports['@/utils/ui/confirm'] = load(source('../../../utils/ui/confirm.ts'), imports)
   imports['@/views/system/security-email'] = load(source('../security-email.ts'))
   const script = compileScript(parse(source(filename), { filename }).descriptor, {
     id: 'security-email',
@@ -71,7 +72,9 @@ async function mountDrawer(
     'element-plus': {
       ElMessage: { error: (s) => errors.push(s), success() {}, warning: (s) => warnings.push(s) },
       ElMessageBox: {
-        async confirm() {
+        async confirm(_message, _title, options) {
+          assert.equal(options.closeOnClickModal, false)
+          assert.equal(options.closeOnPressEscape, false)
           if (!confirmations.shift()) throw new Error('cancel')
           return 'confirm'
         }

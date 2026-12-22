@@ -62,11 +62,11 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
-  import { ElMessageBox } from 'element-plus'
   import { useUserStore } from '@/store/modules/user'
   import { WEB_LINKS } from '@/utils/constants'
   import { mittBus } from '@/utils/sys'
@@ -116,13 +116,14 @@
   const loginOut = (): void => {
     closeUserMenu()
     setTimeout(() => {
-      ElMessageBox.confirm(t('common.logOutTips'), t('common.tips'), {
+      confirmAction(t('common.logOutTips'), t('common.tips'), {
         confirmButtonText: t('common.confirm'),
         cancelButtonText: t('common.cancel'),
         customClass: 'login-out-dialog'
-      }).then(() => {
-        userStore.logOut()
-      })
+      }).then(
+        () => userStore.logOut(),
+        () => {}
+      )
     }, 200)
   }
 

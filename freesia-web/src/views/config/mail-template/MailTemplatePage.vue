@@ -225,12 +225,12 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue'
   import { QuestionFilled } from '@element-plus/icons-vue'
   import {
     ElIcon,
     ElMessage,
-    ElMessageBox,
     ElSwitch,
     ElTag,
     ElTooltip,
@@ -1011,7 +1011,7 @@
   async function confirmExitEditor() {
     if (!mailEditorRef.value?.hasUnsavedChanges()) return true
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.config.mailTemplate.messages.confirmExitEditor'),
         t('pages.config.mailTemplate.messages.exitEditorTitle'),
         {
@@ -1126,7 +1126,7 @@
     const templateId = resolveTemplateId(row)
     if (!templateId) return
 
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.mailTemplate.messages.confirmDelete', { name: row.name }),
       t('pages.config.mailTemplate.messages.deleteTitle'),
       {
@@ -1156,7 +1156,7 @@
       ElMessage.warning(t('pages.config.mailTemplate.messages.systemTemplateDeleteForbidden'))
       return
     }
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('common.batchDeleteConfirm', { count: selectedRows.value.length }),
       t('common.batchDeleteTitle'),
       {

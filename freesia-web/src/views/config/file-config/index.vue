@@ -507,11 +507,11 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { QuestionFilled } from '@element-plus/icons-vue'
   import {
     ElButton,
     ElMessage,
-    ElMessageBox,
     ElSwitch,
     ElTag,
     type FormInstance,
@@ -1284,7 +1284,7 @@
 
     const version = viewVersion
     if (!val && row.master) {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.config.fileConfig.messages.confirmDisableMaster'),
         t('pages.config.fileConfig.messages.disableMasterTitle'),
         {
@@ -1314,7 +1314,7 @@
     if (row.enabled !== 1) return
 
     const version = viewVersion
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.fileConfig.messages.confirmSetMaster', { name: row.name }),
       t('pages.config.fileConfig.messages.setMasterTitle'),
       {
@@ -1346,7 +1346,7 @@
     if (!configId) return
 
     const version = viewVersion
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.fileConfig.messages.confirmDelete', { name: row.name }),
       t('pages.config.fileConfig.messages.deleteTitle'),
       {
@@ -1373,7 +1373,7 @@
       ElMessage.warning(t('common.batchDeleteEmpty'))
       return
     }
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('common.batchDeleteConfirm', { count: rows.length }),
       t('common.batchDeleteTitle'),
       {

@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { formatDisplayTime } from '@/utils/time'
   import { formatMenuTitle } from '@/utils/router'
   import FreesiaButtonMore, {
@@ -76,7 +77,7 @@
     fetchUpdateMenu
   } from '@/api/system-manage'
   import { HttpError } from '@/utils/http/error'
-  import { ElTag, ElMessageBox } from 'element-plus'
+  import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
 
@@ -587,7 +588,7 @@
     const type = menuNodeType(row)
     const name = formatMenuTitle(row.meta.title)
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.system.menu.messages.confirmDelete', { type: typeName(type), name }),
         t(`pages.system.menu.actions.delete.${type}`),
         {

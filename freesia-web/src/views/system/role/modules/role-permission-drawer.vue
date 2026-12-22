@@ -58,8 +58,8 @@
   </ElDrawer>
 </template>
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { useWindowSize } from '@vueuse/core'
-  import { ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
@@ -119,7 +119,7 @@
   async function beforeClose(done: () => void) {
     if (saving.value) return
     if (initial !== snapshot()) {
-      const discard = await ElMessageBox.confirm(
+      const discard = await confirmAction(
         t('pages.system.role.permissions.discard'),
         t('common.tips'),
         {
