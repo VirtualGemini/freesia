@@ -109,18 +109,12 @@
           </button>
         </div>
 
-        <div
+        <FreesiaSpringHighlight
           v-show="leftTab === 'components'"
+          v-slot="{ bindItem }"
           class="mail-editor__left-panel"
-          @pointerleave="sidebarHighlight = undefined"
+          :disabled="leftTab !== 'components' || visualReadOnly || !!draggingType"
         >
-          <div
-            v-if="leftTab === 'components' && sidebarHighlight"
-            ref="sidebarHighlightRef"
-            class="mail-editor__sidebar-highlight"
-            aria-hidden="true"
-            :style="sidebarHighlight.style"
-          />
           <!-- 组件调色板（分类） -->
           <section v-for="cat in EMAIL_BLOCK_CATEGORIES" :key="cat" class="mail-editor__pane">
             <div class="mail-editor__pane-head">
@@ -132,10 +126,9 @@
                 :key="bt.type"
                 type="button"
                 class="mail-editor__palette-item"
-                :class="{ 'is-highlighted': highlightedItems.has(bt.type) }"
+                v-bind="bindItem(bt.type)"
                 :disabled="visualReadOnly"
                 :draggable="!visualReadOnly"
-                @pointerenter="highlightSidebarItem(bt.type, $event)"
                 @click="addBlock(bt.type)"
                 @dragstart="onPaletteDragStart(bt.type, $event)"
                 @dragend="onPaletteDragEnd"
@@ -147,18 +140,17 @@
               </button>
             </div>
           </section>
-        </div>
+        </FreesiaSpringHighlight>
 
         <!-- 图层列表 -->
         <section v-show="leftTab === 'layers'" class="mail-editor__pane mail-editor__pane--layers">
-          <div class="mail-editor__layers">
-            <div
-              v-if="leftTab === 'layers' && sidebarHighlight"
-              ref="sidebarHighlightRef"
-              class="mail-editor__sidebar-highlight"
-              aria-hidden="true"
-              :style="sidebarHighlight.style"
-            />
+          <FreesiaSpringHighlight
+            v-slot="{ bindItem, clear }"
+            class="mail-editor__layers"
+            :disabled="leftTab !== 'layers' || draggingLayer"
+            background="var(--el-fill-color-light)"
+            radius="6px"
+          >
             <div v-if="blocks.length === 0" class="mail-editor__layers-empty">
               {{ t('pages.config.mailTemplate.editor.emptyLayers') }}
             </div>
@@ -169,7 +161,7 @@
               :disabled="visualReadOnly"
               handle=".mail-editor__layer-drag"
               class="mail-editor__layer-list"
-              @pointerleave="sidebarHighlight = undefined"
+              @pointerleave="clear"
               @start="draggingLayer = true"
               @end="draggingLayer = false"
             >
@@ -177,11 +169,8 @@
                 v-for="block in blocks"
                 :key="block.id"
                 class="mail-editor__layer"
-                :class="{
-                  'is-selected': selectedId === block.id,
-                  'is-highlighted': highlightedItems.has(block.id)
-                }"
-                @pointerenter="highlightSidebarItem(block.id, $event)"
+                v-bind="bindItem(block.id)"
+                :class="{ 'is-selected': selectedId === block.id }"
                 @click="selectBlock(block.id)"
               >
                 <span class="mail-editor__layer-drag">
@@ -202,7 +191,7 @@
                 </ElIcon>
               </div>
             </VueDraggable>
-          </div>
+          </FreesiaSpringHighlight>
         </section>
       </aside>
       <div
@@ -817,7 +806,7 @@
     Tickets
   } from '@element-plus/icons-vue'
   import { VueDraggable } from 'vue-draggable-plus'
-  import { useHighlightOverlap } from '@/hooks/core/useHighlightOverlap'
+  import FreesiaSpringHighlight from '@/components/core/base/freesia-spring-highlight/index.vue'
   import {
     Section as EmailSection,
     Text as EmailText,
@@ -1200,7 +1189,6 @@
     if (visualReadOnly.value) return
     const idx = blocks.value.findIndex((b) => b.id === id)
     if (idx !== -1) {
-      if (leftTab.value === 'layers') sidebarHighlight.value = undefined
       blocks.value.splice(idx, 1)
       if (selectedId.value === id) selectedId.value = null
     }
@@ -1315,35 +1303,12 @@
     block.props.content = (block.props.content || '') + `{{${name}}}`
   }
 
-  // ── 左栏组件与图层共用悬浮背景 ──
+  // ── 组件与图层拖拽 ──
   const draggingType = ref<EmailBlockType | null>(null)
   const draggingLayer = ref(false)
-  const sidebarHighlight = ref<{ key: string; style: CSSProperties }>()
-  const { highlightRef: sidebarHighlightRef, highlightedItems } = useHighlightOverlap(
-    () => sidebarHighlight.value?.key
-  )
-  watch([leftTab, visualReadOnly, workspaceWidth, leftSidebarWidth, draggingLayer], () => {
-    sidebarHighlight.value = undefined
-  })
-
-  function highlightSidebarItem(key: string, event: PointerEvent) {
-    if (event.pointerType === 'touch' || draggingType.value || draggingLayer.value) return
-    if (leftTab.value === 'components' && visualReadOnly.value) return
-    const item = event.currentTarget as HTMLElement
-    highlightedItems.set(key, item)
-    sidebarHighlight.value = {
-      key,
-      style: {
-        width: `${item.offsetWidth}px`,
-        height: `${item.offsetHeight}px`,
-        transform: `translate(${item.offsetLeft}px, ${item.offsetTop}px)`
-      }
-    }
-  }
 
   function onPaletteDragStart(type: EmailBlockType, e: DragEvent) {
     if (visualReadOnly.value) return
-    sidebarHighlight.value = undefined
     draggingType.value = type
     e.dataTransfer?.setData('text/plain', type)
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
@@ -2041,11 +2006,9 @@
 
     &__left-panel,
     &__layers {
-      position: relative;
       flex: 1;
       min-height: 0;
       overflow-y: auto;
-      isolation: isolate;
     }
 
     &__left-panel {
@@ -2088,23 +2051,6 @@
       padding: 0 12px 14px;
     }
 
-    &__sidebar-highlight {
-      position: absolute;
-      top: 0;
-      left: 0;
-      z-index: -1;
-      pointer-events: none;
-      background: var(--el-color-primary-light-9);
-      border-radius: 8px;
-
-      @include highlightSlide();
-    }
-
-    &__palette-item,
-    &__layer {
-      @include highlightItemColor();
-    }
-
     &__palette-item {
       display: flex;
       flex-direction: column;
@@ -2143,11 +2089,6 @@
     // 图层列表
     &__layers {
       padding: 0 8px 8px;
-
-      .mail-editor__sidebar-highlight {
-        background: var(--el-fill-color-light);
-        border-radius: 6px;
-      }
     }
 
     &__layers-empty {

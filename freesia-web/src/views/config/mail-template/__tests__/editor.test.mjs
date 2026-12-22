@@ -110,7 +110,7 @@ const external = {
       }
     }
   },
-  '@vueuse/core': { useWindowSize: () => ({ width: ref(1100) }) }
+  '@vueuse/core': { useResizeObserver: () => {}, useWindowSize: () => ({ width: ref(1100) }) }
 }
 function load(file) {
   const url = new URL(file, import.meta.url),
@@ -145,6 +145,9 @@ const metadata = {
 }
 stubs['../metadata'] = stubs['./metadata'] = load('../metadata.ts')
 external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-drafts.ts')
+stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
+  '../../../../components/core/base/freesia-spring-highlight/index.vue'
+)
 const Editor = load('../components/MailEditor.vue').default
 stubs['./components/MailEditor.vue'] = Editor
 const Page = load('../MailTemplatePage.vue').default

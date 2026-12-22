@@ -161,20 +161,11 @@
 
 // 悬浮高亮快速滑入并平稳停在目标位置，不越过目标。
 @mixin highlightSlide() {
-  transition: transform 320ms cubic-bezier(0.22, 0.72, 0.26, 1);
+  transition: transform var(--freesia-slide-duration, 320ms)
+    var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
-  }
-}
-
-@mixin highlightItemColor() {
-  @media (prefers-reduced-motion: no-preference) {
-    transition: color 100ms ease-out;
-  }
-
-  &.is-highlighted {
-    color: var(--el-color-primary);
   }
 }
 

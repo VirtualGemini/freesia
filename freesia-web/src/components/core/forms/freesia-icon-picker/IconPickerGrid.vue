@@ -5,22 +5,13 @@
     @scroll="scrollTop = $event.scrollTop"
     @focusout="emit('preview')"
   >
-    <div
+    <FreesiaSpringHighlight
+      ref="highlight"
+      v-slot="{ bindItem }"
       class="freesia-icon-grid__track"
       :style="{ height: `${rows * size}px` }"
-      @mouseleave="leave"
+      @mouseleave="emit('preview')"
     >
-      <div
-        v-if="hovered !== undefined"
-        ref="highlightRef"
-        class="freesia-icon-grid__highlight"
-        aria-hidden="true"
-        :style="{
-          width: `${100 / columns}%`,
-          height: `${size}px`,
-          transform: `translate(${(hovered % columns) * 100}%, ${Math.floor(hovered / columns) * 100}%)`
-        }"
-      />
       <div
         class="freesia-icon-grid__window"
         :style="{
@@ -32,27 +23,27 @@
           v-for="(entry, i) in visible"
           :key="entry.id"
           class="freesia-icon-tile"
-          :class="{ 'is-highlighted': highlightedItems.has(start + i) }"
+          v-bind="bindItem(entry.id)"
           type="button"
           :aria-label="entry.id"
           :aria-pressed="entry.id === selected"
           :data-index="start + i"
           :tabindex="i === 0 ? 0 : -1"
           @focus="emit('preview', entry)"
-          @mouseenter="hover(start + i, entry, $event)"
+          @mouseenter="emit('preview', entry)"
           @click="emit('select', entry)"
           @keydown="move($event, start + i)"
         >
           <FreesiaSvgIcon :icon="entry.id" />
         </button>
       </div>
-    </div>
+    </FreesiaSpringHighlight>
   </ElScrollbar>
 </template>
 
 <script setup lang="ts">
   import type { ScrollbarInstance } from 'element-plus'
-  import { useHighlightOverlap } from '@/hooks/core/useHighlightOverlap'
+  import FreesiaSpringHighlight from '@/components/core/base/freesia-spring-highlight/index.vue'
   import type { Entry } from './icons'
   const props = defineProps<{ entries: Entry[]; selected?: string; pageSize?: number }>()
   const emit = defineEmits<{ select: [entry: Entry]; preview: [entry?: Entry]; search: [] }>()
@@ -61,8 +52,7 @@
   const viewport = computed(() => scrollbar.value?.wrapRef)
   const { width, height } = useElementSize(viewport)
   const scrollTop = ref(0)
-  const hovered = ref<number>()
-  const { highlightRef, highlightedItems } = useHighlightOverlap(() => hovered.value)
+  const highlight = ref<InstanceType<typeof FreesiaSpringHighlight>>()
   const columns = computed(() => Math.max(1, Math.floor(width.value / size)))
   const rows = computed(() => Math.ceil(props.entries.length / columns.value))
   // pageSize now controls the pre-render buffer, not the number of selectable icons.
@@ -76,21 +66,11 @@
     return props.entries.slice(start.value, endRow * columns.value)
   })
   watch([() => props.entries, columns], () => {
-    leave()
+    highlight.value?.clear()
+    emit('preview')
     scrollTop.value = 0
     if (viewport.value) viewport.value.scrollTop = 0
   })
-
-  function hover(index: number, entry: Entry, event: MouseEvent) {
-    highlightedItems.set(index, event.currentTarget as HTMLButtonElement)
-    hovered.value = index
-    emit('preview', entry)
-  }
-
-  function leave() {
-    hovered.value = undefined
-    emit('preview')
-  }
 
   async function focus(index: number) {
     const el = viewport.value

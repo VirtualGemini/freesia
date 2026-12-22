@@ -199,19 +199,7 @@
   }
 
   &__track {
-    position: relative;
     overflow: clip;
-  }
-
-  &__highlight {
-    position: absolute;
-    top: 0;
-    left: 0;
-    pointer-events: none;
-    background: var(--el-color-primary-light-9);
-    border-radius: 8px;
-
-    @include highlightSlide();
   }
 
   &__window {
@@ -227,8 +215,6 @@
   color: var(--el-text-color-regular);
   cursor: pointer;
   border-radius: 8px;
-
-  @include highlightItemColor();
 
   &:focus-visible {
     color: var(--el-color-primary);
