@@ -3,6 +3,7 @@
     ref="dropdown"
     :trigger="touch ? 'click' : 'hover'"
     placement="bottom-end"
+    :show-timeout="50"
     :popper-options="{ modifiers: [{ name: 'preventOverflow', options: { padding: 12 } }] }"
     popper-class="langDropDownStyle"
     :aria-busy="saving"
@@ -15,28 +16,30 @@
     <template #dropdown>
       <ElDropdownMenu class="flex flex-row-reverse" @keydown.capture="navigate">
         <ElScrollbar :max-height="height" class="zone-areas" @mouseleave="cancelHover">
-          <div v-for="area in groups" :key="area.value" class="lang-btn-item">
-            <ElDropdownItem
-              :command="area.value"
-              :data-area="area.value"
-              :class="{ 'is-selected': area === active }"
-              aria-haspopup="menu"
-              :aria-expanded="area === active"
-              @mouseenter="!touch && hover(area.value)"
-            >
-              <span class="menu-txt flex-1">{{ area.label }}</span>
-              <FreesiaSvgIcon v-if="area === current" icon="ri:check-fill" />
-            </ElDropdownItem>
-          </div>
-          <div v-if="menuSelected && menuSelected !== 'UTC' && !current" class="lang-btn-item">
-            <ElDropdownItem
-              :command="menuSelected"
-              class="is-selected"
-              @mouseenter="!touch && hover()"
-            >
-              <span class="menu-txt flex-1">{{ menuSelected }}</span>
-              <FreesiaSvgIcon icon="ri:check-fill" />
-            </ElDropdownItem>
+          <div v-spring="'.el-dropdown-menu__item'">
+            <div v-for="area in groups" :key="area.value" class="lang-btn-item">
+              <ElDropdownItem
+                :command="area.value"
+                :data-area="area.value"
+                :aria-current="area === current"
+                aria-haspopup="menu"
+                :aria-expanded="area === active"
+                @mouseenter="!touch && hover(area.value)"
+              >
+                <span class="menu-txt flex-1">{{ area.label }}</span>
+                <FreesiaSvgIcon v-if="area === current" icon="ri:check-fill" />
+              </ElDropdownItem>
+            </div>
+            <div v-if="menuSelected && menuSelected !== 'UTC' && !current" class="lang-btn-item">
+              <ElDropdownItem
+                :command="menuSelected"
+                aria-current="true"
+                @mouseenter="!touch && hover()"
+              >
+                <span class="menu-txt flex-1">{{ menuSelected }}</span>
+                <FreesiaSvgIcon icon="ri:check-fill" />
+              </ElDropdownItem>
+            </div>
           </div>
         </ElScrollbar>
         <ElScrollbar
@@ -48,21 +51,23 @@
           role="menu"
           :aria-label="active.label"
         >
-          <div v-for="city in locations" :key="city.value" class="lang-btn-item">
-            <ElDropdownItem
-              :command="city.command"
-              :title="city.value"
-              :disabled="!city.offset"
-              :class="{ 'is-selected': city.selected }"
-            >
-              <span class="zone-label flex flex-1 items-center justify-between gap-x-3">
-                <span>{{ city.label }}</span>
-                <span class="shrink-0 text-xs text-g-500 tabular-nums">{{ city.offset }}</span>
-              </span>
-              <span class="ml-2 w-3.5 shrink-0">
-                <FreesiaSvgIcon v-if="city.selected" icon="ri:check-fill" />
-              </span>
-            </ElDropdownItem>
+          <div v-spring="'.el-dropdown-menu__item'">
+            <div v-for="city in locations" :key="city.value" class="lang-btn-item">
+              <ElDropdownItem
+                :command="city.command"
+                :title="city.value"
+                :disabled="!city.offset"
+                :aria-current="city.selected"
+              >
+                <span class="zone-label flex flex-1 items-center justify-between gap-x-3">
+                  <span>{{ city.label }}</span>
+                  <span class="shrink-0 text-xs text-g-500 tabular-nums">{{ city.offset }}</span>
+                </span>
+                <span class="ml-2 w-3.5 shrink-0">
+                  <FreesiaSvgIcon v-if="city.selected" icon="ri:check-fill" />
+                </span>
+              </ElDropdownItem>
+            </div>
           </div>
         </ElScrollbar>
       </ElDropdownMenu>
@@ -71,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useMediaQuery, useTimeoutFn } from '@vueuse/core'
   import type { DropdownInstance, ScrollbarInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -137,7 +143,7 @@
   )
 
   // Allow diagonal pointer movement from a group into its submenu.
-  const { start: hover, stop: cancelHover } = useTimeoutFn(expand, 120, { immediate: false })
+  const { start: hover, stop: cancelHover } = useTimeoutFn(expand, 60, { immediate: false })
 
   function onVisible(visible: boolean) {
     cancelHover()
@@ -163,7 +169,7 @@
   function alignCities() {
     dropdown.value?.popperRef?.updatePopper()
     const wrap = cityMenu.value?.wrapRef
-    const selected = wrap?.querySelector<HTMLElement>('.is-selected')
+    const selected = wrap?.querySelector<HTMLElement>('[aria-current=true]')
     if (wrap && selected)
       wrap.scrollTop = selected.offsetTop - (wrap.clientHeight - selected.offsetHeight) / 2
   }
@@ -194,7 +200,7 @@
       nextTick(() => {
         const wrap = cityMenu.value?.wrapRef
         const target =
-          wrap?.querySelector<HTMLElement>('.is-selected') ??
+          wrap?.querySelector<HTMLElement>('[aria-current=true]') ??
           wrap?.querySelector<HTMLElement>('[role=menuitem]:not(.is-disabled)')
         target?.focus()
       })
@@ -208,6 +214,8 @@
 
 <style lang="scss" scoped>
   .zone-areas {
+    --freesia-slide-duration: 180ms;
+
     width: 148px;
   }
 

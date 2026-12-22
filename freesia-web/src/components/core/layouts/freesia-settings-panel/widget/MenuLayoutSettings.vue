@@ -1,7 +1,7 @@
 <template>
   <div v-if="width > 1000">
     <SectionTitle :title="$t('setting.menuType.title')" />
-    <div class="setting-box-wrap">
+    <div v-spring.border="'.box.is-active'" class="setting-box-wrap">
       <div
         class="setting-item"
         v-for="(item, index) in configOptions.menuLayoutList"
@@ -18,6 +18,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import SectionTitle from './SectionTitle.vue'
   import { useSettingStore } from '@/store/modules/setting'
   import { useSettingsConfig } from '../composables/useSettingsConfig'

@@ -73,7 +73,9 @@ html.dark .el-card {
 
 // 优化菜单折叠展开动画（提升动画流畅度）
 .el-menu.el-menu--inline {
-  transition: max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  transition:
+    max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 0.14s ease !important;
 }
 
 // 优化菜单 item hover 动画（提升鼠标跟手感）
@@ -755,51 +757,45 @@ html.dark .account-drawer-modal .el-drawer {
   }
 }
 
-// 修改 el-select 样式
-.el-select__popper:not(.el-tree-select__popper) {
-  .el-select-dropdown__list {
-    padding: 5px !important;
+// 普通选择器和树选择器共用悬浮轨道，键盘导航保留 Element Plus 的焦点样式。
+.el-select__popper .el-select-dropdown__list {
+  padding: 5px !important;
 
-    .el-select-dropdown__item {
-      height: 34px !important;
-      line-height: 34px !important;
-      border-radius: 6px !important;
-
-      &.is-selected {
-        color: var(--freesia-gray-900) !important;
-        font-weight: 400 !important;
-        background-color: var(--freesia-el-active-color) !important;
-        margin-bottom: 4px !important;
-      }
-
-      &:hover {
-        background-color: var(--freesia-hover-color) !important;
-      }
-    }
-
-    .el-select-dropdown__item:hover ~ .is-selected,
-    .el-select-dropdown__item.is-selected:has(~ .el-select-dropdown__item:hover) {
-      background-color: transparent !important;
-    }
+  .el-select-dropdown__item.is-selected {
+    font-weight: 400;
   }
 }
 
-// 修改 el-tree-select 样式
-.el-tree-select__popper {
-  .el-select-dropdown__list {
-    padding: 5px !important;
+.el-select__popper:not(.el-tree-select__popper) .el-select-dropdown__list {
+  .el-select-dropdown__item {
+    height: 34px !important;
+    line-height: 34px !important;
+    border-radius: 6px !important;
 
-    .el-tree-node {
-      .el-tree-node__content {
-        height: 36px !important;
-        border-radius: 6px !important;
-
-        &:hover {
-          background-color: var(--freesia-gray-200) !important;
-        }
-      }
+    &.is-selected:not(.is-disabled) {
+      color: var(--theme-color);
     }
   }
+
+  &[data-spring] .el-select-dropdown__item {
+    background-color: transparent;
+  }
+}
+
+.el-tree-select__popper .el-select-dropdown__list {
+  .el-tree-node__content {
+    height: 36px !important;
+    border-radius: 6px !important;
+  }
+}
+
+.el-tree[data-spring] .el-tree-node > .el-tree-node__content {
+  background-color: transparent !important;
+}
+
+.el-tree[data-spring] .el-tree-node:focus-visible > .el-tree-node__content {
+  outline: 2px solid var(--theme-color);
+  outline-offset: -2px;
 }
 
 // 实现水波纹在文字下面效果

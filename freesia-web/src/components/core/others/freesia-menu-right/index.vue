@@ -7,12 +7,12 @@
         :style="menuStyle"
         class="context-menu freesia-card-xs !shadow-xl min-w-[var(--menu-width)] w-[var(--menu-width)]"
       >
-        <ul class="menu-list m-0 list-none" :style="menuListStyle">
+        <ul v-spring="'.menu-item'" class="menu-list m-0 list-none" :style="menuListStyle">
           <template v-for="item in menuItems" :key="item.key">
             <!-- 普通菜单项 -->
             <li
               v-if="!item.children"
-              class="menu-item relative flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+              class="menu-item relative flex-c c-p select-none rounded text-xs"
               :class="{ 'is-disabled': item.disabled, 'has-line': item.showLine }"
               :style="menuItemStyle"
               @click="handleMenuClick(item)"
@@ -31,7 +31,8 @@
             <!-- 子菜单 -->
             <li
               v-else
-              class="menu-item submenu relative flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+              :class="{ 'is-disabled': item.disabled, 'has-line': item.showLine }"
+              class="menu-item submenu relative flex-c c-p select-none rounded text-xs"
               :style="menuItemStyle"
             >
               <div class="submenu-title flex-c w-full">
@@ -50,13 +51,14 @@
                 />
               </div>
               <ul
+                v-spring="'.menu-item'"
                 class="submenu-list freesia-card-xs absolute left-full top-0 z-[2001] hidden w-max min-w-max list-none !shadow-xl"
                 :style="submenuListStyle"
               >
                 <li
                   v-for="child in item.children"
                   :key="child.key"
-                  class="menu-item relative mx-1.5 flex-c c-p select-none rounded text-xs transition-colors duration-150 hover:bg-g-200"
+                  class="menu-item relative mx-1.5 flex-c c-p select-none rounded text-xs"
                   :class="{ 'is-disabled': child.disabled, 'has-line': child.showLine }"
                   :style="menuItemStyle"
                   @click="handleMenuClick(child)"
@@ -81,6 +83,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import type { CSSProperties } from 'vue'
 
   defineOptions({ name: 'FreesiaMenuRight' })
@@ -355,6 +358,11 @@
     --border-radius: v-bind('props.borderRadius + "px"');
   }
 
+  .menu-list {
+    --spring-background: var(--freesia-gray-200);
+    --spring-radius: 4px;
+  }
+
   .menu-item.has-line {
     margin-bottom: 10px;
   }
@@ -387,7 +395,7 @@
     color: var(--el-text-color-disabled) !important;
   }
 
-  .menu-item.submenu:hover .submenu-list {
+  .menu-item.submenu:not(.is-disabled):hover .submenu-list {
     display: block;
   }
 

@@ -35,6 +35,8 @@
     }
 
     ul {
+      --spring-radius: 5px;
+
       li {
         > div {
           position: relative;
@@ -66,8 +68,6 @@
           }
 
           &.is-active {
-            background: var(--el-color-primary-light-9);
-
             .freesia-svg-icon,
             span {
               color: var(--theme-color) !important;
@@ -89,7 +89,18 @@
   .menu-left {
     position: relative;
     box-sizing: border-box;
+    flex: none;
+    width: var(--sidebar-open-width);
     height: 100vh;
+    transition: width 0.3s var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
+
+    &.menu-left-close {
+      width: var(--sidebar-closed-width);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
 
     @media only screen and (width <= 640px) {
       height: 100dvh;
@@ -149,7 +160,7 @@
     cursor: pointer;
 
     .logo {
-      margin-left: 22px;
+      flex: 0 0 var(--sidebar-closed-width);
     }
 
     p {
@@ -160,6 +171,11 @@
       box-sizing: border-box;
       margin-left: 10px;
       font-size: 18px;
+      white-space: nowrap;
+
+      @media (prefers-reduced-motion: no-preference) {
+        transition: opacity 0.15s ease;
+      }
 
       &.is-dual-menu-name {
         left: 25px;
@@ -199,21 +215,8 @@
       height: calc(100vh - 60px);
     }
 
-    .el-menu--collapse {
+    .menu-left.menu-left-close {
       width: 0;
-    }
-
-    // 折叠状态下的header样式
-    .menu-left-close .header {
-      .logo {
-        display: none;
-      }
-
-      p {
-        left: 16px;
-        font-size: 0;
-        opacity: 0 !important;
-      }
     }
 
     .menu-model {

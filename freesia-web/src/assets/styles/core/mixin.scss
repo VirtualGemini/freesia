@@ -159,10 +159,11 @@
     var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);
 }
 
-// 悬浮高亮快速滑入并平稳停在目标位置，不越过目标。
+// 高亮快速滑入并平稳停在目标位置，不越过目标。
 @mixin highlightSlide() {
-  transition: transform var(--freesia-slide-duration, 320ms)
-    var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
+  transition-property: transform, width, height;
+  transition-duration: var(--freesia-slide-duration, 320ms);
+  transition-timing-function: var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;

@@ -25,6 +25,7 @@
   import { ref, shallowRef, watch, type CSSProperties } from 'vue'
   import { useResizeObserver } from '@vueuse/core'
   import { useHighlightOverlap } from '@/hooks/core/useHighlightOverlap'
+  import { highlightBox } from './track'
 
   defineOptions({ name: 'FreesiaSpringHighlight' })
 
@@ -79,19 +80,11 @@
       !(item instanceof HTMLElement)
     )
       return
-    // 视口坐标包含虚拟列表窗口的 translate，换算到可滚动容器的内边缘。
-    const box = item.getBoundingClientRect()
-    const origin = container.getBoundingClientRect()
-    const x = box.left - origin.left + container.scrollLeft - container.clientLeft
-    const y = box.top - origin.top + container.scrollTop - container.clientTop
+    const { width, height, x, y } = highlightBox(container, item)
     highlightedItems.set(key, item)
     active.value = {
       key,
-      style: {
-        width: `${box.width}px`,
-        height: `${box.height}px`,
-        transform: `translate(${x}px, ${y}px)`
-      }
+      style: { width, height, transform: `translate(${x}, ${y})` }
     }
   }
 

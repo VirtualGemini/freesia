@@ -1,5 +1,5 @@
 <template>
-  <ElSubMenu v-if="hasChildren" :index="item.path || item.meta.title" class="!p-0">
+  <ElSubMenu v-menu-spring v-if="hasChildren" :index="item.path || item.meta.title" class="!p-0">
     <template #title>
       <FreesiaSvgIcon
         v-if="item.meta.icon"
@@ -27,6 +27,7 @@
   </ElSubMenu>
 
   <ElMenuItem
+    v-menu-spring
     v-else-if="isNavigableRoute"
     :index="isExternalLink(item) ? undefined : item.path || item.meta.title"
     @click="goPage(item)"
@@ -51,6 +52,7 @@
 </template>
 
 <script lang="ts" setup>
+  import { vMenuSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { computed, type PropType } from 'vue'
   import { AppRouteRecord } from '@/types/router'
   import { handleMenuJump, isExternalLink, isVisibleNavigableRoute } from '@/utils/navigation'

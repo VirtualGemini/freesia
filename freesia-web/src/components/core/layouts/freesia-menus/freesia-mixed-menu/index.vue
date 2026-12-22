@@ -16,7 +16,10 @@
       @scroll="handleScroll"
       @wheel="handleWheel"
     >
-      <div class="box-border flex-c flex-shrink-0 flex-nowrap h-15 whitespace-nowrap">
+      <div
+        v-spring.underline="'.menu-item-active'"
+        class="mixed-track box-border flex-c flex-shrink-0 flex-nowrap h-15 whitespace-nowrap"
+      >
         <template v-for="item in processedMenuList" :key="item.meta.title">
           <div
             v-if="!item.meta.isHide"
@@ -54,6 +57,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { ref, computed, onMounted, nextTick } from 'vue'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useThrottleFn } from '@vueuse/core'
@@ -260,16 +264,8 @@
     margin: 0 50px 0 30px;
   }
 
-  .menu-item-active::after {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: 40px;
-    height: 2px;
-    margin: auto;
-    content: '';
-    background-color: var(--theme-color);
+  .mixed-track {
+    --spring-line-width: 40px;
   }
 
   @media (width <= 1440px) {

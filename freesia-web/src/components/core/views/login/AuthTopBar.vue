@@ -47,13 +47,10 @@
           />
         </div>
         <template #dropdown>
-          <ElDropdownMenu>
+          <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
             <div v-for="lang in languageOptions" :key="lang.value" class="lang-btn-item">
-              <ElDropdownItem
-                :command="lang.value"
-                :class="{ 'is-selected': locale === lang.value }"
-              >
-                <span class="menu-txt">{{ lang.label }}</span>
+              <ElDropdownItem :command="lang.value" :aria-current="locale === lang.value">
+                <span class="menu-txt flex-1">{{ lang.label }}</span>
                 <FreesiaSvgIcon
                   icon="ri:check-fill"
                   class="text-base"
@@ -79,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'

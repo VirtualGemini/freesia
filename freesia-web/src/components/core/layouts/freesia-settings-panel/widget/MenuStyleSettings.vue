@@ -1,6 +1,6 @@
 <template>
   <SectionTitle :title="$t('setting.menu.title')" />
-  <div class="setting-box-wrap">
+  <div v-spring.border="'.box.is-active'" class="setting-box-wrap">
     <div
       class="setting-item"
       v-for="item in menuThemeList"
@@ -21,6 +21,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import AppConfig from '@/config'
   import SectionTitle from './SectionTitle.vue'
   import { MenuTypeEnum, type MenuThemeEnum } from '@/enums/appEnum'

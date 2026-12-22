@@ -9,7 +9,7 @@
         class="!size-8 bg-g-200 dark:bg-g-300/45 text-sm"
       />
       <template #dropdown>
-        <ElDropdownMenu>
+        <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
           <ElDropdownItem
             v-for="item in visibleItems"
             :key="item.key"
@@ -28,6 +28,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useMediaQuery } from '@vueuse/core'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
