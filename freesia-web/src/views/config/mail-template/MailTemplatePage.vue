@@ -695,6 +695,7 @@
     } else {
       items.push({
         ...viewAction,
+        label: 'pages.config.mailTemplate.actions.view',
         auth: 'system:mail-template:query',
         onSelect: () => openEditorById(row.id)
       })

@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: real HTTP and infrastructure; TOTP expectations are the independent RFC 6238 SHA1 vector. */
@@ -294,27 +295,27 @@ class PersonalSecurityHttpTest {
         assertThat(data(call("GET", "/api/account/security/status", recovered, null)).path("recoveryRemaining").asInt()).isEqualTo(11);
     }
 
-    @Test void administratorRecoveryUsesItsOwnScopeAndGrantOnlyCannotOperateOrManageTheOwner() throws Exception {
+    @Test void administratorRecoveryIsGlobalButStillProtectsTheOwner() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String org = data(call("POST", "/api/organization", owner,
                 Map.of("parentId", root, "code", "SEC_LOCAL", "name", "Security local", "sort", 0))).asString();
         String otherOrg = data(call("POST", "/api/organization", owner,
                 Map.of("parentId", root, "code", "SEC_OTHER", "name", "Security other", "sort", 0))).asString();
         String permission = permission("system:account:reset-totp");
-        String localRole = role("SEC_LOCAL", "ORG", List.of(permission), List.of());
-        String queryRole = role("SEC_QUERY", "ALL", List.of(permission("system:account:query")), List.of());
-        String grantRole = role("SEC_GRANT", "ALL", List.of(), List.of(permission));
-        String allRole = role("SEC_ALL", "ALL", List.of(permission), List.of());
+        String localRole = role("SEC_LOCAL", "ORG", List.of(permission));
+        String queryRole = role("SEC_QUERY", "ALL", List.of(permission("system:account:query")));
+        String emptyRole = role("SEC_EMPTY", "ALL", List.of());
+        String allRole = role("SEC_ALL", "ALL", List.of(permission));
         account("security-manager", org, List.of(localRole, queryRole));
-        account("security-grant-only", org, List.of(grantRole));
+        account("security-empty", org, List.of(emptyRole));
         account("security-all-manager", org, List.of(allRole));
         String local = account("security-local-target", org, List.of());
         String outside = account("security-outside-target", otherOrg, List.of());
         String actor = login("security-manager", "password");
         Map<String, Object> declaration = Map.of("reason", "Verified in person", "identityVerified", true);
         assertThat(call("PUT", recoveryPath(local), actor, declaration).statusCode()).isEqualTo(200);
-        assertThat(call("PUT", recoveryPath(outside), actor, declaration).statusCode()).isEqualTo(403);
-        assertThat(call("PUT", recoveryPath(local), login("security-grant-only", "password"), declaration).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", recoveryPath(outside), actor, declaration).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", recoveryPath(local), login("security-empty", "password"), declaration).statusCode()).isEqualTo(403);
         String ownerId = data(call("GET", "/api/account/info", owner, null)).path("accountId").asString();
         assertThat(call("PUT", recoveryPath(ownerId), login("security-all-manager", "password"), declaration).statusCode()).isEqualTo(403);
         assertThat(call("PUT", recoveryPath(ownerId), owner, declaration).statusCode()).isEqualTo(403);
@@ -323,15 +324,15 @@ class PersonalSecurityHttpTest {
         assertThat(call("GET", "/api/account/info", owner, null).statusCode()).isEqualTo(200);
     }
 
-    @Test void securityEmailHasIndependentUseAndTargetScopeAndProtectsTheBootstrapAccount() throws Exception {
+    @Test void securityEmailHasIndependentPermissionAndProtectsTheBootstrapAccount() throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();
         String local = data(call("POST", "/api/organization", owner,
                 Map.of("parentId", root, "code", "EMAIL_LOCAL", "name", "Email local", "sort", 0))).asString();
         String other = data(call("POST", "/api/organization", owner,
                 Map.of("parentId", root, "code", "EMAIL_OUTSIDE", "name", "Email outside", "sort", 0))).asString();
         String email = permission("system:account:manage-security-email");
-        String scoped = role("EMAIL_SCOPE", "ORG", List.of(email), List.of());
-        String editor = role("EMAIL_PROFILE", "ALL", List.of(permission("system:account:update")), List.of(email));
+        String scoped = role("EMAIL_SCOPE", "ORG", List.of(email));
+        String editor = role("EMAIL_PROFILE", "ALL", List.of(permission("system:account:update")));
         account("email-manager", local, List.of(scoped, editor));
         account("email-editor", local, List.of(editor));
         String id = account("email-local", local, List.of());
@@ -340,7 +341,8 @@ class PersonalSecurityHttpTest {
         String path = "/api/account/" + id + "/security/email";
         var input = Map.of("email", "managed@example.test", "securityVersion", 0);
         assertThat(call("PUT", path, profile, input).statusCode()).isEqualTo(403);
-        assertThat(call("PUT", "/api/account/" + outside + "/security/email", manager, input).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/api/account/" + outside + "/security/email", manager,
+                Map.of("email", "outside@example.test", "securityVersion", 0)).statusCode()).isEqualTo(200);
         String ownerId = data(call("GET", "/api/account/info", owner, null)).path("accountId").asString();
         assertThat(call("PUT", "/api/account/" + ownerId + "/security/email", owner, input).statusCode()).isEqualTo(403);
         data(call("PUT", "/api/account/" + id + "/status", owner, Map.of("enabled", false)));
@@ -357,9 +359,9 @@ class PersonalSecurityHttpTest {
             if (node.path("authMark").asString().equals(code)) return node.path("id").asString();
         throw new AssertionError("Permission missing: " + code);
     }
-    String role(String code, String scope, List<String> menu, List<String> grant) throws Exception {
-        return data(call("POST", "/api/role", owner, Map.of("roleCode", code, "roleName", code, "description", "",
-                "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", menu, "grantMenuIds", grant))).asString();
+    String role(String code, String scope, List<String> menu) throws Exception {
+        return configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                code, code, scope, List.of(), menu);
     }
     String account(String name, String org, List<String> roles) throws Exception {
         return data(call("POST", "/api/account", owner,

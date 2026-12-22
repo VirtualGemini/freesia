@@ -395,15 +395,36 @@ html.dark .el-card {
 
   // 底部按钮区
   .el-picker-panel__footer {
-    flex-wrap: wrap;
-    gap: 6px;
-
     .el-button {
       min-height: 28px;
       padding: 4px 10px;
       font-size: 12px;
     }
   }
+}
+
+// 与列表工具栏的 ElSpace wrap 一致，避免 flex gap 和组件默认外边距叠加。
+.freesia-button-row,
+.el-dialog__footer:has(> .el-button),
+.el-dialog__footer > .dialog-footer,
+.el-drawer__footer:has(> .el-button),
+.el-message-box__btns,
+.el-picker-panel__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+
+  > .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.el-dialog__footer:has(> .el-button),
+.el-dialog__footer > .dialog-footer,
+.el-drawer__footer:has(> .el-button),
+.el-picker-panel__footer {
+  justify-content: flex-end;
 }
 
 // 修改el-button样式
@@ -506,6 +527,12 @@ html.dark .el-card {
   &.el-drawer-fade-leave-to::before {
     opacity: 0;
   }
+}
+
+// 抽屉内容由 ElScrollbar 滚动，避免原生滚动条挤压内容并触发二次换行。
+.el-drawer__body:has(> .el-scrollbar) {
+  min-height: 0;
+  overflow: hidden;
 }
 
 // 账号详情/编辑抽屉：保留默认变暗遮罩（与日志管理抽屉一致，打开时页面背景变暗），并替换面板阴影。

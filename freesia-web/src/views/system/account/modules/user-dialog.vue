@@ -51,7 +51,11 @@
           clearable
         />
       </ElFormItem>
-      <ElFormItem :label="t('pages.system.account.dialog.fields.roleCodes')" prop="roleCodes">
+      <ElFormItem
+        v-if="canAssign"
+        :label="t('pages.system.account.dialog.fields.roleCodes')"
+        prop="roleCodes"
+      >
         <ElSelect v-model="formData.roleCodes" multiple filterable>
           <ElOption
             v-for="role in roleList"
@@ -80,7 +84,7 @@
 <script setup lang="ts">
   import request from '@/utils/http'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
-  import { useAccountStore } from '@/store/modules/user'
+  import { useAuth } from '@/hooks/core/useAuth'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
 
@@ -104,7 +108,8 @@
   const { t, locale } = useI18n()
   const english = computed(() => locale.value.startsWith('en'))
   const organizations = ref<Organization[]>([])
-  const account = useAccountStore()
+  const { hasAuth } = useAuth()
+  const canAssign = computed(() => hasAuth('system:account:assign-role'))
 
   const roleList = ref<Api.SystemManage.RoleOption[]>([])
 
@@ -170,10 +175,9 @@
   }
 
   const loadRoleList = async () => {
-    if (account.info.buttons?.includes('system:account:assign-role')) {
+    if (canAssign.value) {
       roleList.value = await request.get<Api.SystemManage.RoleOption[]>({
-        url: '/api/role/options',
-        params: { organizationId: formData.organizationId ?? undefined, organizationSelected: true }
+        url: '/api/role/options'
       })
     }
     organizations.value = await getOrganizationOptions('system:account:create')
@@ -193,23 +197,6 @@
     { immediate: true }
   )
 
-  watch(
-    () => formData.organizationId,
-    async () => {
-      if (dialogVisible.value && account.info.buttons?.includes('system:account:assign-role')) {
-        roleList.value = await request.get<Api.SystemManage.RoleOption[]>({
-          url: '/api/role/options',
-          params: {
-            organizationId: formData.organizationId ?? undefined,
-            organizationSelected: true
-          }
-        })
-        const legal = new Set(roleList.value.map((role) => role.roleCode))
-        formData.roleCodes = formData.roleCodes.filter((code) => legal.has(code))
-      }
-    }
-  )
-
   const validating = ref(false)
   const beforeClose = (done: () => void) => {
     if (!props.submitting && !validating.value) done()
@@ -226,7 +213,7 @@
         password: formData.password || undefined,
         organizationId: formData.organizationId,
         remark: formData.remark.trim() || undefined,
-        roleCodes: [...formData.roleCodes]
+        roleCodes: canAssign.value ? [...formData.roleCodes] : []
       })
     } finally {
       validating.value = false

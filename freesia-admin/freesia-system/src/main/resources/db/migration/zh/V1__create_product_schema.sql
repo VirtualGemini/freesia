@@ -104,7 +104,7 @@ COMMENT ON COLUMN freesia.sys_profile.phone IS '可空的个人资料联系电�
 COMMENT ON COLUMN freesia.sys_profile.language IS '账号偏好语言，仅 zh/en；默认与所选初始化脚本一致，不改变 HTTP 语言协商。';
 COMMENT ON COLUMN freesia.sys_profile.time_zone IS '可空的账号显示时区；不改变数据库和 API 的 UTC 时间契约。';
 
--- 角色定义；只有一个内置超管，无等级或所属组织，M 与 G 独立。
+-- 角色定义；只有一个内置超管，无等级或所属组织，数据范围仅用于主动接入的功能。
 
 CREATE TABLE freesia.sys_account_security (
     account_id uuid PRIMARY KEY REFERENCES freesia.sys_account(id),
@@ -182,7 +182,7 @@ CREATE TABLE freesia.sys_role (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
 );
-COMMENT ON TABLE freesia.sys_role IS '角色定义；只有一个内置超管，无等级或所属组织，M 与 G 独立。';
+COMMENT ON TABLE freesia.sys_role IS '角色定义；只有一个内置超管，无等级或所属组织，数据范围仅用于主动接入的功能。';
 COMMENT ON COLUMN freesia.sys_role.id IS '角色主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_role.role_code IS '稳定角色编码；仅内置 R_SUPER，不随语言改变。';
 COMMENT ON COLUMN freesia.sys_role.role_name IS '角色显示名称；内置种子文案随初始化语言选择，业务自定义名称保留原文。';
@@ -195,7 +195,7 @@ COMMENT ON COLUMN freesia.sys_role.created_at IS '角色创建时间，带时区
 COMMENT ON COLUMN freesia.sys_role.updated_at IS '角色最近更新时间，带时区；后续更新由写入用例维护。';
 CREATE UNIQUE INDEX uk_role_code_active ON freesia.sys_role(role_code) WHERE NOT deleted;
 COMMENT ON INDEX freesia.uk_role_code_active IS '仅对未删除角色保证稳定编码唯一。';
--- 唯一内置角色，实际使用与可分配权限由各自关联明确授予。
+-- 唯一内置角色，明确授予所有菜单及按钮权限。
 INSERT INTO freesia.sys_role(role_code, role_name, built_in, data_scope) VALUES ('R_SUPER','超级管理员',true,'ALL');
 
 -- 账号与角色关联；复合主键防止同一角色重复分配。
@@ -280,19 +280,11 @@ COMMENT ON TABLE freesia.sys_role_menu_permission IS '角色与菜单/按钮授�
 COMMENT ON COLUMN freesia.sys_role_menu_permission.role_id IS '被授予权限的角色主键，引用 sys_role。';
 COMMENT ON COLUMN freesia.sys_role_menu_permission.menu_id IS '被授予的菜单或按钮主键，引用 sys_menu。';
 
-CREATE TABLE freesia.sys_role_grant_permission (
-    role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
-    menu_id uuid NOT NULL REFERENCES freesia.sys_menu(id),
-    PRIMARY KEY (role_id,menu_id)
-);
 CREATE TABLE freesia.sys_role_scope_organization (
     role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
     organization_id uuid NOT NULL REFERENCES freesia.sys_organization(id),
     PRIMARY KEY (role_id,organization_id)
 );
-COMMENT ON TABLE freesia.sys_role_grant_permission IS '角色可分配权限，不授予持有者直接使用权限。';
-COMMENT ON COLUMN freesia.sys_role_grant_permission.role_id IS '角色主键。';
-COMMENT ON COLUMN freesia.sys_role_grant_permission.menu_id IS '可授出的菜单或按钮主键。';
 COMMENT ON TABLE freesia.sys_role_scope_organization IS '指定组织范围明确勾选的节点，不自动包含未来子节点。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.role_id IS '角色主键。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确选中的组织主键。';
@@ -373,26 +365,26 @@ SELECT id, 'Console', 'menu', '工作台', 'console', '/dashboard/console', true
 FROM freesia.sys_menu WHERE name='Dashboard';
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
     ('LogManagement','menu','日志管理','/log','/index/index','ri:file-list-3-line',90);
-INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,auth_mark,keep_alive,sort)
-SELECT root.id,page.name,'menu',page.title,page.path,page.component,page.auth_mark,true,page.sort
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort
 FROM freesia.sys_menu root CROSS JOIN (VALUES
-    ('LoginLog','登录日志','login','/system/log/login','system:log:login:query',1),
-    ('OperationLog','操作日志','operation','/system/log/operation','system:log:operation:query',2),
-    ('ApiLog','访问日志','api','/system/log/api','system:log:api:query',3)
-) AS page(name,title,path,component,auth_mark,sort) WHERE root.name='LogManagement';
+    ('LoginLog','登录日志','login','/system/log/login',1),
+    ('OperationLog','操作日志','operation','/system/log/operation',2),
+    ('ApiLog','访问日志','api','/system/log/api',3)
+) AS page(name,title,path,component,sort) WHERE root.name='LogManagement';
 INSERT INTO freesia.sys_menu(name, menu_type, title, auth_mark, is_hide, sort) VALUES
-    ('AccountRead', 'button', '账号读取', 'system:account:query', true, 100),
-    ('RoleRead', 'button', '角色读取', 'system:role:query', true, 110),
-    ('MenuRead', 'button', '菜单读取', 'system:menu:query', true, 120),
-    ('VerificationRead', 'button', '验证设置读取', 'system:verification:query', true, 130);
+    ('AccountRead', 'button', '查询账号', 'system:account:query', true, 0),
+    ('RoleRead', 'button', '查询角色', 'system:role:query', true, 0),
+    ('MenuRead', 'button', '查询菜单', 'system:menu:query', true, 0),
+    ('VerificationRead', 'button', '查询验证设置', 'system:verification:query', true, 0);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
-    ('OrganizationRead','button','组织查询','system:organization:query',true,140),
+    ('OrganizationRead','button','查询组织','system:organization:query',true,0),
     ('OrganizationCreate','button','组织创建','system:organization:create',true,141);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('OrganizationUpdate','button','编辑组织','system:organization:update',true,142),
     ('OrganizationDelete','button','删除组织','system:organization:delete',true,143);
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,auth_mark,sort) VALUES
-    ('Organization','menu','组织管理','/system/organization','/system/organization','system:organization:view',50);
+    ('Organization','menu','组织架构','/system/organization','/system/organization','system:organization:view',50);
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('System','menu','系统管理','/system','/index/index',30);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Account','menu','账号管理','account','/system/account',10 FROM freesia.sys_menu WHERE name='System';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Role','menu','角色管理','role','/system/role',20 FROM freesia.sys_menu WHERE name='System';
@@ -410,9 +402,9 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleUpdate','button','角色编辑','system:role:update',true,165),
     ('RoleStatus','button','角色启停','system:role:status',true,166),
     ('RolePermission','button','角色授权','system:role:permission',true,167),
-    ('RoleMembers','button','角色成员','system:role:members',true,168),
+    ('RoleMembers','button','查询角色成员','system:role:members',true,1),
     ('RoleDelete','button','删除角色','system:role:delete',true,169);
-INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','文件查询','system:file:query',true,180);
+INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','查询文件','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Menus','menu','菜单管理','menu','/system/menu',40 FROM freesia.sys_menu WHERE name='System';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
@@ -446,7 +438,7 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('MailAccount','MailAccountUpdate','编辑发件账号','system:mail-account:update',3),
     ('MailAccount','MailAccountDelete','删除发件账号','system:mail-account:delete',4),
     ('MailAccount','MailAccountEnable','启停发件账号','system:mail-account:enable',5),
-    ('MailAccount','MailAccountTest','指定试发发件账号','system:mail-account:test',6),
+    ('MailAccount','MailAccountTest','测试发件账号','system:mail-account:test',6),
     ('MailGroup','MailGroupQuery','查询发件分组','system:mail-group:query',1),
     ('MailGroup','MailGroupCreate','新增发件分组','system:mail-group:create',2),
     ('MailGroup','MailGroupUpdate','编辑发件分组','system:mail-group:update',3),
@@ -463,10 +455,13 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
+    ('LoginLog','LoginLogQuery','查询登录日志','system:log:login:query',0),
     ('LoginLog','LoginLogDelete','删除登录日志','system:log:login:delete',1),
     ('LoginLog','LoginLogClean','全部清空登录日志','system:log:login:clean',2),
+    ('OperationLog','OperationLogQuery','查询操作日志','system:log:operation:query',0),
     ('OperationLog','OperationLogDelete','删除操作日志','system:log:operation:delete',1),
     ('OperationLog','OperationLogClean','全部清空操作日志','system:log:operation:clean',2),
+    ('ApiLog','ApiLogQuery','查询访问日志','system:log:api:query',0),
     ('ApiLog','ApiLogDelete','删除访问日志','system:log:api:delete',1),
     ('ApiLog','ApiLogClean','全部清空访问日志','system:log:api:clean',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
@@ -474,7 +469,6 @@ FROM freesia.sys_menu page JOIN (VALUES
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
 WHERE role.role_code='R_SUPER';
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT role.id,menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu WHERE role.role_code='R_SUPER';
 
 
 -- 审计模块拥有独立快照；不建立跨模块外键，不保留任何登录凭据。
@@ -884,20 +878,18 @@ COMMENT ON INDEX freesia.mail_message_open_owner IS '仅索引未结束且已受
 -- 账号安全与验证设置的实际能力。
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'AccessControl','menu','访问控制','access-control','/settings/access-control',1 FROM freesia.sys_menu WHERE name='Config';
-INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','查看访问控制','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','查询访问控制','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRecovery','button','修改密码找回开关','settings:access-control:forgot-password',20 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Verification','menu','验证设置','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountManageSecurityEmail','button','管理安全邮箱','system:account:manage-security-email',182 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
 
 -- 共享存储：最多一个启用中的默认目标；位置变动追加版本，旧对象不搬迁。
 
@@ -998,7 +990,7 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_
 SELECT id,'FileConfig','menu','存储配置','file-config','/config/file-config',true,2 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
-    ('FileConfigQuery','查看存储配置','system:file-config:query',1),
+    ('FileConfigQuery','查询存储配置','system:file-config:query',1),
     ('FileConfigCreate','新增存储配置','system:file-config:create',2),
     ('FileConfigUpdate','修改存储配置','system:file-config:update',3),
     ('FileConfigEnable','启停存储','system:file-config:enable',4),
@@ -1007,10 +999,6 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('FileConfigDelete','删除存储配置','system:file-config:delete',7)
 ) AS action(name,title,auth_mark,sort) WHERE page.name='FileConfig';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
-ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
 SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
 WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
 ON CONFLICT DO NOTHING;
@@ -1067,10 +1055,6 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('FilePublish','管理文件公开状态','system:file:publish',4)
 ) AS action(name,title,auth_mark,sort) WHERE page.name='FileManage';
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
-ON CONFLICT DO NOTHING;
-INSERT INTO freesia.sys_role_grant_permission(role_id,menu_id)
 SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
 WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
 ON CONFLICT DO NOTHING;

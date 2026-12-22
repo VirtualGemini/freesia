@@ -55,7 +55,6 @@ public class SaveMenu {
                 writes.insertSelective(menu);
                 // Only the exclusive built-in role retains its existing all-capabilities invariant.
                 writes.ownerUse(menu.getId());
-                writes.ownerGrant(menu.getId());
             } else {
                 writes.changeDetails(menu);
             }
@@ -70,7 +69,6 @@ public class SaveMenu {
             menus.raw(id);
             if (menus.hasChildren(id)) throw new ApiException(IamErrorCode.MENU_HAS_CHILDREN);
             writes.removeUse(id);
-            writes.removeGrant(id);
             writes.remove(id);
             if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_DESTINATION_INVALID);
             return true;

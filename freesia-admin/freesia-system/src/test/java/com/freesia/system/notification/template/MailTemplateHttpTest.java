@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -167,17 +168,15 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
                 .map(n -> n.path("success").asBoolean()).toList()).containsExactly(true);
     }
 
-    @Test void templateWritesCannotChangeEnabledStateWithoutTheSpecificAllDataGrant() throws Exception {
+    @Test void templateWritesNeedTheSpecificEnablePermission() throws Exception {
         Map<String, String> options = new java.util.HashMap<>();
         for (var option : data(call("GET", "/api/role/permission-options", token, null)))
             options.put(option.path("authMark").asString(""), option.path("id").asString());
-        String update = options.get("system:mail-template:update"), enable = options.get("system:mail-template:enable");
-        String role = data(call("POST", "/api/role", token, Map.of("roleCode", "TPL_UPDATE", "roleName", "Edit templates", "enabled", true,
-                "dataScope", "ALL", "customOrganizationIds", List.of(), "menuIds", List.of(update), "grantMenuIds", List.of(enable)))).asString();
-        String local = data(call("POST", "/api/role", token, Map.of("roleCode", "TPL_LOCAL", "roleName", "Local enable", "enabled", true,
-                "dataScope", "SELF", "customOrganizationIds", List.of(), "menuIds", List.of(enable), "grantMenuIds", List.of()))).asString();
+        String update = options.get("system:mail-template:update");
+        String role = configuredRole((method, path, body) -> data(call(method, path, token, body)),
+                "TPL_UPDATE", "Edit templates", "ALL", List.of(), List.of(update));
         String password = UUID.randomUUID().toString();
-        data(call("POST", "/api/account", token, Map.of("username", "tpl-editor", "password", password, "roleIds", List.of(role, local))));
+        data(call("POST", "/api/account", token, Map.of("username", "tpl-editor", "password", password, "roleIds", List.of(role))));
         String editor = data(call("POST", "/api/auth/login", null, Map.of("userName", "tpl-editor", "password", password))).path("token").asString();
         String id = createDefault("BIND_EMAIL_CODE", "zh", 0);
         var form = new LinkedHashMap<String, Object>(Map.of("id", id, "name", "renamed", "sendType", "BIND_EMAIL_CODE", "language", "zh"));
@@ -187,6 +186,8 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(call("PUT", "/api/mail-template/update-enabled?id=" + id + "&enabled=1", editor, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", "/api/mail-template/get?id=" + id, editor, null).statusCode()).isEqualTo(403);
         assertThat(data(get("/get?id=" + id)).path("enabled").asInt()).isZero();
+        String enabler = operator("tpl-enabler", "enable", "SELF");
+        data(call("PUT", "/api/mail-template/update-enabled?id=" + id + "&enabled=1", enabler, null));
     }
     @Test void aCreatorCanStartWithProgramContentWithoutReadingAnySavedOverrides() throws Exception {
         String base = "/api/mail-template";
@@ -215,9 +216,9 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         data(call("POST", base + "/preview", editor, draft));
         assertThat(call("GET", builtin, editor, null).statusCode()).isEqualTo(403);
         String local = operator("tpl-local-creator", "create", "SELF");
-        assertThat(call("GET", base + "/metadata", local, null).statusCode()).isEqualTo(403);
-        assertThat(call("GET", builtin, local, null).statusCode()).isEqualTo(403);
-        assertThat(call("POST", base + "/preview", local, draft).statusCode()).isEqualTo(403);
+        assertThat(call("GET", base + "/metadata", local, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", builtin, local, null).statusCode()).isEqualTo(200);
+        assertThat(call("POST", base + "/preview", local, draft).statusCode()).isEqualTo(200);
     }
 
     @Test void previewAndFormalSaveEnforceTheSame512KiCharacterDocumentBoundary() throws Exception {
@@ -247,8 +248,8 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         String permission = options.valueStream().filter(o -> ("system:mail-template:" + operation).equals(o.path("authMark").asString("")))
                 .findFirst().orElseThrow().path("id").asString();
         String roleCode = username.replace('-', '_').toUpperCase(java.util.Locale.ROOT);
-        String role = data(call("POST", "/api/role", token, Map.of("roleCode", roleCode, "roleName", username, "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", List.of(permission), "grantMenuIds", List.of()))).asString();
+        String role = configuredRole((method, path, body) -> data(call(method, path, token, body)),
+                roleCode, username, scope, List.of(), List.of(permission));
         String password = UUID.randomUUID().toString();
         data(call("POST", "/api/account", token, Map.of("username", username, "password", password, "roleIds", List.of(role))));
         return data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", password))).path("token").asString();

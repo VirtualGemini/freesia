@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -104,23 +105,23 @@ class RoleDeletionTest {
     }
 
     @Test
-    void sharedRolePreviewShowsOnlyVisibleMembersWithoutExposingOutsideIdentitiesOrTotals() throws Exception {
+    void rolePreviewShowsAllMembersAcrossOrganizationsWithAccountQuery() throws Exception {
         String first = organization("preview-a");
         String second = organization("preview-b");
         String read = option("system:organization:query");
-        String shared = role("SHARED_PREVIEW", "ORG", List.of(read), List.of());
+        String shared = role("SHARED_PREVIEW", "ORG", List.of(read));
         String admin = role("PREVIEW_ADMIN", "ORG",
-                List.of(option("system:role:delete"), option("system:account:query")), List.of(read));
+                List.of(option("system:role:delete"), option("system:account:query")));
         account("preview-admin", first, List.of(admin));
         String visible = account("preview-visible", first, List.of(shared));
         String hidden = account("preview-hidden", second, List.of(shared));
         var preview = data(call("GET", "/api/role/bound-accounts?ids=" + shared, access("preview-admin"), null));
         assertThat(preview.path("confirmationToken").asString()).isNotBlank();
-        assertThat(preview.path("accountsComplete").asBoolean()).isFalse();
-        assertThat(preview.path("visibleCount").asLong()).isEqualTo(1);
-        assertThat(preview.path("records").get(0).path("accountId").asString()).isEqualTo(visible);
+        assertThat(preview.path("accountsComplete").asBoolean()).isTrue();
+        assertThat(preview.path("visibleCount").asLong()).isEqualTo(2);
+        assertThat(preview.path("records").toString()).contains(visible, hidden);
         assertThat(preview.path("roles").get(0).path("roleId").asString()).isEqualTo(shared);
-        assertThat(preview.toString()).doesNotContain(hidden, "preview-hidden", "totalCount", "hiddenCount");
+        assertThat(preview.toString()).doesNotContain("totalCount", "hiddenCount");
         var complete = preview(token, List.of(shared));
         assertThat(complete.path("accountsComplete").asBoolean()).isTrue();
         assertThat(complete.path("visibleCount").asLong()).isEqualTo(2);
@@ -131,15 +132,15 @@ class RoleDeletionTest {
     }
 
     @Test
-    void confirmedSingleDeletionUnbindsAllHoldersAndRevokesUseGrantAndScopeWithoutRemovingOtherSources() throws Exception {
+    void confirmedSingleDeletionRevokesPermissionsAndScopeWithoutRemovingOtherSources() throws Exception {
         String first = organization("delete-a");
         String second = organization("delete-b");
         String read = option("system:organization:query");
         String accountRead = option("system:account:query");
-        String shared = role("SHARED_DELETE", "ORG", List.of(read, accountRead), List.of(read));
-        String retained = role("RETAINED_SOURCE", "SELF", List.of(accountRead), List.of(accountRead));
+        String shared = role("SHARED_DELETE", "ORG", List.of(read, accountRead));
+        String retained = role("RETAINED_SOURCE", "SELF", List.of(accountRead));
         String admin = role("DELETE_ADMIN", "ORG",
-                List.of(option("system:role:delete"), accountRead, option("system:log:operation:query")), List.of(read, accountRead));
+                List.of(option("system:role:delete"), accountRead, option("system:log:operation:query")));
         account("delete-admin", first, List.of(admin));
         String visible = account("delete-visible", first, List.of(shared, retained));
         String hidden = account("delete-hidden", second, List.of(shared));
@@ -148,7 +149,7 @@ class RoleDeletionTest {
         String adminAccess = access("delete-admin");
         assertThat(call("GET", "/api/organization/tree", hiddenAccess, null).statusCode()).isEqualTo(200);
         var preview = data(call("GET", "/api/role/bound-accounts?ids=" + shared, adminAccess, null));
-        assertThat(preview.path("visibleCount").asLong()).isEqualTo(1);
+        assertThat(preview.path("visibleCount").asLong()).isEqualTo(2);
         var deleted = call("DELETE", "/api/role/" + shared, adminAccess,
                 json.writeValueAsString(Map.of("confirmationToken", preview.path("confirmationToken").asString())));
         assertThat(deleted.statusCode()).as(deleted.body()).isEqualTo(200);
@@ -161,11 +162,10 @@ class RoleDeletionTest {
         assertThat(call("GET", "/api/organization/tree", hiddenAccess, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", "/api/organization/tree", visibleAccess, null).statusCode()).isEqualTo(403);
         var profile = data(call("GET", "/api/iam/permission-profile", visibleAccess, null));
-        assertThat(profile.path("grant").has("system:organization:query")).isFalse();
-        assertThat(profile.path("grant").has("system:account:query")).isTrue();
+        assertThat(profile.has("grant")).isFalse();
         assertThat(profile.path("use").path("system:account:query").path("self").asBoolean()).isTrue();
         assertThat(profile.path("use").path("system:account:query").path("organizationIds").size()).isZero();
-        assertThat(data(call("GET", "/api/account/list", visibleAccess, null)).path("total").asLong()).isEqualTo(1);
+        assertThat(data(call("GET", "/api/account/list", visibleAccess, null)).path("total").asLong()).isGreaterThan(1);
         var audit = data(call("GET", "/api/log/operation/observations?targetId=" + shared, adminAccess, null));
         assertThat(audit.get(0).path("action").asString()).isEqualTo("system:role:delete");
         assertThat(audit.get(0).path("success").asBoolean()).isTrue();
@@ -177,10 +177,10 @@ class RoleDeletionTest {
         String team = organization("batch-team");
         String outside = organization("batch-outside");
         String read = option("system:organization:query");
-        String first = role("BATCH_FIRST", "ORG", List.of(read), List.of());
-        String second = role("BATCH_SECOND", "ORG", List.of(read), List.of());
+        String first = role("BATCH_FIRST", "ORG", List.of(read));
+        String second = role("BATCH_SECOND", "ORG", List.of(read));
         String admin = role("BATCH_ADMIN", "ORG",
-                List.of(option("system:role:delete"), option("system:account:query")), List.of(read));
+                List.of(option("system:role:delete"), option("system:account:query")));
         account("batch-admin", team, List.of(admin));
         String visible = account("batch-visible", team, List.of(first, second));
         String hidden = account("batch-hidden", outside, List.of(first));
@@ -188,9 +188,9 @@ class RoleDeletionTest {
         List<String> ids = List.of(first, second);
         var preview = preview(actor, ids);
         assertThat(preview.path("roles").size()).isEqualTo(2);
-        assertThat(preview.path("visibleCount").asLong()).isEqualTo(1);
-        assertThat(preview.path("records").get(0).path("accountId").asString()).isEqualTo(visible);
-        assertThat(preview.path("roles").get(0).path("visibleCount").asLong()).isEqualTo(1);
+        assertThat(preview.path("visibleCount").asLong()).isEqualTo(2);
+        assertThat(preview.path("records").toString()).contains(visible, hidden);
+        assertThat(preview.path("roles").get(0).path("visibleCount").asLong()).isEqualTo(2);
         assertThat(preview.path("roles").get(1).path("visibleCount").asLong()).isEqualTo(1);
         assertThat(assign(hidden, List.of(second), List.of()).statusCode()).isEqualTo(200);
         var stale = delete(actor, ids, preview.path("confirmationToken").asString());
@@ -206,20 +206,17 @@ class RoleDeletionTest {
     }
 
     @Test
-    void builtInMissingAndExcessUseOrGrantRolesRejectTheWholeBatchAndAuditEveryRequestedTarget() throws Exception {
+    void builtInAndMissingRolesRejectTheWholeBatchAndAuditEveryRequestedTarget() throws Exception {
         String allowed = option("system:organization:query");
-        String excess = option("system:account:update");
-        String ordinary = role("ATOMIC_ORDINARY", "SELF", List.of(allowed), List.of());
-        String excessUse = role("ATOMIC_EXCESS_USE", "SELF", List.of(excess), List.of());
-        String excessGrant = role("ATOMIC_EXCESS_GRANT", "SELF", List.of(allowed), List.of(excess));
+        String ordinary = role("ATOMIC_ORDINARY", "SELF", List.of(allowed));
         String administrator = role("ATOMIC_ADMIN", "ALL",
-                List.of(option("system:role:delete"), option("system:log:operation:query")), List.of(allowed));
+                List.of(option("system:role:delete"), option("system:log:operation:query")));
         account("atomic-admin", null, List.of(administrator));
         String actor = access("atomic-admin");
         String ownerRole = data(call("GET", "/api/role/list?roleCode=R_SUPER", token, null))
                 .path("records").get(0).path("roleId").asString();
         String confirmation = preview(actor, List.of(ordinary)).path("confirmationToken").asString();
-        for (String forbidden : List.of(ownerRole, excessUse, excessGrant)) {
+        for (String forbidden : List.of(ownerRole)) {
             var rejected = delete(actor, List.of(ordinary, forbidden), confirmation);
             assertThat(rejected.statusCode()).as(rejected.body()).isEqualTo(403);
             assertThat(call("GET", "/api/role/" + ordinary, token, null).statusCode()).isEqualTo(200);
@@ -236,22 +233,23 @@ class RoleDeletionTest {
     }
 
     @Test
-    void deletionRequiresItsOwnUseAndDataRangeAndRechecksAuthorityRatherThanTrustingConfirmation() throws Exception {
+    void deletionRequiresItsOwnPermissionAndRechecksAuthorityAfterConfirmation() throws Exception {
         String team = organization("guards-team");
         String read = option("system:organization:query");
-        String target = role("GUARDED_TARGET", "ALL", List.of(read), List.of());
-        String local = role("GUARDED_LOCAL", "SELF", List.of(option("system:role:delete")), List.of());
-        String other = role("GUARDED_OTHER", "ALL", List.of(option("system:account:query")), List.of(read));
-        String noUse = role("GUARDED_GRANT_ONLY", "ALL", List.of(), List.of(read));
+        String target = role("GUARDED_TARGET", "ALL", List.of(read));
+        String local = role("GUARDED_LOCAL", "SELF", List.of(option("system:role:delete")));
+        String other = role("GUARDED_OTHER", "ALL", List.of(option("system:account:query")));
+        String noUse = role("GUARDED_EMPTY", "ALL", List.of());
         account("guarded-local", team, List.of(local, other));
         account("guarded-no-use", null, List.of(noUse));
-        for (String user : List.of("guarded-local", "guarded-no-use")) {
+        assertThat(preview(access("guarded-local"), List.of(target)).path("accountsComplete").asBoolean()).isTrue();
+        for (String user : List.of("guarded-no-use")) {
             String actor = access(user);
             assertThat(call("GET", "/api/role/bound-accounts?ids=" + target, actor, null).statusCode()).isEqualTo(403);
             assertThat(delete(actor, List.of(target), preview(token, List.of(target)).path("confirmationToken").asString())
                     .statusCode()).isEqualTo(403);
         }
-        String administrator = role("GUARDED_ADMIN", "ALL", List.of(option("system:role:delete")), List.of(read));
+        String administrator = role("GUARDED_ADMIN", "ALL", List.of(option("system:role:delete")));
         String adminId = account("guarded-admin", null, List.of(administrator));
         String actor = access("guarded-admin");
         String confirmation = preview(actor, List.of(target)).path("confirmationToken").asString();
@@ -263,8 +261,8 @@ class RoleDeletionTest {
 
     @Test
     void missingForgedOrChangedTargetConfirmationsCannotDeleteAndSuccessfulBatchAuditsEachRole() throws Exception {
-        String first = role("CONFIRM_FIRST", "SELF", List.of(), List.of());
-        String second = role("CONFIRM_SECOND", "SELF", List.of(), List.of());
+        String first = role("CONFIRM_FIRST", "SELF", List.of());
+        String second = role("CONFIRM_SECOND", "SELF", List.of());
         String confirmation = preview(token, List.of(first)).path("confirmationToken").asString();
         assertThat(call("DELETE", "/api/role/" + first, token, null).statusCode()).isEqualTo(409);
         assertThat(delete(token, List.of(first), "A".repeat(43)).statusCode()).isEqualTo(409);
@@ -272,7 +270,7 @@ class RoleDeletionTest {
         var changed = data(call("GET", "/api/role/" + first, token, null));
         var input = new java.util.LinkedHashMap<String, Object>(Map.of(
                 "roleCode", "CONFIRM_FIRST", "roleName", "Changed after preview", "description", "",
-                "enabled", true, "dataScope", "SELF", "menuIds", List.of(), "grantMenuIds", List.of(), "customOrganizationIds", List.of()));
+                "enabled", true));
         assertThat(call("PUT", "/api/role/" + first, token, json.writeValueAsString(input)).statusCode()).isEqualTo(200);
         assertThat(delete(token, List.of(first), confirmation).statusCode()).isEqualTo(409);
         assertThat(changed.path("roleName").asString()).isEqualTo("CONFIRM_FIRST");
@@ -292,8 +290,8 @@ class RoleDeletionTest {
     void auditFailureRollsBackAllRolesMembershipAndAuthorizationAndOnlyFailureObservationsRemain() throws Exception {
         String team = organization("rollback-team");
         String read = option("system:organization:query");
-        String first = role("ROLLBACK_FIRST", "ORG", List.of(read), List.of(read));
-        String second = role("ROLLBACK_SECOND", "ORG", List.of(read), List.of());
+        String first = role("ROLLBACK_FIRST", "ORG", List.of(read));
+        String second = role("ROLLBACK_SECOND", "ORG", List.of(read));
         String member = account("rollback-member", team, List.of(first, second));
         String access = access("rollback-member");
         var ids = List.of(first, second);
@@ -314,13 +312,13 @@ class RoleDeletionTest {
         assertThat(data(call("GET", "/api/account/" + member + "/detail-card", token, null))
                 .path("account").path("roles").size()).isEqualTo(2);
         assertThat(call("GET", "/api/organization/tree", access, null).statusCode()).isEqualTo(200);
-        assertThat(data(call("GET", "/api/iam/permission-profile", access, null)).path("grant").has("system:organization:query")).isTrue();
+        assertThat(data(call("GET", "/api/iam/permission-profile", access, null)).path("use").has("system:organization:query")).isTrue();
         assertThat(data(delete(token, ids, confirmation)).asBoolean()).isTrue();
     }
 
     @Test
     void concurrentBindingChangeCommitsBeforeDeletionRecheckAndCannotBeSilentlyUnbound() throws Exception {
-        String role = role("RACE_BIND_TARGET", "SELF", List.of(), List.of());
+        String role = role("RACE_BIND_TARGET", "SELF", List.of());
         String member = account("race-bind-member", null, List.of());
         String confirmation = preview(token, List.of(role)).path("confirmationToken").asString();
         assertWritePrecedesDeletion(member, () -> assign(member, List.of(role), List.of()),
@@ -330,29 +328,21 @@ class RoleDeletionTest {
     }
 
     @Test
-    void grantRangeMustCoverTheEntireRoleAndUnavailableFailureAuditNeverMasksTheOriginalDenial() throws Exception {
+    void unavailableFailureAuditNeverMasksAMissingDeletePermission() throws Exception {
         String read = option("system:organization:query");
-        String target = role("RANGE_ALL_TARGET", "ALL", List.of(read), List.of());
-        String narrowGrant = role("RANGE_NARROW_ADMIN", "SELF", List.of(option("system:role:delete")), List.of(read));
-        account("range-narrow-admin", null, List.of(narrowGrant));
+        String target = role("RANGE_ALL_TARGET", "ALL", List.of(read));
+        String queryRole = role("RANGE_NARROW_ADMIN", "SELF", List.of(option("system:role:query")));
+        account("range-narrow-admin", null, List.of(queryRole));
         String actor = access("range-narrow-admin");
         var previewDenied = call("GET", "/api/role/bound-accounts?ids=" + target, actor, null);
         assertThat(previewDenied.statusCode()).isEqualTo(403);
-        assertThat(json.readTree(previewDenied.body()).path("msg").asString())
-                .isEqualTo("Insufficient permissions. Please contact your administrator.");
         var single = call("DELETE", "/api/role/" + target, actor, null);
         assertThat(single.statusCode()).isEqualTo(403);
-        assertThat(json.readTree(single.body()).path("code").asInt()).isEqualTo(10011);
-        assertThat(json.readTree(single.body()).path("msg").asString())
-                .isEqualTo("Insufficient permissions. Please contact your administrator.");
         AuditFault.failedTarget = target;
         AuditFault.failFailure = true;
         try {
             var denial = delete(actor, List.of(target), preview(token, List.of(target)).path("confirmationToken").asString());
             assertThat(denial.statusCode()).isEqualTo(403);
-            assertThat(json.readTree(denial.body()).path("code").asInt()).isEqualTo(10011);
-            assertThat(json.readTree(denial.body()).path("msg").asString())
-                    .isEqualTo("Insufficient permissions. Please contact your administrator.");
         } finally {
             AuditFault.failedTarget = null;
             AuditFault.failFailure = false;
@@ -361,10 +351,10 @@ class RoleDeletionTest {
     }
 
     @Test
-    void concurrentGrantRevocationWinsBeforeDeletionRechecksTheActorsCurrentGrantAuthority() throws Exception {
+    void concurrentPermissionRevocationWinsBeforeDeletionRechecksAuthority() throws Exception {
         String read = option("system:organization:query");
-        String target = role("REVOKE_TARGET", "SELF", List.of(read), List.of());
-        String admin = role("REVOKE_ADMIN", "ALL", List.of(option("system:role:delete")), List.of(read));
+        String target = role("REVOKE_TARGET", "SELF", List.of(read));
+        String admin = role("REVOKE_ADMIN", "ALL", List.of(option("system:role:delete")));
         String actorId = account("revoke-delete-admin", null, List.of(admin));
         String actor = access("revoke-delete-admin");
         String confirmation = preview(actor, List.of(target)).path("confirmationToken").asString();
@@ -377,43 +367,30 @@ class RoleDeletionTest {
     void customScopeReferencesAreRemovedWithDeletionAndNoLongerBlockTheirOrganization() throws Exception {
         String org = organization("deleted-custom-scope");
         String read = option("system:organization:query");
-        String target = data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", "DELETE_CUSTOM_SCOPE", "roleName", "Custom", "description", "", "enabled", true,
-                "dataScope", "CUSTOM_ORGS", "customOrganizationIds", List.of(org), "menuIds", List.of(read), "grantMenuIds", List.of(read))))).asString();
+        String target = configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                "DELETE_CUSTOM_SCOPE", "Custom", "CUSTOM_ORGS", List.of(org), List.of(read));
         assertThat(call("DELETE", "/api/organization/" + org, token, null).statusCode()).isEqualTo(409);
         assertThat(data(delete(token, List.of(target), preview(token, List.of(target)).path("confirmationToken").asString())).asBoolean()).isTrue();
         assertThat(call("DELETE", "/api/organization/" + org, token, null).statusCode()).isEqualTo(200);
     }
 
     @Test
-    void relativeRoleDeletionChecksGrantAndDeleteRangesInTheActorsContextWithoutControllingAllHolders() throws Exception {
+    void deletionIsGlobalEvenWithoutAnOrganizationButDoesNotDiscloseMemberIdentities() throws Exception {
         String parent = organization("relative-delete-parent");
         data(call("POST", "/api/organization", token, json.writeValueAsString(Map.of(
                 "parentId", parent, "code", "relative-delete-child", "name", "Child", "sort", 0))));
         String read = option("system:organization:query");
         String deletion = option("system:role:delete");
-        String narrowUse = role("RELATIVE_DELETE_SELF", "SELF", List.of(deletion), List.of());
-        String fullUse = role("RELATIVE_DELETE_ALL", "ALL", List.of(deletion), List.of());
-        String narrowGrant = role("RELATIVE_GRANT_SELF", "SELF", List.of(), List.of(read));
-        String fullGrant = role("RELATIVE_GRANT_ALL", "ALL", List.of(), List.of(read));
-        account("relative-delete-local", parent, List.of(narrowUse, fullGrant));
-        account("relative-delete-grant", parent, List.of(fullUse, narrowGrant));
-        account("relative-delete-no-org", null, List.of(fullUse, narrowGrant));
-        String emptyUse = role("RELATIVE_EMPTY_USE", "CUSTOM_ORGS", List.of(deletion), List.of());
-        account("relative-delete-empty", parent, List.of(emptyUse, fullGrant));
-        String local = access("relative-delete-local");
-        String grant = access("relative-delete-grant");
-        String unscoped = access("relative-delete-no-org");
-        String empty = access("relative-delete-empty");
+        String narrowUse = role("RELATIVE_DELETE_SELF", "SELF", List.of(deletion));
+        account("relative-delete-admin", null, List.of(narrowUse));
+        String actor = access("relative-delete-admin");
         for (String scope : List.of("ORG", "SUB_ORG", "ORG_AND_SUB")) {
-            String target = role("RELATIVE_TARGET_" + scope, scope, List.of(read), List.of(read));
-            String confirmation = preview(token, List.of(target)).path("confirmationToken").asString();
-            for (String actor : List.of(local, grant, unscoped, empty)) {
-                assertThat(call("GET", "/api/role/bound-accounts?ids=" + target, actor, null).statusCode())
-                        .as(scope + " preview").isEqualTo(403);
-                assertThat(delete(actor, List.of(target), confirmation).statusCode()).as(scope + " execute").isEqualTo(403);
-            }
-            assertThat(call("GET", "/api/role/" + target, token, null).statusCode()).isEqualTo(200);
+            String target = role("RELATIVE_TARGET_" + scope, scope, List.of(read));
+            String holder = account("relative-holder-" + scope, parent, List.of(target));
+            var impact = preview(actor, List.of(target));
+            assertThat(impact.path("accountsComplete").asBoolean()).isFalse();
+            assertThat(impact.toString()).doesNotContain(holder);
+            assertThat(delete(actor, List.of(target), impact.path("confirmationToken").asString()).statusCode()).isEqualTo(200);
         }
     }
 
@@ -468,10 +445,9 @@ class RoleDeletionTest {
         throw new AssertionError("Missing option " + permission);
     }
 
-    String role(String code, String scope, List<String> uses, List<String> grants) throws Exception {
-        return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses, "grantMenuIds", grants)))).asString();
+    String role(String code, String scope, List<String> uses) throws Exception {
+        return configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
 
     String account(String username, String organization, List<String> roles) throws Exception {

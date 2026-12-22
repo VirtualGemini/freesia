@@ -198,9 +198,9 @@
 }
 
 .freesia-icon-grid {
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  .el-scrollbar__wrap {
+    overscroll-behavior: contain;
+  }
 
   &__track {
     position: relative;
@@ -253,6 +253,7 @@
   .freesia-icon-panel {
     max-height: calc(100dvh - 24px - env(safe-area-inset-bottom));
     padding: 12px 12px 0;
+    overflow: visible;
   }
 
   .freesia-icon-panel__close {

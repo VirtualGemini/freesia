@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: direct reset, real independent devices, races, and conservative failure compensation through public HTTP. */
@@ -150,31 +151,31 @@ class AdminPasswordResetTest {
     }
 
     @Test
-    void resetUsesItsOwnRangeRatherThanQueryScopeOrTargetGrantContainmentAndProtectsOwner() throws Exception {
+    void passwordResetIsGlobalButRequiresItsOwnPermissionAndProtectsOwner() throws Exception {
         String local = organization("recovery-local");
         String outside = organization("recovery-outside");
         String reset = option("system:account:reset-password");
-        String localRole = role("RECOVERY_LOCAL", "ORG", List.of(reset), List.of());
-        String queryRole = role("RECOVERY_QUERY", "ALL", List.of(option("system:account:query")), List.of());
+        String localRole = role("RECOVERY_LOCAL", "ORG", List.of(reset));
+        String queryRole = role("RECOVERY_QUERY", "ALL", List.of(option("system:account:query")));
         account("reset-local-operator", local, List.of(localRole, queryRole));
         String actor = token(login("reset-local-operator", "original-password"));
-        String powerful = role("RECOVERY_POWERFUL", "ALL", List.of(option("system:menu:delete")), List.of(option("system:account:create")));
+        String powerful = role("RECOVERY_POWERFUL", "ALL", List.of(option("system:menu:delete")));
         String target = account("reset-local-target", local, List.of(powerful));
         String denied = account("reset-outside-target", outside, List.of());
         assertThat(reset(actor, target).statusCode()).isEqualTo(200);
-        assertThat(reset(actor, denied).statusCode()).isEqualTo(403);
-        assertThat(login("reset-outside-target", "original-password").statusCode()).isEqualTo(200);
-        String noQuery = role("RECOVERY_NO_QUERY", "ORG", List.of(reset), List.of());
+        assertThat(reset(actor, denied).statusCode()).isEqualTo(200);
+        assertThat(login("reset-outside-target", "replacement-password").statusCode()).isEqualTo(200);
+        String noQuery = role("RECOVERY_NO_QUERY", "ORG", List.of(reset));
         account("reset-no-query", local, List.of(noQuery));
         String noQueryActor = token(login("reset-no-query", "original-password"));
         assertThat(call("GET", "/api/account/list", noQueryActor, null).statusCode()).isEqualTo(403);
         assertThat(reset(noQueryActor, target).statusCode()).isEqualTo(200);
-        String onlyGrant = role("RECOVERY_ONLY_G", "ALL", List.of(), List.of(reset));
-        account("reset-only-g", null, List.of(onlyGrant));
-        assertThat(reset(token(login("reset-only-g", "original-password")), target).statusCode()).isEqualTo(403);
+        String emptyRole = role("RECOVERY_EMPTY", "ALL", List.of());
+        account("reset-empty", null, List.of(emptyRole));
+        assertThat(reset(token(login("reset-empty", "original-password")), target).statusCode()).isEqualTo(403);
         String ownerId = data(call("GET", "/api/account/info", owner, null)).path("accountId").asString();
         assertThat(reset(owner, ownerId).statusCode()).isEqualTo(403);
-        String ordinaryAll = role("RECOVERY_ALL", "ALL", List.of(reset), List.of());
+        String ordinaryAll = role("RECOVERY_ALL", "ALL", List.of(reset));
         account("reset-all", null, List.of(ordinaryAll));
         assertThat(reset(token(login("reset-all", "original-password")), ownerId).statusCode()).isEqualTo(403);
         assertThat(call("PUT", "/api/account/" + denied + "/status", owner, "{\"status\":\"2\"}").statusCode()).isEqualTo(200);
@@ -342,10 +343,9 @@ class AdminPasswordResetTest {
         }
         throw new AssertionError("Missing permission " + permission);
     }
-    String role(String code, String scope, List<String> uses, List<String> grants) throws Exception {
-        return data(call("POST", "/api/role", owner, json.writeValueAsString(Map.of("roleCode", code, "roleName", code,
-                "description", "", "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(),
-                "menuIds", uses, "grantMenuIds", grants)))).asString();
+    String role(String code, String scope, List<String> uses) throws Exception {
+        return configuredRole((method, path, body) -> data(call(method, path, owner, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
     String organization(String code) throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();

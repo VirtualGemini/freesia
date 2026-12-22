@@ -4,7 +4,6 @@ import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
-import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.organization.dto.OrganizationInput;
 import com.freesia.system.iam.internal.organization.mapper.OrganizationWrites;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,16 +16,14 @@ public class ChangeOrganization {
     private final JdbcClient jdbc;
     private final OrganizationWrites writes;
     private final ManagementActions actions;
-    private final AuthorizationQueries authorization;
 
-    public ChangeOrganization(JdbcClient jdbc, OrganizationWrites writes, ManagementActions actions,AuthorizationQueries authorization) {
-        this.jdbc = jdbc; this.writes = writes; this.actions = actions;this.authorization=authorization;
+    public ChangeOrganization(JdbcClient jdbc, OrganizationWrites writes, ManagementActions actions) {
+        this.jdbc = jdbc; this.writes = writes; this.actions = actions;
     }
 
     public boolean update(UUID actor, UUID id, OrganizationInput input, String trace) {
         return actions.run(actor, "system:organization:update", "organization", id.toString(), trace, () -> {
             boolean root = root(id);
-            authorization.organization(actor,"system:organization:update",id);
             if (root && (input.parentId() != null || !"ROOT".equals(input.code()) || !owner(actor))) {
                 throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
@@ -42,7 +39,7 @@ public class ChangeOrganization {
                         SELECT EXISTS(SELECT 1 FROM children WHERE id=:parent)
                         """).param("id", id).param("parent", parent).query(Boolean.class).single();
                 if (cycle) throw new ApiException(IamErrorCode.ORGANIZATION_CYCLE);
-                if(!previous.equals(parent))authorization.organization(actor,"system:organization:update",parent);
+                if (!previous.equals(parent)) root(parent);
                 return ManagementActions.uniqueField(IamErrorCode.ORGANIZATION_CODE_TAKEN, () -> writes.changeDetails(id,new OrganizationInput(parent,input.code(),input.name(),input.remark(),input.sort())))==1;
             }
             return ManagementActions.uniqueField(IamErrorCode.ORGANIZATION_CODE_TAKEN, () -> writes.changeDetails(id, input)) == 1;
@@ -52,7 +49,6 @@ public class ChangeOrganization {
     public boolean delete(UUID actor, UUID id, String trace) {
         return actions.run(actor, "system:organization:delete", "organization", id.toString(), trace, () -> {
             if (root(id)) throw new ApiException(IamErrorCode.EXCLUSIVE_OWNER);
-            authorization.organization(actor,"system:organization:delete",id);
             if (jdbc.sql("""
                     SELECT EXISTS(SELECT 1 FROM freesia.sys_organization WHERE parent_id=:id)
                         OR EXISTS(SELECT 1 FROM freesia.sys_account WHERE organization_id=:id AND NOT deleted)

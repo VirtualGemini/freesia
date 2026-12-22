@@ -92,7 +92,7 @@ public final class LogManagement {
     }
 
     private <T> T execute(String token, LogKind kind, String operation, boolean audited, List<UUID> targets,
-                          Function<AuditAuthority.Scope, T> work) {
+                          Function<com.freesia.framework.security.DataRange, T> work) {
         String permission = kind.permission(operation);
         UUID actor = sessions.authenticate(token, false);
         try {

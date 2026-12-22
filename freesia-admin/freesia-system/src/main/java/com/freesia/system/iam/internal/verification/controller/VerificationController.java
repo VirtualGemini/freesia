@@ -27,14 +27,14 @@ class VerificationController {
     @GetMapping("/api/settings/verification-settings")
     @RequirePermission("system:verification:query")
     R<List<VerificationPolicy>> list(@RequestHeader("Authorization") String token) {
-        access.requireAllData(sessions.authenticate(token), "system:verification:query");
+        access.requirePermission(sessions.authenticate(token), "system:verification:query");
         return R.ok(policies.all());
     }
     @Operation(summary = "iam.message.openapi.verification.ip")
     @GetMapping("/api/settings/verification-ip")
     @RequirePermission("system:verification:query")
     R<com.freesia.system.iam.internal.verification.dto.IpPolicy> ip(@RequestHeader("Authorization") String token) {
-        access.requireAllData(sessions.authenticate(token), "system:verification:query");
+        access.requirePermission(sessions.authenticate(token), "system:verification:query");
         return R.ok(policies.ip());
     }
     @Operation(summary = "iam.message.openapi.verification.update-ip")

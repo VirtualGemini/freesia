@@ -8,6 +8,8 @@ export interface Organization {
   remark: string | null
   sort: number
   root: boolean
+  createdAt: string
+  updatedAt: string
   children: Organization[]
 }
 

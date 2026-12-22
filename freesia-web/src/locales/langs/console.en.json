@@ -17,7 +17,6 @@
   "sessionLoginUncertain": "[Auth] Previous sign-in outcome unknown. Sign in or out again.",
   "sessionLogoutPending": "[Auth] Sign-out is in progress. New sign-in or authenticated actions were blocked.",
   "httpFailed": "[HTTP] Request failed.",
-  "roleScopeDenied": "[IAM] Role scope check failed. Look up the action and permission by traceId in the server logs.",
   "accountSaveDenied": "[IAM] Missing permission to save account changes. No request was sent.",
   "httpCancelled": "[HTTP] Request cancelled.",
   "vueError": "[Vue] Page runtime error.",

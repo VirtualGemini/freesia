@@ -57,12 +57,11 @@
       @submit="handleRoleSubmit"
     />
 
-    <!-- 菜单权限弹窗 -->
-    <RolePermissionDialog
-      ref="permissionDialogRef"
-      v-model="permissionDialog"
+    <!-- 权限配置抽屉 -->
+    <RolePermissionDrawer
+      ref="permissionDrawerRef"
+      v-model="permissionDrawer"
       :role-data="currentRoleData"
-      :mode="permissionMode"
       @success="refreshData"
     />
     <RoleDeleteDialog
@@ -74,7 +73,7 @@
     />
     <ElDialog
       v-model="membersVisible"
-      :title="t('pages.system.role.members.title', { count: visibleMembers.length })"
+      :title="t('pages.system.role.members.title')"
       width="min(600px, 94vw)"
     >
       <ElTable :data="visibleMembers">
@@ -104,7 +103,7 @@
   import { useAuth } from '@/hooks/core/useAuth'
   import RoleSearch from './modules/role-search.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
-  import RolePermissionDialog from './modules/role-permission-dialog.vue'
+  import RolePermissionDrawer from './modules/role-permission-drawer.vue'
   import RoleDeleteDialog from './modules/role-delete-dialog.vue'
   import { ElTag } from 'element-plus'
   import request from '@/utils/http'
@@ -133,9 +132,8 @@
   const showSearchBar = ref(false)
 
   const dialogVisible = ref(false)
-  const permissionDialogRef = ref<InstanceType<typeof RolePermissionDialog>>()
-  const permissionDialog = ref(false)
-  const permissionMode = ref<'permission' | 'grant'>('permission')
+  const permissionDrawerRef = ref<InstanceType<typeof RolePermissionDrawer>>()
+  const permissionDrawer = ref(false)
   const currentRoleData = ref<RoleListItem | undefined>(undefined)
   const freesiaTableRef = ref()
   const selectedRows = ref<RoleListItem[]>([])
@@ -240,7 +238,7 @@
     },
     hooks: {
       onSuccess: () => {
-        void permissionDialogRef.value?.prepare(true).catch(() => {
+        void permissionDrawerRef.value?.prepare(true).catch(() => {
           // The request layer displays the error; opening the dialog can retry.
         })
       }
@@ -297,10 +295,7 @@
   const buttonMoreClick = (item: ButtonMoreItem, row: RoleListItem) => {
     switch (item.key) {
       case 'permission':
-        showPermissionDialog(row, 'permission')
-        break
-      case 'grant':
-        showPermissionDialog(row, 'grant')
+        void showPermissionDrawer(row)
         break
       case 'edit':
         showDialog('edit', row)
@@ -314,15 +309,11 @@
     }
   }
 
-  const showPermissionDialog = async (
-    row: RoleListItem | undefined,
-    mode: 'permission' | 'grant'
-  ) => {
+  const showPermissionDrawer = async (row: RoleListItem) => {
     try {
-      if (!(await permissionDialogRef.value?.prepare())) return
-      permissionMode.value = mode
+      if (!(await permissionDrawerRef.value?.prepare())) return
       currentRoleData.value = row
-      permissionDialog.value = true
+      permissionDrawer.value = true
     } catch {
       // Do not open an empty editor when its options could not be loaded.
     }
@@ -330,20 +321,6 @@
 
   const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
-    if (!isSuperRole(row)) {
-      items.push({
-        key: 'permission',
-        label: 'pages.system.role.actions.permission',
-        icon: 'ri:user-3-line',
-        auth: 'system:role:permission'
-      })
-      items.push({
-        key: 'grant',
-        label: 'pages.system.role.permissions.grant',
-        icon: 'ri:share-forward-line',
-        auth: 'system:role:permission'
-      })
-    }
     items.push({
       key: 'members',
       label: 'pages.system.role.actions.members',
@@ -352,6 +329,13 @@
     })
 
     if (!isSuperRole(row)) {
+      items.push({
+        key: 'permission',
+        label: 'pages.system.role.actions.permission',
+        icon: 'ri:user-3-line',
+        auth: 'system:role:permission'
+      })
+
       items.push({
         key: 'edit',
         label: 'pages.system.role.actions.editRole',

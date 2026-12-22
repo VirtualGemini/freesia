@@ -1,7 +1,12 @@
 <!-- 系统聊天窗口 -->
 <template>
   <div>
-    <ElDrawer v-model="isDrawerVisible" :size="isMobile ? '100%' : '480px'" :with-header="false">
+    <ElDrawer
+      body-class="flex flex-col"
+      v-model="isDrawerVisible"
+      :size="isMobile ? '100%' : '480px'"
+      :with-header="false"
+    >
       <div class="mb-5 flex-cb">
         <div>
           <span class="text-base font-medium">Art Bot</span>
@@ -19,11 +24,12 @@
           </ElIcon>
         </div>
       </div>
-      <div class="flex h-[calc(100%-70px)] flex-col">
+      <div class="flex min-h-0 flex-1 flex-col">
         <!-- 聊天消息区域 -->
-        <div
-          class="flex-1 overflow-y-auto border-t-d px-4 py-7.5 [&::-webkit-scrollbar]:!w-1"
+        <ElScrollbar
           ref="messageContainer"
+          class="min-h-0 flex-1 border-t-d"
+          view-class="px-4 py-7.5"
         >
           <template v-for="(message, index) in messages" :key="index">
             <div
@@ -55,7 +61,7 @@
               </div>
             </div>
           </template>
-        </div>
+        </ElScrollbar>
 
         <!-- 聊天输入区域 -->
         <div class="px-4 pt-4">
@@ -68,7 +74,7 @@
             @keyup.enter.prevent="sendMessage"
           >
             <template #append>
-              <div class="flex gap-2 py-2">
+              <div class="freesia-button-row py-2">
                 <ElButton :icon="Paperclip" circle plain />
                 <ElButton :icon="Picture" circle plain />
                 <ElButton type="primary" @click="sendMessage" v-ripple>发送</ElButton>
@@ -90,6 +96,7 @@
 
 <script setup lang="ts">
   import { Picture, Paperclip, Close } from '@element-plus/icons-vue'
+  import type { ScrollbarInstance } from 'element-plus'
   import { mittBus } from '@/utils/sys'
   import meAvatar from '@/assets/images/avatar/avatar5.webp'
   import aiAvatar from '@/assets/images/avatar/avatar10.webp'
@@ -123,7 +130,7 @@
   // 消息相关状态
   const messageText = ref('')
   const messageId = ref(10)
-  const messageContainer = ref<HTMLElement | null>(null)
+  const messageContainer = ref<ScrollbarInstance>()
 
   // 初始化聊天消息数据
   const initializeMessages = (): ChatMessage[] => [
@@ -214,9 +221,8 @@
   const scrollToBottom = (): void => {
     nextTick(() => {
       setTimeout(() => {
-        if (messageContainer.value) {
-          messageContainer.value.scrollTop = messageContainer.value.scrollHeight
-        }
+        const wrap = messageContainer.value?.wrapRef
+        if (wrap) wrap.scrollTop = wrap.scrollHeight
       }, SCROLL_DELAY)
     })
   }

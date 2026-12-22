@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: real multi-device credentials and lifecycle commands, observed only through public HTTP. */
@@ -246,7 +247,7 @@ class AccountLifecycleTest {
         var denied = call("DELETE", "/api/account/" + ownerId, owner, null);
         assertThat(denied.statusCode()).isEqualTo(403);
         assertThat(json.readTree(denied.body()).path("code").asInt()).isEqualTo(10020);
-        String role = role("LIFECYCLE_SUPER_REFUSAL", "ALL", List.of(option("system:account:delete")), List.of());
+        String role = role("LIFECYCLE_SUPER_REFUSAL", "ALL", List.of(option("system:account:delete")));
         account("lifecycle-super-refusal", null, List.of(role));
         var ordinaryDenied = call("DELETE", "/api/account/" + ownerId,
                 access(login("lifecycle-super-refusal", "test-only")), null);
@@ -257,13 +258,13 @@ class AccountLifecycleTest {
     }
 
     @Test
-    void operationSpecificRangesAllowSameOrganizationTargetsWithoutGrantContainmentAndRejectTheWholeBatch() throws Exception {
+    void lifecycleActionsApplyAcrossOrganizationsAndRequireIndependentPermissions() throws Exception {
         String local = organization("lifecycle-local", null);
         String outside = organization("lifecycle-outside", null);
         String administration = role("LIFECYCLE_ORG_ADMIN", "ORG", List.of(
                 option("system:account:query"), option("system:account:disable"),
-                option("system:account:enable"), option("system:account:delete")), List.of());
-        String broadTarget = role("LIFECYCLE_BROAD_TARGET", "ALL", List.of(option("system:menu:delete")), List.of(option("system:account:create")));
+                option("system:account:enable"), option("system:account:delete")));
+        String broadTarget = role("LIFECYCLE_BROAD_TARGET", "ALL", List.of(option("system:menu:delete")));
         account("lifecycle-local-admin", local, List.of(administration));
         String actor = access(login("lifecycle-local-admin", "test-only"));
         String allowed = account("lifecycle-local-target", local, List.of(broadTarget));
@@ -271,18 +272,16 @@ class AccountLifecycleTest {
         String previewPath = "/api/account/lifecycle-preview?ids=" + allowed + "&action=disable";
         assertThat(data(call("GET", previewPath, actor, null)).path("accounts").get(0).path("status").asString()).isEqualTo("1");
         var outsidePreview = call("GET", "/api/account/lifecycle-preview?ids=" + hidden + "&action=disable", actor, null);
-        assertThat(outsidePreview.statusCode()).isEqualTo(403);
-        assertThat(outsidePreview.body()).doesNotContain("lifecycle-outside-target");
-        assertThat(call("PUT", "/api/account/disable-batch?ids=" + allowed + "&ids=" + hidden, actor, "{}").statusCode()).isEqualTo(403);
-        assertThat(detail(allowed).path("account").path("status").asString()).isEqualTo("1");
+        assertThat(outsidePreview.statusCode()).isEqualTo(200);
+        assertThat(outsidePreview.body()).contains("lifecycle-outside-target");
+        assertThat(call("PUT", "/api/account/disable-batch?ids=" + allowed + "&ids=" + hidden, actor, "{}").statusCode()).isEqualTo(200);
+        assertThat(detail(allowed).path("account").path("status").asString()).isEqualTo("2");
         var preview = call("GET", "/api/account/deletion-preview?ids=" + allowed + "&ids=" + hidden, actor, null);
-        assertThat(preview.statusCode()).isEqualTo(403);
-        assertThat(preview.body()).doesNotContain("lifecycle-outside-target", "lifecycle-local-target");
-        assertThat(status(actor, allowed, false).statusCode()).isEqualTo(200);
+        assertThat(preview.statusCode()).isEqualTo(200);
+        assertThat(preview.body()).contains("lifecycle-outside-target", "lifecycle-local-target");
         assertThat(data(call("GET", previewPath, actor, null)).path("accounts").get(0).path("status").asString()).isEqualTo("2");
         assertThat(status(actor, allowed, true).statusCode()).isEqualTo(200);
-        // ALL on an unrelated function does not widen disable D.
-        String deleteOnly = role("LIFECYCLE_QUERY_ONLY", "ALL", List.of(option("system:account:query")), List.of());
+        String deleteOnly = role("LIFECYCLE_QUERY_ONLY", "ALL", List.of(option("system:account:query")));
         account("lifecycle-query-admin", local, List.of(deleteOnly));
         assertThat(status(access(login("lifecycle-query-admin", "test-only")), allowed, false).statusCode()).isEqualTo(403);
     }
@@ -302,7 +301,7 @@ class AccountLifecycleTest {
         assertThat(call("PUT", "/api/account/disable-batch", owner, "{}").statusCode()).isEqualTo(400);
         assertThat(call("PUT", "/api/account/" + ordinary + "/status", owner, "{}").statusCode()).isEqualTo(400);
         assertThat(detail(ordinary).path("account").path("status").asString()).isEqualTo("1");
-        String selfRole = role("LIFECYCLE_SELF_DISABLE", "SELF", List.of(option("system:account:disable")), List.of());
+        String selfRole = role("LIFECYCLE_SELF_DISABLE", "SELF", List.of(option("system:account:disable")));
         String self = account("lifecycle-self-disable", null, List.of(selfRole));
         var session = login("lifecycle-self-disable", "test-only");
         assertThat(status(access(session), self, false).statusCode()).isEqualTo(200);
@@ -478,12 +477,12 @@ class AccountLifecycleTest {
     @Test
     void deletionRollsBackAllBindingsOnAuditFailureAndCannotReuseAnotherActorsPreview() throws Exception {
         String read = option("system:account:query");
-        String shared = role("LIFECYCLE_DELETE_BOUND", "SELF", List.of(read), List.of());
+        String shared = role("LIFECYCLE_DELETE_BOUND", "SELF", List.of(read));
         String first = account("lifecycle-delete-bound-a", null, List.of(shared));
         String second = account("lifecycle-delete-bound-b", null, List.of(shared));
         for (String id : List.of(first, second)) assertThat(status(owner, id, false).statusCode()).isEqualTo(200);
         String confirmation = deletionPreview(List.of(first, second)).path("confirmationToken").asString();
-        String deleter = role("LIFECYCLE_SECOND_DELETER", "ALL", List.of(option("system:account:delete")), List.of());
+        String deleter = role("LIFECYCLE_SECOND_DELETER", "ALL", List.of(option("system:account:delete")));
         account("lifecycle-second-deleter", null, List.of(deleter));
         String otherActor = access(login("lifecycle-second-deleter", "test-only"));
         assertThat(call("DELETE", "/api/account/delete-batch?" + parameters(List.of(first, second)), otherActor,
@@ -551,10 +550,9 @@ class AccountLifecycleTest {
         throw new AssertionError("Missing option " + permission);
     }
 
-    String role(String code, String scope, List<String> uses, List<String> grants) throws Exception {
-        return data(call("POST", "/api/role", owner, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses, "grantMenuIds", grants)))).asString();
+    String role(String code, String scope, List<String> uses) throws Exception {
+        return configuredRole((method, path, body) -> data(call(method, path, owner, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
 
     String organization(String code, String parent) throws Exception {

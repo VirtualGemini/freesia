@@ -29,14 +29,14 @@ public class RecoveryPolicy {
 
     public boolean configured(UUID actor) {
         return actions.inspect(actor, READ, () -> {
-            access.requireAllData(actor, READ);
+            access.requirePermission(actor, READ);
             return policies.recoveryEnabled();
         });
     }
 
     public boolean change(UUID actor, Boolean enabled, String trace) {
         return actions.run(actor, CHANGE, "access-control", "forgot-password", trace, () -> {
-            access.requireAllData(actor, CHANGE);
+            access.requirePermission(actor, CHANGE);
             if (enabled == null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
             if (writes.setRecovery(enabled) != 1) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             return true;

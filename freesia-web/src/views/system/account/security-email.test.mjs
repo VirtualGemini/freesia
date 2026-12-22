@@ -119,7 +119,7 @@ async function mountDrawer(
     detail
   })
   const box = (_, { slots }) => h('section', [slots.default?.(), slots.footer?.()])
-  for (const name of ['ElTabs', 'ElDrawer', 'ElFormItem', 'ElTabPane', 'ElTag'])
+  for (const name of ['ElTabs', 'ElDrawer', 'ElScrollbar', 'ElFormItem', 'ElTabPane', 'ElTag'])
     app.component(name, box)
   for (const name of ['ElAlert', 'ElDialog', 'ElCheckbox', 'ElSwitch', 'ElSelect', 'ElOption'])
     app.component(name, () => null)

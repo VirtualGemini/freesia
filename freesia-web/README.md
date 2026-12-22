@@ -73,7 +73,11 @@ Run `pnpm exec tsx --test src/components/core/forms/freesia-icon-picker/__tests_
 
 ### Navigation refresh regression
 
-Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organization structure. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+
+Create a role with basic details only, then configure its permissions from More. Check that query actions appear first and each log page has separate query and clear permissions. Sort the organization tree by creation and update time without moving nodes between parents. Check the 8px gap between actions in dialogs, drawers, both sides of list toolbars, the top bar and the mail editor. Check wrapped rows on small screens. Account details show two-factor status as text. Account security uses switches without duplicate status labels.
+
+In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. For read-only mail templates, **View Template** opens the read-only editor and **Preview Template** opens the preview.
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 
@@ -129,12 +133,12 @@ Check that **Pending activation**, **Activate email** and **Change Email** appea
 
 ### Account editing and authorization regression
 
-Use dedicated ordinary accounts in an isolated environment. Sign in as an editor with organization-scoped access and as a target in that organization in separate browser sessions. Keep a query-only account for comparison.
+Use dedicated ordinary accounts in an isolated environment. Sign in as an editor with a self-only data scope and as a target in another organization in separate browser sessions. Keep a query-only account for comparison.
 
 1. Open **System → Accounts → Edit Account**. Change nickname, real name, gender, contact email and phone, address, job title, company, signature, introduction and tags (press Enter to create one). Edit the username and note on the other tabs. Try a duplicate username and verify the draft survives the error. Save a unique name and check the profile in the reopened details and the target's personal center. Clear optional fields and verify that untouched values remain.
 2. With writable default storage, crop and save an avatar while the form has unsaved input. Also check upload and readback through the same-origin proxy using a valid PNG between 1 and 2 MiB for both self-service and administrator replacement. The avatar should update immediately without replacing the draft. Without available default storage the entry is hidden. Contact email must not change security email, login eligibility or MFA. Query alone offers no edit action; adding only recovery rights opens the security tab without enabling profile changes.
-3. Grant role assignment, transfer and status permissions separately. Verify that only role additions and removals are sent and other unmanageable bindings survive. The owner may change their ordinary role assignments but cannot remove `R_SUPER`. If role or organization options fail to load, retry just that selection and verify the profile draft survives. Grant a page and button to a role and try them in the target's existing session. Revoke access and retry the query, restored work tab and direct route. None should bypass authorization. Trigger activity with a real interaction and refresh the filtered account list to check totals and pagination.
-4. Copy the session ID from login details into the operation log filter to find the edit. Use a trace ID to find the same request in access logs. Check each log's own visibility scope. Recheck the drawer, table controls and work tabs on a narrow viewport and in dark mode.
+3. Grant role assignment, transfer and status permissions separately. Verify that only role additions and removals are sent and unrelated bindings survive. The owner may change their ordinary role assignments but cannot remove `R_SUPER`. If role or organization options fail to load, retry just that selection and verify the profile draft survives. Grant a page and button to a role and try them in the target's existing session. Revoke access and retry the query, restored work tab and direct route. None should bypass authorization. Trigger activity with a real interaction and refresh the filtered account list to check totals and pagination.
+4. Copy the session ID from login details into the operation log filter to find the edit. Use a trace ID to find the same request in access logs. Check the independent query and clear permissions for each log, including when the role uses a self-only data scope. Recheck the drawer, table controls and work tabs on a narrow viewport and in dark mode.
 
 ### Role deletion regression
 
@@ -152,7 +156,7 @@ Account and role confirmations reuse the original MessageBox appearance and tran
 
 Use the actual test Compose environment with Chrome Computer Use and dedicated fixtures. In the existing account editor security tab, enter a nonblank new password and use the original Reset Password button, without an extra confirmation. Check unchanged draft/layout and no button spinner; failure retains input and success clears only the password field. A real second device must lose Access/Refresh while an unrelated account remains signed in.
 
-Only the verbatim new password should support normal login; there is no temporary or forced-change page. Check repeated resets, own-operation M/D denial, protected targets, login/refresh races and failed-reset recovery separately over HTTP. With MFA enabled, signing in with the new password still requires a current factor. Password reset must not clear TOTP or recovery codes. Record automated checks, HTTP, Computer Use and gaps separately. Preserve all earlier fixtures.
+Only the verbatim new password should support normal login; there is no temporary or forced-change page. Check repeated resets, missing operation permission, protected targets, login/refresh races and failed-reset recovery separately over HTTP. With MFA enabled, signing in with the new password still requires a current factor. Password reset must not clear TOTP or recovery codes. Record automated checks, HTTP, Computer Use and gaps separately. Preserve all earlier fixtures.
 
 ## License
 

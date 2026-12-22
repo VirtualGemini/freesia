@@ -10,9 +10,6 @@ import com.freesia.system.iam.internal.role.query.RoleManagementQueries;
 import com.freesia.system.iam.internal.role.service.SaveRole;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.account.query.AccountManagementQueries;
-import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
@@ -24,14 +21,13 @@ import java.util.*;
 class RoleManagementController {
     private final Sessions sessions; private final RoleManagementQueries roles; private final SaveRole save;
     private final AccountManagementQueries accounts;
-    private final PermissionQueries permissions;
-    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save, AccountManagementQueries accounts,PermissionQueries permissions) {
-        this.sessions = sessions; this.roles = roles; this.save = save; this.accounts=accounts;this.permissions=permissions;
+    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save, AccountManagementQueries accounts) {
+        this.sessions = sessions; this.roles = roles; this.save = save; this.accounts=accounts;
     }
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.list")
     @GetMapping("/api/role/list")
-    R<PageResult<RoleDetail>> list(@RequestHeader("Authorization") String token,
+    R<PageResult<RoleDetail>> list(
             @RequestParam(defaultValue="") String roleName, @RequestParam(defaultValue="") String roleCode,
             @RequestParam(defaultValue="")String description,@RequestParam(required=false)Boolean enabled,
             @RequestParam(required=false)Integer type,@RequestParam(required=false)java.time.Instant createTimeStart,
@@ -39,7 +35,7 @@ class RoleManagementController {
             @RequestParam(required=false)java.time.Instant updateTimeEnd,
             @RequestParam(defaultValue="1") int current, @RequestParam(defaultValue="20") int size) {
         var search=new RoleSearch(roleName,roleCode,description,enabled,type,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd);
-        var all = roles.list(sessions.authenticate(token), roleName, roleCode).stream().filter(search::matches).toList();
+        var all = roles.list(roleName, roleCode).stream().filter(search::matches).toList();
         int limit=Math.clamp(size,1,100), start=(int)Math.min(all.size(),Math.max(0L,(long)(current-1)*limit));
         return R.ok(new PageResult<>(all.subList(start,Math.min(all.size(),start+limit)),current,limit,all.size()));
     }
@@ -58,29 +54,26 @@ class RoleManagementController {
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.detail")
     @GetMapping("/api/role/{id}")
-    R<RoleDetail> detail(@RequestHeader("Authorization") String token, @PathVariable UUID id) {
-        return R.ok(roles.detail(sessions.authenticate(token), id));
+    R<RoleDetail> detail(@PathVariable UUID id) {
+        return R.ok(roles.detail(id));
     }
-    @RequireAuthenticated
+    @RequirePermission("system:role:permission")
     @Operation(summary = "iam.message.openapi.role-management.options")
     @GetMapping("/api/role/permission-options")
-    R<List<PermissionOption>> options(@RequestHeader("Authorization") String token) {
-        UUID actor=sessions.authenticate(token);var functions=permissions.permissionsOf(actor);
-        if(java.util.Set.of("system:role:query","system:role:create","system:role:update","system:role:permission")
-                .stream().noneMatch(functions::contains))throw new ApiException(CommonErrorCode.FORBIDDEN);
-        return R.ok(roles.options(actor));
+    R<List<PermissionOption>> options() {
+        return R.ok(roles.options());
     }
     @RequirePermission("system:role:members")
     @Operation(summary = "iam.message.openapi.role-management.members")
     @GetMapping("/api/role/{id}/members")
-    R<VisibleRoleMembers> members(@RequestHeader("Authorization")String token,@PathVariable UUID id) {
-        UUID actor=sessions.authenticate(token);roles.detail(actor,id);
-        return R.ok(accounts.members(actor,id));
+    R<VisibleRoleMembers> members(@PathVariable UUID id) {
+        roles.detail(id);
+        return R.ok(accounts.members(id));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.permissions")
     @PutMapping("/api/role/{id}/permissions")
-    R<UUID> permissions(@RequestHeader("Authorization")String token,@PathVariable UUID id,@RequestBody RoleInput input) {
+    R<UUID> permissions(@RequestHeader("Authorization")String token,@PathVariable UUID id,@RequestBody RolePermissionsInput input) {
         return R.ok(save.permissions(sessions.authenticate(token),id,input,org.slf4j.MDC.get("traceId")));
     }
     record RoleState(boolean enabled) {}

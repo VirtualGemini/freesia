@@ -1,11 +1,11 @@
 <!-- 表格头部，包含表格大小、刷新、全屏、列设置、其他设置 -->
 <template>
   <div class="flex-cb max-md:!block" id="freesia-table-header">
-    <div class="flex-wrap">
+    <div class="freesia-button-row">
       <slot name="left"></slot>
     </div>
 
-    <div class="flex-c flex-wrap md:justify-end max-md:mt-3 max-md:w-full max-md:justify-start">
+    <div class="freesia-button-row md:justify-end max-md:mt-3 max-md:w-full max-md:justify-start">
       <div
         v-if="showSearchBar != null"
         class="button"
@@ -329,8 +329,7 @@
   @reference '@styles/core/tailwind.css';
 
   .button {
-    @apply ml-2
-    size-8
+    @apply size-8
     flex
     items-center
     justify-center
@@ -339,8 +338,6 @@
     bg-g-300/55
     dark:bg-g-300/40
     text-g-700
-    hover:bg-g-300
-    md:ml-0
-    md:mr-2.5;
+    hover:bg-g-300;
   }
 </style>

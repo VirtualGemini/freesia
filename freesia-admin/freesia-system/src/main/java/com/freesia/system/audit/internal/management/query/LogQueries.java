@@ -3,7 +3,7 @@ package com.freesia.system.audit.internal.management.query;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.cursor.Cursor;
-import com.freesia.system.audit.api.AuditAuthority.Scope;
+import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.api.ClientAgent;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.dto.LogOptions;
@@ -23,7 +23,7 @@ public class LogQueries {
     private final JdbcClient jdbc;
     public LogQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-    public LogPage list(LogKind kind, Scope scope, Map<String, String> params) {
+    public LogPage list(LogKind kind, DataRange scope, Map<String, String> params) {
         int size = positive(params.getOrDefault("size", "20"), 200);
         int page = positive(params.getOrDefault("current", "1"), Integer.MAX_VALUE);
         var filter = new LogConditions(kind, scope);
@@ -61,14 +61,14 @@ public class LogQueries {
         throw LogConditions.invalid();
     }
 
-    public LogRecord.Detail detail(LogKind kind, Scope scope, UUID id) {
+    public LogRecord.Detail detail(LogKind kind, DataRange scope, UUID id) {
         return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind), "")
                 .query((rs, n) -> new LogRecord.Detail(row(kind, rs), ClientAgent.forDetail(rs.getString("user_agent"))))
                 .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
 
     /** Existing observation endpoint remains restricted to one's own actions, within the effective range. */
-    public List<OperationObservation> observations(Scope scope, UUID target) {
+    public List<OperationObservation> observations(DataRange scope, UUID target) {
         return new LogConditions(LogKind.OPERATION, scope).exact("actor_id", "actor", scope.actor())
                 .exact("target_id", "target", target.toString())
                 .select(jdbc, "action,target_type,target_id,result,outcome_code,trace_id,occurred_at,correlation_id,source_ip",
@@ -79,14 +79,14 @@ public class LogQueries {
                         rs.getObject("correlation_id", UUID.class),rs.getString("source_ip"))).list();
     }
 
-    public void lockSelection(LogKind kind, Scope scope, List<UUID> ids) {
+    public void lockSelection(LogKind kind, DataRange scope, List<UUID> ids) {
         var found = new LogConditions(kind, scope).select(jdbc, "id", " AND id IN (:ids) ORDER BY id FOR UPDATE")
                 .param("ids", ids).query(UUID.class).list();
         // Same outcome for a stale selection and for records outside the delete scope.
         if (found.size() != ids.size()) throw new ApiException(CommonErrorCode.CONFLICT);
     }
 
-    public LogOptions options(LogKind kind, Scope scope) {
+    public LogOptions options(LogKind kind, DataRange scope) {
         var filter = new LogConditions(kind, scope);
         return switch (kind) {
             case LOGIN -> new LogOptions(values(filter, "stage"), List.of(), values(filter, "outcome_code"));
@@ -100,7 +100,7 @@ public class LogQueries {
                 .query(String.class).list();
     }
 
-    public List<Integer> statuses(Scope scope) {
+    public List<Integer> statuses(DataRange scope) {
         return new LogConditions(LogKind.API, scope).select(jdbc, "DISTINCT http_status", " ORDER BY http_status")
                 .query(Integer.class).list();
     }

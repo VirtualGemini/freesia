@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: policy changes are observed through real login requests, never a private counter API. */
@@ -218,21 +219,17 @@ class VerificationSettingsTest {
         }
     }
 
-    @Test void recoveryReadAndUpdateRequireAllDataOnTheirOwnPermission() throws Exception {
+    @Test void recoveryReadAndUpdateAreIndependentOfDataScope() throws Exception {
         String path = "/api/settings/access-control", update = path + "/forgot-password";
         String read = permission("settings:access-control:query");
         String write = permission("settings:access-control:forgot-password");
-        String reader = accountAccess("recovery-reader", null, List.of(
-                role("RECOVERY_READ", "ALL", List.of(read), List.of()),
-                role("RECOVERY_WRITE_SELF", "SELF", List.of(write), List.of())));
-        String writer = accountAccess("recovery-writer", null, List.of(
-                role("RECOVERY_WRITE", "ALL", List.of(write), List.of()),
-                role("RECOVERY_READ_SELF", "SELF", List.of(read), List.of())));
-        String grants = accountAccess("recovery-grant", null, List.of(
-                role("RECOVERY_GRANT", "ALL", List.of(), List.of(read, write))));
-        assertThat(call("GET", path, grants, null, null).statusCode()).isEqualTo(403);
+        String reader = accountAccess("recovery-reader", null, List.of(role("RECOVERY_READ", "SELF", List.of(read))));
+        String writer = accountAccess("recovery-writer", null, List.of(role("RECOVERY_WRITE", "SELF", List.of(write))));
+        String withoutPermission = accountAccess("recovery-empty", null, List.of(
+                role("RECOVERY_EMPTY", "ALL", List.of())));
+        assertThat(call("GET", path, withoutPermission, null, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", path, writer, null, null).statusCode()).isEqualTo(403);
-        for (String denied : List.of(reader, grants))
+        for (String denied : List.of(reader, withoutPermission))
             assertThat(call("PUT", update, denied, "{\"enabled\":false}", null).statusCode()).isEqualTo(403);
         assertThat(data(call("GET", path, reader, null, null)).path("forgotPasswordEnabled").asBoolean()).isTrue();
         try {
@@ -244,8 +241,8 @@ class VerificationSettingsTest {
     @Test void ordinaryAllDataReadersAndWritersHaveIndependentVerificationPermissions() throws Exception {
         String query = permission("system:verification:query");
         String update = permission("system:verification:update");
-        String readerRole = role("VERIFICATION_READ_ALL", "ALL", List.of(query), List.of());
-        String writerRole = role("VERIFICATION_WRITE_ALL", "ALL", List.of(update), List.of());
+        String readerRole = role("VERIFICATION_READ_ALL", "ALL", List.of(query));
+        String writerRole = role("VERIFICATION_WRITE_ALL", "ALL", List.of(update));
         String reader = accountAccess("verification-reader", null, List.of(readerRole));
         String writer = accountAccess("verification-writer", null, List.of(writerRole));
         JsonNode previous = passwordPolicy(owner);
@@ -276,61 +273,57 @@ class VerificationSettingsTest {
         }
     }
 
-    @Test void selfAndOrganizationScopesStayInsufficientEvenWithAnotherFeaturesAllData() throws Exception {
+    @Test void verificationSettingsAreGlobalAcrossDataScopes() throws Exception {
         String query = permission("system:verification:query");
         String update = permission("system:verification:update");
         String otherAll = role("VERIFICATION_OTHER_ALL", "ALL",
-                List.of(permission("system:account:query")), List.of());
+                List.of(permission("system:account:query")));
         String organization = organization("verification-scope");
         JsonNode before = data(call("GET", "/api/settings/verification-settings", owner, null, null));
         JsonNode beforeIp = data(call("GET", "/api/settings/verification-ip", owner, null, null));
         for (String scope : List.of("SELF", "ORG")) {
-            String limited = role("VERIFICATION_" + scope, scope, List.of(query, update), List.of());
+            String limited = role("VERIFICATION_" + scope, scope, List.of(query, update));
             String actor = accountAccess("verification-" + scope.toLowerCase(java.util.Locale.ROOT),
                     organization, List.of(limited, otherAll));
             JsonNode info = data(call("GET", "/api/account/info", actor, null, null));
             assertThat(info.path("buttons").toString()).contains("system:verification:query", "system:verification:update");
-            // The unrelated ALL grant is real and usable, but cannot widen either verification action.
             data(call("GET", "/api/account/list", actor, null, null));
-            assertReads(actor, 403);
-            assertWritesDenied(actor);
+            assertReads(actor, 200);
         }
         assertThat(data(call("GET", "/api/settings/verification-settings", owner, null, null))).isEqualTo(before);
         assertThat(data(call("GET", "/api/settings/verification-ip", owner, null, null))).isEqualTo(beforeIp);
     }
 
-    @Test void allDataOnOneVerificationActionCannotWidenTheOtherActionsSelfScope() throws Exception {
+    @Test void mixedScopesDoNotRestrictVerificationActions() throws Exception {
         String query = permission("system:verification:query");
         String update = permission("system:verification:update");
-        String queryAll = role("VERIFICATION_MIXED_READ_ALL", "ALL", List.of(query), List.of());
-        String querySelf = role("VERIFICATION_MIXED_READ_SELF", "SELF", List.of(query), List.of());
-        String updateAll = role("VERIFICATION_MIXED_WRITE_ALL", "ALL", List.of(update), List.of());
-        String updateSelf = role("VERIFICATION_MIXED_WRITE_SELF", "SELF", List.of(update), List.of());
+        String queryAll = role("VERIFICATION_MIXED_READ_ALL", "ALL", List.of(query));
+        String querySelf = role("VERIFICATION_MIXED_READ_SELF", "SELF", List.of(query));
+        String updateAll = role("VERIFICATION_MIXED_WRITE_ALL", "ALL", List.of(update));
+        String updateSelf = role("VERIFICATION_MIXED_WRITE_SELF", "SELF", List.of(update));
         String reader = accountAccess("verification-mixed-reader", null, List.of(queryAll, updateSelf));
         String writer = accountAccess("verification-mixed-writer", null, List.of(querySelf, updateAll));
         JsonNode previous = passwordPolicy(owner);
         JsonNode previousIp = data(call("GET", "/api/settings/verification-ip", owner, null, null));
         try {
             assertReads(reader, 200);
-            assertWritesDenied(reader);
-            assertReads(writer, 403);
-            assertThat(data(call("PUT", "/api/settings/verification-settings/password", writer,
+            assertReads(writer, 200);
+            assertThat(data(call("PUT", "/api/settings/verification-settings/password", reader,
                     "{\"maxAttempts\":6,\"windowSeconds\":120,\"recoverySeconds\":180}", null)).asBoolean()).isTrue();
             assertThat(passwordPolicy(reader).path("maxAttempts").asInt()).isEqualTo(6);
             assertThat(data(call("PUT", "/api/settings/verification-ip", writer,
                     "{\"maxRequests\":null,\"windowSeconds\":180}", null)).asBoolean()).isTrue();
             assertThat(data(call("GET", "/api/settings/verification-ip", reader, null, null))
                     .path("windowSeconds").asInt()).isEqualTo(180);
-            assertReads(writer, 403);
+            assertReads(writer, 200);
         } finally {
             restorePolicies(previous, previousIp);
         }
     }
 
-    @Test void grantableVerificationPermissionsWithAllDataDoNotSupplyUsePermission() throws Exception {
-        String grants = role("VERIFICATION_GRANT_ONLY", "ALL", List.of(),
-                List.of(permission("system:verification:query"), permission("system:verification:update")));
-        String actor = accountAccess("verification-grant-only", null, List.of(grants));
+    @Test void emptyRolesDoNotSupplyVerificationPermissions() throws Exception {
+        String withoutPermission = role("VERIFICATION_EMPTY", "ALL", List.of());
+        String actor = accountAccess("verification-empty", null, List.of(withoutPermission));
         JsonNode before = data(call("GET", "/api/settings/verification-settings", owner, null, null));
         JsonNode beforeIp = data(call("GET", "/api/settings/verification-ip", owner, null, null));
         assertReads(actor, 403);
@@ -347,11 +340,9 @@ class VerificationSettingsTest {
         throw new AssertionError("Missing permission " + code);
     }
 
-    String role(String code, String scope, List<String> uses, List<String> grants) throws Exception {
-        return data(call("POST", "/api/role", owner, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses, "grantMenuIds", grants
-        )), null)).asString();
+    String role(String code, String scope, List<String> uses) throws Exception {
+        return configuredRole((method, path, body) -> data(call(method, path, owner, json.writeValueAsString(body), null)),
+                code, code, scope, List.of(), uses);
     }
 
     String organization(String code) throws Exception {

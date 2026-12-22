@@ -74,7 +74,9 @@
     class="freesia-icon-sheet"
     body-class="freesia-icon-sheet__body"
   >
-    <ReusePanel />
+    <ElScrollbar max-height="calc(100dvh - 24px - env(safe-area-inset-bottom))">
+      <ReusePanel />
+    </ElScrollbar>
   </ElDrawer>
 </template>
 

@@ -41,6 +41,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -121,19 +122,15 @@ class LogManagementHttpTest {
                 "parentId", parent, "code", code, "name", name, "sort", 0)))).asString();
     }
 
-    private String createRole(String code, String scope, List<String> menus, List<String> grants) throws Exception {
+    private String createRole(String code, String scope, List<String> menus) throws Exception {
         var use = new ArrayList<String>();
-        var grant = new ArrayList<String>();
         for (var item : data(call("GET", "/api/role/permission-options", token, null))) {
             String permission = item.path("authMark").asString();
             if (menus.contains(permission)) use.add(item.path("id").asString());
-            if (grants.contains(permission)) grant.add(item.path("id").asString());
         }
         assertThat(use).hasSameSizeAs(menus);
-        assertThat(grant).hasSameSizeAs(grants);
-        return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true, "dataScope", scope,
-                "customOrganizationIds", List.of(), "menuIds", use, "grantMenuIds", grant)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                code, code, scope, List.of(), use);
     }
 
     private static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -373,22 +370,22 @@ class LogManagementHttpTest {
     }
 
     @Test
-    void eventTimeScopeSurvivesTransferAndRemovalAndGrantRightsDoNotAuthorizeUse() throws Exception {
+    void globalLogsRetainEventSnapshotsAndRequireEachFunction() throws Exception {
         String root = data(call("GET", "/api/organization/tree", token, null)).get(0).path("id").asString();
         String local = createOrganization(root, "AUDIT", "Audit");
         String other = createOrganization(root, "OTHER", "Other");
         var permissions = KINDS.stream().flatMap(kind -> java.util.stream.Stream.of("query", "delete", "clean")
                 .map(action -> "system:log:" + kind + ":" + action)).toList();
-        String orgRole = createRole("AUDIT_ORG", "ORG", permissions, List.of());
-        String selfRole = createRole("AUDIT_SELF", "SELF", permissions, List.of());
-        String delegator = createRole("AUDIT_GRANT", "ALL", List.of("system:organization:query"), permissions);
+        String orgRole = createRole("AUDIT_ORG", "ORG", permissions);
+        String selfRole = createRole("AUDIT_SELF", "SELF", permissions);
+        String unrelatedReader = createRole("AUDIT_UNRELATED", "ALL", List.of("system:organization:query"));
         member("local-viewer", local, orgRole);
         member("other-viewer", other, orgRole);
-        member("delegator", local, delegator);
+        member("unrelatedReader", local, unrelatedReader);
         String id = member("operator", local, selfRole);
         String here = data(login("local-viewer", "member-only")).path("token").asString();
         String there = data(login("other-viewer", "member-only")).path("token").asString();
-        String grant = data(login("delegator", "member-only")).path("token").asString();
+        String unrelated = data(login("unrelatedReader", "member-only")).path("token").asString();
         var signed = login("operator", "member-only");
         String operator = data(signed).path("token").asString();
         String sid = record("login", signed).path("sessionId").asString();
@@ -396,7 +393,7 @@ class LogManagementHttpTest {
         assertThat(record("api", forbidden).path("httpStatus").asInt()).isEqualTo(403);
         var anonymous = call("GET", "/api/role/list", null, null);
         record("api", anonymous);
-        assertThat(list(here, "api", "traceId=" + trace(anonymous)).path("total").asInt()).isZero();
+        assertThat(list(here, "api", "traceId=" + trace(anonymous)).path("total").asInt()).isOne();
         var own = call("GET", "/api/log/login/list?sessionId=" + sid, operator, null);
         assertThat(data(own).path("total").asInt()).isOne();
         record("api", ownerLogin());
@@ -404,10 +401,10 @@ class LogManagementHttpTest {
         assertThat(loginOptions.path("stages").toString()).contains("password");
         assertThat(loginOptions.path("outcomeCodes").toString()).contains("SUCCESS");
         String options = "/api/log/operation/filter-options";
-        assertThat(data(call("GET", options, operator, null)).path("modules").toString()).isEqualTo("[\"log\"]");
+        assertThat(data(call("GET", options, operator, null)).path("modules").toString()).contains("log");
         assertThat(data(call("GET", options, here, null)).path("outcomeCodes").toString()).contains("OK");
-        assertThat(data(call("GET", options, there, null)).path("modules").isEmpty()).isTrue();
-        assertThat(call("GET", options, grant, null).statusCode()).isEqualTo(403);
+        assertThat(data(call("GET", options, there, null)).path("modules").isEmpty()).isFalse();
+        assertThat(call("GET", options, unrelated, null).statusCode()).isEqualTo(403);
         assertThat(list(operator, "operation", "moduleName=lo").path("total").asInt()).isZero();
         assertThat(list(operator, "operation", "moduleName=log&outcomeCode=OK").path("total").asInt()).isPositive();
         for (String kind : KINDS) {
@@ -417,17 +414,13 @@ class LogManagementHttpTest {
             String query = "sessionId=" + sid + "&traceId=" + row.path("traceId").asString();
             assertThat(list(operator, kind, query).path("total").asInt()).isOne();
             assertThat(list(here, kind, query).path("total").asInt()).isOne();
-            assertThat(list(there, kind, query).path("total").asInt()).isZero();
-            assertThat(call("GET", path + rowId, there, null).statusCode()).isEqualTo(404);
-            assertThat(call("GET", path + "list", grant, null).statusCode()).isEqualTo(403);
-            assertThat(call("DELETE", path + "clean?confirm=true", grant, null).statusCode()).isEqualTo(403);
-            assertThat(call("DELETE", path + "clean?confirm=true", here, null).statusCode()).isEqualTo(403);
-            assertThat(call("DELETE", path + "delete-batch?ids=" + rowId, there, null).statusCode()).isEqualTo(409);
-            var hidden = list(token, kind, "username=audit-owner").path("records").get(0);
-            String batch = path + "delete-batch?ids=" + rowId + "&ids=" + hidden.path("id").asString();
-            assertThat(call("DELETE", batch, here, null).statusCode()).isEqualTo(409);
+            assertThat(list(there, kind, query).path("total").asInt()).isOne();
+            assertThat(call("GET", path + rowId, there, null).statusCode()).isEqualTo(200);
+            assertThat(call("GET", path + "list", unrelated, null).statusCode()).isEqualTo(403);
+            assertThat(call("DELETE", path + "clean?confirm=true", unrelated, null).statusCode()).isEqualTo(403);
+            assertThat(call("DELETE", path + "delete-batch?ids=" + rowId + "&ids=" + java.util.UUID.randomUUID(), there, null)
+                    .statusCode()).isEqualTo(409);
             assertDetail(row, call("GET", path + rowId, here, null), BROWSER);
-            assertThat(list(operator, kind, "username=local-viewer").path("total").asInt()).isZero();
         }
         data(call("PUT", "/api/account/" + id + "/organization", token, "{\"organizationId\":\"" + other + "\"}"));
         data(call("PUT", "/api/account/" + id + "/status", token, "{\"enabled\":false}"));
@@ -438,9 +431,10 @@ class LogManagementHttpTest {
             var old = list(here, kind, "sessionId=" + sid + "&accountId=" + id).path("records").get(0);
             assertThat(old.path("organizationId").asString()).isEqualTo(local);
             assertThat(old.path("username").asString()).isEqualTo("operator");
-            assertThat(list(there, kind, "sessionId=" + sid).path("total").asInt()).isZero();
+            assertThat(list(there, kind, "sessionId=" + sid).path("total").asInt()).isPositive();
             assertThat(data(call("DELETE", "/api/log/" + kind + "/delete-batch?ids=" + old.path("id").asString(),
-                    here, null)).asInt()).isOne();
+                    there, null)).asInt()).isOne();
+            data(call("DELETE", "/api/log/" + kind + "/clean?confirm=true", here, null));
         }
     }
 

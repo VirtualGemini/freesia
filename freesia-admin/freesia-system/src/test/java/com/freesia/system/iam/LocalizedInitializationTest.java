@@ -76,7 +76,21 @@ class LocalizedInitializationTest {
                         ? List.of("Super administrator")
                         : List.of("超级管理员"));
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='Organization'").query(String.class).single())
-                .isEqualTo(language.equals("en") ? "Organizations" : "组织管理");
+                .isEqualTo(language.equals("en") ? "Organization structure" : "组织架构");
+        assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='MailAccountTest'").query(String.class).single())
+                .isEqualTo(language.equals("en") ? "Test sending accounts" : "测试发件账号");
+        var queries = jdbc.sql("""
+                SELECT q.title FROM freesia.sys_menu q JOIN freesia.sys_menu page ON page.id=q.parent_id
+                WHERE q.menu_type='button' AND q.auth_mark LIKE '%:query'
+                AND NOT EXISTS (SELECT 1 FROM freesia.sys_menu other WHERE other.parent_id=q.parent_id
+                    AND other.id<>q.id AND other.sort<=q.sort)
+                """).query(String.class).list();
+        assertThat(queries).hasSize(15).allSatisfy(title -> assertThat(title).startsWith(language.equals("en") ? "Query " : "查询"));
+        assertThat(jdbc.sql("""
+                SELECT page.name FROM freesia.sys_menu page JOIN freesia.sys_menu action ON action.parent_id=page.id
+                WHERE action.auth_mark LIKE 'system:log:%:query' AND action.menu_type='button' AND page.auth_mark IS NULL
+                ORDER BY page.sort
+                """).query(String.class).list()).containsExactly("LoginLog", "OperationLog", "ApiLog");
 
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name IN ('LoginLog','OperationLog','ApiLog') ORDER BY sort")
                 .query(String.class).list()).containsExactlyElementsOf(language.equals("en")
@@ -110,8 +124,8 @@ class LocalizedInitializationTest {
                 JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
-        assertThat(tableComments).hasSize(35).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(316).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(tableComments).hasSize(34).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(314).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
@@ -157,10 +171,6 @@ class LocalizedInitializationTest {
                 SELECT r.role_code || '|' || m.name FROM freesia.sys_role_menu_permission p
                 JOIN freesia.sys_role r ON r.id=p.role_id JOIN freesia.sys_menu m ON m.id=p.menu_id
                 ORDER BY r.role_code, m.name
-                """).query(String.class).list());
-        snapshot.put("grant-permissions", jdbc.sql("""
-                SELECT r.role_code || '|' || m.name FROM freesia.sys_role_grant_permission p
-                JOIN freesia.sys_role r ON r.id=p.role_id JOIN freesia.sys_menu m ON m.id=p.menu_id ORDER BY r.role_code,m.name
                 """).query(String.class).list());
         snapshot.put("organizations",jdbc.sql("""
                 SELECT (to_jsonb(o) - ARRAY['id','parent_id','name','created_at','updated_at'])::text

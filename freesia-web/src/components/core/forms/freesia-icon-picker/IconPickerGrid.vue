@@ -1,8 +1,8 @@
 <template>
-  <div
-    ref="viewport"
+  <ElScrollbar
+    ref="scrollbar"
     class="freesia-icon-grid"
-    @scroll="scrollTop = viewport?.scrollTop ?? 0"
+    @scroll="scrollTop = $event.scrollTop"
     @focusout="emit('preview')"
   >
     <div
@@ -45,15 +45,17 @@
         </button>
       </div>
     </div>
-  </div>
+  </ElScrollbar>
 </template>
 
 <script setup lang="ts">
+  import type { ScrollbarInstance } from 'element-plus'
   import type { Entry } from './icons'
   const props = defineProps<{ entries: Entry[]; selected?: string; pageSize?: number }>()
   const emit = defineEmits<{ select: [entry: Entry]; preview: [entry?: Entry]; search: [] }>()
   const size = 44
-  const viewport = ref<HTMLElement>()
+  const scrollbar = ref<ScrollbarInstance>()
+  const viewport = computed(() => scrollbar.value?.wrapRef)
   const { width, height } = useElementSize(viewport)
   const scrollTop = ref(0)
   const hovered = ref<number>()

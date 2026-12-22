@@ -19,7 +19,7 @@ public class ChangeVerificationPolicy {
     }
     public boolean changeIp(UUID actor, com.freesia.system.iam.internal.verification.dto.IpPolicyChange input, String trace) {
         return actions.run(actor, "system:verification:update", "verification", "source-ip", trace, () -> {
-            access.requireAllData(actor, "system:verification:update");
+            access.requirePermission(actor, "system:verification:update");
             input.validate();
             writes.updateIp(input);
             return true;
@@ -27,7 +27,7 @@ public class ChangeVerificationPolicy {
     }
     public boolean change(UUID actor, String scene, PolicyChange input, String trace) {
         return actions.run(actor, "system:verification:update", "verification", scene, trace, () -> {
-            access.requireAllData(actor, "system:verification:update");
+            access.requirePermission(actor, "system:verification:update");
             input.validate();
             if ("email-code".equals(scene) && (input.windowSeconds() != 300 || input.recoverySeconds() != 60))
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);

@@ -61,7 +61,7 @@
       <div class="mail-editor__toolbar-group mail-editor__toolbar-right">
         <span class="mail-editor__divider-v" />
 
-        <div class="mail-editor__actions">
+        <div class="freesia-button-row">
           <ElButton
             class="mail-editor__action-btn"
             :icon="View"
@@ -693,7 +693,7 @@
 
         <!-- 源码面板 -->
         <div v-show="rightTab === 'source'" class="mail-editor__source-panel">
-          <div v-if="!readOnly" class="mail-editor__source-actions">
+          <div v-if="!readOnly" class="mail-editor__source-actions freesia-button-row">
             <ElButton
               type="primary"
               size="small"
@@ -1850,16 +1850,6 @@
       justify-content: flex-end;
     }
 
-    &__actions {
-      display: inline-flex;
-      gap: 6px;
-      align-items: center;
-
-      :deep(.el-button + .el-button) {
-        margin-left: 0;
-      }
-    }
-
     &__action-btn {
       min-width: 92px;
       height: 32px;
@@ -1888,7 +1878,7 @@
     // 设备预览切换
     &__segment {
       display: flex;
-      gap: 4px;
+      gap: 8px;
       align-items: center;
       transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     }
@@ -2311,7 +2301,7 @@
 
     &__node-actions {
       display: flex;
-      gap: 2px;
+      gap: 8px;
       padding: 3px 5px;
       background: var(--el-bg-color);
       border: 1px solid $border;
@@ -2467,7 +2457,7 @@
     &__var-chips {
       display: flex;
       flex-wrap: wrap;
-      gap: 5px;
+      gap: 8px;
       margin-top: 7px;
     }
 
@@ -2490,6 +2480,7 @@
     // 对齐按钮组
     &__align {
       display: inline-flex;
+      gap: 8px;
       padding: 2px;
       background: var(--el-fill-color);
       border-radius: 6px;
@@ -2529,9 +2520,7 @@
     }
 
     &__source-actions {
-      display: flex;
       flex-shrink: 0;
-      gap: 8px;
       padding: 10px 14px;
       border-bottom: 1px solid $border;
     }

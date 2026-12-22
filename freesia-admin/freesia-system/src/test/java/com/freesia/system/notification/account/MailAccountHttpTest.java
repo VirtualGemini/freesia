@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.*;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Public HTTP against isolated infrastructure. Every configured SMTP host is loopback. */
@@ -165,12 +166,10 @@ class MailAccountHttpTest {
         }
     }
 
-    @Test void everyMailOperationRequiresItsOwnUsePermissionAndAllDataEvenForDirectIds() throws Exception {
-        var mailPermissions = permissions.keySet().stream().filter(p -> p.startsWith("system:mail-")).sorted().toList();
-        var grantOnly = operator(List.of(role("ALL", List.of(), mailPermissions)));
-        var local = operator(List.of(role("SELF", mailPermissions, List.of()),
-                role("ALL", List.of("system:account:query"), List.of())));
-        String exactRole = role("ALL", List.of(), List.of());
+    @Test void everyMailOperationRequiresItsOwnPermissionEvenForDirectIds() throws Exception {
+        var noMail = operator(List.of(role("ALL", List.of())));
+        var local = operator(List.of(role("ALL", List.of("system:account:query"))));
+        String exactRole = role("SELF", List.of());
         var exact = operator(List.of(exactRole));
         String group = group(), account = create(sender(group)), template = template();
         // This peer has a fresh self-signed certificate, so the production trust store refuses it.
@@ -210,7 +209,7 @@ class MailAccountHttpTest {
             operations.add(new Operation("mail-template:delete", "DELETE", "/mail-template/delete-batch?ids=" + template(), null));
             String record = null;
             for (var operation : operations) {
-                JsonNode result = verifyOperation(operation, grantOnly, local, exact, exactRole);
+                JsonNode result = verifyOperation(operation, noMail, local, exact, exactRole);
                 if (operation.permission.equals("mail-account:test")) {
                     record = result.path("id").asString();
                     assertThat(result.path("attemptCount").asInt()).isOne();
@@ -218,23 +217,22 @@ class MailAccountHttpTest {
                 }
             }
             assertThat(record).isNotNull();
-            verifyOperation(new Operation("mail-record:query", "GET", "/mail-record/page", null), grantOnly, local, exact, exactRole);
-            verifyOperation(new Operation("mail-record:query", "GET", "/mail-record/get?id=" + record, null), grantOnly, local, exact, exactRole);
+            verifyOperation(new Operation("mail-record:query", "GET", "/mail-record/page", null), noMail, local, exact, exactRole);
+            verifyOperation(new Operation("mail-record:query", "GET", "/mail-record/get?id=" + record, null), noMail, local, exact, exactRole);
             peer.await(); assertThat(peer.authCommands).isZero(); assertThat(peer.submissions).isZero();
         }
     }
 
     @Test void groupEnableIsIndependentAndCannotBeSmuggledThroughAnOrdinaryEdit() throws Exception {
         String group = group();
-        var editor = operator(List.of(role("ALL", List.of("system:mail-group:update"), List.of("system:mail-group:enable")),
-                role("SELF", List.of("system:mail-group:enable"), List.of())));
+        var editor = operator(List.of(role("SELF", List.of("system:mail-group:update"))));
         data(call("PUT", "/api/mail-group/update", editor, Map.of("id", group, "name", "metadata edit")));
         forbidden(call("PUT", "/api/mail-group/update", editor, Map.of("id", group, "name", "forbidden edit", "active", 0)));
         forbidden(call("PUT", "/api/mail-group/update-enabled?id=" + group + "&active=0", editor, null));
         var unchanged = data(call("GET", "/api/mail-group/get?id=" + group, owner, null));
         assertThat(unchanged.path("name").asString()).isEqualTo("metadata edit");
         assertThat(unchanged.path("active").asInt()).isOne();
-        String enabler = operator(List.of(role("ALL", List.of("system:mail-group:enable"), List.of())));
+        String enabler = operator(List.of(role("ALL", List.of("system:mail-group:enable"))));
         data(call("PUT", "/api/mail-group/update-enabled?id=" + group + "&active=0", enabler, null));
         forbidden(call("PUT", "/api/mail-group/update", enabler, Map.of("id", group, "name", "unauthorized rename", "active", 1)));
         assertThat(data(call("GET", "/api/mail-group/get?id=" + group, owner, null)).path("active").asInt()).isZero();
@@ -243,7 +241,7 @@ class MailAccountHttpTest {
     @Test void pendingRevocationIsRecheckedBeforeConfigurationWritesCandidatesAndRecordReads() throws Exception {
         String group = group(), account = create(sender(group)), template = template();
         String role = role("ALL", List.of("system:mail-group:enable", "system:mail-account:update",
-                "system:mail-account:create", "system:mail-template:enable", "system:mail-record:query"), List.of());
+                "system:mail-account:create", "system:mail-template:enable", "system:mail-record:query"));
         String operator = operator(List.of(role));
         var oldAccount = data(call("GET", "/api/mail-account/get?id=" + account, owner, null));
         var edit = sender(group); edit.put("id", account); edit.put("password", ""); edit.put("name", "must not commit");
@@ -296,8 +294,8 @@ class MailAccountHttpTest {
     }
 
     private record Operation(String permission, String method, String path, Object body) {}
-    private JsonNode verifyOperation(Operation op, String grants, String local, String exact, String role) throws Exception {
-        for (String denied : List.of(grants, local)) forbidden(call(op.method, "/api" + op.path, denied, op.body));
+    private JsonNode verifyOperation(Operation op, String empty, String local, String exact, String role) throws Exception {
+        for (String denied : List.of(empty, local)) forbidden(call(op.method, "/api" + op.path, denied, op.body));
         String prefix = op.permission.substring(0, op.permission.indexOf(':') + 1);
         String other = op.permission.endsWith(":query") ? prefix + "create" : prefix + "query";
         if (prefix.equals("mail-record:")) other = "mail-account:query";
@@ -305,13 +303,13 @@ class MailAccountHttpTest {
         forbidden(call(op.method, "/api" + op.path, exact, op.body));
         rolePermissions(role, List.of("system:" + op.permission));
         var response = call(op.method, "/api" + op.path, exact, op.body);
-        assertThat(response.statusCode()).as("%s %s with only %s + ALL: %s", op.method, op.path, op.permission, response.body()).isEqualTo(200);
+        assertThat(response.statusCode()).as("%s %s with only %s: %s", op.method, op.path, op.permission, response.body()).isEqualTo(200);
         return data(response);
     }
-    private String role(String scope, List<String> use, List<String> grant) throws Exception {
+    private String role(String scope, List<String> use) throws Exception {
         String name = "mail-" + UUID.randomUUID();
-        return data(call("POST", "/api/role", owner, Map.of("roleCode", name, "roleName", name, "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", permissionIds(use), "grantMenuIds", permissionIds(grant)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                name, name, scope, List.of(), permissionIds(use));
     }
     private List<String> permissionIds(List<String> names) {
         return names.stream().map(name -> {
@@ -322,7 +320,7 @@ class MailAccountHttpTest {
     private void rolePermissions(String role, List<String> use) throws Exception {
         var fields = data(call("GET", "/api/role/" + role, owner, null));
         var input = new LinkedHashMap<String,Object>();
-        for (String field : List.of("roleCode", "roleName", "description", "enabled", "dataScope", "customOrganizationIds", "grantMenuIds"))
+        for (String field : List.of("dataScope", "customOrganizationIds"))
             input.put(field, fields.get(field));
         input.put("menuIds", permissionIds(use));
         data(call("PUT", "/api/role/" + role + "/permissions", owner, input));

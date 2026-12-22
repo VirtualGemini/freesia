@@ -22,13 +22,12 @@ public class AccountLifecycleQueries {
 
     /** Caller holds the management lock; authorize every target before disclosing any names. */
     public List<AccountLifecycleTarget> lock(UUID actor, String permission, List<UUID> ids) {
+        authorization.require(actor, permission);
+        if (jdbc.sql("SELECT count(*) FROM freesia.sys_account WHERE id IN (:ids) AND NOT deleted")
+                .param("ids", ids).query(Integer.class).single() != ids.size()) {
+            throw new ApiException(com.freesia.common.error.CommonErrorCode.NOT_FOUND);
+        }
         for (UUID id : ids) {
-            var organization = jdbc.sql("SELECT organization_id FROM freesia.sys_account WHERE id=:id AND NOT deleted")
-                    .param("id", id).query((rs, row) -> new Scope(rs.getObject(1, UUID.class))).optional()
-                    .orElseThrow(() -> new ApiException(com.freesia.common.error.CommonErrorCode.NOT_FOUND));
-            if (!authorization.rights(actor).range(permission).allows(actor, id, organization.id())) {
-                throw new ApiException(com.freesia.common.error.CommonErrorCode.FORBIDDEN);
-            }
             if (jdbc.sql("""
                     SELECT EXISTS(SELECT 1 FROM freesia.sys_bootstrap WHERE account_id=:id)
                     OR EXISTS(SELECT 1 FROM freesia.sys_account_role ar JOIN freesia.sys_role r ON r.id=ar.role_id
@@ -46,5 +45,4 @@ public class AccountLifecycleQueries {
         }
         return List.copyOf(targets);
     }
-    private record Scope(UUID id) {}
 }

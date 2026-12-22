@@ -2,7 +2,7 @@ package com.freesia.system.audit.internal.management.query;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
-import com.freesia.system.audit.api.AuditAuthority.Scope;
+import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
@@ -25,19 +25,9 @@ final class LogConditions {
     private final StringBuilder where = new StringBuilder(" WHERE true");
     private final Map<String, Object> parameters = new HashMap<>();
 
-    LogConditions(LogKind kind, Scope scope) {
+    LogConditions(LogKind kind, DataRange scope) {
         this.kind = kind;
-        if (scope.all()) return;
-        var alternatives = new ArrayList<String>();
-        if (scope.self()) {
-            alternatives.add(kind.owner + "=:viewer");
-            parameters.put("viewer", scope.actor());
-        }
-        if (!scope.organizations().isEmpty()) {
-            alternatives.add("organization_id IN (:orgs)");
-            parameters.put("orgs", scope.organizations());
-        }
-        where.append(alternatives.isEmpty() ? " AND false" : " AND (" + String.join(" OR ", alternatives) + ")");
+        where.append(" AND ").append(scope.predicate(kind.owner, "organization_id", parameters));
     }
 
     LogConditions exact(String column, String name, Object value) {

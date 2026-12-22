@@ -14,7 +14,8 @@
       <ElFormItem v-if="dialogType === 'edit'" :label="t('pages.system.role.dialog.fields.type')">
         <ElInput
           :model-value="
-            form.typeName || (isSystemRole ? t('common.status.builtin') : t('common.status.custom'))
+            roleData?.typeName ||
+            (isSystemRole ? t('common.status.builtin') : t('common.status.custom'))
           "
           disabled
         />
@@ -136,20 +137,11 @@
   /**
    * 表单数据
    */
-  const form = reactive<RoleListItem>({
-    roleId: '',
+  const form = reactive<Api.SystemManage.RoleSaveCommand>({
     roleName: '',
     roleCode: '',
     description: '',
-    type: 1,
-    typeName: '',
-    createTime: '',
-    updateTime: '',
-    enabled: true,
-    dataScope: 'SELF',
-    customOrganizationIds: [],
-    menuIds: [],
-    grantMenuIds: []
+    enabled: true
   })
 
   /**
@@ -178,25 +170,11 @@
    * 根据弹窗类型填充表单或重置表单
    */
   const initForm = () => {
-    if (props.dialogType === 'edit' && props.roleData) {
-      Object.assign(form, props.roleData)
-    } else {
-      Object.assign(form, {
-        roleId: '',
-        roleName: '',
-        roleCode: '',
-        description: '',
-        type: 1,
-        typeName: '',
-        createTime: '',
-        updateTime: '',
-        enabled: true,
-        dataScope: 'SELF',
-        customOrganizationIds: [],
-        menuIds: [],
-        grantMenuIds: []
-      })
-    }
+    const role = props.dialogType === 'edit' ? props.roleData : undefined
+    form.roleName = role?.roleName ?? ''
+    form.roleCode = role?.roleCode ?? ''
+    form.description = role?.description ?? ''
+    form.enabled = role?.enabled ?? true
   }
 
   /**
@@ -227,11 +205,7 @@
         roleName: form.roleName.trim(),
         roleCode: form.roleCode.trim(),
         description: form.description.trim(),
-        enabled: form.enabled,
-        dataScope: form.dataScope,
-        customOrganizationIds: [...form.customOrganizationIds],
-        menuIds: [...form.menuIds],
-        grantMenuIds: [...form.grantMenuIds]
+        enabled: form.enabled
       })
     } catch (error) {
       logger.debug('roleValidation', error instanceof Error ? error.name : undefined)

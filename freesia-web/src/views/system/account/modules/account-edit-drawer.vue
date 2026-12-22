@@ -12,7 +12,7 @@
     @opened="tabTransitionReady = true"
     @closed="handleClosed"
   >
-    <template v-if="localDetail">
+    <ElScrollbar v-if="localDetail">
       <div class="account-edit-page">
         <section class="edit-hero">
           <div class="hero-identity">
@@ -410,10 +410,7 @@
                         )
                       "
                     />
-                    <div
-                      v-if="canManageSecurityEmail"
-                      class="setting-buttons setting-buttons--compact"
-                    >
+                    <div v-if="canManageSecurityEmail" class="setting-buttons freesia-button-row">
                       <ElButton
                         native-type="submit"
                         type="primary"
@@ -447,17 +444,17 @@
                     }}</p>
                   </div>
                   <div class="setting-action">
-                    <ElTag>{{
-                      localDetail.security.emailMfaEnabled
-                        ? recoveryText.enabled
-                        : recoveryText.disabled
-                    }}</ElTag>
-                    <ElButton
-                      v-if="!isSuperAccount && hasAuth('system:account:disable-email-mfa')"
-                      :disabled="!!pending || !localDetail.security.emailMfaEnabled"
-                      @click="openRecovery('email')"
-                      >{{ recoveryText.disableEmail }}</ElButton
-                    >
+                    <ElSwitch
+                      :model-value="localDetail.security.emailMfaEnabled"
+                      :aria-label="t('pages.system.account.editDrawer.security.emailMfa.title')"
+                      :disabled="
+                        isSuperAccount ||
+                        !hasAuth('system:account:disable-email-mfa') ||
+                        !!pending ||
+                        !localDetail.security.emailMfaEnabled
+                      "
+                      :before-change="() => openRecovery('email')"
+                    />
                   </div>
                 </div>
 
@@ -472,17 +469,17 @@
                     }}</p>
                   </div>
                   <div class="setting-action">
-                    <ElTag>{{
-                      localDetail.security.totpMfaEnabled
-                        ? recoveryText.enabled
-                        : recoveryText.disabled
-                    }}</ElTag>
-                    <ElButton
-                      v-if="!isSuperAccount && hasAuth('system:account:reset-totp')"
-                      :disabled="!!pending || !localDetail.security.totpMfaEnabled"
-                      @click="openRecovery('totp')"
-                      >{{ recoveryText.resetTotp }}</ElButton
-                    >
+                    <ElSwitch
+                      :model-value="localDetail.security.totpMfaEnabled"
+                      :aria-label="t('pages.system.account.editDrawer.security.totp.title')"
+                      :disabled="
+                        isSuperAccount ||
+                        !hasAuth('system:account:reset-totp') ||
+                        !!pending ||
+                        !localDetail.security.totpMfaEnabled
+                      "
+                      :before-change="() => openRecovery('totp')"
+                    />
                   </div>
                 </div>
               </div>
@@ -520,7 +517,7 @@
           />
         </div>
       </div>
-    </template>
+    </ElScrollbar>
     <template #footer>
       <div v-if="localDetail" class="account-edit-actions">
         <ElButton
@@ -1219,10 +1216,6 @@
           identity: 'I have verified the account owner’s identity',
           confirm: 'Turn off',
           cancel: 'Cancel',
-          enabled: 'Enabled',
-          disabled: 'Disabled',
-          resetTotp: 'Turn off authenticator',
-          disableEmail: 'Turn off email verification',
           failed:
             'We could not confirm the change. Refresh the page and check the account’s security settings.'
         }
@@ -1236,10 +1229,6 @@
           identity: '我已核实账号本人身份',
           confirm: '确认关闭',
           cancel: '取消',
-          enabled: '已启用',
-          disabled: '未启用',
-          resetTotp: '关闭验证器',
-          disableEmail: '关闭邮箱二次验证',
           failed: '暂时无法确认是否已关闭。请刷新页面，查看该账号的安全设置。'
         }
   )
@@ -1247,6 +1236,8 @@
     recoveryKind.value = kind
     recoveryReason.value = ''
     identityVerified.value = false
+    // Only the confirmed server response can turn the switch off.
+    return false
   }
   watch(
     () => props.visible,
@@ -1292,16 +1283,10 @@
 </script>
 
 <style scoped>
-  .account-edit-drawer :deep(.el-drawer__body) {
-    padding: 0;
-  }
-
   .account-edit-page {
     width: min(100%, 760px);
-    height: 100%;
     padding: 20px 24px 28px;
     margin: 0 auto;
-    overflow-y: auto;
   }
 
   .edit-hero {
@@ -1473,14 +1458,7 @@
   }
 
   .setting-buttons {
-    display: flex;
     flex-shrink: 0;
-    gap: 8px;
-  }
-
-  /* 安全邮箱两个按钮（保存 + 清除）更紧凑 */
-  .setting-buttons--compact {
-    gap: 4px;
   }
 
   /* 安全邮箱按钮固定最小宽度：loading 时左侧多出的 spinner 不再撑宽按钮、挤压周围元素。

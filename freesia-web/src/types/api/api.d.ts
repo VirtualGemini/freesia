@@ -362,7 +362,6 @@ declare namespace Api {
       dataScope: string
       customOrganizationIds: string[]
       menuIds: string[]
-      grantMenuIds: string[]
     }
 
     /** 角色搜索参数 */
@@ -384,10 +383,6 @@ declare namespace Api {
       roleCode: string
       description: string
       enabled: boolean
-      dataScope?: string
-      customOrganizationIds?: string[]
-      menuIds?: string[]
-      grantMenuIds?: string[]
     }
 
     interface MenuSaveCommand {

@@ -1,7 +1,6 @@
 package com.freesia.system.iam.internal.authorization.service;
 
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
@@ -19,10 +18,9 @@ final class AuditAuthorization implements AuditAuthority {
         this.accounts = accounts;
     }
 
-    @Override public Scope require(UUID actor, String permission) {
-        var range = rights.rights(actor).use().get(permission);
-        if (range == null) throw new ApiException(CommonErrorCode.FORBIDDEN);
-        return new Scope(actor, range.all(), range.self(), range.organizationIds());
+    @Override public DataRange require(UUID actor, String permission) {
+        rights.require(actor, permission);
+        return DataRange.global(actor);
     }
 
     @Override public Subject snapshot(UUID accountId) {
