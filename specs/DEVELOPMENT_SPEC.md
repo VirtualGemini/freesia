@@ -178,6 +178,8 @@ Feature pages cover authentication, accounts, roles, menus, files, mail, setting
 
 Use the list toolbar’s 8px gap between adjacent buttons (including icon buttons) and wrapped rows. Do not add a component margin on top of that gap.
 
+Disable backdrop and Escape dismissal on form dialogs and drawers without invoking discard checks. Keep explicit cancel, close and successful submission. Allow backdrop dismissal for read-only details, previews and theme settings.
+
 Use `ElScrollbar` for vertical scrolling inside drawers. Avoid a second native scrollbar for the same content and keep fixed actions outside the scroll area. Showing or hiding the scrollbar as a tree expands or collapses must not change the available content width.
 
 HTTP errors preserve status, business code, user-facing messages and Trace ID. Sessions and dynamic menu registration use backend authentication and permissions. Public pages use static routes. Include the frontend LICENSE as `LICENSE.txt` in distribution.

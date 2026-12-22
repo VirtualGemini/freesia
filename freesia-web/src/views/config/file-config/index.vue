@@ -57,6 +57,8 @@
     </ElCard>
 
     <ElDialog
+      :close-on-press-escape="dialogMode === 'view'"
+      :close-on-click-modal="dialogMode === 'view'"
       v-model="dialogVisible"
       :title="
         dialogMode === 'create'
@@ -68,8 +70,6 @@
       :width="dialogWidth"
       align-center
       class="file-config-dialog"
-      :close-on-click-modal="!submitLoading"
-      :close-on-press-escape="!submitLoading"
       :before-close="(done) => !submitLoading && done()"
       @close="handleDialogClose"
       @closed="handleDialogClosed"

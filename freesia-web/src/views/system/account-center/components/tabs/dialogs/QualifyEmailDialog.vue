@@ -80,14 +80,14 @@
 </script>
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="visible"
     :title="t('security.qualify')"
     width="min(480px, 92vw)"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
     :before-close="(done) => !saving && done()"
-    :close-on-press-escape="!saving"
   >
     <p class="text-sm text-g-600">{{ t('security.qualifyHint') }}</p>
     <p class="mb-4 text-sm break-all">{{ email }}</p>

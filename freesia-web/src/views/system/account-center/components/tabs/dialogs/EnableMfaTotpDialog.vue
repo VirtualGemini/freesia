@@ -201,13 +201,13 @@
 
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="title"
     :before-close="(done) => !submitting && done()"
-    :close-on-press-escape="!submitting"
     width="520px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
   >
     <div v-loading="loading" class="space-y-4">

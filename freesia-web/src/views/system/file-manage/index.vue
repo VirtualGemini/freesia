@@ -144,12 +144,12 @@
     </ElDialog>
 
     <ElDialog
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
       v-model="uploadDialogVisible"
       :title="t('pages.system.fileManage.dialog.title')"
       width="min(520px, calc(100vw - 24px))"
       align-center
-      :close-on-press-escape="!uploadLoading"
-      :close-on-click-modal="!uploadLoading"
       :before-close="(done) => !uploadLoading && done()"
       @close="handleUploadDialogClose"
       @closed="resetUploadForm"
