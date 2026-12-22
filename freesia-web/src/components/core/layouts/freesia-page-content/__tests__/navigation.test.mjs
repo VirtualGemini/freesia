@@ -237,6 +237,9 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   labels.instant = load('utils/time.ts').pickerInstant
   mocks['@/hooks/core/useTableColumns'] = mocks['./useTableColumns']
   mocks['@/hooks/core/useTable'] = load('hooks/core/useTable.ts')
+  mocks['@/components/core/base/freesia-overflow-tooltip/index.vue'] = load(
+    'components/core/base/freesia-overflow-tooltip/index.vue'
+  )
   const Table = load('components/core/tables/freesia-table/index.vue').default
   mocks['./MailTemplatePage.vue'] = load('views/config/mail-template/MailTemplatePage.vue').default
   const modules = [
