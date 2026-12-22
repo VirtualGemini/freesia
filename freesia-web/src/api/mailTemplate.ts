@@ -69,7 +69,7 @@ export interface MailTemplateSaveCommand {
   sendType: string
   templateType?: 'CUSTOM'
   subject?: string
-  content?: string
+  copyFromId?: string
   enabled?: number
   sort?: number
   remark?: string
@@ -105,6 +105,13 @@ export function fetchMailTemplateCreate(data: MailTemplateSaveCommand) {
 export function fetchMailTemplateUpdate(data: MailTemplateSaveCommand) {
   return request.put<boolean>({
     url: '/api/mail-template/update',
+    data
+  })
+}
+
+export function fetchMailTemplateUpdateContent(data: { id: string; content: string }) {
+  return request.put<boolean>({
+    url: '/api/mail-template/update-content',
     data
   })
 }

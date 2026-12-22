@@ -196,6 +196,8 @@ class MailAccountHttpTest {
             operations.add(new Operation("mail-group:update", "PUT", "/mail-group/update", Map.of("id", group, "name", "edited-" + UUID.randomUUID())));
             operations.add(new Operation("mail-template:update", "PUT", "/mail-template/update",
                     Map.of("id", template, "name", "edited-" + UUID.randomUUID(), "sendType", "PASSWORD_CHANGED_NOTICE", "language", "en")));
+            operations.add(new Operation("mail-template:editor", "PUT", "/mail-template/update-content",
+                    Map.of("id", template, "content", "<p>Edited notice</p>")));
             operations.add(new Operation("mail-account:enable", "PUT", "/mail-account/update-enabled?id=" + account + "&enabled=0", null));
             operations.add(new Operation("mail-group:enable", "PUT", "/mail-group/update-enabled?id=" + group + "&active=0", null));
             operations.add(new Operation("mail-template:enable", "PUT", "/mail-template/update-enabled?id=" + template + "&enabled=1", null));

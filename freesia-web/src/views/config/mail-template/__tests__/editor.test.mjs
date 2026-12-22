@@ -79,7 +79,10 @@ const external = {
     useAuth: () => ({
       hasAuth: (key) =>
         key === 'system:mail-template:create' ||
-        (identity.account === 'query-owner' && key === 'system:mail-template:query')
+        (['editor-owner', 'metadata-owner'].includes(identity.account) &&
+          key === 'system:mail-template:query') ||
+        (identity.account === 'metadata-owner' && key === 'system:mail-template:update') ||
+        (identity.account === 'editor-owner' && key === 'system:mail-template:editor')
     })
   },
   'vue-router': {
@@ -89,12 +92,15 @@ const external = {
   '@/utils/http/error': { HttpError: class extends Error {} },
   '@/hooks/core/useTable': {
     useTable: ({ core }) => {
-      if (identity.account !== 'query-owner' && core.immediate !== false)
+      if (
+        !['editor-owner', 'metadata-owner'].includes(identity.account) &&
+        core.immediate !== false
+      )
         throw Error('create-only issued a list query')
       return {
         data: ref([]),
         pagination: {},
-        columns: [],
+        columns: core.columnsFactory(),
         columnChecks: ref([]),
         clearData: () => {},
         cancelRequest: () => {},
@@ -247,16 +253,96 @@ test('create-only opens from the matching built-in with no list or direct-id req
     click(page.root, 'mailTemplate.actions.add')
     await flush()
     assert.deepEqual(calls, [['EMAIL_CHANGED_NOTICE', 'zh']])
+    assert.doesNotMatch(page.root.textContent, /actions\.editMail/)
     assert.equal(page.root.querySelector('div.mail-template-form') !== null, true)
   } finally {
     page.close()
   }
 })
 
+test('only the editor permission opens View Template; built-ins are read-only and preview stays separate', async () => {
+  mockApi.fetchMailTemplateMetadata = async () => metadata
+  for (const templateType of ['CUSTOM', 'SYSTEM']) {
+    for (const account of ['metadata-owner', 'editor-owner']) {
+      sessionStorage.clear()
+      identity.account = account
+      const row = {
+        id: 'example',
+        templateType,
+        name: 'Example',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        subject: 'Notice'
+      }
+      let loads = 0
+      mockApi.fetchMailTemplateGet = async () => {
+        loads++
+        return { ...row, content: '<p>Original</p>' }
+      }
+      if (account === 'metadata-owner')
+        tabDrafts(sessionStorage, owner).write('session', 'editor', row.id)
+      let actions
+      const page = mount(
+        Page,
+        {},
+        {
+          FreesiaTable: {
+            props: ['columns'],
+            setup(props) {
+              return () => {
+                const column = props.columns.find((col) => col.prop === 'operation')
+                actions = column.formatter(row).props.list
+                return h('div')
+              }
+            }
+          }
+        }
+      )
+      try {
+        await flush()
+        const view = actions.find((item) => item.key === 'view')
+        const preview = actions.find((item) => item.key === 'preview')
+        assert.equal(view.auth, 'system:mail-template:editor')
+        assert.equal(view.icon, 'ri:draft-line')
+        assert.equal(preview.auth, 'system:mail-template:query')
+        assert.equal(preview.icon, 'ri:eye-line')
+        assert.equal(
+          actions.some((item) => item.key === 'edit'),
+          account === 'metadata-owner' && templateType === 'CUSTOM'
+        )
+        await view.onSelect()
+        await flush()
+        if (account === 'metadata-owner') {
+          assert.equal(loads, 0)
+          assert.equal(page.root.querySelector('.mail-editor'), null)
+          continue
+        }
+        assert.equal(loads, 1)
+        await new Promise((resolve) =>
+          win.requestAnimationFrame(() => win.requestAnimationFrame(resolve))
+        )
+        page.root
+          .querySelector('.mail-editor-slide-left-leave-active')
+          ?.dispatchEvent(new win.Event('transitionend', { bubbles: true }))
+        await flush()
+        assert.ok(page.root.querySelector('.mail-editor'))
+        assert.equal(
+          page.root.querySelector('.mail-editor__source-textarea').readOnly,
+          templateType === 'SYSTEM'
+        )
+        assert.equal(page.root.textContent.includes('editor.save'), templateType === 'CUSTOM')
+      } finally {
+        page.close()
+        identity.account = 'test'
+      }
+    }
+  }
+})
+
 test('an owner or session boundary clears the mounted page editor and rejects late source results', async () => {
   for (const boundary of ['account', 'session']) {
     sessionStorage.clear()
-    identity.account = 'query-owner'
+    identity.account = 'editor-owner'
     identity.session = 'old-session'
     tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
     let resolveSource
@@ -295,7 +381,7 @@ test('an owner or session boundary clears the mounted page editor and rejects la
     }
 
     sessionStorage.clear()
-    identity.account = 'query-owner'
+    identity.account = 'editor-owner'
     identity.session = 'old-session'
     tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
     slow = true
@@ -327,7 +413,7 @@ test('an owner or session boundary clears the mounted page editor and rejects la
 
 test('the cached route remounts a clean page for a returning authorized owner without a reload', async () => {
   sessionStorage.clear()
-  identity.account = 'query-owner'
+  identity.account = 'editor-owner'
   identity.session = 'first-login'
   tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
   mockApi.fetchMailTemplateMetadata = async () => metadata
@@ -360,7 +446,7 @@ test('the cached route remounts a clean page for a returning authorized owner wi
     await flush()
     assert.doesNotMatch(page.root.textContent, /Private owner-only/)
     assert.ok(page.root.querySelector('.mail-template-page'))
-    identity.account = 'query-owner'
+    identity.account = 'editor-owner'
     identity.session = 'new-login'
     await flush()
     assert.ok(page.root.querySelector('.mail-template-page'))
@@ -377,7 +463,7 @@ test('the cached route remounts a clean page for a returning authorized owner wi
 
 test('an unsuccessful pending logout keeps the same editor and dirty input without refetching', async () => {
   sessionStorage.clear()
-  identity.account = 'query-owner'
+  identity.account = 'editor-owner'
   identity.session = 'same-login'
   identity.pending = false
   tabDrafts(sessionStorage, owner).write('session', 'editor', 'private-template')
@@ -436,25 +522,22 @@ test('an unsuccessful pending logout keeps the same editor and dirty input witho
   }
 })
 
-test('copy: invalid source and a failed create retain input across remount; confirmed create then updates the new ID without losing a later edit', async () => {
+test('body-only saves preserve invalid input, failed saves and edits made while saving', async () => {
   sessionStorage.clear()
   const calls = []
   let release
-  let attempt = 0
-  mockApi.fetchMailTemplateCreate = async (d) => {
-    calls.push(['create', d])
-    if (!attempt++) throw Error('unavailable')
-    return new Promise((ok) => {
-      release = ok
-    })
-  }
-  mockApi.fetchMailTemplateUpdate = async (d) => {
-    calls.push(['update', d])
+  mockApi.fetchMailTemplateUpdateContent = async (d) => {
+    calls.push(d)
+    if (calls.length === 1) throw Error('unavailable')
+    if (calls.length === 2)
+      return new Promise((ok) => {
+        release = ok
+      })
     return true
   }
   const props = {
     template: {
-      id: null,
+      id: 'saved-copy',
       sort: 1,
       remark: '',
       subject: 'Notice',
@@ -466,9 +549,7 @@ test('copy: invalid source and a failed create retain input across remount; conf
       enabled: 0
     },
     metadata,
-    readOnly: false,
-    draftOrigin: 'copy',
-    sourceId: 'original'
+    readOnly: false
   }
   let editor = mount(Editor, props)
   const source = () => editor.root.querySelector('textarea.mail-editor__source-textarea')
@@ -506,21 +587,17 @@ test('copy: invalid source and a failed create retain input across remount; conf
     assert.equal(calls.length, 2)
     const later = html.replace('Body', 'Later edit')
     await edit(later)
-    release('new-uuid')
+    release(true)
     await flush()
     assert.equal(source(), inputNode)
     assert.equal(source().value, later)
     click(editor.root, '.save')
     await flush()
-    assert.deepEqual(
-      calls.map((x) => x[0]),
-      ['create', 'create', 'update']
-    )
-    assert.equal(calls[0][1].id, undefined)
-    assert.equal(calls[0][1].enabled, 0)
-    assert.equal(calls[0][1].content, html)
-    assert.equal(calls[2][1].id, 'new-uuid')
-    assert.equal(calls[2][1].content, later)
+    assert.deepEqual(calls, [
+      { id: 'saved-copy', content: html },
+      { id: 'saved-copy', content: html },
+      { id: 'saved-copy', content: later }
+    ])
   } finally {
     editor.close()
   }
@@ -565,8 +642,6 @@ test('restored canvas blocks never expose template resources or navigation, incl
       subject: 'Notice',
       content: source
     },
-    sourceId: '',
-    draftOrigin: 'create',
     metadata,
     readOnly: false
   })
@@ -621,10 +696,91 @@ test('list and editor preview use the same isolated document and reject unsafe s
   }
 })
 
+test('block controls follow the selection, respect move boundaries and operate on the selected block', async () => {
+  sessionStorage.clear()
+  const template = {
+    id: 'block-tools',
+    name: 'Block tools',
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    templateType: 'CUSTOM',
+    subject: 'Notice',
+    content: '<p>First</p><p>Second</p>'
+  }
+  const editor = mount(Editor, { template, metadata, readOnly: false })
+  const nodes = () => [...editor.root.querySelectorAll('.mail-editor__node')]
+  const content = () => nodes().map((node) => node.querySelector('p').textContent)
+  const action = (name) => {
+    const label = `pages.config.mailTemplate.editor.${name}`
+    const button = editor.root.querySelector(
+      `.mail-editor__node-actions button[aria-label="${label}"]`
+    )
+    assert.equal(button?.title, label)
+    return button
+  }
+  try {
+    nodes()[0].click()
+    await flush()
+    assert.ok(action('moveUp').disabled)
+    action('moveDown').click()
+    await flush()
+    assert.deepEqual(content(), ['Second', 'First'])
+    assert.ok(action('moveDown').disabled)
+    action('moveUp').click()
+    await flush()
+    assert.deepEqual(content(), ['First', 'Second'])
+    action('duplicateBlock').click()
+    await flush()
+    assert.deepEqual(content(), ['First', 'First', 'Second'])
+    assert.ok(nodes()[1].classList.contains('is-selected'))
+    action('deleteBlock').click()
+    await flush()
+    assert.deepEqual(content(), ['First', 'Second'])
+    assert.equal(editor.root.querySelector('.mail-editor__node-actions'), null)
+    nodes()[1].click()
+    await flush()
+    action('deleteBlock').click()
+    await flush()
+    nodes()[0].click()
+    await flush()
+    assert.deepEqual(content(), ['First'])
+    assert.ok(action('moveUp').disabled && action('moveDown').disabled)
+  } finally {
+    editor.close()
+  }
+})
+
+test('built-ins and locked layouts show the selected block without mutation controls', async () => {
+  for (const readOnly of [true, false]) {
+    sessionStorage.clear()
+    const editor = mount(Editor, {
+      template: {
+        id: 'protected-blocks',
+        name: 'Protected blocks',
+        sendType: 'EMAIL_CHANGED_NOTICE',
+        language: 'en',
+        templateType: readOnly ? 'SYSTEM' : 'CUSTOM',
+        subject: 'Notice',
+        content: readOnly ? '<p>Hello</p>' : '<p>Hello</p><!--keep--><p>World</p>'
+      },
+      metadata,
+      readOnly
+    })
+    try {
+      editor.root.querySelector('.mail-editor__node').click()
+      await flush()
+      assert.ok(editor.root.querySelector('.mail-editor__node-badge'))
+      assert.equal(editor.root.querySelector('.mail-editor__node-actions'), null)
+    } finally {
+      editor.close()
+    }
+  }
+})
+
 test('editing an authored paragraph through the property input saves its original layout', async () => {
   sessionStorage.clear()
   const calls = []
-  mockApi.fetchMailTemplateUpdate = async (data) => calls.push(data)
+  mockApi.fetchMailTemplateUpdateContent = async (data) => calls.push(data)
   const input = {
     props: ['modelValue'],
     emits: ['update:modelValue'],
@@ -650,8 +806,6 @@ test('editing an authored paragraph through the property input saves its origina
         subject: 'Notice',
         content: source
       },
-      sourceId: '',
-      draftOrigin: 'create',
       metadata,
       readOnly: false
     },
@@ -689,8 +843,6 @@ test('the actual canvas keeps inherited preformatted whitespace and adjacent inl
       subject: 'Notice',
       content: source
     },
-    sourceId: '',
-    draftOrigin: 'create',
     metadata,
     readOnly: false
   })
@@ -731,8 +883,6 @@ test('the canvas displays the authored paragraph style instead of palette defaul
       subject: 'Notice',
       content: '<p style="font-size:27px;padding:7px">Alpha Beta</p>'
     },
-    sourceId: '',
-    draftOrigin: 'create',
     metadata,
     readOnly: false
   })
@@ -763,8 +913,6 @@ test('the actual canvas does not split inline siblings or adjacent text into sep
         subject: 'Notice',
         content: source
       },
-      sourceId: '',
-      draftOrigin: 'create',
       metadata,
       readOnly: false
     })
@@ -812,8 +960,6 @@ test('refresh reparses an unchanged legacy canvas model without discarding a dir
       subject: 'Notice',
       content: '<p>Saved body</p>'
     },
-    sourceId: '',
-    draftOrigin: 'create',
     metadata,
     readOnly: false
   })
@@ -835,7 +981,7 @@ test('refresh reparses an unchanged legacy canvas model without discarding a dir
 test('list property edits preserve visible numbering and styles through the save request; structural edits keep input and do not submit', async () => {
   sessionStorage.clear()
   const calls = []
-  mockApi.fetchMailTemplateUpdate = async (data) => calls.push(data)
+  mockApi.fetchMailTemplateUpdateContent = async (data) => calls.push(data)
   const input = {
     props: ['modelValue'],
     emits: ['update:modelValue'],
@@ -860,8 +1006,6 @@ test('list property edits preserve visible numbering and styles through the save
         subject: 'Notice',
         content: source
       },
-      sourceId: '',
-      draftOrigin: 'create',
       metadata,
       readOnly: false
     },

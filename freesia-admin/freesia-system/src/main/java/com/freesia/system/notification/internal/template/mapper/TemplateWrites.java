@@ -20,6 +20,9 @@ public interface TemplateWrites {
             """)
     int change(MailTemplate template);
 
+    @Update("UPDATE freesia.mail_template SET content=#{content},updated_at=now() WHERE id=#{id} AND NOT deleted")
+    int changeContent(@Param("id") UUID id, @Param("content") String content);
+
     @Update("""
             UPDATE freesia.mail_template SET enabled=false,updated_at=now()
             WHERE purpose=#{purpose} AND language=#{language} AND enabled AND NOT deleted AND id IS DISTINCT FROM #{except}

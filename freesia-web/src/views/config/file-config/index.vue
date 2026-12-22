@@ -980,7 +980,7 @@
         items.push({
           key: 'master',
           label: 'pages.config.fileConfig.actions.setMaster',
-          icon: 'ri:star-line',
+          icon: 'ri:shut-down-line',
           auth: 'system:file-config:master',
           onSelect: () => handleSetMaster(row)
         })
@@ -988,7 +988,7 @@
       items.push({
         key: 'test',
         label: 'pages.config.fileConfig.actions.test',
-        icon: 'ri:plug-line',
+        icon: 'ri:tools-line',
         auth: 'system:file-config:test',
         onSelect: () => handleTestConfig(row)
       })

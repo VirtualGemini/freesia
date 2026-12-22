@@ -66,20 +66,12 @@
       <MailEditor
         v-else-if="activeTab === 'editor' && editingTemplate"
         ref="mailEditorRef"
-        :key="editorMountKey"
-        :source-id="editorDraftId"
-        :draft-origin="draftOrigin"
+        :key="editingTemplate.id"
         class="mail-template-editor-view"
         :template="editingTemplate"
         :metadata="metadata"
-        :read-only="
-          editingTemplate.templateType === 'SYSTEM' ||
-          !canAccess(
-            editingTemplate.id ? 'system:mail-template:update' : 'system:mail-template:create'
-          )
-        "
+        :read-only="editingTemplate.templateType === 'SYSTEM' || !canOpenEditor"
         @back="onEditorBack"
-        @saved="onEditorSaved"
       />
     </Transition>
 
@@ -211,9 +203,6 @@
         <ElButton :disabled="submitLoading" @click="handleDialogClose">
           {{ t('common.cancel') }}
         </ElButton>
-        <ElButton type="primary" :disabled="submitLoading" @click="handleSubmitAndEditMail">
-          {{ t('pages.config.mailTemplate.actions.editMail') }}
-        </ElButton>
         <ElButton type="primary" :disabled="submitLoading" @click="handleSubmit">
           {{ t('table.form.submit') }}
         </ElButton>
@@ -311,6 +300,7 @@
 
   const { hasAuth: canAccess } = useAuth()
   const canQuery = computed(() => canAccess('system:mail-template:query'))
+  const canOpenEditor = computed(() => canQuery.value && canAccess('system:mail-template:editor'))
   const drafts = useTabDrafts()
   const draftOwnerLive = computed(() => drafts.live())
   const route = useRoute()
@@ -451,9 +441,6 @@
   const activeTab = ref<'list' | 'editor'>('list')
   const transitionDirection = ref<'left' | 'right'>('left')
   const editingTemplate = ref<EditorTemplate | null>(null)
-  const editorMountKey = ref('')
-  const editorDraftId = ref('')
-  const draftOrigin = ref<'copy' | 'create'>('create')
 
   const previewVisible = ref(false)
   const previewExample = ref<DisplayExample | null>(null)
@@ -692,15 +679,15 @@
         label: 'pages.config.mailTemplate.actions.edit',
         onSelect: () => openEditDialog(row)
       })
-    } else {
-      items.push({
-        ...viewAction,
-        label: 'pages.config.mailTemplate.actions.view',
-        auth: 'system:mail-template:query',
-        onSelect: () => openEditorById(row.id)
-      })
     }
     items.push(
+      {
+        key: 'view',
+        label: 'pages.config.mailTemplate.actions.view',
+        icon: 'ri:draft-line',
+        auth: 'system:mail-template:editor',
+        onSelect: () => openEditorById(row.id)
+      },
       {
         key: 'preview',
         label: 'pages.config.mailTemplate.actions.preview',
@@ -805,7 +792,7 @@
   function reportLocal(error: unknown) {
     if (!(error instanceof HttpError)) ElMessage.error(t(editorIssue(error)))
   }
-  async function openForm(mode: DialogMode, id = '', resumeDraftEditor = false) {
+  async function openForm(mode: DialogMode, id = '') {
     if (mode !== 'create' && !canQuery.value) return
     const version = ++formVersion
     await withPageLoading(async () => {
@@ -860,11 +847,8 @@
         if (mode === 'create' && !(await loadBuiltin())) return
         if (!drafts.live() || version !== formVersion) return
         if (stored === null) draftBaseline = formSnapshot()
-        if (resumeDraftEditor && mode !== 'edit') enterDraftEditor(mode)
-        else {
-          dialogVisible.value = true
-          drafts.write('session', 'form', { mode, id })
-        }
+        dialogVisible.value = true
+        drafts.write('session', 'form', { mode, id })
       } catch (err) {
         reportLocal(err)
       }
@@ -899,12 +883,12 @@
       language: formModel.language,
       templateType: 'CUSTOM' as const,
       subject: formModel.subject,
-      content: formContent.value,
+      copyFromId: dialogMode.value === 'copy' ? formSourceId.value : undefined,
       sort: formSort.value,
       enabled: formModel.enabled ? 1 : 0,
       remark: formModel.remark
     }
-    validateTemplate(payload)
+    validateTemplate({ ...payload, content: formContent.value })
     return payload
   }
   function getEditorIdFromQuery() {
@@ -937,15 +921,13 @@
     return typeof id === 'string' ? id : ''
   }
   function clearEditorSession() {
-    drafts.remove('session', 'draft-editor')
     drafts.remove('session', 'editor')
   }
   async function openEditorById(templateId: string, syncQuery = true, showLoading = true) {
-    if (!canQuery.value) return
+    if (!canOpenEditor.value) return
     const openEditor = async () => {
       const detail = await fetchMailTemplateGet(templateId)
-      if (!drafts.live()) return
-      editorMountKey.value = `saved:${templateId}`
+      if (!drafts.live() || !canOpenEditor.value) return
       editingTemplate.value = detail
       transitionDirection.value = 'left'
       activeTab.value = 'editor'
@@ -981,43 +963,13 @@
     }
   }
 
-  function enterDraftEditor(mode: 'copy' | 'create') {
-    const id = formSourceId.value
-    const target: EditorTemplate = {
-      id: null,
-      name: formModel.name,
-      templateType: 'CUSTOM',
-      sendType: formModel.sendType,
-      language: formModel.language,
-      subject: formModel.subject,
-      content: formContent.value,
-      remark: formModel.remark,
-      enabled: formModel.enabled ? 1 : 0,
-      sort: formSort.value
-    }
-    handleDialogClose()
-    drafts.write(mode, id, { ...formModel, baseSubject })
-    drafts.write('session', 'draft-editor', { mode, id })
-    draftOrigin.value = mode
-    editorDraftId.value = mode === 'copy' ? id : categoryKey()
-    editorMountKey.value = `${mode}:${editorDraftId.value}`
-    editingTemplate.value = target
-    transitionDirection.value = 'left'
-    activeTab.value = 'editor'
-  }
-  const handleSubmit = () => submitForm(false)
-  const handleSubmitAndEditMail = () => submitForm(true)
-  async function submitForm(editMail: boolean) {
+  async function handleSubmit() {
     if (!formRef.value || submitLoading.value || !drafts.live()) return
     submitLoading.value = true
     try {
       if (!(await formRef.value.validate().catch(() => false))) return
       if (dialogMode.value === 'create' && builtinKey !== categoryKey() && !(await loadBuiltin()))
         return
-      if (editMail && dialogMode.value !== 'edit') {
-        enterDraftEditor(dialogMode.value)
-        return
-      }
       const payload = buildPayload(),
         submitted = formSnapshot(),
         mode = dialogMode.value,
@@ -1038,10 +990,6 @@
       formSourceId.value = currentEditId.value
       if (submitted === formSnapshot()) {
         handleDialogClose()
-        if (editMail) {
-          await openEditorById(currentEditId.value)
-          return
-        }
       } else {
         drafts.write('session', 'form', { mode: 'edit', id: currentEditId.value })
         writeFormDraft()
@@ -1080,21 +1028,6 @@
     clearEditorQuery()
     clearEditorSession()
     void refreshData()
-  }
-
-  function onEditorSaved(id: string, subject: string, content: string) {
-    const editor = editingTemplate.value
-    if (!editor || !drafts.live()) return
-    if (!editor.id) {
-      drafts.remove(draftOrigin.value, formSourceId.value)
-      drafts.remove('session', 'draft-editor')
-      if (canQuery.value) {
-        persistEditorSession(id)
-        syncEditorQuery(id)
-      }
-    }
-    // Promote the copy in place, without replacing/remounting the editor or discarding new input.
-    Object.assign(editor, { id, subject, content })
   }
 
   async function openPreviewFromRow(row: MailTemplate) {
@@ -1257,16 +1190,6 @@
     await loadMetadata(false)
     if (!drafts.live()) return
     try {
-      const pending = drafts.read('session', 'draft-editor')
-      if (
-        isRecord(pending) &&
-        (pending.mode === 'create' || (pending.mode === 'copy' && canQuery.value)) &&
-        typeof pending.id === 'string' &&
-        canAccess('system:mail-template:create')
-      ) {
-        await openForm(pending.mode, pending.id, true)
-        return
-      }
       const form = drafts.read('session', 'form')
       if (
         isRecord(form) &&
@@ -1277,7 +1200,7 @@
         )
       )
         await openForm(form.mode as DialogMode, form.id)
-      else if (canQuery.value) await restoreEditorState()
+      else if (canOpenEditor.value) await restoreEditorState()
     } catch (err) {
       reportLocal(err)
     }

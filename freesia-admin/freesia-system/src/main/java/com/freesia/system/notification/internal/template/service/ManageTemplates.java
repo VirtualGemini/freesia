@@ -15,7 +15,7 @@ import java.util.*;
 @Service
 public final class ManageTemplates {
     public static final String QUERY = "system:mail-template:query", CREATE = "system:mail-template:create", UPDATE = "system:mail-template:update",
-            DELETE = "system:mail-template:delete", ENABLE = "system:mail-template:enable";
+            DELETE = "system:mail-template:delete", ENABLE = "system:mail-template:enable", EDITOR = "system:mail-template:editor";
     private static final String TARGET = "mail-template";
     private final MailManagement management;
     private final TemplateQueries queries;
@@ -30,7 +30,7 @@ public final class ManageTemplates {
                 if (builtins.find(input.id).isPresent()) throw new ApiException(MailErrorCode.TEMPLATE_READ_ONLY);
                 throw new ApiException(MailErrorCode.INVALID_INPUT);
             }
-            var template = definition(input, null);
+            var template = definition(actor, input, null);
             if (template.enabled() == 1) {
                 management.require(actor, ENABLE);
                 writes.disableSiblings(template.sendType(), template.language(), null);
@@ -41,12 +41,20 @@ public final class ManageTemplates {
     public boolean update(UUID actor, TemplateInput input, String trace) {
         return management.write(actor, UPDATE, TARGET, input.id == null ? null : input.id.toString(), trace, () -> {
             MailTemplate existing = writable(input.id);
-            MailTemplate template = definition(input, existing);
+            MailTemplate template = definition(actor, input, existing);
             if (template.enabled() != existing.enabled()) {
                 management.require(actor, ENABLE);
                 if (template.enabled() == 1) writes.disableSiblings(template.sendType(), template.language(), template.id());
             }
             changed(writes.change(template));
+            return true;
+        });
+    }
+    public boolean updateContent(UUID actor, UUID id, String content, String trace) {
+        return management.write(actor, EDITOR, TARGET, Objects.toString(id, null), trace, () -> {
+            var template = writable(id);
+            MailTemplates.preview(MailPurpose.require(template.sendType()), template.language(), template.subject(), content);
+            changed(writes.changeContent(id, content));
             return true;
         });
     }
@@ -75,7 +83,7 @@ public final class ManageTemplates {
         if ("SYSTEM".equals(existing.templateType())) throw new ApiException(MailErrorCode.TEMPLATE_READ_ONLY);
         return existing;
     }
-    private MailTemplate definition(TemplateInput input, MailTemplate existing) {
+    private MailTemplate definition(UUID actor, TemplateInput input, MailTemplate existing) {
         if ("SYSTEM".equals(input.templateType)) throw new ApiException(MailErrorCode.TEMPLATE_READ_ONLY);
         if (input.templateType != null && !"CUSTOM".equals(input.templateType) || input.type != null && !input.type.equals(input.sendType))
             throw new ApiException(MailErrorCode.INVALID_INPUT);
@@ -87,7 +95,16 @@ public final class ManageTemplates {
             throw new ApiException(MailErrorCode.INVALID_INPUT);
         if (queries.nameExists(input.name, input.id)) throw new ApiException(MailErrorCode.TEMPLATE_TAKEN);
         var base = existing == null ? builtins.get(purpose, input.language) : existing;
-        String subject = input.subjectOr(base.subject()), content = input.contentOr(base.content());
+        String subject = input.subjectOr(base.subject());
+        String content;
+        if (input.copyFromId != null) {
+            if (existing != null) throw new ApiException(MailErrorCode.INVALID_INPUT);
+            management.require(actor, QUERY);
+            content = queries.get(input.copyFromId).content();
+        } else {
+            content = input.contentOr(base.content());
+            if (!Objects.equals(content, base.content())) management.require(actor, EDITOR);
+        }
         String remark = input.remarkOr(existing == null ? null : existing.remark());
         if (remark != null && remark.codePointCount(0, remark.length()) > 500) throw new ApiException(MailErrorCode.INVALID_INPUT);
         int enabled = input.enabled == null ? (existing == null ? 0 : existing.enabled()) : flag(input.enabled);
