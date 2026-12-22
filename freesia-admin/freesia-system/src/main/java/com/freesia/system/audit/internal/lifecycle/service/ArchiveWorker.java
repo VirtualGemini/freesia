@@ -28,6 +28,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Component
 @ConditionalOnWebApplication
 public final class ArchiveWorker {
+    private static final LocalTime CLEANUP_UTC = LocalTime.of(3, 0);
     private static final int BATCH = 1000;
     private final AtomicBoolean running = new AtomicBoolean();
     private final ArchiveQueries queries;
@@ -54,8 +55,7 @@ public final class ArchiveWorker {
         Thread.startVirtualThread(() -> {
             try {
                 runNext();
-                var now = LocalDateTime.now(ZoneOffset.UTC);
-                LocalDate date = now.minusHours(3).toLocalDate();
+                LocalDate date = lastScheduledDate(Instant.now());
                 var last = queries.policy(false).lastRun();
                 if (last == null || last.isBefore(date)) scheduled(date);
             } catch (RuntimeException unavailable) {
@@ -87,9 +87,18 @@ public final class ArchiveWorker {
         }
     }
 
+    private static LocalDate lastScheduledDate(Instant now) {
+        var utc = now.atOffset(ZoneOffset.UTC);
+        return utc.toLocalTime().isBefore(CLEANUP_UTC) ? utc.toLocalDate().minusDays(1) : utc.toLocalDate();
+    }
+
+    static Instant nextCleanup(Instant now) {
+        return lastScheduledDate(now).plusDays(1).atTime(CLEANUP_UTC).toInstant(ZoneOffset.UTC);
+    }
+
     /** Daily 03:00 UTC cutoff, including one catch-up after downtime. Never exposed as an HTTP operation. */
     public void scheduled(LocalDate date) {
-        Instant run = date.atTime(3, 0).toInstant(ZoneOffset.UTC);
+        Instant run = date.atTime(CLEANUP_UTC).toInstant(ZoneOffset.UTC);
         if (run.isAfter(Instant.now())) return;
         boolean settled = true;
         for (var kind : LogKind.values()) {

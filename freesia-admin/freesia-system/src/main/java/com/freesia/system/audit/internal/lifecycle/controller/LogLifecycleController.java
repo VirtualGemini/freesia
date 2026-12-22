@@ -15,7 +15,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 @RestController
@@ -28,7 +28,7 @@ class LogLifecycleController {
     record LogRetentionChange(Integer retentionDays) {}
     record LogCleanupChange(Integer cleanupDays, Boolean cleanupEnabled) {}
     record ArchiveDestinationChange(UUID configId, Boolean autoArchive) {}
-    record CreateLogArchive(String kind, LocalDate from, LocalDate to, UUID configId) {}
+    record CreateLogArchive(String kind, LocalDateTime from, LocalDateTime to, String deviceTimeZone, UUID configId) {}
 
     @Operation(summary = "audit.message.openapi.log.settings")
     @GetMapping("/api/settings/log")
@@ -52,13 +52,14 @@ class LogLifecycleController {
     @Operation(summary = "audit.message.openapi.log.preview")
     @GetMapping("/api/log/archives/preview")
     R<ArchivePreview> preview(@RequestHeader("Authorization") String token, @RequestParam String kind,
-                       @RequestParam LocalDate from, @RequestParam LocalDate to) {
-        return R.ok(service.preview(token, LogKind.from(kind), Window.completeDates(from, to)));
+                              @ParameterObject @ModelAttribute ArchivePeriod period) {
+        return R.ok(service.preview(token, LogKind.from(kind), period));
     }
     @Operation(summary = "audit.message.openapi.log.create")
     @PostMapping("/api/log/archives")
     R<UUID> create(@RequestHeader("Authorization") String token, @RequestBody CreateLogArchive request) {
-        return R.ok(service.create(token, LogKind.from(request.kind()), Window.completeDates(request.from(), request.to()), request.configId()));
+        return R.ok(service.create(token, LogKind.from(request.kind()),
+                new ArchivePeriod(request.from(), request.to(), request.deviceTimeZone()), request.configId()));
     }
     @Operation(summary = "audit.message.openapi.log.archives")
     @GetMapping("/api/log/archives")

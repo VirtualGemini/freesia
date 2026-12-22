@@ -33,7 +33,6 @@
       v-if="detail && canQuery"
       v-model:visible="visible"
       :title="label('detail')"
-      hero-icon="ri:archive-line"
       :hero-title="kindName(detail.job)"
       :hero-subtitle="period(detail.job)"
       first-tab="overview"
@@ -245,7 +244,6 @@
       {
         ...viewAction,
         label: prefix + 'detail',
-        icon: 'ri:file-list-3-line',
         onSelect: () => show(row)
       }
     ]

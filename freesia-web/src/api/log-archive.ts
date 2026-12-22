@@ -15,7 +15,7 @@ interface Destination {
   name: string
 }
 export function fetchLogSettings() {
-  return request.get<{ policy: LogPolicy; destinations: Destination[] }>({
+  return request.get<{ policy: LogPolicy; destinations: Destination[]; nextCleanupAt: string }>({
     url: '/api/settings/log'
   })
 }
@@ -39,6 +39,7 @@ interface Period {
   kind: LogKind
   from: string
   to: string
+  deviceTimeZone: string
 }
 export function previewArchive(params: Period) {
   return request.get<ArchivePreview>({ url: `${base}/preview`, params })

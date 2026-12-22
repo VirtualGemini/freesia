@@ -19,7 +19,9 @@
                 >{{ label('save') }}</ElButton
               >
             </div>
-            <p class="vs-section__desc">{{ label(`${section}Desc`) }}</p>
+            <p class="vs-section__desc">{{
+              section === 'cleanup' ? cleanupDescription : label(`${section}Desc`)
+            }}</p>
             <div class="vs-section__fields" :inert="!!saving || undefined">
               <div v-if="section !== 'retention'" class="vs-field">
                 <span class="vs-field__label">{{ label(`${section}Switch`) }}</span>
@@ -75,6 +77,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
+  import { formatDisplayTime } from '@/utils/time'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     fetchLogSettings,
@@ -90,6 +93,12 @@
   const canEdit = (key: PolicySection) => hasAuth(`settings:log:${key}`)
   const policy = ref<LogPolicy>()
   const stored = ref<LogPolicy>()
+  const nextCleanupAt = ref('')
+  const cleanupDescription = computed(() =>
+    t('pages.settings.logs.cleanupDesc', {
+      time: formatDisplayTime(nextCleanupAt.value, { timeStyle: 'short', hourCycle: 'h23' })
+    })
+  )
   const targets = ref<{ name: string; id: string }[]>([])
   const unavailable = computed(
     () =>
@@ -105,6 +114,7 @@
     try {
       const data = await fetchLogSettings()
       if (!hasAuth('settings:log:query')) return
+      nextCleanupAt.value = data.nextCleanupAt
       stored.value = data.policy
       policy.value = { ...data.policy }
       targets.value = data.destinations

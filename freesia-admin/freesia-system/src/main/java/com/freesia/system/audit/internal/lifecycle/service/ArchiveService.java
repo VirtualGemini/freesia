@@ -46,7 +46,8 @@ public final class ArchiveService {
         transaction = new TransactionTemplate(manager);
     }
     public LogSettings settings(String token) {
-        return execute(token, SETTINGS + "query", null, actor -> new LogSettings(queries.policy(false), storage.destinations()));
+        return execute(token, SETTINGS + "query", null, actor -> new LogSettings(
+                queries.policy(false), storage.destinations(), ArchiveWorker.nextCleanup(Instant.now())));
     }
     public boolean retention(String token, Integer days) {
         return execute(token, SETTINGS + "retention", "global", actor -> {
@@ -69,18 +70,20 @@ public final class ArchiveService {
             return writes.destination(config, required) == 1;
         });
     }
-    public ArchivePreview preview(String token, LogKind kind, Window window) {
+    public ArchivePreview preview(String token, LogKind kind, ArchivePeriod period) {
         return execute(token, kind.permission("archive"), null, actor -> {
             grants.requirePermission(actor, kind.permission("query"));
+            var window = period.resolve(authority.timeZone(actor).orElse(null));
             var config = queries.policy(false).configId();
             var target = storage.enabled(config);
             return new ArchivePreview(target, config != null, target == null ? 0 : queries.remaining(kind, window), queries.active(kind, window));
         });
     }
-    public UUID create(String token, LogKind kind, Window window, UUID config) {
+    public UUID create(String token, LogKind kind, ArchivePeriod period, UUID config) {
         UUID id = queries.allocate();
         return execute(token, kind.permission("archive"), id.toString(), actor -> {
             grants.requirePermission(actor, kind.permission("query"));
+            var window = period.resolve(authority.timeZone(actor).orElse(null));
             if (config == null || !config.equals(queries.policy(true).configId())) throw ArchiveError.DESTINATION.error();
             enqueue(id, kind, window, config, actor, authority.snapshot(actor).username());
             return id;
