@@ -79,6 +79,8 @@ Create a role with basic details only, then configure its permissions from More.
 
 In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
+Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
+
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 
 Scroll down on the dashboard. Throttle the network, open Login, Operation and Access logs for the first time, then switch quickly. The menu highlight, work tab and browser title should follow the confirmed route. Cancelled navigations must not leave tabs behind. The previous page should exit at its current scroll position and the new page should start at the top.

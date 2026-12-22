@@ -109,7 +109,18 @@
           </button>
         </div>
 
-        <div v-show="leftTab === 'components'" class="mail-editor__left-panel">
+        <div
+          v-show="leftTab === 'components'"
+          class="mail-editor__left-panel"
+          @pointerleave="sidebarHighlight = undefined"
+        >
+          <div
+            v-if="leftTab === 'components' && sidebarHighlight"
+            ref="sidebarHighlightRef"
+            class="mail-editor__sidebar-highlight"
+            aria-hidden="true"
+            :style="sidebarHighlight.style"
+          />
           <!-- 组件调色板（分类） -->
           <section v-for="cat in EMAIL_BLOCK_CATEGORIES" :key="cat" class="mail-editor__pane">
             <div class="mail-editor__pane-head">
@@ -121,8 +132,10 @@
                 :key="bt.type"
                 type="button"
                 class="mail-editor__palette-item"
+                :class="{ 'is-highlighted': highlightedItems.has(bt.type) }"
                 :disabled="visualReadOnly"
                 :draggable="!visualReadOnly"
+                @pointerenter="highlightSidebarItem(bt.type, $event)"
                 @click="addBlock(bt.type)"
                 @dragstart="onPaletteDragStart(bt.type, $event)"
                 @dragend="onPaletteDragEnd"
@@ -139,6 +152,13 @@
         <!-- 图层列表 -->
         <section v-show="leftTab === 'layers'" class="mail-editor__pane mail-editor__pane--layers">
           <div class="mail-editor__layers">
+            <div
+              v-if="leftTab === 'layers' && sidebarHighlight"
+              ref="sidebarHighlightRef"
+              class="mail-editor__sidebar-highlight"
+              aria-hidden="true"
+              :style="sidebarHighlight.style"
+            />
             <div v-if="blocks.length === 0" class="mail-editor__layers-empty">
               {{ t('pages.config.mailTemplate.editor.emptyLayers') }}
             </div>
@@ -149,12 +169,19 @@
               :disabled="visualReadOnly"
               handle=".mail-editor__layer-drag"
               class="mail-editor__layer-list"
+              @pointerleave="sidebarHighlight = undefined"
+              @start="draggingLayer = true"
+              @end="draggingLayer = false"
             >
               <div
                 v-for="block in blocks"
                 :key="block.id"
                 class="mail-editor__layer"
-                :class="{ 'is-selected': selectedId === block.id }"
+                :class="{
+                  'is-selected': selectedId === block.id,
+                  'is-highlighted': highlightedItems.has(block.id)
+                }"
+                @pointerenter="highlightSidebarItem(block.id, $event)"
                 @click="selectBlock(block.id)"
               >
                 <span class="mail-editor__layer-drag">
@@ -790,6 +817,7 @@
     Tickets
   } from '@element-plus/icons-vue'
   import { VueDraggable } from 'vue-draggable-plus'
+  import { useHighlightOverlap } from '@/hooks/core/useHighlightOverlap'
   import {
     Section as EmailSection,
     Text as EmailText,
@@ -1172,6 +1200,7 @@
     if (visualReadOnly.value) return
     const idx = blocks.value.findIndex((b) => b.id === id)
     if (idx !== -1) {
+      if (leftTab.value === 'layers') sidebarHighlight.value = undefined
       blocks.value.splice(idx, 1)
       if (selectedId.value === id) selectedId.value = null
     }
@@ -1286,10 +1315,35 @@
     block.props.content = (block.props.content || '') + `{{${name}}}`
   }
 
-  // ── 拖拽（调色板 → 画布） ──
+  // ── 左栏组件与图层共用悬浮背景 ──
   const draggingType = ref<EmailBlockType | null>(null)
+  const draggingLayer = ref(false)
+  const sidebarHighlight = ref<{ key: string; style: CSSProperties }>()
+  const { highlightRef: sidebarHighlightRef, highlightedItems } = useHighlightOverlap(
+    () => sidebarHighlight.value?.key
+  )
+  watch([leftTab, visualReadOnly, workspaceWidth, leftSidebarWidth, draggingLayer], () => {
+    sidebarHighlight.value = undefined
+  })
+
+  function highlightSidebarItem(key: string, event: PointerEvent) {
+    if (event.pointerType === 'touch' || draggingType.value || draggingLayer.value) return
+    if (leftTab.value === 'components' && visualReadOnly.value) return
+    const item = event.currentTarget as HTMLElement
+    highlightedItems.set(key, item)
+    sidebarHighlight.value = {
+      key,
+      style: {
+        width: `${item.offsetWidth}px`,
+        height: `${item.offsetHeight}px`,
+        transform: `translate(${item.offsetLeft}px, ${item.offsetTop}px)`
+      }
+    }
+  }
+
   function onPaletteDragStart(type: EmailBlockType, e: DragEvent) {
     if (visualReadOnly.value) return
+    sidebarHighlight.value = undefined
     draggingType.value = type
     e.dataTransfer?.setData('text/plain', type)
     if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy'
@@ -1985,12 +2039,18 @@
       }
     }
 
-    &__left-panel {
-      display: flex;
+    &__left-panel,
+    &__layers {
+      position: relative;
       flex: 1;
-      flex-direction: column;
       min-height: 0;
       overflow-y: auto;
+      isolation: isolate;
+    }
+
+    &__left-panel {
+      display: flex;
+      flex-direction: column;
     }
 
     &__pane {
@@ -2028,6 +2088,23 @@
       padding: 0 12px 14px;
     }
 
+    &__sidebar-highlight {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: var(--el-color-primary-light-9);
+      border-radius: 8px;
+
+      @include highlightSlide();
+    }
+
+    &__palette-item,
+    &__layer {
+      @include highlightItemColor();
+    }
+
     &__palette-item {
       display: flex;
       flex-direction: column;
@@ -2035,23 +2112,12 @@
       align-items: center;
       padding: 12px 6px;
       cursor: grab;
-      background: var(--el-bg-color);
+      background: transparent;
       border: 1px solid $border;
       border-radius: 8px;
-      transition:
-        color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform, box-shadow;
 
-      &:hover {
+      &:enabled:focus-visible {
         color: var(--el-color-primary);
-        background: var(--el-fill-color-light);
-        border-color: var(--el-color-primary-light-5);
-        box-shadow: 0 4px 12px rgb(31 41 55 / 6%);
-        transform: translateY(-1px);
       }
 
       &:focus-visible {
@@ -2061,7 +2127,6 @@
 
       &:active {
         cursor: grabbing;
-        transform: translateY(0) scale(0.99);
       }
     }
 
@@ -2077,10 +2142,12 @@
 
     // 图层列表
     &__layers {
-      flex: 1;
-      min-height: 0;
       padding: 0 8px 8px;
-      overflow-y: auto;
+
+      .mail-editor__sidebar-highlight {
+        background: var(--el-fill-color-light);
+        border-radius: 6px;
+      }
     }
 
     &__layers-empty {
@@ -2105,18 +2172,9 @@
       color: var(--el-text-color-regular);
       cursor: pointer;
       border-radius: 6px;
-      transition:
-        color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 
-      &:hover {
-        background: var(--el-fill-color-light);
-        transform: translateX(2px);
-
-        .mail-editor__layer-del {
-          opacity: 1;
-        }
+      &:hover .mail-editor__layer-del {
+        opacity: 1;
       }
 
       &.is-selected {
