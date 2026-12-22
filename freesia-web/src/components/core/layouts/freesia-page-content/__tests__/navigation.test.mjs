@@ -403,7 +403,9 @@ test('switching between configuration lists or leaving them does not flash an em
   app.use(router).mount(root)
   noEmptyMessage('initial render')
   await settle(() => noEmptyMessage('first query pending'))
+  assert.equal(root.querySelector('.pagination'), null, 'no zero-total pager during initial load')
   await finish('mail-record')
+  assert.ok(root.querySelector('.pagination'))
   async function visit(path) {
     const previous = router.currentRoute.value.path
     await router.push(path)
@@ -460,7 +462,9 @@ test('switching between configuration lists or leaving them does not flash an em
   assert.ok(root.querySelector('.el-table__row'))
   await visit('/other')
   await visit('/mail/mail-record')
+  assert.equal(root.querySelector('.pagination'), null, 'no stale pager on re-entry')
   await finish('mail-record', [])
+  assert.equal(root.querySelector('.pagination'), null)
   assert.equal(root.querySelector('.el-empty__description')?.textContent, '暂无数据')
   assert.equal(requests.length, 0)
 })

@@ -35,6 +35,8 @@ Manual lock covers only the current tab. Unlock it with the password you chose w
 
 Compare the header avatar with the lock dialog and the locked screen, then reload while locked. All three should show the current account’s avatar. If it is unavailable, they should show the first character of the nickname or username instead.
 
+On initial load and when switching lists, pagination appears with the rows, not with an empty loading table. It stays in place while visible rows are being refreshed.
+
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
 Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.
