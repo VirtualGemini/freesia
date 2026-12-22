@@ -11,34 +11,42 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 
 @Component
-public class RecoveryPolicy {
+public class AccessPolicy {
     public static final String READ = "settings:access-control:query";
     public static final String CHANGE = "settings:access-control:forgot-password";
+    public static final String PASSWORD = "settings:access-control:password-login";
+    public static final String EMAIL = "settings:access-control:email-login";
     private final VerificationPolicies policies;
     private final VerificationWrites writes;
     private final ManagementActions actions;
     private final GlobalResourceAccess access;
 
-    public RecoveryPolicy(VerificationPolicies policies, VerificationWrites writes, ManagementActions actions,
-                          GlobalResourceAccess access) {
+    public AccessPolicy(VerificationPolicies policies, VerificationWrites writes, ManagementActions actions,
+                        GlobalResourceAccess access) {
         this.policies = policies;
         this.writes = writes;
         this.actions = actions;
         this.access = access;
     }
 
-    public boolean configured(UUID actor) {
-        return actions.inspect(actor, READ, () -> {
-            access.requirePermission(actor, READ);
-            return policies.recoveryEnabled();
-        });
+    public VerificationPolicies.AccessSettings configured(UUID actor) {
+        return actions.inspect(actor, READ, policies::access);
     }
 
-    public boolean change(UUID actor, Boolean enabled, String trace) {
-        return actions.run(actor, CHANGE, "access-control", "forgot-password", trace, () -> {
-            access.requirePermission(actor, CHANGE);
+    public VerificationPolicies.AccessSettings publicAccess() { return policies.access(); }
+
+    public boolean change(UUID actor, String permission, Boolean enabled, String trace) {
+        String target = permission.substring(permission.lastIndexOf(':') + 1);
+        return actions.run(actor, permission, "access-control", target, trace, () -> {
+            access.requirePermission(actor, permission);
             if (enabled == null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
-            if (writes.setRecovery(enabled) != 1) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+            int changed = switch (permission) {
+                case CHANGE -> writes.setRecovery(enabled);
+                case PASSWORD -> writes.setPasswordLogin(enabled);
+                case EMAIL -> writes.setEmailLogin(enabled);
+                default -> throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            };
+            if (changed != 1) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             return true;
         });
     }

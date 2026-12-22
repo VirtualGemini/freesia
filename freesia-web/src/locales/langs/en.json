@@ -244,7 +244,8 @@
       "subTitle": "Enter the code you received to sign in",
       "sendBtn": "Send code",
       "sent": "Verification code sent, please check.",
-      "emailInvalid": "Invalid email format."
+      "emailInvalid": "Invalid email format.",
+      "disabled": "Email code sign-in is disabled."
     },
     "mfaChallenge": {
       "title": "Two-step verification",
@@ -263,7 +264,8 @@
       "message": "Welcome back"
     },
     "sixDigits": "Enter the six-digit code.",
-    "authenticatorDigits": "Enter the six digits shown in your authenticator app."
+    "authenticatorDigits": "Enter the six digits shown in your authenticator app.",
+    "ownerOnly": "Only the original super administrator can sign in with a password."
   },
   "forgetPassword": {
     "title": "Forgot password?",
@@ -2032,13 +2034,21 @@
     "settings": {
       "accessControl": {
         "title": "Access Control",
-        "description": "Manage password recovery by security email.",
+        "description": "Manage sign-in methods and password recovery. Changes do not sign out existing sessions.",
         "saveSuccess": "Saved successfully.",
         "loadFailed": "Failed to load access control config.",
         "sections": {
-          "forgotPassword": {
+          "forgotPasswordEnabled": {
             "title": "Forgot Password",
             "description": "When enabled and mail is available, users can reset their password with an activated security email. Turning this off invalidates outstanding reset codes."
+          },
+          "passwordLoginEnabled": {
+            "title": "Password sign-in",
+            "description": "When off, only the original super administrator can sign in with a password. Enabled second factors are still required."
+          },
+          "emailLoginEnabled": {
+            "title": "Email code sign-in",
+            "description": "Turning this off invalidates sign-in codes already sent. Email two-factor verification and password recovery are unaffected."
           }
         },
         "unsaved": "Save not confirmed. Try again.",

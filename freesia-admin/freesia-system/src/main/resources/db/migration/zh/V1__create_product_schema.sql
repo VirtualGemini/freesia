@@ -294,6 +294,10 @@ COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确
 CREATE TABLE freesia.sys_access_control (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
     scope_key varchar(16) NOT NULL UNIQUE CHECK (scope_key = 'global'),
+    password_login_enabled boolean NOT NULL DEFAULT true,
+    email_login_enabled boolean NOT NULL DEFAULT true,
+    password_generation bigint NOT NULL DEFAULT 0 CHECK (password_generation>=0),
+    email_generation bigint NOT NULL DEFAULT 0 CHECK (email_generation>=0),
     forgot_password_enabled boolean NOT NULL DEFAULT true,
     recovery_generation bigint NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
     access_seconds integer NOT NULL DEFAULT 1800 CHECK (access_seconds > 0),
@@ -302,6 +306,10 @@ CREATE TABLE freesia.sys_access_control (
 COMMENT ON TABLE freesia.sys_access_control IS '全局认证与会话策略；当前仅支持一条 global 配置。';
 COMMENT ON COLUMN freesia.sys_access_control.id IS '策略主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_access_control.scope_key IS '策略范围固定为 global，唯一约束保证只有一条全局配置。';
+COMMENT ON COLUMN freesia.sys_access_control.password_login_enabled IS '普通账号密码登录。';
+COMMENT ON COLUMN freesia.sys_access_control.email_login_enabled IS '邮箱验证码直接登录。';
+COMMENT ON COLUMN freesia.sys_access_control.password_generation IS '关闭密码登录时递增，使旧验证挑战失效。';
+COMMENT ON COLUMN freesia.sys_access_control.email_generation IS '关闭邮箱登录时递增，使旧验证码失效。';
 COMMENT ON COLUMN freesia.sys_access_control.forgot_password_enabled IS '全局密码找回开关；仅在邮件可用时开放。';
 COMMENT ON COLUMN freesia.sys_access_control.recovery_generation IS '关闭时递增，重新开启后旧找回码仍无效。';
 COMMENT ON COLUMN freesia.sys_access_control.access_seconds IS 'Access 凭据有效秒数，必须大于 0；默认 1800 秒（30 分钟）。';
@@ -885,6 +893,12 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Verification','menu','验证设置','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
+FROM freesia.sys_menu page JOIN (VALUES
+    ('AccessControl','AccessControlPasswordLogin','修改密码登录开关','settings:access-control:password-login',11),
+    ('AccessControl','AccessControlEmailLogin','修改邮箱验证码登录开关','settings:access-control:email-login',12)
+) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';

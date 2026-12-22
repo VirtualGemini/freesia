@@ -198,6 +198,16 @@ test('recovery is always linked; password and email forms switch directly and pr
     code.root.querySelector('a[href="Login:/log/login"]').textContent,
     'login.passwordLogin'
   )
+  options.config.value = { forgotPasswordEnabled: true, loginMethods: [] }
+  await nextTick()
+  assert.equal(code.root.querySelectorAll('input').length, 0)
+  assert.match(code.root.textContent, /login.code.disabled/)
+  assert.ok(code.root.querySelector('a[href="Login:/log/login"]'))
+  const locked = mount(Login)
+  assert.match(locked.root.textContent, /login.ownerOnly/)
+  assert.equal(locked.root.querySelector('a[href="CodeLogin:/log/login"]'), null)
+  locked.close()
+  options.config.value = { forgotPasswordEnabled: true, loginMethods: ['password', 'email_code'] }
   code.close()
 })
 

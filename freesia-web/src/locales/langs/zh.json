@@ -244,7 +244,8 @@
       "subTitle": "输入接收到的验证码完成登录",
       "sendBtn": "发送验证码",
       "sent": "验证码已发送，请查收。",
-      "emailInvalid": "邮箱格式不正确。"
+      "emailInvalid": "邮箱格式不正确。",
+      "disabled": "邮箱验证码登录已关闭。"
     },
     "mfaChallenge": {
       "title": "虚拟 MFA 设备验证",
@@ -263,7 +264,8 @@
       "message": "欢迎回来"
     },
     "sixDigits": "请输入 6 位数字验证码。",
-    "authenticatorDigits": "请输入验证器显示的 6 位数字。"
+    "authenticatorDigits": "请输入验证器显示的 6 位数字。",
+    "ownerOnly": "密码登录仅对初始超级管理员开放。"
   },
   "forgetPassword": {
     "title": "忘记密码？",
@@ -2032,13 +2034,21 @@
     "settings": {
       "accessControl": {
         "title": "访问控制",
-        "description": "管理用户通过安全邮箱找回密码的权限。",
+        "description": "管理登录方式与密码找回。更改登录方式不会影响已登录的设备。",
         "saveSuccess": "保存成功。",
         "loadFailed": "加载访问控制配置失败。",
         "sections": {
-          "forgotPassword": {
+          "forgotPasswordEnabled": {
             "title": "忘记密码",
             "description": "开启且邮件服务可用时，用户可以通过已激活的安全邮箱重置密码。关闭后，已发送的找回验证码立即失效。"
+          },
+          "passwordLoginEnabled": {
+            "title": "密码登录",
+            "description": "关闭后，仅初始超级管理员可使用密码登录，仍需完成已开启的二次验证。"
+          },
+          "emailLoginEnabled": {
+            "title": "邮箱验证码登录",
+            "description": "关闭后，已发送的登录验证码立即失效。邮箱二次验证和密码找回不受影响。"
           }
         },
         "unsaved": "尚未确认保存，请重试。",

@@ -219,6 +219,29 @@ class VerificationSettingsTest {
         }
     }
 
+    @Test void loginSwitchesProtectNewSessionsWithoutLockingOutTheOwner() throws Exception {
+        var actor = accountAccess("login-switch-user", null, List.of());
+        String root = "/api/settings/access-control/";
+        var off = json.writeValueAsString(Map.of("enabled", false));
+        var on = json.writeValueAsString(Map.of("enabled", true));
+        var credentials = json.writeValueAsString(Map.of("userName", "login-switch-user", "password", "Verification-scope-password!"));
+        try {
+            for (String method : List.of("password-login", "email-login")) {
+                assertThat(call("PUT", root + method, actor, off, null).statusCode()).isEqualTo(403);
+                data(call("PUT", root + method, owner, off, null));
+            }
+            assertThat(data(call("GET", "/api/auth/access-config", null, null, null)).path("loginMethods").isEmpty()).isTrue();
+            assertThat(call("POST", "/api/auth/login", null, credentials, null).statusCode()).isEqualTo(403);
+            assertThat(call("POST", "/api/auth/login-code/send", null,
+                    json.writeValueAsString(Map.of("email", "sample@example.test")), null).statusCode()).isEqualTo(403);
+            data(call("GET", "/api/account/info", actor, null, null));
+            data(login("Verification45-owner!", "192.0.2.184"));
+        } finally {
+            for (String method : List.of("password-login", "email-login")) data(call("PUT", root + method, owner, on, null));
+        }
+        data(call("POST", "/api/auth/login", null, credentials, null));
+    }
+
     @Test void recoveryReadAndUpdateAreIndependentOfDataScope() throws Exception {
         String path = "/api/settings/access-control", update = path + "/forgot-password";
         String read = permission("settings:access-control:query");

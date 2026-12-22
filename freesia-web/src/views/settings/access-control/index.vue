@@ -13,35 +13,36 @@
           :closable="false"
           :title="t('pages.settings.accessControl.loadFailed')"
         />
-        <div v-if="enabled !== null" class="ac-section">
-          <div class="ac-section__head">
-            <div class="ac-section__title">
-              {{ t('pages.settings.accessControl.sections.forgotPassword.title') }}
+        <template v-if="policy">
+          <div v-for="{ key, field } of sections" :key="key" class="ac-section">
+            <div class="ac-section__head">
+              <div class="ac-section__title">{{
+                t(`pages.settings.accessControl.sections.${field}.title`)
+              }}</div>
+              <ElSwitch
+                v-model="policy[field]"
+                :disabled="loading || !hasAuth(`settings:access-control:${key}`)"
+                :inert="!!saving || undefined"
+                :aria-busy="saving === key"
+                :aria-label="t(`pages.settings.accessControl.sections.${field}.title`)"
+                @change="save(key, field)"
+              />
             </div>
-            <ElSwitch
-              v-model="enabled"
-              :disabled="loading || !hasAuth('settings:access-control:forgot-password')"
-              :inert="saving || undefined"
-              :aria-busy="saving"
-              :aria-label="t('pages.settings.accessControl.sections.forgotPassword.title')"
-              @change="save"
-            />
+            <div class="ac-section__desc">{{
+              t(`pages.settings.accessControl.sections.${field}.description`)
+            }}</div>
+            <ElAlert
+              v-if="unsaved[key]"
+              type="warning"
+              :closable="false"
+              :title="t('pages.settings.accessControl.unsaved')"
+            >
+              <ElButton :disabled="!!saving" @click="save(key, field)">{{
+                t('pages.settings.accessControl.retry')
+              }}</ElButton>
+            </ElAlert>
           </div>
-          <div class="ac-section__desc">
-            {{ t('pages.settings.accessControl.sections.forgotPassword.description') }}
-          </div>
-        </div>
-
-        <ElAlert
-          v-if="unsaved"
-          type="warning"
-          :closable="false"
-          :title="t('pages.settings.accessControl.unsaved')"
-        >
-          <ElButton :aria-busy="saving" :disabled="saving" @click="save">{{
-            t('pages.settings.accessControl.retry')
-          }}</ElButton>
-        </ElAlert>
+        </template>
       </ElForm>
     </ElCard>
   </div>
@@ -52,21 +53,31 @@
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
-  import { fetchGetAccessControl, fetchUpdateForgotPassword } from '@/api/settings'
+  import {
+    fetchGetAccessControl,
+    fetchUpdateAccessControl,
+    type AccessSwitch,
+    type AccessControlConfig
+  } from '@/api/settings'
 
   defineOptions({ name: 'AccessControl' })
   const { t } = useI18n()
   const { hasAuth } = useAuth()
-  const enabled = ref<boolean | null>(null)
+  const policy = ref<AccessControlConfig>()
+  const sections = [
+    { key: 'password-login', field: 'passwordLoginEnabled' },
+    { key: 'email-login', field: 'emailLoginEnabled' },
+    { key: 'forgot-password', field: 'forgotPasswordEnabled' }
+  ] as const
   const loading = ref(false)
   const loadFailed = ref(false)
-  const saving = ref(false)
-  const unsaved = ref(false)
+  const saving = ref<AccessSwitch>()
+  const unsaved = reactive<Partial<Record<AccessSwitch, boolean>>>({})
 
   onMounted(async () => {
     loading.value = true
     try {
-      enabled.value = (await fetchGetAccessControl()).forgotPasswordEnabled
+      policy.value = await fetchGetAccessControl()
     } catch {
       loadFailed.value = true
     } finally {
@@ -74,22 +85,17 @@
     }
   })
 
-  async function save() {
-    if (
-      saving.value ||
-      enabled.value === null ||
-      !hasAuth('settings:access-control:forgot-password')
-    )
-      return
-    saving.value = true
+  async function save(key: AccessSwitch, field: keyof AccessControlConfig) {
+    if (saving.value || !policy.value || !hasAuth(`settings:access-control:${key}`)) return
+    saving.value = key
     try {
-      await fetchUpdateForgotPassword(enabled.value)
-      unsaved.value = false
+      await fetchUpdateAccessControl(key, policy.value[field])
+      unsaved[key] = false
       ElMessage.success(t('pages.settings.accessControl.saveSuccess'))
     } catch {
-      unsaved.value = true
+      unsaved[key] = true
     } finally {
-      saving.value = false
+      saving.value = undefined
     }
   }
 </script>

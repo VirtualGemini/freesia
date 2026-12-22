@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
@@ -36,23 +37,26 @@ public class SecurityProofs {
             if redis.call('get',KEYS[2])==KEYS[1] then redis.call('del',KEYS[2]) end
             return 1
             """, Long.class);
+    private final VerificationPolicies policies;
     private final RuntimeLogMessages logs;
     private final StringRedisTemplate valkey;
     private final JsonMapper json;
-    public SecurityProofs(StringRedisTemplate valkey, JsonMapper json, RuntimeLogMessages logs) {
+    public SecurityProofs(StringRedisTemplate valkey, JsonMapper json, RuntimeLogMessages logs, VerificationPolicies policies) {
+        this.policies = policies;
         this.logs = logs;
         this.valkey = valkey; this.json = json;
     }
 
     public record Proof(UUID account, String purpose, long sessionVersion, long securityVersion,
-                        String cipher, String keyVersion) {
+                        String cipher, String keyVersion, Long loginGeneration) {
         @Override public String toString() { return "SecurityProof[redacted]"; }
     }
     public String issue(SecurityRecord account, String purpose, String cipher, String keyVersion) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Proof issuance requires an account-locked transaction");
         String token = token();
-        var proof = new Proof(account.accountId(), purpose, account.sessionVersion(), account.state().securityVersion(), cipher, keyVersion);
+        var proof = new Proof(account.accountId(), purpose, account.sessionVersion(), account.state().securityVersion(),
+                cipher, keyVersion, "LOGIN".equals(purpose) ? policies.lockLogin(account.accountId(), false) : null);
         final Long issued;
         try {
             issued = valkey.execute(CREATE, List.of(key(token), slot(proof)), json.writeValueAsString(proof),
@@ -79,6 +83,8 @@ public class SecurityProofs {
         if (!proof.account().equals(current.accountId()) || !proof.purpose().equals(purpose)
                 || proof.sessionVersion() != current.sessionVersion()
                 || proof.securityVersion() != current.state().securityVersion()) throw invalid();
+        if ("LOGIN".equals(purpose) && !Long.valueOf(policies.lockLogin(current.accountId(), false)).equals(proof.loginGeneration()))
+            throw invalid();
         return proof;
     }
     public void consume(String token, Proof proof) {
