@@ -132,7 +132,8 @@
       "title": "Menu Style"
     },
     "color": {
-      "title": "Theme Color"
+      "title": "Theme Color",
+      "custom": "Custom color"
     },
     "box": {
       "title": "Box Style",

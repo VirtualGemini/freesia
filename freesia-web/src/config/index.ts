@@ -119,6 +119,7 @@ const appConfig: SystemConfig = {
   systemMainColor: [
     '#5D87FF',
     '#B48DF3',
+    '#E1D9FC',
     '#1D84FF',
     '#60C041',
     '#38C0FC',

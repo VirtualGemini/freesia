@@ -24,7 +24,7 @@
             <FreesiaSvgIcon
               v-if="color === systemThemeColor"
               icon="ri:check-fill"
-              class="text-white"
+              class="text-[var(--freesia-on-primary)]"
             />
           </div>
         </div>
@@ -106,7 +106,7 @@
 
   const changeThemeColor = (color: string) => {
     if (systemThemeColor.value === color) return
-    if (applyThemeColor(color, 'selection')) settingStore.reload()
+    applyThemeColor(color, 'selection')
   }
 </script>
 

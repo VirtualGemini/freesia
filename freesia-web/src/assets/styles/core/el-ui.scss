@@ -439,6 +439,12 @@ html.dark .el-card {
   }
 }
 
+.el-button--primary:not(.is-plain, .is-text, .is-link) {
+  --el-button-text-color: var(--freesia-on-primary);
+  --el-button-hover-text-color: var(--freesia-on-primary);
+  --el-button-active-text-color: var(--freesia-on-primary);
+}
+
 // 保存锁仍阻止重复提交，但短请求不应让按钮在正常色和禁用色之间闪动。
 :is(.el-dialog, .el-drawer, .el-form, .vs-section, .mail-editor)
   .el-button.is-disabled[aria-busy='true'],

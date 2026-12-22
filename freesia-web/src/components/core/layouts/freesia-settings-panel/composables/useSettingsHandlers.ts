@@ -139,7 +139,7 @@ export function useSettingsHandlers() {
   const colorHandlers = {
     // 选择主题色
     selectColor: (theme: string) => {
-      if (applyThemeColor(theme, 'selection')) settingStore.reload()
+      applyThemeColor(theme, 'selection')
     }
   }
 

@@ -232,6 +232,15 @@ export function getDarkColor(color: string, level: number): string {
   return rgbToHex(darkRgb[0], darkRgb[1], darkRgb[2])
 }
 
+/** Choose readable text for solid accent surfaces, including custom pastel colors. */
+export function accentForeground(color: string) {
+  const [r, g, b] = hexToRgb(color).map((channel) => {
+    const c = channel / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#111111' : '#ffffff'
+}
+
 /**
  * 处理 Element Plus 主题颜色
  * @param theme 主题颜色
@@ -264,6 +273,7 @@ export function setElementThemeColor(color: string): void {
   const elStyle = document.documentElement.style
 
   handleElementThemeColor(color, useSettingStore().isDark)
+  elStyle.setProperty('--freesia-on-primary', accentForeground(color))
 
   // 生成更淡一点的颜色
   for (let i = 1; i < 16; i++) {

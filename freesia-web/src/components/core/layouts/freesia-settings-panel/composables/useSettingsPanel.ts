@@ -1,12 +1,11 @@
-import { ref, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useSettingStore } from '@/store/modules/setting'
 import { storeToRefs } from 'pinia'
 import { useBreakpoints } from '@vueuse/core'
-import AppConfig from '@/config'
 import { SystemThemeEnum, MenuTypeEnum } from '@/enums/appEnum'
 import { mittBus } from '@/utils/sys'
 import { StorageConfig } from '@/utils'
-import { applyThemeColor, useTheme } from '@/hooks/core/useTheme'
+import { useTheme } from '@/hooks/core/useTheme'
 import { useCeremony } from '@/hooks/core/useCeremony'
 import { useSettingsState } from './useSettingsState'
 import { useSettingsHandlers } from './useSettingsHandlers'
@@ -51,18 +50,7 @@ export function useSettingsPanel() {
   const beforeMenuType = ref<MenuTypeEnum | undefined>(storedDesktopMenuType)
   const hasChangedMenu = ref(Boolean(storedDesktopMenuType))
 
-  // 计算属性
-  const systemThemeColor = computed(() => settingStore.systemThemeColor as string)
-
-  // 主题相关处理
   const useThemeHandlers = () => {
-    // 初始化系统颜色
-    const initSystemColor = () => {
-      if (!AppConfig.systemMainColor.includes(systemThemeColor.value)) {
-        if (applyThemeColor(AppConfig.systemMainColor[0], 'saved')) settingStore.reload()
-      }
-    }
-
     // 初始化系统主题
     const initSystemTheme = () => {
       if (systemThemeMode.value === SystemThemeEnum.AUTO) {
@@ -82,7 +70,6 @@ export function useSettingsPanel() {
     }
 
     return {
-      initSystemColor,
       initSystemTheme,
       listenerSystemTheme
     }
@@ -194,7 +181,6 @@ export function useSettingsPanel() {
 
     const initializeSettings = () => {
       mittBus.on('openSetting', openSetting)
-      themeHandlers.initSystemColor()
       themeCleanup = themeHandlers.listenerSystemTheme()
       initColorWeak()
 
