@@ -607,7 +607,7 @@
           "permission": "Permission settings",
           "editRole": "Edit Role",
           "deleteRole": "Delete Role",
-          "members": "Query members"
+          "members": "Visible members"
         },
         "search": {
           "roleName": "Role Name",
@@ -1831,6 +1831,7 @@
         "actions": {
           "add": "Add Template",
           "edit": "Edit Template",
+          "view": "View Template",
           "editMail": "Mail Editor",
           "preview": "Preview Template",
           "copy": "Copy Template",

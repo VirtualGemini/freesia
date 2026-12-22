@@ -170,13 +170,7 @@
               <div class="detail-list">
                 <div v-for="row in securityRows" :key="row.label" class="detail-field">
                   <span class="detail-label">{{ row.label }}</span>
-                  <ElSwitch
-                    v-if="row.factorEnabled !== undefined"
-                    :model-value="row.factorEnabled"
-                    :aria-label="row.label"
-                    disabled
-                  />
-                  <span v-else class="detail-value">{{ row.value || '-' }}</span>
+                  <span class="detail-value">{{ row.value || '-' }}</span>
                 </div>
               </div>
             </ElTabPane>
@@ -211,7 +205,6 @@
   interface DetailRow {
     label: string
     value?: string
-    factorEnabled?: boolean
     kind?: 'text' | 'tags'
     tags?: string[]
     full?: boolean
@@ -485,11 +478,11 @@
       },
       {
         label: t('pages.system.account.detailCard.security.emailMfaEnabled'),
-        factorEnabled: security.emailMfaEnabled
+        value: security.emailMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
       },
       {
         label: t('pages.system.account.detailCard.security.totpMfaEnabled'),
-        factorEnabled: security.totpMfaEnabled
+        value: security.totpMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),

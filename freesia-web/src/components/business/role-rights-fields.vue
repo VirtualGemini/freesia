@@ -163,7 +163,7 @@
   }
 
   .role-rights-tree :deep(.el-tree-node__children:has(> .permission-action)) {
-    padding-inline-start: 24px;
+    padding-inline: 24px 8px;
   }
 
   .role-rights-tree :deep(.permission-action) {
@@ -177,6 +177,10 @@
   .role-rights-tree :deep(.permission-action .el-tree-node__content) {
     height: auto;
     min-height: var(--el-tree-node-content-height);
+
+    /* 抵消树节点的行内缩进，只扩展命中背景，不移动复选框和文字。 */
+    padding-inline: 8px !important;
+    margin-inline: -8px;
   }
 
   .role-rights-tree :deep(.permission-action .el-tree-node__label) {

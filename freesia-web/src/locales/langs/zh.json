@@ -607,7 +607,7 @@
           "permission": "权限配置",
           "editRole": "编辑角色",
           "deleteRole": "删除角色",
-          "members": "查询成员"
+          "members": "可见成员"
         },
         "search": {
           "roleName": "角色名称",
@@ -1831,6 +1831,7 @@
         "actions": {
           "add": "新增模板",
           "edit": "编辑模版",
+          "view": "查看模版",
           "editMail": "邮件编辑器",
           "preview": "预览模版",
           "copy": "复制模版",
