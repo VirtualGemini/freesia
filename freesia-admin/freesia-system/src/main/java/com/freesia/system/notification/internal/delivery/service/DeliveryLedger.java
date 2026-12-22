@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailResult.Acceptance;
 import com.freesia.system.notification.api.MailResult.Result;
 import com.freesia.system.notification.internal.account.dto.SenderAccount;
@@ -34,12 +35,9 @@ final class DeliveryLedger {
     }
 
     UUID open(String purpose, String language, List<MailTransport.Target> targets, UUID testActor) {
-        List<DeliveryWrites.Mask> masks = targets.stream().map(t -> {
-            String address = t.address();
-            int at = address.lastIndexOf('@');
-            String local = "" + address.charAt(0) + '_' + address.charAt(at - 1);
-            return new DeliveryWrites.Mask(t.code(), t.role(), local + address.substring(at));
-        }).toList();
+        List<DeliveryWrites.Mask> masks = targets.stream()
+                .map(t -> new DeliveryWrites.Mask(t.code(), t.role(), MailAddressMask.format(t.address())))
+                .toList();
         Supplier<UUID> open = () -> {
             UUID id = writes.open(purpose, language, owner.id());
             require(writes.targets(id, masks) == masks.size());

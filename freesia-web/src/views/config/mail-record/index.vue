@@ -241,7 +241,9 @@
       /* The server error is displayed; never open a detail from the page summary or cache. */
     }
   }
-  function clearClosedDetail() {
+  async function clearClosedDetail() {
+    // ElDrawer emits closed before updating its model. Keep the record through the exit transition.
+    await nextTick()
     if (!detailVisible.value) detail.value = undefined
   }
   watch(

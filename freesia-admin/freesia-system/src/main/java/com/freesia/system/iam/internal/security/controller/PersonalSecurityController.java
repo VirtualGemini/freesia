@@ -10,6 +10,7 @@ import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.security.service.PersonalSecurity;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
+import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailResult;
 import com.freesia.system.notification.api.MailSource;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,7 +47,7 @@ class PersonalSecurityController {
     @GetMapping("/status")
     R<Status> status(@RequestHeader("Authorization") String token) {
         var state = queries.state(sessions.authenticate(token));
-        return R.ok(new Status(state.securityEmail(), mask(state.securityEmail()), state.emailVerifiedAt(), state.lastPasswordChangeAt(),
+        return R.ok(new Status(state.securityEmail(), MailAddressMask.format(state.securityEmail()), state.emailVerifiedAt(), state.lastPasswordChangeAt(),
                 new Mfa(state.emailMfa(), state.totpEnabled()), state.emailLoginEligible(), state.recoveryRemaining(),
                 state.securityVersion()));
     }
@@ -182,9 +183,4 @@ class PersonalSecurityController {
     }
     private MailSource mailSource(UUID owner, HttpServletRequest request) { return mailSource(owner, origins.from(request)); }
     private MailSource mailSource(UUID owner, ClientOrigin origin) { return new MailSource(owner, origin.clientIp(), origin.traceId()); }
-    private static String mask(String email) {
-        if (email == null) return null;
-        int at = email.indexOf('@');
-        return email.charAt(0) + "_" + email.charAt(at - 1) + email.substring(at);
-    }
 }

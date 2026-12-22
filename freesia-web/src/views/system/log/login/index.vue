@@ -23,7 +23,8 @@
     type LogRecord
   } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
-  import { formatClient, formatFallback } from '../utils'
+  import { ElTag } from 'element-plus'
+  import { formatClient, formatFallback, stageTagType } from '../utils'
   import { useI18n } from 'vue-i18n'
   const { t, te } = useI18n()
   function client(value: unknown) {
@@ -47,7 +48,15 @@
       minWidth: 165,
       formatter: (row) => label('methods', row.loginMethod)
     },
-    { prop: 'stage', label: 'pages.system.log.login.detail.stage', minWidth: 130 },
+    {
+      prop: 'stage',
+      label: 'pages.system.log.login.detail.stage',
+      minWidth: 130,
+      formatter: (row) =>
+        h(ElTag, { effect: 'plain', type: stageTagType(row.stage), class: 'log-action-tag' }, () =>
+          formatFallback(row.stage)
+        )
+    },
     { prop: 'outcomeCode', label: 'pages.system.log.login.detail.outcomeCode', minWidth: 160 },
     {
       prop: 'browser',

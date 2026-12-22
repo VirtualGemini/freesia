@@ -1,57 +1,29 @@
 <template>
-  <ElDrawer
-    v-model="visible"
+  <FreesiaDetailDrawer
+    v-if="record"
+    v-model:visible="visible"
     :title="t('mail.record.detail')"
-    :size="drawerSize"
-    append-to-body
-    destroy-on-close
-    @closed="emit('closed')"
+    :hero-title="label('purpose', record.purpose)"
+    :hero-subtitle="[record.accountName, time(record.createdAt)].filter(Boolean).join(' · ')"
+    first-tab="basic"
+    @closed="$emit('closed')"
   >
-    <ElScrollbar v-if="record">
-      <ElDescriptions :column="width <= 640 ? 1 : 2" border>
-        <ElDescriptionsItem :label="t('mail.record.id')" :span="2">{{
-          record.id
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.purpose')">{{
-          label('purpose', record.purpose)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.language')">{{
-          record.language === 'zh'
-            ? t('mail.record.chinese')
-            : record.language === 'en'
-              ? t('mail.record.english')
-              : t('common.status.unknown')
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.createdAt')">{{
-          time(record.createdAt)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.finishedAt')">{{
-          time(record.finishedAt)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.acceptance')">{{
-          label('acceptance', record.acceptance)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.result')"
-          ><ElTag :type="resultTone(record.result)">{{
-            label('result', record.result)
-          }}</ElTag></ElDescriptionsItem
-        >
-        <ElDescriptionsItem :label="t('mail.record.recordConfirmed')">{{
-          confirmation(record.recordConfirmed)
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.attemptCount')">{{
-          record.attemptCount ?? t('common.status.unknown')
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.account')">{{
-          record.accountName ?? '—'
-        }}</ElDescriptionsItem>
-        <ElDescriptionsItem :label="t('mail.record.accountId')">{{
-          record.accountId ?? '—'
-        }}</ElDescriptionsItem>
-      </ElDescriptions>
-      <ElDivider content-position="left">{{ t('mail.record.targets') }}</ElDivider>
-      <TargetList :targets="record.targets" />
-      <ElDivider content-position="left">{{ t('mail.record.attempts') }}</ElDivider>
+    <template #status><MailResultTag :result="record.result" /></template>
+    <ElTabPane name="basic" :label="t('mail.record.basic')">
+      <h2 class="section-title">{{ t('mail.record.sending') }}</h2>
+      <FreesiaDetailFields :fields="sendingFields" />
+      <h2 class="section-title">{{ t('mail.record.identifiers') }}</h2>
+      <FreesiaDetailFields
+        :fields="[
+          { label: t('mail.record.id'), value: record.id, full: true, id: true, copyable: true },
+          accountField(record.accountId, true)
+        ]"
+      />
+    </ElTabPane>
+    <ElTabPane name="targets" :label="t('mail.record.targets')" lazy>
+      <MailTargetList :targets="record.targets" />
+    </ElTabPane>
+    <ElTabPane name="attempts" :label="t('mail.record.attempts')" lazy>
       <ElEmpty
         v-if="!record.attempts.length"
         :image-size="60"
@@ -61,90 +33,163 @@
         <ElTimelineItem
           v-for="(attempt, index) in record.attempts"
           :key="index"
-          :timestamp="time(attempt.startedAt)"
-          placement="top"
+          :type="resultTone(attempt.result)"
         >
-          <ElDescriptions :column="width <= 640 ? 1 : 2" border>
-            <ElDescriptionsItem :label="t('mail.record.account')">{{
-              attempt.accountName ?? '—'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('mail.record.accountId')">{{
-              attempt.accountId ?? '—'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('mail.record.startedAt')">{{
-              time(attempt.startedAt)
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('mail.record.finishedAt')">{{
-              time(attempt.finishedAt)
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('mail.record.result')">{{
-              label('result', attempt.result)
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('mail.record.reason')">{{
-              attempt.safeReason ? label('reason', attempt.safeReason) : '—'
-            }}</ElDescriptionsItem>
-          </ElDescriptions>
-          <TargetList :targets="attempt.targets" />
+          <details :open="index === record.attempts.length - 1 || isFailure(attempt.result)">
+            <summary>
+              <span class="attempt-heading">
+                <strong>{{ t('mail.record.attempt', { number: index + 1 }) }}</strong>
+                <MailResultTag :result="attempt.result" />
+                <span class="attempt-time">{{ time(attempt.startedAt) }}</span>
+              </span>
+              <span class="attempt-account">{{ attempt.accountName ?? '—' }}</span>
+              <span
+                v-if="attempt.safeReason && attempt.safeReason !== 'ACCEPTED'"
+                class="attempt-reason"
+                >{{ label('reason', attempt.safeReason) }}</span
+              >
+              <FreesiaSvgIcon class="toggle" icon="ri:arrow-right-s-line" />
+            </summary>
+            <FreesiaDetailFields
+              class="attempt-fields"
+              :fields="[
+                accountField(attempt.accountId),
+                { label: t('mail.record.finishedAt'), value: time(attempt.finishedAt) }
+              ]"
+            />
+            <details class="attempt-targets">
+              <summary>
+                {{ t('mail.record.targets') }} ({{ attempt.targets.length }})
+                <FreesiaSvgIcon class="toggle" icon="ri:arrow-right-s-line" />
+              </summary>
+              <MailTargetList :targets="attempt.targets" />
+            </details>
+          </details>
         </ElTimelineItem>
       </ElTimeline>
-    </ElScrollbar>
-  </ElDrawer>
+    </ElTabPane>
+  </FreesiaDetailDrawer>
 </template>
 
 <script setup lang="ts">
-  import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { ElTag } from 'element-plus'
-  import type { PropType } from 'vue'
-  import type { MailRecordDetail, MailTarget } from '@/api/mailRecord'
+  import type { MailExecutionResult, MailRecordDetail } from '@/api/mailRecord'
+  import FreesiaDetailDrawer from '@/components/core/layouts/freesia-detail-drawer/index.vue'
+  import FreesiaDetailFields from '@/components/core/layouts/freesia-detail-drawer/FreesiaDetailFields.vue'
+  import MailResultTag from './MailResultTag.vue'
+  import MailTargetList from './MailTargetList.vue'
   import { resultTone, useMailLabels } from './presentation'
 
   const visible = defineModel<boolean>('visible', { required: true })
-  defineProps<{ record?: MailRecordDetail }>()
-  const emit = defineEmits<{ closed: [] }>()
+  const props = defineProps<{ record?: MailRecordDetail }>()
+  defineEmits<{ closed: [] }>()
   const { t } = useI18n()
   const { label, time, confirmation } = useMailLabels()
-  const { width } = useWindowSize()
-  const drawerSize = computed(() =>
-    width.value <= 640 ? '100%' : width.value <= 960 ? '86%' : '760px'
-  )
-  const TargetList = defineComponent({
-    props: { targets: { type: Array as PropType<MailTarget[]>, required: true } },
-    setup(props) {
-      return () =>
-        h(
-          'ul',
-          { class: 'mail-targets' },
-          props.targets.map((target) =>
-            h('li', { key: target.code }, [
-              h(ElTag, { size: 'small', effect: 'plain' }, () => label('role', target.role)),
-              h('code', target.code),
-              h('span', target.address),
-              h('span', label('targetResult', target.result))
-            ])
-          )
-        )
-    }
+  const sendingFields = computed(() => {
+    const record = props.record
+    if (!record) return []
+    const language =
+      record.language === 'zh'
+        ? t('mail.record.chinese')
+        : record.language === 'en'
+          ? t('mail.record.english')
+          : t('common.status.unknown')
+    return [
+      { label: t('mail.record.account'), value: record.accountName },
+      { label: t('mail.record.language'), value: language },
+      { label: t('mail.record.acceptance'), value: label('acceptance', record.acceptance) },
+      { label: t('mail.record.recordConfirmed'), value: confirmation(record.recordConfirmed) },
+      { label: t('mail.record.createdAt'), value: time(record.createdAt) },
+      { label: t('mail.record.finishedAt'), value: time(record.finishedAt) },
+      {
+        label: t('mail.record.attemptCount'),
+        value: record.attemptCount ?? t('common.status.unknown'),
+        full: true
+      }
+    ]
   })
+
+  function accountField(value: string | null, full = false) {
+    return { label: t('mail.record.accountId'), value, full, id: true, copyable: true }
+  }
+
+  function isFailure(result: MailExecutionResult) {
+    return (
+      result === 'NOT_ACCEPTED_TEMPORARY' ||
+      result === 'NOT_ACCEPTED_PERMANENT' ||
+      result === 'INTERRUPTED'
+    )
+  }
 </script>
 
 <style scoped>
+  .section-title {
+    margin: 22px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+    color: var(--freesia-text-color);
+  }
+
   .attempts {
-    padding-inline-start: 6px;
+    padding: 22px 0 0 6px;
+    overflow-wrap: anywhere;
   }
 
-  .mail-targets {
-    padding: 0;
-    margin: 8px 0;
+  summary {
+    position: relative;
+    padding-right: 24px;
+    line-height: 22px;
+    color: var(--freesia-text-color);
     list-style: none;
+    cursor: pointer;
   }
 
-  .mail-targets :deep(li) {
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .toggle {
+    position: absolute;
+    top: 3px;
+    right: 0;
+    font-size: 18px;
+    color: var(--el-text-color-secondary);
+  }
+
+  details[open] > summary .toggle {
+    transform: rotate(90deg);
+  }
+
+  .attempt-heading {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 12px;
+    gap: 8px;
     align-items: center;
-    padding: 4px 0;
-    overflow-wrap: anywhere;
+  }
+
+  .attempt-time,
+  .attempt-reason {
+    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
+  }
+
+  .attempt-time {
+    font-size: 12px;
+  }
+
+  .attempt-account,
+  .attempt-reason {
+    display: block;
+    margin-top: 4px;
+  }
+
+  @media (width > 640px) {
+    .attempt-fields {
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    }
+  }
+
+  .attempt-targets {
+    margin-top: 12px;
   }
 </style>

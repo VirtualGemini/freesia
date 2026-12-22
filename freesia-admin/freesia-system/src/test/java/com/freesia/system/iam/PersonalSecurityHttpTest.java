@@ -184,7 +184,7 @@ class PersonalSecurityHttpTest {
                 Map.of("proofTicket", retry.path("proofTicket").asString(), "code", "287082"))).path("recoveryCodes").size()).isEqualTo(12);
     }
 
-    @Test void regenerationKeepsSessionsButInvalidatesOldRecoveryAndPendingLoginThenDisableRevokesAll() throws Exception {
+    @Test void regenerationInvalidatesOldProofsAndSelfDisableKeepsTheCurrentSession() throws Exception {
         data(call("POST", "/api/account", owner, Map.of("username", "security-regenerate", "password", "password", "roleIds", List.of())));
         String actor = login("security-regenerate", "password");
         var provision = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
@@ -213,8 +213,10 @@ class PersonalSecurityHttpTest {
                 Map.of("currentPassword", "password", "code", replacement.path("recoveryCodes").get(0).asString()))
                 .statusCode()).isEqualTo(400);
         assertThat(data(call("PUT", "/api/account/security/mfa/totp/disable", actor,
-                Map.of("currentPassword", "password", "code", "359152"))).path("requiresLogin").asBoolean()).isTrue();
-        assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(401);
+                Map.of("currentPassword", "password", "code", "359152"))).path("requiresLogin").asBoolean()).isFalse();
+        var disabled = data(call("GET", "/api/account/security/status", actor, null));
+        assertThat(disabled.path("mfa").path("totp").asBoolean()).isFalse();
+        assertThat(disabled.path("recoveryRemaining").asInt()).isZero();
         String normal = login("security-regenerate", "password");
         assertThat(data(call("GET", "/api/account/security/status", normal, null)).path("recoveryRemaining").asInt()).isZero();
     }

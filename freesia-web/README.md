@@ -81,6 +81,10 @@ In the role list, **Visible members** stays first under **More**. In the menu pe
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 
+On the first visit to each log page, headers should appear at their final widths with the first rows. Check the stage tag colors in Login logs.
+
+Crop landscape and portrait images in both Accounts and Profile. Pan and resize the window, then check that the crop stays filled and the saved image matches the preview. Move slowly from the header avatar into the menu and check that it stays open. After disabling your own TOTP, only the current device should still be able to refresh its session.
+
 Scroll down on the dashboard. Throttle the network, open Login, Operation and Access logs for the first time, then switch quickly. The menu highlight, work tab and browser title should follow the confirmed route. Cancelled navigations must not leave tabs behind. The previous page should exit at its current scroll position and the new page should start at the top.
 
 To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.
@@ -107,6 +111,8 @@ Use app navigation throughout steps 1–5: a full reload destroys the old cache 
 ### Table row actions
 
 Use **More actions** (⋮) in the row’s operation column, even for rows with only one action, such as **Sending Details** on a mail record. Check that the menu is hidden when no actions are permitted. Storage and mail actions should appear in one menu, with Delete last in red when available. In **Mail management → Mailbox groups**, filter by group name, creation time and last edit time together. Check both timestamps and the total count, **Edit Group** and **Delete Group** under **More actions**, and creation, activation, deactivation and batch deletion. Mailbox settings should still offer group filtering and selection but no group management dialog. In Menu Management, only menus and directories offer **Add Child**. Verify that type tags, edit and delete actions, dialogs and error messages distinguish menus, directories and buttons regardless of depth. A page with only button children remains a menu. Status switches and bulk actions stay outside this menu.
+
+Open **Sending Details** and check **Basic information**, **Recipients** and **Send attempts**. Copy the email and sender account IDs, check that addresses are masked, and expand a single attempt’s recipients. Only the last attempt and failed attempts start expanded. **Accepted by SMTP** does not confirm delivery to an inbox.
 
 ### Upload and avatar regression
 

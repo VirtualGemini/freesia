@@ -261,6 +261,23 @@ class SecurityLoginHttpTest {
         assertThat(data(call("GET","/api/account/security/status",signed,null)).path("mfa").path("totp").asBoolean()).isFalse();
     }
 
+    @Test void selfDisableKeepsOnlyTheCurrentSessionAndItsOriginalRefreshDeadline() throws Exception {
+        var codes=bind("totp-self-disable");
+        var first=recoverySession("totp-self-disable","verbatim password ",codes.get(0));
+        var second=recoverySession("totp-self-disable","verbatim password ",codes.get(1));
+        var initial=data(first);
+        String token=initial.path("token").asString();
+        var change=data(call("PUT","/api/account/security/mfa/totp/disable",token,
+                Map.of("currentPassword","verbatim password ","code","755224")));
+        assertThat(change.path("requiresLogin").isBoolean()).isTrue();
+        assertThat(change.path("requiresLogin").asBoolean()).isFalse();
+        assertSessionRevoked(second);
+        data(callAt(peerPort,"GET","/api/account/info",token,null,null));
+        var rotated=data(callAt(peerPort,"POST","/api/auth/refresh",null,null,cookie(first)));
+        assertThat(rotated.path("sessionId")).isEqualTo(initial.path("sessionId"));
+        assertThat(rotated.path("sessionExpiresAt")).isEqualTo(initial.path("sessionExpiresAt"));
+    }
+
     @Test void disableAuditRollbackPreservesRemainingRecoveryCodesWithoutRestoringRevokedSessions() throws Exception {
         String username="disable-audit-rollback";
         String auditPermission=data(call("GET","/api/role/permission-options",owner,null)).valueStream()
@@ -282,7 +299,7 @@ class SecurityLoginHttpTest {
             assertThat(rejected.headers().allValues("Set-Cookie")).isEmpty();
             assertThat(json.readTree(rejected.body()).path("data").isNull()).isTrue();
         } finally { Vector.failedTarget=null; }
-        assertSessionRevoked(first);
+        data(callAt(peerPort,"GET","/api/account/info",data(first).path("token").asString(),null,null));
         assertSessionRevoked(second);
         var recovered=recoverySession(username,"verbatim password ",codes.get(2));
         var state=data(call("GET","/api/account/security/status",data(recovered).path("token").asString(),null));

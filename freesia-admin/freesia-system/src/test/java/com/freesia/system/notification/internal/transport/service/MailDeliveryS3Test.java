@@ -228,13 +228,13 @@ class MailDeliveryS3Test {
             assertThat(sent.auditConfirmed()).isNull(); assertThat(sent.attemptCount()).isOne();
             var detail = detail(id); var targets = detail.path("targets");
             assertThat(targets.valueStream().map(t -> t.path("address").asString()).toList())
-                    .containsExactly("a_a@example.test", "a_b@example.test", "a_c@example.test", "a_c@example.test", "u_r@example.test", "x_y@example.test", "x_y@example.test", "b_d@example.test");
+                    .containsExactly("a*****a@example.test", "a*****b@example.test", "a*****c@example.test", "a*****c@example.test",
+                            "u*****r@example.test", "x*****y@example.test", "x*****y@example.test", "b*****d@example.test");
             var codes = targets.valueStream().map(t -> t.path("code").asString()).toList();
             assertThat(codes).doesNotHaveDuplicates().allMatch(code -> code.matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}"));
             assertThat(detail.toString()).doesNotContain("blind@example.test", "abc@example.test", "xzy@example.test", "private-content", "192.0.2.18");
-            // The fixed first/last format may equal an original x_y address; colliding masks retain distinct codes.
             assertThat(jdbc.sql("SELECT masked_address FROM freesia.mail_target WHERE message_id=:id").param("id",id)
-                    .query(String.class).list()).contains("x_y@example.test").doesNotContain("x_•@example.test", "xzy@example.test");
+                    .query(String.class).list()).contains("x*****y@example.test").doesNotContain("x_y@example.test", "xzy@example.test");
             assertThat(detail.path("attempts").get(0).path("targets")).isEqualTo(targets);
             assertThat(calls.get()).isOne(); peer.await(); assertThat(peer.submissions).isOne();
         }
@@ -554,15 +554,21 @@ class MailDeliveryS3Test {
             assertThat(secondRecord.path("targets").size()).isOne();
             var firstTarget = firstRecord.path("targets").get(0);
             var secondTarget = secondRecord.path("targets").get(0);
-            assertThat(firstTarget.path("address").asString()).isEqualTo("o_e@example.test");
+            assertThat(firstTarget.path("address").asString()).isEqualTo("o*****e@example.test");
             assertThat(secondTarget.path("address")).isEqualTo(firstTarget.path("address"));
             assertThat(secondTarget.path("role")).isEqualTo(firstTarget.path("role"));
             assertThat(firstTarget.path("code").asString()).matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}");
             assertThat(secondTarget.path("code").asString()).matches("[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16}");
             assertThat(secondTarget.path("code")).isNotEqualTo(firstTarget.path("code"));
+            // A pre-change row must display identically in the page, detail and individual attempts.
+            jdbc.sql("UPDATE freesia.mail_target SET masked_address='o_e@example.test' WHERE message_id=:id")
+                    .param("id", first.id()).update();
             assertThat(detail(first.id())).isEqualTo(firstRecord);
             assertThat(detail(second.id())).isEqualTo(secondRecord);
-            assertThat(page(id).path("total").asInt()).isEqualTo(2);
+            var records = page(id);
+            assertThat(records.path("total").asInt()).isEqualTo(2);
+            assertThat(records.path("records").valueStream().map(row -> row.path("targets").get(0).path("address").asString()))
+                    .containsExactly("o*****e@example.test", "o*****e@example.test");
             peer.await(); assertThat(peer.connections.get()).isEqualTo(2); assertThat(peer.submissions).isEqualTo(2);
             assertThat(peer.recipients).containsExactly("one@example.test", "one@example.test");
             assertThat(calls.get()).isEqualTo(2);

@@ -88,7 +88,6 @@
     :show-close="!submitting"
     :close-on-press-escape="!submitting"
   >
-    <p class="text-sm text-g-700 mb-4">{{ t('security.relogin') }}</p>
     <ElForm label-position="top">
       <ElFormItem
         :label="t('security.password')"

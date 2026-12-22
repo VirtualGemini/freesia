@@ -12,7 +12,9 @@
   const emit = defineEmits<{ saved: [path: string] }>()
   const { t } = useI18n()
   const { width } = useWindowSize()
-  const box = computed(() => Math.min(440, Math.max(240, width.value - 72)))
+  const showPreview = computed(() => width.value > 640)
+  // Mobile dialogs use 12px outer margins and 16px of padding on each side.
+  const box = computed(() => (showPreview.value ? 400 : width.value - 56))
   const available = ref(false)
   const saving = ref(false)
   const visible = ref(false)
@@ -82,7 +84,9 @@
     v-model="visible"
     append-to-body
     destroy-on-close
-    :width="box + 48"
+    align-center
+    class="avatar-editor-dialog"
+    width="584px"
     :title="t('pages.system.fileManage.editAvatar')"
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
@@ -93,11 +97,11 @@
       class="freesia-avatar-cutter"
       :box-width="box"
       :box-height="box"
-      :cut-width="200"
-      :cut-height="200"
-      :size-change="false"
+      cover
+      :tool="false"
       :original-graph="false"
-      :show-preview="false"
+      :show-preview="showPreview"
+      :preview-title="t('pages.system.fileManage.avatarPreview')"
       :saving="saving"
       :confirm-label="t('pages.system.fileManage.crop')"
       :choose-label="t('pages.system.fileManage.choose')"
@@ -154,19 +158,37 @@
     }
   }
 
-  .freesia-avatar-cutter {
-    :deep(.dockMain) {
-      top: calc(100% + 8px);
-      bottom: auto;
-      display: flex;
-      flex-wrap: wrap;
-      row-gap: 4px;
-      align-items: center;
-    }
+  :global(.avatar-editor-dialog .el-dialog__body) {
+    padding: 0 !important;
+  }
 
-    // 窄屏下旋转滑杆会独占一行，工具栏最多三行。
-    :deep(.i-dialog-footer) {
-      margin-top: 86px !important;
+  .freesia-avatar-cutter {
+    column-gap: 24px;
+    justify-content: center;
+
+    :deep(.preview-container) {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 12px;
+      align-items: center;
+      justify-content: center;
+      height: 400px;
+
+      .title {
+        font-size: 14px;
+        color: var(--el-text-color-secondary);
+      }
+
+      .preview-box {
+        width: 128px;
+        height: 128px;
+        overflow: hidden;
+        border-radius: 50%;
+
+        .preview-img {
+          object-fit: cover;
+        }
+      }
     }
   }
 </style>

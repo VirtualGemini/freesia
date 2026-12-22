@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { actionTagType, formatClient, formatCostTime } from './utils.ts'
+import { actionTagType, stageTagType, formatClient, formatCostTime } from './utils.ts'
 import { adjacentPages, linkedQuery } from './log-query.ts'
 
 test('only single, nonempty session and trace values are accepted from a related page', () => {
@@ -59,4 +59,15 @@ test('operation colors, missing durations and unidentified browsers retain their
   assert.equal(formatClient('Unknown', '未知'), '未知')
   assert.equal(formatClient(null, 'Unknown'), 'Unknown')
   assert.equal(formatClient('Chrome', '未知'), 'Chrome')
+})
+
+test('login stages use distinct plain tag colors and tolerate unknown stages', () => {
+  assert.deepEqual(['password', 'email_code', 'mfa', 'logout'].map(stageTagType), [
+    'primary',
+    'success',
+    'warning',
+    'info'
+  ])
+  assert.equal(stageTagType(undefined), 'info')
+  assert.equal(stageTagType('future'), 'info')
 })

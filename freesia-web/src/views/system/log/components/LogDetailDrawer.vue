@@ -1,118 +1,34 @@
 <template>
-  <ElDrawer
-    v-model="visible"
+  <FreesiaDetailDrawer
+    v-if="record"
+    v-model:visible="visible"
     :title="resolveLabel(title)"
-    :size="drawerSize"
-    destroy-on-close
-    append-to-body
+    :hero-icon="icon"
+    :hero-title="heroTitle"
+    :hero-title-prefix="heroTitlePrefix"
+    :hero-subtitle="heroSubtitle"
+    :first-tab="detailTabs[0]?.name || 'overview'"
     modal-class="log-drawer-modal"
     class="log-detail-drawer"
-    @opened="tabTransitionReady = true"
   >
-    <ElScrollbar v-if="record">
-      <div class="log-detail-page">
-        <section class="detail-hero">
-          <div class="hero-identity" :class="{ 'hero-identity--no-media': !heroIcon }">
-            <div v-if="heroIcon" class="hero-media">
-              <div class="hero-icon">
-                <FreesiaSvgIcon :icon="heroIcon" />
-              </div>
-            </div>
-            <div class="hero-copy">
-              <div class="hero-title-row">
-                <span v-if="heroTitlePrefix" class="hero-title">{{ heroTitlePrefix }}</span>
-                <h1 class="hero-title">{{ heroTitle }}</h1>
-                <ElTag :type="resultTagType">{{ resultText }}</ElTag>
-              </div>
-              <p v-if="heroSubtitle" class="hero-subtitle">{{ heroSubtitle }}</p>
-            </div>
-          </div>
-        </section>
-
-        <div
-          ref="detailTabsShellRef"
-          class="tab-scroll-shell"
-          :class="{ 'is-scrollable': detailTabsScrollable }"
-          @click.capture="detailTabsDrag.preventClickAfterDrag"
-          @pointercancel="detailTabsDrag.endDrag"
-          @pointerdown="startDetailTabsDrag"
-          @pointermove="detailTabsDrag.moveDrag"
-          @pointerup="detailTabsDrag.endDrag"
-        >
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowLeft"
-            :disabled="!canScrollDetailTabsLeft"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--left"
-            aria-label="向左滚动详情标签"
-            @click="scrollDetailTabs('left')"
-          />
-          <ElTabs
-            v-model="activeTab"
-            class="detail-tabs tab-scroll-tabs"
-            :class="{
-              'is-dragging': detailTabsDrag.isDragging.value,
-              'tabs-no-anim': !tabTransitionReady
-            }"
-          >
-            <ElTabPane
-              v-for="tab in detailTabs"
-              :key="tab.name"
-              :label="resolveLabel(tab.label)"
-              :name="tab.name"
-            >
-              <div class="detail-list">
-                <div
-                  v-for="row in tab.rows"
-                  :key="row.label"
-                  class="detail-field"
-                  :class="{
-                    'detail-field--full': row.full,
-                    'detail-field--id': row.prop === 'id' || row.prop.endsWith('Id')
-                  }"
-                >
-                  <span class="detail-label">{{ resolveLabel(row.label) }}</span>
-                  <ElScrollbar v-if="row.code" max-height="240px">
-                    <pre class="detail-value detail-code">{{ formatRow(row) }}</pre>
-                  </ElScrollbar>
-                  <ElTag
-                    v-else-if="row.tag"
-                    class="detail-tag"
-                    :type="resolveTagType(row)"
-                    effect="plain"
-                  >
-                    {{ formatRow(row) }}
-                  </ElTag>
-                  <span v-else class="detail-value" :class="{ 'detail-value--long': row.full }">
-                    {{ formatRow(row) }}
-                  </span>
-                </div>
-              </div>
-            </ElTabPane>
-          </ElTabs>
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowRight"
-            :disabled="!canScrollDetailTabsRight"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--right"
-            aria-label="向右滚动详情标签"
-            @click="scrollDetailTabs('right')"
-          />
-        </div>
-      </div>
-    </ElScrollbar>
-  </ElDrawer>
+    <template #status
+      ><ElTag :type="resultTagType">{{ resultText }}</ElTag></template
+    >
+    <ElTabPane
+      v-for="tab in detailTabs"
+      :key="tab.name"
+      :label="resolveLabel(tab.label)"
+      :name="tab.name"
+    >
+      <FreesiaDetailFields :fields="tab.rows" />
+    </ElTabPane>
+  </FreesiaDetailDrawer>
 </template>
 
 <script setup lang="ts">
-  import { useWindowSize } from '@vueuse/core'
-  import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+  import FreesiaDetailDrawer from '@/components/core/layouts/freesia-detail-drawer/index.vue'
+  import FreesiaDetailFields from '@/components/core/layouts/freesia-detail-drawer/FreesiaDetailFields.vue'
   import type { TagProps } from 'element-plus'
-  import { useHorizontalDragScroll } from '@/hooks'
   import { useI18n } from 'vue-i18n'
   import { formatFallback, getLogResultTagType, getResultLabelKey } from '../utils'
   import { formatDisplayTime } from '@/utils/time'
@@ -136,7 +52,6 @@
 
   const visible = defineModel<boolean>('visible', { default: false })
   const { t, te, locale } = useI18n()
-  const { width } = useWindowSize()
 
   const props = withDefaults(
     defineProps<{
@@ -155,21 +70,6 @@
     }
   )
 
-  const activeTab = ref('overview')
-  const tabTransitionReady = ref(false)
-  const detailTabsShellRef = ref<HTMLElement>()
-  const detailTabsScrollable = ref(false)
-  const canScrollDetailTabsLeft = ref(false)
-  const canScrollDetailTabsRight = ref(false)
-  const detailTabsDrag = useHorizontalDragScroll()
-
-  const drawerSize = computed(() => {
-    if (width.value <= 640) return '100%'
-    if (width.value <= 960) return '86%'
-    return '760px'
-  })
-
-  const heroIcon = computed(() => props.icon)
   const heroTitle = computed(() =>
     props.heroTitleFormatter
       ? props.heroTitleFormatter(props.record)
@@ -198,46 +98,23 @@
     tabDefinitions.value
       .map((tab) => ({
         ...tab,
-        rows: props.fields.filter((field) =>
-          tab.name === 'overview'
-            ? !field.section || field.section === 'overview'
-            : field.section === tab.name
-        )
+        rows: props.fields
+          .filter((field) =>
+            tab.name === 'overview'
+              ? !field.section || field.section === 'overview'
+              : field.section === tab.name
+          )
+          .map((row) => ({
+            label: resolveLabel(row.label),
+            value: formatRow(row),
+            full: row.full,
+            id: row.prop === 'id' || row.prop.endsWith('Id'),
+            code: row.code,
+            tag: row.tag ? row.tagType?.(props.record) || 'info' : undefined
+          }))
       }))
       .filter((tab) => tab.rows.length > 0)
   )
-  const firstDetailTabName = computed(() => detailTabs.value[0]?.name || 'overview')
-
-  watch(
-    () => visible.value,
-    (nextVisible) => {
-      if (!nextVisible) {
-        activeTab.value = firstDetailTabName.value
-        tabTransitionReady.value = false
-      }
-    }
-  )
-
-  watch(
-    () => [
-      visible.value,
-      firstDetailTabName.value,
-      detailTabs.value.map((tab) => tab.name).join('|')
-    ],
-    () => {
-      if (!detailTabs.value.some((tab) => tab.name === activeTab.value)) {
-        activeTab.value = firstDetailTabName.value
-      }
-    },
-    { immediate: true }
-  )
-
-  watch(
-    () => [visible.value, activeTab.value, width.value],
-    () => nextTick(updateDetailTabsScrollState),
-    { immediate: true }
-  )
-
   function resolveLabel(label: string) {
     void locale.value
     return te(label) ? t(label) : label
@@ -255,307 +132,4 @@
     }
     return formatFallback(props.record?.[row.prop])
   }
-
-  function resolveTagType(row: DetailField) {
-    return row.tagType?.(props.record) || 'info'
-  }
-
-  function getTabsScroller(shell?: HTMLElement) {
-    return shell?.querySelector<HTMLElement>('.el-tabs__nav-scroll')
-  }
-
-  function updateDetailTabsScrollState() {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) {
-      detailTabsScrollable.value = false
-      canScrollDetailTabsLeft.value = false
-      canScrollDetailTabsRight.value = false
-      return
-    }
-
-    const maxScrollLeft = tabsScroller.scrollWidth - tabsScroller.clientWidth
-    detailTabsScrollable.value = maxScrollLeft > 1
-    canScrollDetailTabsLeft.value = tabsScroller.scrollLeft > 1
-    canScrollDetailTabsRight.value = tabsScroller.scrollLeft < maxScrollLeft - 1
-  }
-
-  function scrollDetailTabs(direction: 'left' | 'right') {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) return
-    const distance = Math.max(tabsScroller.clientWidth * 0.8, 96)
-    tabsScroller.scrollBy({
-      left: direction === 'left' ? -distance : distance,
-      behavior: 'smooth'
-    })
-    window.setTimeout(updateDetailTabsScrollState, 260)
-  }
-
-  function startDetailTabsDrag(event: PointerEvent) {
-    detailTabsDrag.startDrag(
-      event,
-      getTabsScroller(detailTabsShellRef.value),
-      updateDetailTabsScrollState
-    )
-  }
 </script>
-
-<style scoped>
-  .log-detail-page {
-    width: min(100%, 760px);
-    padding: 20px 24px 28px;
-    margin: 0 auto;
-  }
-
-  .detail-hero {
-    padding-bottom: 8px;
-  }
-
-  .hero-identity {
-    display: grid;
-    grid-template-columns: 80px minmax(0, 1fr);
-    gap: 16px;
-    align-items: center;
-  }
-
-  .detail-hero .hero-identity--no-media {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .detail-hero .hero-identity--no-media .hero-copy {
-    min-height: auto;
-  }
-
-  .hero-media {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    align-items: flex-start;
-    min-width: 0;
-  }
-
-  .hero-icon {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 80px;
-    height: 80px;
-    font-size: 32px;
-    color: var(--freesia-text-color);
-    background: var(--el-fill-color-light);
-    border-radius: 8px;
-  }
-
-  .hero-copy {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    min-width: 0;
-    min-height: 80px;
-  }
-
-  .hero-title-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-  }
-
-  .hero-title {
-    margin: 0;
-    font-size: 24px;
-    font-weight: 600;
-    line-height: 32px;
-    color: var(--freesia-text-color);
-    overflow-wrap: anywhere;
-  }
-
-  .hero-subtitle {
-    margin: 8px 0 0;
-    font-size: 14px;
-    line-height: 22px;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-    overflow-wrap: anywhere;
-  }
-
-  .tag-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    min-width: 0;
-  }
-
-  .detail-list {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 28px;
-  }
-
-  .detail-field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    padding: 13px 0;
-    border-bottom: 1px solid var(--el-border-color-lighter);
-  }
-
-  .detail-field--full {
-    grid-column: 1 / -1;
-  }
-
-  .detail-label {
-    font-size: 12px;
-    line-height: 18px;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  .detail-value {
-    min-width: 0;
-    line-height: 22px;
-    color: var(--freesia-text-color);
-    word-break: break-word;
-    overflow-wrap: anywhere;
-  }
-
-  .detail-field--id .detail-value {
-    font-size: var(--el-font-size-base);
-  }
-
-  .detail-value--long {
-    white-space: pre-wrap;
-  }
-
-  .detail-code {
-    padding: 10px 12px;
-    margin: 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 12px;
-    line-height: 1.5;
-    white-space: pre-wrap;
-    background: var(--el-fill-color-light);
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--el-border-radius-base);
-  }
-
-  .detail-tag {
-    align-self: flex-start;
-    max-width: 100%;
-    height: auto;
-    min-height: 24px;
-  }
-
-  .detail-tag :deep(.el-tag__content) {
-    line-height: 18px;
-    overflow-wrap: anywhere;
-    white-space: normal;
-  }
-
-  .detail-tabs {
-    margin-top: 14px;
-  }
-
-  .tab-scroll-shell {
-    position: relative;
-  }
-
-  .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {
-    padding-right: 28px;
-    padding-left: 28px;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-wrap.is-scrollable) {
-    padding: 0;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-prev),
-  .tab-scroll-tabs :deep(.el-tabs__nav-next) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll) {
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-y;
-    cursor: grab;
-    user-select: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav) {
-    flex-wrap: nowrap;
-    transform: none !important;
-  }
-
-  .tab-scroll-tabs.is-dragging :deep(.el-tabs__nav-scroll) {
-    cursor: grabbing;
-  }
-
-  .tab-scroll-nav {
-    position: absolute;
-    top: 0;
-    z-index: 2;
-    width: 24px;
-    height: 32px;
-    padding: 0;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  .tab-scroll-nav--left {
-    left: 0;
-  }
-
-  .tab-scroll-nav--right {
-    right: 0;
-  }
-
-  .tab-scroll-nav.is-disabled {
-    opacity: 0.35;
-  }
-
-  .detail-tabs :deep(.el-tabs__header) {
-    margin-bottom: 2px;
-  }
-
-  .tabs-no-anim :deep(.el-tabs__item) {
-    transition: none !important;
-  }
-
-  .empty-text {
-    line-height: 24px;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  @media (width <= 640px) {
-    .log-detail-page {
-      width: 100%;
-      padding: 16px 16px 24px;
-    }
-
-    .hero-identity {
-      grid-template-columns: 64px minmax(0, 1fr);
-      gap: 12px;
-    }
-
-    .hero-icon {
-      width: 64px;
-      height: 64px;
-      font-size: 28px;
-    }
-
-    .hero-copy {
-      min-height: 64px;
-    }
-
-    .hero-title {
-      font-size: 20px;
-      line-height: 28px;
-    }
-
-    .detail-list {
-      grid-template-columns: 1fr;
-    }
-  }
-</style>
