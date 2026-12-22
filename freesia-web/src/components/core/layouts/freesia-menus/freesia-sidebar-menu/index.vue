@@ -14,7 +14,7 @@
       <FreesiaLogo class="logo" @click="navigateToHome" />
 
       <ElScrollbar style="height: calc(100% - 135px)">
-        <ul>
+        <ul v-spring.active="'li > .is-active'">
           <li v-for="menu in firstLevelMenus" :key="menu.path" @click="handleMenuJump(menu, true)">
             <ElTooltip
               class="box-item"
@@ -132,6 +132,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'

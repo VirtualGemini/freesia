@@ -1,0 +1,83 @@
+@use '@styles/core/mixin.scss' as *;
+
+// A pseudo-element keeps Element Plus item counts and drag indices intact.
+@layer base {
+  :where([data-spring]) {
+    position: relative;
+    isolation: isolate;
+  }
+}
+
+[data-spring-visible]::before {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  width: var(--spring-width);
+  height: var(--spring-height);
+  pointer-events: none;
+  content: '';
+  transform: translate(var(--spring-x), var(--spring-y));
+
+  @include highlightSlide();
+}
+
+[data-spring='background']::before {
+  background: var(--spring-background, var(--freesia-el-active-color));
+  border-radius: var(--spring-radius, 6px);
+}
+
+[data-spring='border']::before {
+  z-index: 1;
+  background: transparent;
+  border: 2px solid var(--theme-color);
+  border-radius: var(--spring-radius, 8px);
+}
+
+[data-spring='underline']::before {
+  z-index: 1;
+  width: var(--spring-line-width, var(--spring-width));
+  height: 2px;
+  border-bottom: 2px solid var(--theme-color);
+  transform: translate(
+    calc(var(--spring-x) + var(--spring-width) / 2 - 50%),
+    calc(var(--spring-y) + var(--spring-height) - 100%)
+  );
+}
+
+// Keep Element Plus focus handling and use its own selected bar.
+.el-tabs .el-tabs__active-bar {
+  @include highlightSlide();
+}
+
+.el-tabs.tabs-no-anim .el-tabs__active-bar {
+  transition: none;
+}
+
+.el-dropdown-menu [data-spring],
+.el-dropdown-menu[data-spring] {
+  .el-dropdown-menu__item:not(.is-disabled) {
+    &:hover,
+    &:focus:not(:focus-visible) {
+      background-color: transparent !important;
+    }
+
+    &:focus-visible:not(:hover) {
+      outline: 2px solid var(--el-color-primary);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.langDropDownStyle .zone-areas [data-spring] [aria-expanded] {
+  background-color: transparent !important;
+}
+
+.el-menu--horizontal[data-spring='underline'] {
+  > .el-menu-item,
+  > .el-sub-menu > .el-sub-menu__title {
+    background-color: transparent !important;
+    border-bottom-color: transparent !important;
+  }
+}

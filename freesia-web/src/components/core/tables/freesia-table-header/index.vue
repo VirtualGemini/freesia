@@ -26,7 +26,7 @@
           <FreesiaSvgIcon icon="ri:arrow-up-down-fill" />
         </div>
         <template #dropdown>
-          <ElDropdownMenu>
+          <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
             <div
               v-for="item in tableSizeOptions"
               :key="item.value"
@@ -58,6 +58,7 @@
         <div>
           <ElScrollbar max-height="380px">
             <VueDraggable
+              v-spring.sortable="'.column-option'"
               v-model="columns"
               :disabled="false"
               filter=".fixed-column"
@@ -69,6 +70,7 @@
                 :key="item.prop || item.type"
                 class="column-option flex-c"
                 :class="{ 'fixed-column': item.fixed }"
+                :aria-disabled="item.disabled"
               >
                 <div
                   class="drag-icon mr-2 h-4.5 flex-cc text-g-500"
@@ -116,6 +118,7 @@
 </template>
 
 <script lang="ts" setup>
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { computed, ref, onMounted, onUnmounted } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useWindowSize } from '@vueuse/core'

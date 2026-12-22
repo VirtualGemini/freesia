@@ -34,7 +34,7 @@
             <span class="block mt-0.5 text-xs text-g-500 truncate">{{ userInfo.email }}</span>
           </div>
         </div>
-        <ul class="py-4 mt-3 border-t border-g-300/80">
+        <ul v-spring="'.btn-item'" class="py-4 mt-3 border-t border-g-300/80">
           <li class="btn-item" @click="goPage('/system/account-center')">
             <FreesiaSvgIcon icon="ri:user-3-line" />
             <span>{{ $t('topBar.user.accountCenter') }}</span>
@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
@@ -148,10 +149,6 @@
 
       .freesia-svg-icon {
         @apply mr-2 text-base;
-      }
-
-      &:hover {
-        background-color: var(--freesia-gray-200);
       }
     }
   }

@@ -31,9 +31,10 @@ $popup-menu-radius: 6px;
 
 // 通用选中样式
 @mixin menu-active($color, $bg-color, $icon-color: var(--theme-color)) {
+  --spring-background: #{$bg-color};
+
   .el-menu-item.is-active {
     color: $color !important;
-    background-color: $bg-color;
 
     .menu-icon {
       .freesia-svg-icon {
@@ -69,12 +70,13 @@ $popup-menu-radius: 6px;
 // 弹窗菜单通用样式
 @mixin popup-menu-base($hover-bg, $active-color, $active-bg) {
   .el-menu--popup {
+    --spring-background: #{$hover-bg};
+
     padding: $popup-menu-padding;
 
-    .el-sub-menu__title:hover,
-    .el-menu-item:hover {
-      background-color: $hover-bg !important;
-      border-radius: $popup-menu-radius;
+    &[data-spring] > .el-sub-menu > .el-sub-menu__title,
+    &[data-spring] > .el-menu-item:not(.is-active) {
+      background-color: transparent !important;
     }
 
     .el-menu-item {
@@ -137,6 +139,11 @@ $popup-menu-radius: 6px;
     font-size: 13px !important;
   }
 
+  .el-menu-item.is-active,
+  .el-menu--collapse .el-sub-menu.is-active > .el-sub-menu__title {
+    background-color: transparent !important;
+  }
+
   // 菜单折叠
   .el-menu--collapse {
     .el-sub-menu.is-active {
@@ -175,6 +182,14 @@ $popup-menu-radius: 6px;
 
   // ---------------------- Light theme menu ----------------------
   .el-menu-light {
+    --spring-background: var(--el-color-primary-light-9);
+    --spring-radius: 0;
+
+    [data-spring-visible]::before,
+    &[data-spring-visible]::before {
+      border-left: 4px solid var(--theme-color);
+    }
+
     .el-sub-menu__title,
     .el-menu-item {
       .menu-icon {
@@ -183,20 +198,8 @@ $popup-menu-radius: 6px;
     }
 
     .el-menu-item.is-active {
-      background-color: var(--el-color-primary-light-9);
-
       .freesia-svg-icon {
         color: var(--theme-color) !important;
-      }
-
-      &::before {
-        position: absolute;
-        top: 0;
-        left: 0;
-        width: 4px;
-        height: 100%;
-        content: '';
-        background: var(--theme-color);
       }
     }
 

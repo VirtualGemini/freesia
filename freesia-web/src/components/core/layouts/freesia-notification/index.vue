@@ -16,7 +16,10 @@
       </span>
     </div>
 
-    <ul class="box-border flex items-end w-full h-12.5 px-3.5 border-b-d">
+    <ul
+      v-spring.underline="'.bar-active'"
+      class="box-border flex items-end w-full h-12.5 px-3.5 border-b-d"
+    >
       <li
         v-for="(item, index) in barList"
         :key="index"
@@ -31,11 +34,11 @@
     <div class="w-full h-[calc(100%-95px)]">
       <div class="h-[calc(100%-60px)] overflow-y-scroll scrollbar-thin">
         <!-- 通知 -->
-        <ul v-show="barActiveIndex === 0">
+        <ul v-spring v-show="barActiveIndex === 0">
           <li
             v-for="(item, index) in noticeList"
             :key="index"
-            class="box-border flex-c px-3.5 py-3.5 c-p last:border-b-0 hover:bg-g-200/60"
+            class="box-border flex-c px-3.5 py-3.5 c-p last:border-b-0"
           >
             <div
               class="size-9 leading-9 text-center rounded-lg flex-cc"
@@ -54,11 +57,11 @@
         </ul>
 
         <!-- 消息 -->
-        <ul v-show="barActiveIndex === 1">
+        <ul v-spring v-show="barActiveIndex === 1">
           <li
             v-for="(item, index) in msgList"
             :key="index"
-            class="box-border flex-c px-3.5 py-3.5 c-p last:border-b-0 hover:bg-g-200/60"
+            class="box-border flex-c px-3.5 py-3.5 c-p last:border-b-0"
           >
             <div class="w-9 h-9">
               <img :src="item.avatar" class="w-full h-full rounded-lg" />
@@ -71,7 +74,7 @@
         </ul>
 
         <!-- 待办 -->
-        <ul v-show="barActiveIndex === 2">
+        <ul v-spring v-show="barActiveIndex === 2">
           <li
             v-for="(item, index) in pendingList"
             :key="index"
@@ -106,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { logger } from '@/utils/sys/logger'
   import { computed, ref, watch, type Ref, type ComputedRef } from 'vue'
   import { useI18n } from 'vue-i18n'
@@ -443,7 +447,11 @@
 
   .bar-active {
     color: var(--theme-color) !important;
-    border-bottom: 2px solid var(--theme-color);
+  }
+
+  .scrollbar-thin {
+    --spring-background: color-mix(in srgb, var(--freesia-gray-200) 60%, transparent);
+    --spring-radius: 0;
   }
 
   .scrollbar-thin::-webkit-scrollbar {

@@ -81,6 +81,8 @@ pnpm build
 
 复用悬浮滑动背景时，用 `FreesiaSpringHighlight` 包裹列表，通过 `v-slot="{ bindItem }"` 获取绑定方法，在每个列表项上加 `v-bind="bindItem(item.id)"`。传入与 Vue 的 `key` 相同的稳定标识。每个实例可单独设置 `duration`（滑动时长，默认 320 毫秒）、`easing`（CSS 缓动曲线）、`colorDuration`（变色时长，默认 100 毫秒）和 `releaseThreshold`（剩余覆盖比例，取值 0–1，默认 0.5）。通过 `color`、`background` 和 `radius` 调整样式，拖拽时设置 `disabled`。
 
+在已有菜单和列表上使用 `v-spring` 实现悬浮高亮，列排序时用 `v-spring.sortable` 在拖拽期间暂停高亮。用 `v-spring.active` 跟随实际选中项，`v-spring.border` 移动选中边框，`v-spring.underline` 移动页签下划线。检查邮件编辑器两侧页签、通知页签、水平导航和混合导航：悬浮时不移动下划线，也不添加底色。顶部工作标签栏保持原有行为。
+
 在邮件编辑器的组件区、图层列表和菜单图标选择器中快速移动鼠标。只有背景滑动，目标项立即开始变为主题色，原项在背景覆盖面积降至一半或更少时开始恢复原色。开启系统的「减少动态效果」后，高亮应直接切换，不再滑动。
 
 筛选列表并向下滚动，再通过顶栏来回切换明暗主题。圆形过渡中应始终可见列表内容，不应白屏、丢失筛选条件、重置滚动位置或重新请求列表。

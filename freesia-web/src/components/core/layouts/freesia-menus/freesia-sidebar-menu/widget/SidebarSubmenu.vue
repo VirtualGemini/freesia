@@ -1,6 +1,11 @@
 <template>
   <template v-for="(item, index) in filteredMenuItems" :key="getUniqueKey(item, index)">
-    <ElSubMenu v-if="hasChildren(item)" :index="item.path || item.meta.title" :level="level">
+    <ElSubMenu
+      v-menu-spring
+      v-if="hasChildren(item)"
+      :index="item.path || item.meta.title"
+      :level="level"
+    >
       <template #title>
         <div v-if="resolveMenuIcon(item)" class="menu-icon flex-cc">
           <FreesiaSvgIcon
@@ -26,6 +31,7 @@
     </ElSubMenu>
 
     <ElMenuItem
+      v-menu-spring
       v-else
       :index="isExternalLink(item) ? undefined : item.path || item.meta.title"
       :level-item="level + 1"
@@ -58,6 +64,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vMenuSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { computed } from 'vue'
   import type { AppRouteRecord } from '@/types/router'
   import { formatMenuTitle } from '@/utils/router'

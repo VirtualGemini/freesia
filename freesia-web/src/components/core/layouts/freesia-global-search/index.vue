@@ -27,17 +27,21 @@
         </template>
       </ElInput>
       <ElScrollbar class="mt-5" max-height="370px" ref="searchResultScrollbar" always>
-        <div class="result w-full" v-show="searchResult.length">
+        <div
+          v-spring.active="'.highlighted'"
+          class="result search-track w-full"
+          v-show="searchResult.length"
+        >
           <div
             class="box !mt-0 c-p text-base leading-none"
             v-for="(item, index) in searchResult"
             :key="index"
           >
             <div
-              class="mt-2 h-12 flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-700"
-              :class="isHighlighted(index) ? 'highlighted !bg-theme/70 !text-white' : ''"
+              class="mt-2 h-12 flex-cb rounded-custom-sm search-row px-4 text-sm text-g-700"
+              :class="isHighlighted(index) ? 'highlighted !text-white' : ''"
               @click="searchGoPage(item)"
-              @mouseenter="highlightOnHover(index)"
+              @pointerenter="$event.pointerType !== 'touch' && highlightOnHover(index)"
             >
               {{ formatMenuTitle(item.meta.title) }}
               <FreesiaSvgIcon
@@ -50,18 +54,18 @@
 
         <div v-show="!searchVal && searchResult.length === 0 && historyResult.length > 0">
           <p class="text-xs text-g-500">{{ $t('search.historyTitle') }}</p>
-          <div class="mt-1.5 w-full">
+          <div v-spring.active="'.highlighted'" class="history-result search-track mt-1.5 w-full">
             <div
-              class="box mt-2 h-12 c-p flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-800"
+              class="box mt-2 h-12 c-p flex-cb rounded-custom-sm search-row px-4 text-sm text-g-800"
               v-for="(item, index) in historyResult"
               :key="index"
               :class="
                 historyHIndex === index
-                  ? 'highlighted !bg-theme/70 !text-white [&_.selected-icon]:!text-white'
+                  ? 'highlighted !text-white [&_.selected-icon]:!text-white'
                   : ''
               "
               @click="searchGoPage(item)"
-              @mouseenter="highlightOnHoverHistory(index)"
+              @pointerenter="$event.pointerType !== 'touch' && highlightOnHoverHistory(index)"
             >
               {{ formatMenuTitle(item.meta.title) }}
               <div
@@ -97,6 +101,7 @@
 </template>
 
 <script lang="ts" setup>
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useUserStore } from '@/store/modules/user'
   import { AppRouteRecord } from '@/types/router'
   import { Search } from '@element-plus/icons-vue'
@@ -150,10 +155,10 @@
     if (showSearchDialog.value) {
       if (event.key === 'ArrowUp') {
         event.preventDefault()
-        highlightPrevious()
+        moveHighlight(-1)
       } else if (event.key === 'ArrowDown') {
         event.preventDefault()
-        highlightNext()
+        moveHighlight(1)
       } else if (event.key === 'Enter') {
         event.preventDefault()
         selectHighlighted()
@@ -172,6 +177,7 @@
 
   // 搜索逻辑
   const search = (val: string) => {
+    highlightedIndex.value = 0
     if (val) {
       searchResult.value = flattenAndFilterMenuItems(menuList.value, val)
     } else {
@@ -206,85 +212,26 @@
   }
 
   // 高亮控制并实现滚动条跟随
-  const highlightPrevious = () => {
+  const moveHighlight = (step: number) => {
+    const count = searchVal.value ? searchResult.value.length : historyResult.value.length
+    if (!count) return
+    const index = searchVal.value ? highlightedIndex : historyHIndex
     isKeyboardNavigating.value = true
-    if (searchVal.value) {
-      highlightedIndex.value =
-        (highlightedIndex.value - 1 + searchResult.value.length) % searchResult.value.length
-      scrollToHighlightedItem()
-    } else {
-      historyHIndex.value =
-        (historyHIndex.value - 1 + historyResult.value.length) % historyResult.value.length
-      scrollToHighlightedHistoryItem()
-    }
+    index.value = (index.value + step + count) % count
+    nextTick(() => {
+      const wrap = searchResultScrollbar.value?.wrapRef
+      const selector = searchVal.value ? '.result' : '.history-result'
+      const item = wrap?.querySelector<HTMLElement>(`${selector} .highlighted`)
+      if (!wrap || !item) return
+      const top = item.getBoundingClientRect().top - wrap.getBoundingClientRect().top
+      const bottom = top + item.offsetHeight - wrap.clientHeight
+      if (top < 0) wrap.scrollTop += top
+      else if (bottom > 0) wrap.scrollTop += bottom
+    })
     // 延迟重置键盘导航状态，防止立即被 hover 覆盖
     setTimeout(() => {
       isKeyboardNavigating.value = false
     }, 100)
-  }
-
-  const highlightNext = () => {
-    isKeyboardNavigating.value = true
-    if (searchVal.value) {
-      highlightedIndex.value = (highlightedIndex.value + 1) % searchResult.value.length
-      scrollToHighlightedItem()
-    } else {
-      historyHIndex.value = (historyHIndex.value + 1) % historyResult.value.length
-      scrollToHighlightedHistoryItem()
-    }
-    setTimeout(() => {
-      isKeyboardNavigating.value = false
-    }, 100)
-  }
-
-  const scrollToHighlightedItem = () => {
-    nextTick(() => {
-      if (!searchResultScrollbar.value || !searchResult.value.length) return
-
-      const scrollWrapper = searchResultScrollbar.value.wrapRef
-      if (!scrollWrapper) return
-
-      const highlightedElements = scrollWrapper.querySelectorAll('.result .box')
-      if (!highlightedElements[highlightedIndex.value]) return
-
-      const highlightedElement = highlightedElements[highlightedIndex.value] as HTMLElement
-      const itemHeight = highlightedElement.offsetHeight
-      const scrollTop = scrollWrapper.scrollTop
-      const containerHeight = scrollWrapper.clientHeight
-      const itemTop = highlightedElement.offsetTop
-      const itemBottom = itemTop + itemHeight
-
-      if (itemTop < scrollTop) {
-        searchResultScrollbar.value.setScrollTop(itemTop)
-      } else if (itemBottom > scrollTop + containerHeight) {
-        searchResultScrollbar.value.setScrollTop(itemBottom - containerHeight)
-      }
-    })
-  }
-
-  const scrollToHighlightedHistoryItem = () => {
-    nextTick(() => {
-      if (!searchResultScrollbar.value || !historyResult.value.length) return
-
-      const scrollWrapper = searchResultScrollbar.value.wrapRef
-      if (!scrollWrapper) return
-
-      const historyItems = scrollWrapper.querySelectorAll('.history-result .box')
-      if (!historyItems[historyHIndex.value]) return
-
-      const highlightedElement = historyItems[historyHIndex.value] as HTMLElement
-      const itemHeight = highlightedElement.offsetHeight
-      const scrollTop = scrollWrapper.scrollTop
-      const containerHeight = scrollWrapper.clientHeight
-      const itemTop = highlightedElement.offsetTop
-      const itemBottom = itemTop + itemHeight
-
-      if (itemTop < scrollTop) {
-        searchResultScrollbar.value.setScrollTop(itemTop)
-      } else if (itemBottom > scrollTop + containerHeight) {
-        searchResultScrollbar.value.setScrollTop(itemBottom - containerHeight)
-      }
-    })
   }
 
   const selectHighlighted = () => {
@@ -340,6 +287,7 @@
 
   const deleteHistory = (index: number) => {
     historyResult.value.splice(index, 1)
+    historyHIndex.value = Math.max(0, Math.min(historyHIndex.value, historyResult.value.length - 1))
     updateHistory()
   }
 
@@ -370,6 +318,25 @@
   }
 </script>
 <style lang="scss" scoped>
+  .search-track {
+    --spring-background: color-mix(in srgb, var(--theme-color) 70%, transparent);
+    --spring-radius: calc(var(--custom-radius) / 2 + 2px);
+  }
+
+  .search-row {
+    position: relative;
+    transition: color 100ms ease-out;
+
+    &::before {
+      position: absolute;
+      inset: 0;
+      z-index: -2;
+      content: '';
+      background: color-mix(in srgb, var(--freesia-gray-200) 80%, transparent);
+      border-radius: inherit;
+    }
+  }
+
   .layout-search {
     :deep(.search-modal) {
       background-color: rgb(0 0 0 / 20%);

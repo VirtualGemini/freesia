@@ -35,6 +35,9 @@
     }
 
     ul {
+      --spring-background: var(--el-color-primary-light-9);
+      --spring-radius: 5px;
+
       li {
         > div {
           position: relative;
@@ -66,8 +69,6 @@
           }
 
           &.is-active {
-            background: var(--el-color-primary-light-9);
-
             .freesia-svg-icon,
             span {
               color: var(--theme-color) !important;

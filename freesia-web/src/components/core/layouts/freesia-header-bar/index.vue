@@ -101,7 +101,7 @@
         >
           <FreesiaIconButton icon="ri:translate-2" class="language-btn text-[19px]" />
           <template #dropdown>
-            <ElDropdownMenu>
+            <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
               <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
                 <ElDropdownItem
                   :command="item.value"
@@ -187,6 +187,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { useFullscreen, useWindowSize } from '@vueuse/core'

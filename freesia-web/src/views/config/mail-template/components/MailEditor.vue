@@ -18,7 +18,7 @@
 
       <div class="mail-editor__toolbar-group mail-editor__toolbar-center">
         <!-- 桌面/平板/手机预览切换 -->
-        <div class="mail-editor__segment" :style="deviceSegmentStyle">
+        <div v-spring.active class="mail-editor__segment" :style="deviceSegmentStyle">
           <button
             v-if="isViewportVisible('desktop')"
             type="button"
@@ -90,7 +90,7 @@
         class="mail-editor__sidebar mail-editor__sidebar--left"
         :style="{ width: `${leftSidebarWidth}px` }"
       >
-        <div class="mail-editor__left-tabs">
+        <div v-spring.underline class="mail-editor__left-tabs">
           <button
             type="button"
             class="mail-editor__left-tab"
@@ -445,7 +445,7 @@
         class="mail-editor__sidebar mail-editor__sidebar--right"
         :style="{ width: `${rightSidebarWidth}px` }"
       >
-        <div class="mail-editor__tabs">
+        <div v-spring.underline class="mail-editor__tabs">
           <button
             type="button"
             class="mail-editor__tab"
@@ -765,6 +765,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import {
     ref,
     computed,
@@ -1882,6 +1883,9 @@
 
     // 设备预览切换
     &__segment {
+      --spring-background: var(--el-color-primary-light-9);
+      --spring-radius: 5px;
+
       display: flex;
       gap: 8px;
       align-items: center;
@@ -1901,18 +1905,10 @@
       background: transparent;
       border: none;
       border-radius: 5px;
-      transition:
-        color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-
-      &:hover {
-        color: var(--el-color-primary);
-        background: var(--el-fill-color-lighter);
-      }
+      transition: color 100ms ease-out;
 
       &.is-active {
         color: var(--el-color-primary);
-        background: transparent;
       }
     }
 
@@ -1971,12 +1967,14 @@
       }
     }
 
+    &__tabs,
     &__left-tabs {
       display: flex;
       flex-shrink: 0;
       border-bottom: 1px solid $border;
     }
 
+    &__tab,
     &__left-tab {
       flex: 1;
       padding: 11px 0;
@@ -1987,20 +1985,11 @@
       background: transparent;
       border: none;
       border-bottom: 2px solid transparent;
-      transition:
-        color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: color 100ms ease-out;
 
-      &:hover {
-        color: var(--el-color-primary);
-        background: var(--el-fill-color-lighter);
-      }
-
+      &:hover,
       &.is-active {
         color: var(--el-color-primary);
-        background: transparent;
-        border-bottom-color: var(--el-color-primary);
       }
     }
 
@@ -2361,39 +2350,7 @@
       }
     }
 
-    // ══ 右栏 tabs ══
-    &__tabs {
-      display: flex;
-      flex-shrink: 0;
-      border-bottom: 1px solid $border;
-    }
-
-    &__tab {
-      flex: 1;
-      padding: 11px 0;
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--el-text-color-regular);
-      cursor: pointer;
-      background: transparent;
-      border: none;
-      border-bottom: 2px solid transparent;
-      transition:
-        color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-
-      &:hover {
-        color: var(--el-color-primary);
-        background: var(--el-fill-color-lighter);
-      }
-
-      &.is-active {
-        color: var(--el-color-primary);
-        border-bottom-color: var(--el-color-primary);
-      }
-    }
-
+    // ══ 右栏内容 ══
     &__panel-scroll {
       flex: 1;
       min-height: 0;

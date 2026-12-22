@@ -21,12 +21,12 @@
 
     <div class="grid grid-cols-[2fr_0.8fr]">
       <div>
-        <div class="grid grid-cols-2 gap-1.5">
+        <div v-spring="'.quick-app'" class="grid grid-cols-2 gap-1.5">
           <!-- 应用列表 -->
           <div
             v-for="application in enabledApplications"
             :key="application.name"
-            class="mr-3 c-p flex-c gap-3 rounded-lg p-2 hover:bg-g-200/70 dark:hover:bg-g-200/90 hover:[&_.app-icon]:!bg-transparent"
+            class="quick-app mr-3 c-p flex-c gap-3 rounded-lg p-2 hover:[&_.app-icon]:!bg-transparent"
             @click="handleApplicationClick(application)"
           >
             <div class="app-icon size-12 flex-cc rounded-lg bg-g-200/80 dark:bg-g-300/30">
@@ -46,11 +46,11 @@
 
       <div class="border-l-d pl-6 pt-2">
         <h3 class="mb-2.5 text-base font-medium text-g-800">快速链接</h3>
-        <ul>
+        <ul v-spring>
           <li
             v-for="quickLink in enabledQuickLinks"
             :key="quickLink.name"
-            class="c-p py-2 hover:[&_span]:text-theme"
+            class="c-p py-2 px-2 -mx-2 hover:[&_span]:text-theme"
             @click="handleQuickLinkClick(quickLink)"
           >
             <span class="text-g-600 no-underline">{{ quickLink.name }}</span>
@@ -62,6 +62,7 @@
 </template>
 
 <script setup lang="ts">
+  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { logger } from '@/utils/sys/logger'
   import { useFastEnter } from '@/hooks/core/useFastEnter'
   import type { FastEnterApplication, FastEnterQuickLink } from '@/types/config'

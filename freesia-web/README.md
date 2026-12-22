@@ -81,6 +81,8 @@ In the role list, **Visible members** stays first under **More**. In the menu pe
 
 For a sliding hover background, wrap the list in `FreesiaSpringHighlight` with `v-slot="{ bindItem }"` and add `v-bind="bindItem(item.id)"` to each item. Use the same stable ID as the Vue key. Set `duration` (320 ms), `easing` (CSS timing function), `colorDuration` (100 ms) and `releaseThreshold` (remaining coverage, 0–1, default 0.5) per instance. Use `color`, `background` and `radius` for styling. Set `disabled` while dragging.
 
+For existing menus and lists, use `v-spring` for hover and `v-spring.sortable` to pause highlighting during column reordering. Use `v-spring.active` for confirmed selections, `v-spring.border` for outlined choices and `v-spring.underline` for tabs. Hovering over a tab must not move the underline or add a background. Check both side panels in the mail editor, notifications and horizontal and mixed navigation. The work tab bar keeps its existing behavior.
+
 Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
