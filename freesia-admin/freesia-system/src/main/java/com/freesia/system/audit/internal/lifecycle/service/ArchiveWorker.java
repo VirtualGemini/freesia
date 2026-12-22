@@ -1,0 +1,170 @@
+package com.freesia.system.audit.internal.lifecycle.service;
+
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.audit.api.ArchiveStorage;
+import com.freesia.system.audit.internal.lifecycle.dto.ArchiveError;
+import com.freesia.system.audit.internal.lifecycle.dto.Archives.*;
+import com.freesia.system.audit.internal.lifecycle.mapper.ArchiveWrites;
+import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
+import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries.Candidate;
+import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.dto.LogRecord;
+import com.freesia.system.audit.internal.management.query.LogQueries;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.io.IOException;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** The queue and schedule watermark are durable. Network I/O never holds a database transaction. */
+@Component
+@ConditionalOnWebApplication
+public final class ArchiveWorker {
+    private static final int BATCH = 1000;
+    private final AtomicBoolean running = new AtomicBoolean();
+    private final ArchiveQueries queries;
+    private final ArchiveWrites writes;
+    private final LogQueries logs;
+    private final ArchiveStorage storage;
+    private final ArchiveService service;
+    private final ArchiveFiles files;
+    private final ApplicationEventPublisher events;
+    private final RuntimeLogMessages messages;
+    private final TransactionTemplate tx;
+
+    ArchiveWorker(ArchiveQueries queries, ArchiveWrites writes, LogQueries logs, ArchiveStorage storage,
+                  ArchiveService service, ArchiveFiles files, ApplicationEventPublisher events,
+                  RuntimeLogMessages messages, PlatformTransactionManager manager) {
+        this.queries = queries; this.writes = writes; this.logs = logs; this.storage = storage;
+        this.service = service; this.files = files; this.events = events; this.messages = messages;
+        tx = new TransactionTemplate(manager);
+    }
+
+    @Scheduled(fixedDelay = 5000, initialDelayString = "${freesia.audit.worker-delay:5000}")
+    void poll() {
+        if (!running.compareAndSet(false, true)) return;
+        Thread.startVirtualThread(() -> {
+            try {
+                runNext();
+                var now = LocalDateTime.now(ZoneOffset.UTC);
+                LocalDate date = now.minusHours(3).toLocalDate();
+                var last = queries.policy(false).lastRun();
+                if (last == null || last.isBefore(date)) scheduled(date);
+            } catch (RuntimeException unavailable) {
+                LoggerFactory.getLogger(ArchiveWorker.class).error(messages.resolve("audit.message.log.worker"));
+            } finally { running.set(false); }
+        });
+    }
+
+    public void runNext() {
+        UUID lease = UUID.randomUUID();
+        var job = tx.execute(status -> queries.next().filter(j -> writes.claim(j.id(), lease) == 1).orElse(null));
+        if (job == null) return;
+        try {
+            LogRecord cursor = null;
+            while (true) {
+                var rows = logs.archive(job.type(), job.startAt(), job.endAt(), cursor, BATCH);
+                if (rows.isEmpty()) break;
+                files.store(job, lease, rows);
+                cursor = rows.getLast().summary();
+            }
+            tx.executeWithoutResult(status -> {
+                if (writes.finish(job.id(), lease, "DONE", null) == 1)
+                    audit(job.type(), "archive-complete", job.id().toString(), true);
+            });
+        } catch (IOException | RuntimeException failure) {
+            String reason = storage.enabled(job.configId()) == null ? "DISABLED" : "WRITE";
+            if (tx.execute(status -> writes.finish(job.id(), lease, "FAILED", reason)) == 1)
+                audit(job.type(), "archive-failed", job.id().toString(), false);
+        }
+    }
+
+    /** Daily 03:00 UTC cutoff, including one catch-up after downtime. Never exposed as an HTTP operation. */
+    public void scheduled(LocalDate date) {
+        Instant run = date.atTime(3, 0).toInstant(ZoneOffset.UTC);
+        if (run.isAfter(Instant.now())) return;
+        boolean settled = true;
+        for (var kind : LogKind.values()) {
+            try {
+                // Limit each turn so pending archives, other log types and other nodes can make progress.
+                for (int n = 0; n < 16; n++) {
+                    var result = batch(kind, run);
+                    if (result == Result.FINISHED) break;
+                    if (result == Result.WAITING || n == 15) { settled = false; break; }
+                }
+            } catch (RuntimeException failed) {
+                audit(kind, "cleanup", date.toString(), false);
+            }
+        }
+        if (settled) tx.executeWithoutResult(status -> {
+            var last = queries.policy(true).lastRun();
+            if (last == null || last.isBefore(date)) writes.completed(date);
+        });
+    }
+    private enum Result { FINISHED, WAITING, MORE }
+    private Result batch(LogKind kind, Instant run) {
+        LogPolicy policy = queries.policy(false);
+        if (!policy.cleanupEnabled()) return Result.FINISHED;
+        Instant end = run.minus(Duration.ofDays(policy.cleanupDays()));
+        var rows = queries.expired(kind, end);
+        if (rows.isEmpty()) return Result.FINISHED;
+        if (policy.autoArchive()) {
+            if (storage.enabled(policy.configId()) == null) throw ArchiveError.DESTINATION.error();
+            var failed = queries.failedAutomatic(kind, end);
+            if (failed.isPresent()) {
+                var job = failed.get();
+                if (!job.finishedAt().isBefore(run)) return Result.FINISHED;
+                return tx.execute(status -> {
+                    if (!policy.equals(queries.policy(true)) || queries.active(kind, job.window())) return Result.WAITING;
+                    var target = storage.enabled(policy.configId());
+                    if (target == null) throw ArchiveError.DESTINATION.error();
+                    writes.retry(job.id(), target.id(), target.name(), null);
+                    return Result.WAITING;
+                });
+            }
+            if (rows.stream().anyMatch(row -> row.objectId() == null)) {
+                return tx.execute(status -> {
+                    if (!policy.equals(queries.policy(true))) return Result.WAITING;
+                    var first = queries.earliest(kind, end);
+                    if (first.isEmpty()) return Result.FINISHED;
+                    var window = new Window(first.get(), end);
+                    if (queries.active(kind, window)) return Result.WAITING;
+                    service.enqueue(queries.allocate(), kind, window, policy.configId(), null, null);
+                    return Result.WAITING;
+                });
+            }
+            for (var object : rows.stream().map(Candidate::objectId).distinct().toList()) {
+                var volume = queries.volume(object);
+                var job = queries.job(volume.archiveId());
+                if ("FAILED".equals(job.state())) return Result.FINISHED;
+                if (!"DONE".equals(job.state())) return Result.WAITING;
+                files.verified(volume);
+            }
+        }
+        return tx.execute(status -> {
+            if (!policy.equals(queries.policy(true)) || !rows.equals(queries.expired(kind, end))) return Result.WAITING;
+            var first = queries.earliest(kind, end);
+            if (first.isEmpty()) return Result.FINISHED;
+            if (queries.active(kind, new Window(first.get(), end))) return Result.WAITING;
+            if (policy.autoArchive() && storage.enabled(policy.configId()) == null) throw ArchiveError.DESTINATION.error();
+            var ids = rows.stream().map(Candidate::id).toList();
+            int count = writes.expire(kind, ids, end);
+            if (count != ids.size()) throw ArchiveError.BUSY.error();
+            writes.forget(kind.key, ids);
+            audit(kind, "cleanup", Integer.toString(count), true);
+            return count < BATCH ? Result.FINISHED : Result.MORE;
+        });
+    }
+    private void audit(LogKind kind, String action, String target, boolean success) {
+        events.publishEvent(new OperationAudit(null, kind.permission(action), kind.name() + "_LOG", target,
+                success, success ? "OK" : "FAILED", null, Instant.now()));
+    }
+}

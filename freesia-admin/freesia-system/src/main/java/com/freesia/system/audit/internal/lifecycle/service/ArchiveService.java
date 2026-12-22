@@ -1,0 +1,165 @@
+package com.freesia.system.audit.internal.lifecycle.service;
+
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.security.AuthenticatedSessionSource;
+import com.freesia.framework.security.AuthorizationSource;
+import com.freesia.framework.security.GlobalResourceAccess;
+import com.freesia.system.audit.api.ArchiveStorage;
+import com.freesia.system.audit.api.AuditAuthority;
+import com.freesia.system.audit.internal.lifecycle.dto.ArchiveError;
+import com.freesia.system.audit.internal.lifecycle.dto.Archives.*;
+import com.freesia.system.audit.internal.lifecycle.mapper.ArchiveWrites;
+import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
+import com.freesia.system.audit.internal.management.dto.LogKind;
+import org.slf4j.MDC;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Function;
+
+@Component
+public final class ArchiveService {
+    private static final String SETTINGS = "settings:log:";
+    private static final String RECORDS = "system:log:archive:";
+    private final AuthenticatedSessionSource sessions;
+    private final AuthorizationSource rights;
+    private final GlobalResourceAccess grants;
+    private final AuditAuthority authority;
+    private final ApplicationEventPublisher events;
+    private final ArchiveQueries queries;
+    private final ArchiveWrites writes;
+    private final ArchiveStorage storage;
+    private final ArchiveFiles files;
+    private final TransactionTemplate transaction;
+
+    public ArchiveService(AuthenticatedSessionSource sessions, AuthorizationSource rights, GlobalResourceAccess grants,
+                          AuditAuthority authority, ApplicationEventPublisher events, ArchiveQueries queries,
+                          ArchiveWrites writes, ArchiveStorage storage, ArchiveFiles files, PlatformTransactionManager manager) {
+        this.sessions = sessions; this.rights = rights; this.grants = grants; this.authority = authority;
+        this.events = events; this.queries = queries; this.writes = writes; this.storage = storage; this.files = files;
+        transaction = new TransactionTemplate(manager);
+    }
+    public LogSettings settings(String token) {
+        return execute(token, SETTINGS + "query", null, actor -> new LogSettings(queries.policy(false), storage.destinations()));
+    }
+    public boolean retention(String token, Integer days) {
+        return execute(token, SETTINGS + "retention", "global", actor -> {
+            if (days == null || days < 180 || days >= queries.policy(true).cleanupDays()) throw ArchiveError.POLICY.error();
+            return writes.retention(days) == 1;
+        });
+    }
+    public boolean cleanup(String token, Integer days, Boolean enabled) {
+        return execute(token, SETTINGS + "cleanup", "global", actor -> {
+            if (enabled == null || days == null || days > 365000 || days <= queries.policy(true).retentionDays())
+                throw ArchiveError.POLICY.error();
+            return writes.cleanup(enabled, days) == 1;
+        });
+    }
+    public boolean destination(String token, UUID config, Boolean required) {
+        return execute(token, SETTINGS + "archive", "global", actor -> {
+            queries.policy(true);
+            if (required == null || (config != null || required) && storage.enabled(config) == null)
+                throw ArchiveError.DESTINATION.error();
+            return writes.destination(config, required) == 1;
+        });
+    }
+    public ArchivePreview preview(String token, LogKind kind, Window window) {
+        return execute(token, kind.permission("archive"), null, actor -> {
+            grants.requirePermission(actor, kind.permission("query"));
+            var config = queries.policy(false).configId();
+            var target = storage.enabled(config);
+            return new ArchivePreview(target, config != null, target == null ? 0 : queries.remaining(kind, window), queries.active(kind, window));
+        });
+    }
+    public UUID create(String token, LogKind kind, Window window, UUID config) {
+        UUID id = queries.allocate();
+        return execute(token, kind.permission("archive"), id.toString(), actor -> {
+            grants.requirePermission(actor, kind.permission("query"));
+            if (config == null || !config.equals(queries.policy(true).configId())) throw ArchiveError.DESTINATION.error();
+            enqueue(id, kind, window, config, actor, authority.snapshot(actor).username());
+            return id;
+        });
+    }
+    /** Caller holds the singleton policy lock, serializing overlapping jobs against cleanup and other submissions. */
+    void enqueue(UUID id, LogKind kind, Window window, UUID config, UUID actor, String username) {
+        var target = storage.enabled(config);
+        if (target == null) throw ArchiveError.DESTINATION.error();
+        if (queries.active(kind, window)) throw ArchiveError.BUSY.error();
+        long count = queries.remaining(kind, window);
+        if (count == 0) throw ArchiveError.EMPTY.error();
+        writes.enqueue(id, kind.key, window, config, target.name(), actor, username, count);
+    }
+    public ArchivePage list(String token, ArchiveFilter filter) {
+        return execute(token, RECORDS + "query", null, actor -> {
+            var allowed = rights.permissionsOf(actor);
+            var kinds = Arrays.stream(LogKind.values()).filter(k -> allowed.contains(k.permission("query"))).map(k -> k.key).toList();
+            return queries.list(filter, kinds);
+        });
+    }
+    public ArchiveDetail detail(String token, UUID id) {
+        return execute(token, RECORDS + "query", id.toString(), actor -> new ArchiveDetail(authorized(actor, id), queries.volumes(id)));
+    }
+    public boolean retry(String token, UUID id) {
+        return execute(token, RECORDS + "retry", id.toString(), actor -> {
+            var policy = queries.policy(true);
+            var job = authorized(actor, id);
+            grants.requirePermission(actor, job.type().permission("archive"));
+            if (!"FAILED".equals(job.state()) || queries.active(job.type(), job.window())) throw ArchiveError.BUSY.error();
+            var target = storage.enabled(policy.configId());
+            if (target == null) throw ArchiveError.DESTINATION.error();
+            if (job.processed() == 0 && queries.remaining(job.type(), job.window()) == 0) throw ArchiveError.EMPTY.error();
+            if (writes.retry(id, target.id(), target.name(), actor) != 1) throw ArchiveError.BUSY.error();
+            return true;
+        });
+    }
+    public byte[] download(String token, UUID id, int part) {
+        Function<UUID,ArchiveVolume> check = actor -> {
+            if (!List.of("DONE", "FAILED").contains(authorized(actor, id).state())) throw ArchiveError.BUSY.error();
+            return queries.volumes(id).stream().filter(v -> v.part() == part && v.valid()).findFirst()
+                    .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
+        };
+        var volume = execute(token, RECORDS + "download", null, check);
+        byte[] data;
+        try { data = files.verified(volume); }
+        catch (RuntimeException failed) {
+            audit(sessions.authenticate(token, false), RECORDS + "download", id + ":" + part, false);
+            throw failed;
+        }
+        return execute(token, RECORDS + "download", id + ":" + part, actor -> {
+            if (!volume.equals(check.apply(actor))) throw ArchiveError.BUSY.error();
+            return data;
+        });
+    }
+    private ArchiveJob authorized(UUID actor, UUID id) {
+        grants.requirePermission(actor, RECORDS + "query");
+        var job = queries.job(id);
+        grants.requirePermission(actor, job.type().permission("query"));
+        return job;
+    }
+    private <T> T execute(String token, String permission, String target, Function<UUID,T> action) {
+        var actor = sessions.authenticate(token, false);
+        try {
+            return transaction.execute(status -> {
+                grants.lockGrants(false);
+                if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
+                grants.requirePermission(actor, permission);
+                T result = action.apply(actor);
+                if (target != null) audit(actor, permission, target, true);
+                return result;
+            });
+        } catch (RuntimeException failure) {
+            if (target != null) audit(actor, permission, target, false);
+            throw failure;
+        }
+    }
+    private void audit(UUID actor, String operation, String target, boolean success) {
+        events.publishEvent(new OperationAudit(actor, operation, operation.startsWith(SETTINGS) ? "LOG_SETTINGS" : "LOG_ARCHIVE",
+                target, success, success ? "OK" : "FAILED", MDC.get("traceId"), Instant.now()));
+    }
+}

@@ -465,14 +465,11 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
     ('LoginLog','LoginLogQuery','Query login logs','system:log:login:query',0),
-    ('LoginLog','LoginLogDelete','Delete login logs','system:log:login:delete',1),
-    ('LoginLog','LoginLogClean','Clear all login logs','system:log:login:clean',2),
+    ('LoginLog','LoginLogArchive','Archive login logs','system:log:login:archive',1),
     ('OperationLog','OperationLogQuery','Query operation logs','system:log:operation:query',0),
-    ('OperationLog','OperationLogDelete','Delete operation logs','system:log:operation:delete',1),
-    ('OperationLog','OperationLogClean','Clear all operation logs','system:log:operation:clean',2),
+    ('OperationLog','OperationLogArchive','Archive operation logs','system:log:operation:archive',1),
     ('ApiLog','ApiLogQuery','Query access logs','system:log:api:query',0),
-    ('ApiLog','ApiLogDelete','Delete access logs','system:log:api:delete',1),
-    ('ApiLog','ApiLogClean','Clear all access logs','system:log:api:clean',2)
+    ('ApiLog','ApiLogArchive','Archive access logs','system:log:api:archive',1)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
@@ -893,11 +890,22 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Verification','menu','Verification settings','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','Update verification settings','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'LogSettings','menu','Log settings','log-settings','/settings/log-settings',3 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'LogArchive','menu','Archive records','archive','/system/log/archive',4 FROM freesia.sys_menu WHERE name='LogManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
     ('AccessControl','AccessControlPasswordLogin','Change password sign-in','settings:access-control:password-login',11),
-    ('AccessControl','AccessControlEmailLogin','Change email code sign-in','settings:access-control:email-login',12)
+    ('AccessControl','AccessControlEmailLogin','Change email code sign-in','settings:access-control:email-login',12),
+    ('LogSettings','LogSettingsQuery','Query log settings','settings:log:query',0),
+    ('LogSettings','LogSettingsRetention','Change log retention','settings:log:retention',1),
+    ('LogSettings','LogSettingsCleanup','Change automatic cleanup','settings:log:cleanup',2),
+    ('LogSettings','LogSettingsArchive','Change log archiving','settings:log:archive',3),
+    ('LogArchive','LogArchiveQuery','Query archive records','system:log:archive:query',0),
+    ('LogArchive','LogArchiveDownload','Download archives','system:log:archive:download',1),
+    ('LogArchive','LogArchiveRetry','Retry archiving','system:log:archive:retry',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
 
@@ -983,17 +991,17 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS 'Location initi
 CREATE TABLE freesia.sys_file_object (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     revision_id uuid NOT NULL REFERENCES freesia.sys_file_config_revision(id),
-    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT')),
+    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT','ARCHIVE')),
     state varchar(16) NOT NULL CHECK (state IN ('WRITING','READY','DELETING','DELETE_FAILED','CLEANUP','DELETED')),
     size_bytes bigint CHECK (size_bytes>=0),
     content_type varchar(128),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
+    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR','ARCHIVE') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
 );
 COMMENT ON TABLE freesia.sys_file_object IS 'Object ledger. Only registered complete files are readable.';
 COMMENT ON COLUMN freesia.sys_file_object.id IS 'Object UUIDv7, also the unique managed storage key.';
 COMMENT ON COLUMN freesia.sys_file_object.revision_id IS 'Immutable location.';
-COMMENT ON COLUMN freesia.sys_file_object.purpose IS 'Ordinary file, probe, personal avatar or direct staging key.';
+COMMENT ON COLUMN freesia.sys_file_object.purpose IS 'File, probe, avatar, direct staging or private log archive.';
 COMMENT ON COLUMN freesia.sys_file_object.state IS 'Writing, ready, deleting, failed delete, pending cleanup or deleted.';
 COMMENT ON COLUMN freesia.sys_file_object.size_bytes IS 'Confirmed byte count, nullable until registration.';
 COMMENT ON COLUMN freesia.sys_file_object.content_type IS 'Validated response type, optional before registration or for probes.';
@@ -1089,3 +1097,98 @@ COMMENT ON COLUMN freesia.sys_file_content.content IS 'Binary chunk of at most 2
 
 ALTER TABLE freesia.sys_profile ADD COLUMN avatar_file_id uuid;
 COMMENT ON COLUMN freesia.sys_profile.avatar_file_id IS 'Optional file reference. File removal is allowed; unavailable avatars fall back to initials.';
+
+CREATE TABLE freesia.sys_log_policy (
+    scope_key text PRIMARY KEY DEFAULT 'global' CHECK (scope_key='global'),
+    retention_days integer NOT NULL DEFAULT 180 CHECK (retention_days>=180),
+    cleanup_enabled boolean NOT NULL DEFAULT true,
+    cleanup_days integer NOT NULL DEFAULT 181 CHECK (cleanup_days>retention_days AND cleanup_days<=365000),
+    config_id uuid,
+    auto_archive boolean NOT NULL DEFAULT false CHECK (NOT auto_archive OR config_id IS NOT NULL),
+    last_run date
+);
+COMMENT ON TABLE freesia.sys_log_policy IS 'Global audit retention and archival policy.';
+COMMENT ON COLUMN freesia.sys_log_policy.scope_key IS 'Singleton policy.';
+COMMENT ON COLUMN freesia.sys_log_policy.retention_days IS 'Minimum online days.';
+COMMENT ON COLUMN freesia.sys_log_policy.cleanup_enabled IS 'Enable scheduled cleanup.';
+COMMENT ON COLUMN freesia.sys_log_policy.cleanup_days IS 'Cleanup age in whole UTC days.';
+COMMENT ON COLUMN freesia.sys_log_policy.config_id IS 'Explicit archive destination, no fallback.';
+COMMENT ON COLUMN freesia.sys_log_policy.auto_archive IS 'Require verified archive before cleanup.';
+COMMENT ON COLUMN freesia.sys_log_policy.last_run IS 'Last completed UTC schedule date.';
+INSERT INTO freesia.sys_log_policy DEFAULT VALUES;
+
+CREATE TABLE freesia.sys_log_archive (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    kind text NOT NULL CHECK (kind IN ('login','operation','api')),
+    start_at timestamptz NOT NULL,
+    end_at timestamptz NOT NULL CHECK (end_at>start_at),
+    config_id uuid NOT NULL,
+    config_name text NOT NULL,
+    actor_id uuid,
+    username text,
+    retry_actor uuid,
+    state text NOT NULL DEFAULT 'QUEUED' CHECK (state IN ('QUEUED','RUNNING','DONE','FAILED')),
+    expected bigint NOT NULL CHECK (expected>0),
+    processed bigint NOT NULL DEFAULT 0,
+    size_bytes bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    lease uuid,
+    lease_until timestamptz,
+    failure text
+);
+COMMENT ON TABLE freesia.sys_log_archive IS 'Durable log archive jobs.';
+COMMENT ON COLUMN freesia.sys_log_archive.id IS 'Archive identifier.';
+COMMENT ON COLUMN freesia.sys_log_archive.kind IS 'Log kind.';
+COMMENT ON COLUMN freesia.sys_log_archive.start_at IS 'Inclusive ingestion start.';
+COMMENT ON COLUMN freesia.sys_log_archive.end_at IS 'Exclusive ingestion end.';
+COMMENT ON COLUMN freesia.sys_log_archive.config_id IS 'Pinned storage configuration.';
+COMMENT ON COLUMN freesia.sys_log_archive.config_name IS 'Destination name snapshot.';
+COMMENT ON COLUMN freesia.sys_log_archive.actor_id IS 'Creator or null for scheduler.';
+COMMENT ON COLUMN freesia.sys_log_archive.username IS 'Creator name snapshot.';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_actor IS 'Most recent manual retry actor.';
+COMMENT ON COLUMN freesia.sys_log_archive.state IS 'Job state.';
+COMMENT ON COLUMN freesia.sys_log_archive.expected IS 'Estimated count.';
+COMMENT ON COLUMN freesia.sys_log_archive.processed IS 'Verified records.';
+COMMENT ON COLUMN freesia.sys_log_archive.size_bytes IS 'Total compressed bytes.';
+COMMENT ON COLUMN freesia.sys_log_archive.created_at IS 'Creation instant.';
+COMMENT ON COLUMN freesia.sys_log_archive.finished_at IS 'Completion instant.';
+COMMENT ON COLUMN freesia.sys_log_archive.lease IS 'Worker fencing token.';
+COMMENT ON COLUMN freesia.sys_log_archive.lease_until IS 'Lease expiry for interrupted workers.';
+COMMENT ON COLUMN freesia.sys_log_archive.failure IS 'Failure code without exception text.';
+CREATE INDEX log_archive_created ON freesia.sys_log_archive(created_at DESC,id DESC);
+CREATE INDEX log_archive_pending ON freesia.sys_log_archive(state,lease_until,created_at) WHERE state IN ('QUEUED','RUNNING');
+
+CREATE TABLE freesia.sys_log_volume (
+    object_id uuid PRIMARY KEY,
+    archive_id uuid NOT NULL REFERENCES freesia.sys_log_archive(id),
+    part integer NOT NULL CHECK (part>0),
+    records integer NOT NULL CHECK (records>0),
+    size_bytes bigint NOT NULL CHECK (size_bytes>0),
+    sha256 text NOT NULL CHECK (length(sha256)=64),
+    valid boolean NOT NULL DEFAULT true,
+    UNIQUE(archive_id,part)
+);
+COMMENT ON TABLE freesia.sys_log_volume IS 'Verified private archive volumes.';
+COMMENT ON COLUMN freesia.sys_log_volume.object_id IS 'Opaque storage object identifier.';
+COMMENT ON COLUMN freesia.sys_log_volume.archive_id IS 'Owning job.';
+COMMENT ON COLUMN freesia.sys_log_volume.part IS 'Volume number.';
+COMMENT ON COLUMN freesia.sys_log_volume.records IS 'Record count.';
+COMMENT ON COLUMN freesia.sys_log_volume.size_bytes IS 'Compressed bytes.';
+COMMENT ON COLUMN freesia.sys_log_volume.sha256 IS 'Digest of the ZIP bytes.';
+COMMENT ON COLUMN freesia.sys_log_volume.valid IS 'Integrity status.';
+
+CREATE TABLE freesia.sys_log_coverage (
+    kind text NOT NULL,
+    log_id uuid NOT NULL,
+    object_id uuid NOT NULL REFERENCES freesia.sys_log_volume(object_id),
+    PRIMARY KEY(kind,log_id)
+);
+COMMENT ON TABLE freesia.sys_log_coverage IS 'Exact verified coverage, removed alongside online rows.';
+COMMENT ON COLUMN freesia.sys_log_coverage.kind IS 'Log kind.';
+COMMENT ON COLUMN freesia.sys_log_coverage.log_id IS 'Online log identifier.';
+COMMENT ON COLUMN freesia.sys_log_coverage.object_id IS 'Containing volume.';
+CREATE INDEX log_coverage_volume ON freesia.sys_log_coverage(object_id);
+CREATE INDEX ix_login_log_retention ON freesia.sys_login_log(created_at,id);
+CREATE INDEX ix_operation_log_retention ON freesia.sys_operation_log(created_at,id);
+CREATE INDEX ix_api_log_retention ON freesia.sys_api_log(created_at,id);

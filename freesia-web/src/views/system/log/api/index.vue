@@ -4,8 +4,6 @@
     :search-component="ApiLogSearch"
     :list="fetchApiLogList"
     :detail="fetchApiLogDetail"
-    :delete-logs="fetchDeleteApiLogs"
-    :clean="fetchCleanApiLogs"
     :event-columns="columns"
     :event-fields="[
       'requestMethod',
@@ -23,13 +21,7 @@
 <script setup lang="ts">
   import LogTable from '../components/LogTable.vue'
   import ApiLogSearch from '../modules/api-log-search.vue'
-  import {
-    fetchApiLogList,
-    fetchApiLogDetail,
-    fetchDeleteApiLogs,
-    fetchCleanApiLogs,
-    type LogRecord
-  } from '@/api/log'
+  import { fetchApiLogList, fetchApiLogDetail, type LogRecord } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
   import { ElTag } from 'element-plus'
   import { formatFallback, formatCostTime, getHttpStatusTagType } from '../utils'

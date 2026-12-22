@@ -4,8 +4,6 @@
     :search-component="LoginLogSearch"
     :list="fetchLoginLogList"
     :detail="fetchLoginLogDetail"
-    :delete-logs="fetchDeleteLoginLogs"
-    :clean="fetchCleanLoginLogs"
     :event-columns="columns"
     :event-fields="['eventType', 'loginMethod', 'stage', 'outcomeCode']"
     time-field="eventTime"
@@ -15,13 +13,7 @@
 <script setup lang="ts">
   import LogTable from '../components/LogTable.vue'
   import LoginLogSearch from '../modules/login-log-search.vue'
-  import {
-    fetchLoginLogList,
-    fetchLoginLogDetail,
-    fetchDeleteLoginLogs,
-    fetchCleanLoginLogs,
-    type LogRecord
-  } from '@/api/log'
+  import { fetchLoginLogList, fetchLoginLogDetail, type LogRecord } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
   import { ElTag } from 'element-plus'
   import { formatClient, formatFallback, stageTagType } from '../utils'

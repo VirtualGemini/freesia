@@ -20,8 +20,7 @@ export const logRoutes: AppRouteRecord = {
         roles: ['R_SUPER', 'R_ADMIN'],
         authList: [
           { title: 'pages.system.log.common.auth.query', authMark: 'system:log:login:query' },
-          { title: 'pages.system.log.common.auth.delete', authMark: 'system:log:login:delete' },
-          { title: 'pages.system.log.common.auth.clean', authMark: 'system:log:login:clean' }
+          { title: 'pages.system.log.archive.action', authMark: 'system:log:login:archive' }
         ]
       }
     },
@@ -35,8 +34,7 @@ export const logRoutes: AppRouteRecord = {
         roles: ['R_SUPER', 'R_ADMIN'],
         authList: [
           { title: 'pages.system.log.common.auth.query', authMark: 'system:log:operation:query' },
-          { title: 'pages.system.log.common.auth.delete', authMark: 'system:log:operation:delete' },
-          { title: 'pages.system.log.common.auth.clean', authMark: 'system:log:operation:clean' }
+          { title: 'pages.system.log.archive.action', authMark: 'system:log:operation:archive' }
         ]
       }
     },
@@ -50,9 +48,22 @@ export const logRoutes: AppRouteRecord = {
         roles: ['R_SUPER', 'R_ADMIN'],
         authList: [
           { title: 'pages.system.log.common.auth.query', authMark: 'system:log:api:query' },
-          { title: 'pages.system.log.common.auth.delete', authMark: 'system:log:api:delete' },
-          { title: 'pages.system.log.common.auth.clean', authMark: 'system:log:api:clean' }
+          { title: 'pages.system.log.archive.action', authMark: 'system:log:api:archive' }
         ]
+      }
+    },
+    {
+      path: 'archive',
+      name: 'LogArchive',
+      component: '/system/log/archive',
+      meta: {
+        title: 'menus.log.archive',
+        keepAlive: true,
+        roles: ['R_SUPER', 'R_ADMIN'],
+        authList: ['query', 'download', 'retry'].map((key) => ({
+          title: `pages.system.log.archive.${key}`,
+          authMark: `system:log:archive:${key}`
+        }))
       }
     }
   ]

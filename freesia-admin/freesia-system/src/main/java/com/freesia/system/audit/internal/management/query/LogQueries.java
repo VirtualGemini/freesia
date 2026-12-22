@@ -79,13 +79,6 @@ public class LogQueries {
                         rs.getObject("correlation_id", UUID.class),rs.getString("source_ip"))).list();
     }
 
-    public void lockSelection(LogKind kind, DataRange scope, List<UUID> ids) {
-        var found = new LogConditions(kind, scope).select(jdbc, "id", " AND id IN (:ids) ORDER BY id FOR UPDATE")
-                .param("ids", ids).query(UUID.class).list();
-        // Same outcome for a stale selection and for records outside the delete scope.
-        if (found.size() != ids.size()) throw new ApiException(CommonErrorCode.CONFLICT);
-    }
-
     public LogOptions options(LogKind kind, DataRange scope) {
         var filter = new LogConditions(kind, scope);
         return switch (kind) {
@@ -103,6 +96,18 @@ public class LogQueries {
     public List<Integer> statuses(DataRange scope) {
         return new LogConditions(LogKind.API, scope).select(jdbc, "DISTINCT http_status", " ORDER BY http_status")
                 .query(Integer.class).list();
+    }
+
+    /** Keep archive content on exactly the same allow-list as the detail endpoint. */
+    public List<LogRecord.Detail> archive(LogKind kind, java.time.Instant start, java.time.Instant end, LogRecord after, int limit) {
+        return jdbc.sql("SELECT " + fields(kind) + " FROM " + kind.table + " l" + """
+                 WHERE (created_at,id)>=(:cursorTime,:cursorId) AND created_at<:end AND NOT EXISTS (
+                    SELECT 1 FROM freesia.sys_log_coverage c WHERE c.kind=:kind AND c.log_id=l.id)
+                 ORDER BY created_at,id LIMIT :limit
+                """).param("cursorTime", (after == null ? start : after.createTime()).atOffset(ZoneOffset.UTC))
+                .param("cursorId", after == null ? new UUID(0,0) : after.id()).param("end", end.atOffset(ZoneOffset.UTC))
+                .param("kind", kind.key).param("limit", limit)
+                .query((rs,n) -> new LogRecord.Detail(row(kind, rs), ClientAgent.forDetail(rs.getString("user_agent")))).list();
     }
 
     private static String fields(LogKind kind) {

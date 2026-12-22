@@ -110,18 +110,6 @@ export function fetchLoginLogDetail(id: string) {
   return request.get<LogDetail<LoginLogRecord>>({ url: `/api/log/login/${id}` })
 }
 
-export function fetchDeleteLoginLogs(ids: string[]) {
-  return request.del<number>({
-    url: '/api/log/login/delete-batch',
-    params: { ids },
-    paramsSerializer: { indexes: null }
-  })
-}
-
-export function fetchCleanLoginLogs() {
-  return request.del<number>({ url: '/api/log/login/clean', params: { confirm: true } })
-}
-
 export function fetchOperationLogList(params: OperationLogQuery) {
   return request.get<LogPage<OperationLogRecord>>({
     url: '/api/log/operation/list',
@@ -133,18 +121,6 @@ export function fetchOperationLogDetail(id: string) {
   return request.get<LogDetail<OperationLogRecord>>({ url: `/api/log/operation/${id}` })
 }
 
-export function fetchDeleteOperationLogs(ids: string[]) {
-  return request.del<number>({
-    url: '/api/log/operation/delete-batch',
-    params: { ids },
-    paramsSerializer: { indexes: null }
-  })
-}
-
-export function fetchCleanOperationLogs() {
-  return request.del<number>({ url: '/api/log/operation/clean', params: { confirm: true } })
-}
-
 export function fetchApiLogList(params: ApiLogQuery) {
   return request.get<LogPage<ApiLogRecord>>({
     url: '/api/log/api/list',
@@ -154,18 +130,6 @@ export function fetchApiLogList(params: ApiLogQuery) {
 
 export function fetchApiLogDetail(id: string) {
   return request.get<LogDetail<ApiLogRecord>>({ url: `/api/log/api/${id}` })
-}
-
-export function fetchDeleteApiLogs(ids: string[]) {
-  return request.del<number>({
-    url: '/api/log/api/delete-batch',
-    params: { ids },
-    paramsSerializer: { indexes: null }
-  })
-}
-
-export function fetchCleanApiLogs() {
-  return request.del<number>({ url: '/api/log/api/clean', params: { confirm: true } })
 }
 
 export interface LogOptions {

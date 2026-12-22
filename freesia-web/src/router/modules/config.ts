@@ -18,7 +18,9 @@ export const configRoutes: AppRouteRecord = {
         keepAlive: true,
         roles: ['R_SUPER'],
         authList: [
-          { title: '查看访问控制', authMark: 'settings:access-control:query' },
+          { title: '查询访问控制', authMark: 'settings:access-control:query' },
+          { title: '账号密码登录管理', authMark: 'settings:access-control:password-login' },
+          { title: '邮箱验证码登录管理', authMark: 'settings:access-control:email-login' },
           { title: '忘记密码管理', authMark: 'settings:access-control:forgot-password' }
         ]
       }
@@ -35,6 +37,20 @@ export const configRoutes: AppRouteRecord = {
           { title: '查询', authMark: 'system:verification:query' },
           { title: '修改', authMark: 'system:verification:update' }
         ]
+      }
+    },
+    {
+      path: 'log-settings',
+      name: 'LogSettings',
+      component: '/settings/log-settings',
+      meta: {
+        title: 'menus.config.logSettings',
+        keepAlive: true,
+        roles: ['R_SUPER'],
+        authList: ['query', 'retention', 'cleanup', 'archive'].map((key) => ({
+          title: `pages.settings.logs.${key}`,
+          authMark: `settings:log:${key}`
+        }))
       }
     }
   ]

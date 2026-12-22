@@ -4,8 +4,6 @@
     :search-component="OperationLogSearch"
     :list="fetchOperationLogList"
     :detail="fetchOperationLogDetail"
-    :delete-logs="fetchDeleteOperationLogs"
-    :clean="fetchCleanOperationLogs"
     :event-columns="columns"
     :event-fields="[
       'moduleName',
@@ -24,13 +22,7 @@
 <script setup lang="ts">
   import LogTable from '../components/LogTable.vue'
   import OperationLogSearch from '../modules/operation-log-search.vue'
-  import {
-    fetchOperationLogList,
-    fetchOperationLogDetail,
-    fetchDeleteOperationLogs,
-    fetchCleanOperationLogs,
-    type LogRecord
-  } from '@/api/log'
+  import { fetchOperationLogList, fetchOperationLogDetail, type LogRecord } from '@/api/log'
   import type { ColumnOption } from '@/types/component'
   import { ElTag } from 'element-plus'
   import { actionTagType, formatFallback, formatCostTime } from '../utils'
