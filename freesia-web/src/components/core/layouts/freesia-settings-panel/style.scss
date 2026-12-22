@@ -3,12 +3,6 @@
 // 设置抽屉模态框样式
 .setting-modal {
   .el-drawer {
-    // 背景滤镜效果
-    background: rgba($color: #fff, $alpha: 50%) !important;
-    box-shadow: 0 0 30px rgb(0 0 0 / 10%) !important;
-
-    @include backdropBlur();
-
     .setting-box-wrap {
       display: flex;
       flex-wrap: wrap;
@@ -62,20 +56,15 @@
   }
 }
 
-.dark {
-  .setting-modal {
-    .el-drawer {
-      @include layeredEdgeShadow();
+html:not(.dark) .setting-modal .el-drawer {
+  background: rgb(255 255 255 / 50%);
+  box-shadow: 0 0 30px rgb(0 0 0 / 10%);
 
-      background: rgba($color: #000, $alpha: 50%) !important;
+  @include backdropBlur();
+}
 
-      .setting-item {
-        .box {
-          border: 2px solid transparent;
-        }
-      }
-    }
-  }
+.dark .setting-modal .el-drawer .setting-box-wrap .setting-item .box {
+  border-color: transparent;
 }
 
 // 移动端隐藏

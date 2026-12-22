@@ -39,6 +39,8 @@ Before opening Settings for the first time, enter table fullscreen, exit with Es
 
 Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.
 
+In dark mode the settings drawer should stand out against the dimmed page.
+
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 
 Use the sortable column headers to sort times and quantities on the current page. Menu and organization trees sort siblings under each parent. Clearing the sort restores the original order without changing saved values.
