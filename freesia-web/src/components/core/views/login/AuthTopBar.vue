@@ -82,6 +82,7 @@
   import { useUserStore } from '@/store/modules/user'
   import { applyThemeColor } from '@/hooks/core/useTheme'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
+  import { changeLanguageWithMotion } from '@/utils/ui/language-motion'
   import { themeAnimation } from '@/utils/ui/animation'
   import { languageOptions } from '@/locales'
   import { LanguageEnum } from '@/enums/appEnum'
@@ -100,8 +101,10 @@
 
   const changeLanguage = (lang: LanguageEnum) => {
     if (locale.value === lang) return
-    locale.value = lang
-    userStore.setLanguage(lang)
+    void changeLanguageWithMotion(() => {
+      locale.value = lang
+      userStore.setLanguage(lang)
+    })
   }
 
   const changeThemeColor = (color: string) => {

@@ -193,6 +193,7 @@
   import AppConfig from '@/config'
   import { languageOptions } from '@/locales'
   import { mittBus } from '@/utils/sys'
+  import { changeLanguageWithMotion } from '@/utils/ui/language-motion'
   import { themeAnimation } from '@/utils/ui/animation'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
@@ -393,8 +394,10 @@
         ElMessage.error(saved === undefined ? t('httpMsg.saveUnknown') : profileT('languageFailed'))
         return
       }
-      locale.value = lang
-      userStore.setLanguage(lang)
+      await changeLanguageWithMotion(() => {
+        locale.value = lang
+        userStore.setLanguage(lang)
+      })
     } finally {
       if (request === languageRequest) savingLanguage.value = false
     }

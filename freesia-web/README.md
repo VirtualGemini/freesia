@@ -43,6 +43,8 @@ Settings → Theme Color offers presets including #E1D9FC and a custom color pic
 
 The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload. Confirm, Close and the close icon all reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
 
+Switch languages on the sign-in page or from the header. Only changed text in view should dissolve and reappear from left to right. Scrolling or interacting ends the animation immediately. Reduced motion skips it.
+
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
 Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.
