@@ -4,7 +4,8 @@
     ref="userMenuPopover"
     placement="bottom-end"
     :width="240"
-    :hide-after="0"
+    :hide-after="300"
+    enterable
     :offset="10"
     trigger="hover"
     :show-arrow="false"
@@ -166,5 +167,15 @@
     transition-all
     duration-200
     hover:shadow-xl;
+  }
+</style>
+
+<style>
+  /* Keep the avatar and its teleported menu connected across the popover offset. */
+  .user-menu-popover[data-popper-placement^='bottom']::before {
+    position: absolute;
+    inset: -11px 0 100% auto;
+    width: 48px;
+    content: '';
   }
 </style>

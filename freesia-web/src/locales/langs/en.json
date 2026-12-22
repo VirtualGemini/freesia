@@ -861,7 +861,7 @@
           "formDesc": "Maintain your profile details, contact information and introduction.",
           "avatar": {
             "title": "Profile picture",
-            "desc": "Use a clear square image. It appears in your account menu and profile.",
+            "desc": "Use a clear square image. Your avatar appears throughout the system, including in your account menu and profile.",
             "action": "Change picture"
           },
           "sections": {
@@ -1095,7 +1095,8 @@
               "codeRequired": "Please enter the code.",
               "codeFormat": "Please enter a {digits}-digit code.",
               "recoveryCodesTitle": "Save your recovery codes",
-              "recoveryCodesTip": "Save these codes before closing this window. You cannot view them again. Each code can be used once to sign in.",
+              "recoveryCodesTip": "Keep these recovery codes safe. You cannot view them again after closing this window. Each code can be used only once to sign in.",
+              "recoveryCodesSignIn": "{tip} You’ll need to sign in again after clicking “{confirm}” or closing this window.",
               "recoveryCodesListTitle": "Recovery codes",
               "recoveryCodesCopied": "Recovery codes copied.",
               "recoveryCodesConfirm": "I've saved the recovery codes",
@@ -1192,6 +1193,7 @@
         "publish": "Make public",
         "unpublish": "Make private",
         "failedBatch": "Not deleted: {names}",
+        "avatarPreview": "Avatar preview",
         "editAvatar": "Change avatar",
         "choose": "Choose image",
         "clear": "Clear",

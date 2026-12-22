@@ -48,6 +48,15 @@
     t(props.mode === 'regenerate' ? 'security.regenerate' : 'security.enableTotp')
   )
   const formattedSecret = computed(() => provision.value?.secret.match(/.{1,4}/g)?.join(' ') ?? '')
+  const recoveryTip = computed(() => {
+    const tip = t('pages.system.accountCenter.security.mfa.totp.recoveryCodesTip')
+    return requiresLogin.value
+      ? t('pages.system.accountCenter.security.mfa.totp.recoveryCodesSignIn', {
+          tip,
+          confirm: t('pages.system.accountCenter.security.mfa.totp.recoveryCodesConfirm')
+        })
+      : tip
+  })
   const formattedRecoveryCodes = computed(() => {
     const rows: string[] = []
     for (let i = 0; i < recoveryCodes.value.length; i += 4)
@@ -202,9 +211,6 @@
     :lock-scroll="false"
   >
     <div v-loading="loading" class="space-y-4">
-      <p class="text-sm text-g-600">{{
-        t(mode === 'regenerate' ? 'security.regenerated' : 'security.relogin')
-      }}</p>
       <ElForm v-if="activeStep === 'identity'" label-position="top">
         <ElFormItem
           :label="t('security.password')"
@@ -286,9 +292,8 @@
 
       <template v-else-if="activeStep === 'recovery'">
         <div class="text-sm text-g-700">
-          {{ t('pages.system.accountCenter.security.mfa.totp.recoveryCodesTip') }}
+          {{ recoveryTip }}
         </div>
-        <p class="text-xs text-g-600">{{ t('security.recoveryLost') }}</p>
 
         <div class="rounded-lg bg-g-100 px-4 py-4">
           <div class="mb-3 flex items-center justify-between">

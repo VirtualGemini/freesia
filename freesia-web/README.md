@@ -81,6 +81,8 @@ In the role list, **Visible members** stays first under **More**. In the menu pe
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 
+Crop landscape and portrait images in both Accounts and Profile. Pan and resize the window, then check that the crop stays filled and the saved image matches the preview. Move slowly from the header avatar into the menu and check that it stays open. After disabling your own TOTP, only the current device should still be able to refresh its session.
+
 Scroll down on the dashboard. Throttle the network, open Login, Operation and Access logs for the first time, then switch quickly. The menu highlight, work tab and browser title should follow the confirmed route. Cancelled navigations must not leave tabs behind. The previous page should exit at its current scroll position and the new page should start at the top.
 
 To run the component regressions from `freesia-web`, point `MAIL_TEMPLATE_JSDOM` at an absolute path to a separately installed `jsdom` package directory (tested with 26.1.0). The tests use a simulated DOM. Check the actual scrollbar and animation in a browser separately.

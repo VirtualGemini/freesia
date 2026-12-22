@@ -80,17 +80,19 @@ public class Sessions implements AuthenticatedSessionSource {
             if refresh then redis.call('del',ARGV[1]..'refresh:'..refresh) end
             return 1
             """, Long.class);
-    private static final DefaultRedisScript<Long> REVOKE_ALL = new DefaultRedisScript<>("""
+    private static final DefaultRedisScript<Long> REVOKE_INDEXED = new DefaultRedisScript<>("""
             local sessions=redis.call('smembers',KEYS[1])
             for _,sid in ipairs(sessions) do
-                local key=ARGV[1]..'session:'..sid
-                local access=redis.call('hget',key,'access')
-                local refresh=redis.call('hget',key,'refresh')
-                redis.call('del',key)
-                if access then redis.call('del',ARGV[1]..'access:'..access) end
-                if refresh then redis.call('del',ARGV[1]..'refresh:'..refresh) end
+                if sid~=ARGV[2] then
+                    local key=ARGV[1]..'session:'..sid
+                    local access=redis.call('hget',key,'access')
+                    local refresh=redis.call('hget',key,'refresh')
+                    redis.call('del',key)
+                    if access then redis.call('del',ARGV[1]..'access:'..access) end
+                    if refresh then redis.call('del',ARGV[1]..'refresh:'..refresh) end
+                    redis.call('srem',KEYS[1],sid)
+                end
             end
-            redis.call('del',KEYS[1])
             return #sessions
             """, Long.class);
     private static final DefaultRedisScript<String> LOGOUT = new DefaultRedisScript<>("""
@@ -260,7 +262,18 @@ public class Sessions implements AuthenticatedSessionSource {
 
     /** Caller holds the account row lock; a failure is never reported as completed revocation. */
     public void revokeAll(UUID account) {
-        if (valkey.execute(REVOKE_ALL, List.of(accountSessions(account)), PREFIX) == null) {
+        revokeIndexed(account, "");
+    }
+
+    /** Keep the verified session and its original deadline in the revocation index. */
+    public void revokeOthers(UUID account, String access) {
+        var keep = current(access);
+        if (!account.equals(keep.accountId())) throw invalid();
+        revokeIndexed(account, keep.sessionId());
+    }
+
+    private void revokeIndexed(UUID account, String keep) {
+        if (valkey.execute(REVOKE_INDEXED, List.of(accountSessions(account)), PREFIX, keep) == null) {
             throw new ApiException(com.freesia.common.error.CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }

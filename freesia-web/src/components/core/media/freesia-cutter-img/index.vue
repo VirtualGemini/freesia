@@ -1,8 +1,24 @@
 <!-- 图片裁剪组件 github: https://github.com/acccccccb/vue-img-cutter/tree/master -->
 <template>
-  <div class="cutter-container">
-    <div class="cutter-component">
-      <div class="title">{{ title }}</div>
+  <div class="cutter-container" :class="{ 'is-cover': cover }">
+    <div
+      class="cutter-component"
+      @pointerdown="panImage"
+      @pointermove="panImage"
+      @pointerup="panImage"
+      @pointercancel="panImage"
+    >
+      <div v-if="title" class="title">{{ title }}</div>
+      <button
+        v-if="cover && !temImgPath"
+        type="button"
+        class="choose-image"
+        :disabled="saving"
+        @click="imgCutterModal?.chooseImg()"
+      >
+        <FreesiaSvgIcon icon="ri:image-add-line" class="text-3xl" />
+        {{ chooseLabel }}
+      </button>
       <ImgCutter
         ref="imgCutterModal"
         @cutDown="cutDownImg"
@@ -15,10 +31,14 @@
         class="img-cutter"
       >
         <template #choose>
-          <ElButton type="primary" plain :disabled="saving" v-ripple>{{ chooseLabel }}</ElButton>
+          <ElButton v-if="!cover || temImgPath" type="primary" plain :disabled="saving" v-ripple>{{
+            chooseLabel
+          }}</ElButton>
         </template>
         <template #cancel>
-          <ElButton type="danger" plain :disabled="saving" v-ripple>{{ clearLabel }}</ElButton>
+          <ElButton type="danger" plain :disabled="saving || (cover && !temImgPath)" v-ripple>{{
+            clearLabel
+          }}</ElButton>
         </template>
         <template #confirm>
           <ElButton
@@ -38,14 +58,23 @@
       <div class="title">{{ previewTitle }}</div>
       <div
         class="preview-box"
-        :style="{
-          width: `${cutterProps.cutWidth}px`,
-          height: `${cutterProps.cutHeight}px`
-        }"
+        :style="
+          cover
+            ? undefined
+            : {
+                width: `${cutterProps.cutWidth}px`,
+                height: `${cutterProps.cutHeight}px`
+              }
+        "
       >
-        <img class="preview-img" :src="temImgPath" alt="预览图" v-if="temImgPath" />
+        <img class="preview-img" :src="temImgPath" :alt="previewTitle" v-if="temImgPath" />
       </div>
-      <ElButton class="download-btn" @click="downloadImg" :disabled="!temImgPath" v-ripple
+      <ElButton
+        v-if="!confirmLabel"
+        class="download-btn"
+        @click="downloadImg"
+        :disabled="!temImgPath"
+        v-ripple
         >下载图片</ElButton
       >
     </div>
@@ -86,6 +115,8 @@
     cutWidth?: number
     /** 裁剪高度 */
     cutHeight?: number
+    /** 固定选区铺满画布，等比缩放图片，拖动时不露出空白。 */
+    cover?: boolean
     /** 是否允许大小调整 */
     sizeChange?: boolean
 
@@ -187,10 +218,29 @@
   // 计算属性：整合所有ImgCutter的props
   const cutterProps = computed(() => ({
     ...props,
+    ...(props.cover && {
+      cutWidth: props.boxWidth,
+      cutHeight: props.boxHeight,
+      toolBoxOverflow: false,
+      saveCutPosition: false,
+      sizeChange: false,
+      moveAble: false,
+      showChooseBtn: false
+    }),
     WatermarkText: props.watermarkText,
     WatermarkFontSize: props.watermarkFontSize,
     WatermarkColor: props.watermarkColor
   }))
+
+  // The cutter handles mouse dragging natively. Forward touch and pen drags on the image only.
+  function panImage(event: PointerEvent) {
+    if (!props.cover || event.pointerType === 'mouse' || !event.isPrimary) return
+    const cutter = imgCutterModal.value
+    if (!cutter?.drawImg.img || event.target !== cutter.$refs.canvasSelectBox) return
+    if (event.type === 'pointerdown') cutter.dropImgOn(event)
+    else if (event.type === 'pointermove') cutter.dropImgMove(event)
+    else cutter.dropImgOff()
+  }
 
   // 图片预加载
   function preloadImage(url: string): Promise<void> {
@@ -251,6 +301,16 @@
           toolBox.width = width / 2
           toolBox.height = height / 2
         }
+        return
+      }
+      if (props.cover) {
+        // Preserve the crop when the square canvas changes size.
+        const scale = width / oldWidth
+        drawImg.width *= scale
+        drawImg.height *= scale
+        drawImg.x *= scale
+        drawImg.y *= scale
+        cutter.putToolBox()
         return
       }
       const x = Math.max(0, Math.min(width - toolBox.width, toolBox.x + (width - oldWidth) / 2))
@@ -385,6 +445,77 @@
 
     :deep(.closeIcon) {
       line-height: 15px !important;
+    }
+  }
+
+  .cutter-container.is-cover {
+    .cutter-component {
+      position: relative;
+      margin: 0;
+    }
+
+    .choose-image {
+      position: absolute;
+      inset: 0 0 auto;
+      z-index: 101;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      aspect-ratio: 1;
+      color: var(--el-text-color-secondary);
+      cursor: pointer;
+      background: var(--el-fill-color-lighter);
+      border: 1px dashed var(--el-border-color);
+      border-radius: var(--el-border-radius-base);
+
+      &:hover {
+        color: var(--el-color-primary);
+        border-color: currentcolor;
+      }
+    }
+
+    :deep(.dialogMain) {
+      background: transparent;
+    }
+
+    :deep(.toolBox) {
+      overflow: hidden;
+      cursor: grab;
+      background: var(--el-fill-color-light);
+      border: 0;
+      border-radius: var(--el-border-radius-base);
+
+      &:active {
+        cursor: grabbing;
+      }
+    }
+
+    :deep(.canvasSelectBox) {
+      touch-action: none;
+    }
+
+    :deep(.toolBoxControl) {
+      display: none;
+    }
+
+    :deep(.i-dialog-footer) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      height: auto !important;
+      margin: 16px 0 0 !important;
+
+      input {
+        position: absolute;
+      }
+
+      .btn-group {
+        margin-left: auto;
+      }
     }
   }
 

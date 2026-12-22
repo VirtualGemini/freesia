@@ -549,8 +549,7 @@
         }
       "
     >
-      <p class="mb-3">{{ localDetail?.header.username }} · {{ accountId }}</p>
-      <ElAlert :title="recoveryText.description" type="warning" :closable="false" class="mb-4" />
+      <p class="mb-4 text-sm text-g-700">{{ recoveryText.description }}</p>
       <ElForm label-position="top">
         <ElFormItem :label="recoveryText.reason"
           ><ElInput
@@ -1210,8 +1209,8 @@
           title: 'Turn off a verification method',
           description:
             recoveryKind.value === 'totp'
-              ? 'This removes the authenticator and its recovery codes and signs the account out on all devices. The security email stays linked.'
-              : 'This signs the account out on all devices. The security email stays linked and the authenticator is unchanged.',
+              ? 'Turning this off permanently invalidates the linked authenticator and recovery codes. Proceed with caution.'
+              : 'This account will no longer be able to use email codes for two-factor authentication. Proceed with caution.',
           reason: 'Reason',
           identity: 'I have verified the account owner’s identity',
           confirm: 'Turn off',
@@ -1223,8 +1222,8 @@
           title: '关闭验证方式',
           description:
             recoveryKind.value === 'totp'
-              ? '关闭后，原验证器和恢复码将失效，该账号会在所有设备上退出登录。已绑定的安全邮箱不变。'
-              : '关闭后，该账号会在所有设备上退出登录。已绑定的安全邮箱和验证器不变。',
+              ? '关闭后，该账号所绑定的原验证器和恢复码将永久失效，请谨慎操作。'
+              : '关闭后，该账号将无法使用邮箱验证码进行二次验证，请谨慎操作。',
           reason: '操作原因',
           identity: '我已核实账号本人身份',
           confirm: '确认关闭',

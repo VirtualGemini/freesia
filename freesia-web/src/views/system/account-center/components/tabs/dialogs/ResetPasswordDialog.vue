@@ -240,7 +240,6 @@
     :show-close="!submitting"
     :close-on-press-escape="!submitting"
   >
-    <p class="mb-4 text-sm text-g-600">{{ t('security.relogin') }}</p>
     <ElTabs v-if="hasMfa" v-model="activeTab" class="mb-4">
       <ElTabPane
         :label="t('pages.system.accountCenter.security.passwordReset.tabs.password')"

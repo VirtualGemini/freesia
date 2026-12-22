@@ -88,8 +88,10 @@ public class PersonalSecurity {
         return actions.run(owner, access, "iam:security:totp-disable", trace, current -> {
             password(current, input.currentPassword());
             factors.verify(owner, "totp", input.code(), "TOTP_DISABLE");
-            writes.clearRecovery(owner); writes.clearTotp(owner); revoke(owner);
-            return new SecurityChange(true, true, "NOT_REQUIRED");
+            writes.clearRecovery(owner);
+            writes.clearTotp(owner);
+            sessions.revokeOthers(owner, access);
+            return new SecurityChange(true, false, "NOT_REQUIRED");
         });
     }
     public RecoveryResult regenerate(UUID owner, String access, SecurityInputs.Proof input, String trace) {

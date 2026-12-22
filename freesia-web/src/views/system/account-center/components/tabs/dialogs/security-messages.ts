@@ -22,8 +22,6 @@ export const securityMessages = {
       saved: '我已保存',
       copied: '已复制。',
       copyFailed: '复制失败，请手动保存。',
-      relogin: '操作成功后，所有设备都要重新登录。',
-      regenerated: '旧恢复码立即失效，无需重新登录。',
       success: '安全设置已更新。',
       send: '发送验证码',
       sent: '验证码已发送，请查收邮件。',
@@ -50,8 +48,7 @@ export const securityMessages = {
       newPassword: '新密码',
       confirmPassword: '确认新密码',
       passwordRequired: '请输入当前密码。',
-      mismatch: '两次新密码不一致。',
-      recoveryLost: '如果以后遗失了恢复码，可以在“账号安全”中重新生成。'
+      mismatch: '两次新密码不一致。'
     }
   },
   en: {
@@ -78,8 +75,6 @@ export const securityMessages = {
       saved: 'I have saved them',
       copied: 'Copied.',
       copyFailed: 'Copy failed. Save the codes manually.',
-      relogin: 'All devices will need to sign in again.',
-      regenerated: 'Old recovery codes stop working immediately. You’ll stay signed in.',
       success: 'Security settings updated.',
       send: 'Send code',
       sent: 'Verification code sent. Please check your inbox.',
@@ -109,8 +104,7 @@ export const securityMessages = {
       newPassword: 'New password',
       confirmPassword: 'Confirm new password',
       passwordRequired: 'Enter your current password.',
-      mismatch: 'The new passwords do not match.',
-      recoveryLost: 'If you lose these codes, you can generate new ones in Account Security.'
+      mismatch: 'The new passwords do not match.'
     }
   }
 }
