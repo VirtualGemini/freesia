@@ -159,6 +159,16 @@
     var(--tw-backdrop-opacity) var(--tw-backdrop-saturate) var(--tw-backdrop-sepia);
 }
 
+// 悬浮高亮快速滑入并平稳停在目标位置，不越过目标。
+@mixin highlightSlide() {
+  transition: transform var(--freesia-slide-duration, 320ms)
+    var(--freesia-slide-easing, cubic-bezier(0.22, 0.72, 0.26, 1));
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
 // 抽屉左缘“粒子化”立体阴影
 // 循环生成极密集多层阴影（默认 50 层，偏移按 0.1px 递进、覆盖 0.1px~5px），
 // 不透明度由 $from 线性递减到 $to，模拟细腻柔和的渐变边缘——既有立体感，

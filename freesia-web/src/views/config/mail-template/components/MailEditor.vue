@@ -109,7 +109,12 @@
           </button>
         </div>
 
-        <div v-show="leftTab === 'components'" class="mail-editor__left-panel">
+        <FreesiaSpringHighlight
+          v-show="leftTab === 'components'"
+          v-slot="{ bindItem }"
+          class="mail-editor__left-panel"
+          :disabled="leftTab !== 'components' || visualReadOnly || !!draggingType"
+        >
           <!-- 组件调色板（分类） -->
           <section v-for="cat in EMAIL_BLOCK_CATEGORIES" :key="cat" class="mail-editor__pane">
             <div class="mail-editor__pane-head">
@@ -121,6 +126,7 @@
                 :key="bt.type"
                 type="button"
                 class="mail-editor__palette-item"
+                v-bind="bindItem(bt.type)"
                 :disabled="visualReadOnly"
                 :draggable="!visualReadOnly"
                 @click="addBlock(bt.type)"
@@ -134,11 +140,17 @@
               </button>
             </div>
           </section>
-        </div>
+        </FreesiaSpringHighlight>
 
         <!-- 图层列表 -->
         <section v-show="leftTab === 'layers'" class="mail-editor__pane mail-editor__pane--layers">
-          <div class="mail-editor__layers">
+          <FreesiaSpringHighlight
+            v-slot="{ bindItem, clear }"
+            class="mail-editor__layers"
+            :disabled="leftTab !== 'layers' || draggingLayer"
+            background="var(--el-fill-color-light)"
+            radius="6px"
+          >
             <div v-if="blocks.length === 0" class="mail-editor__layers-empty">
               {{ t('pages.config.mailTemplate.editor.emptyLayers') }}
             </div>
@@ -149,11 +161,15 @@
               :disabled="visualReadOnly"
               handle=".mail-editor__layer-drag"
               class="mail-editor__layer-list"
+              @pointerleave="clear"
+              @start="draggingLayer = true"
+              @end="draggingLayer = false"
             >
               <div
                 v-for="block in blocks"
                 :key="block.id"
                 class="mail-editor__layer"
+                v-bind="bindItem(block.id)"
                 :class="{ 'is-selected': selectedId === block.id }"
                 @click="selectBlock(block.id)"
               >
@@ -175,7 +191,7 @@
                 </ElIcon>
               </div>
             </VueDraggable>
-          </div>
+          </FreesiaSpringHighlight>
         </section>
       </aside>
       <div
@@ -228,22 +244,41 @@
                 <div v-if="selectedId === block.id" class="mail-editor__node-tools" @click.stop>
                   <span class="mail-editor__node-badge">{{ blockLabel(block) }}</span>
                   <div v-if="!visualReadOnly" class="mail-editor__node-actions">
-                    <ElIcon
-                      :class="{ 'is-disabled': index === 0 }"
+                    <button
+                      type="button"
+                      :disabled="index === 0"
+                      :title="t('pages.config.mailTemplate.editor.moveUp')"
+                      :aria-label="t('pages.config.mailTemplate.editor.moveUp')"
                       @click="moveBlock(block.id, -1)"
                     >
-                      <Top />
-                    </ElIcon>
-                    <ElIcon
-                      :class="{ 'is-disabled': index === blocks.length - 1 }"
+                      <ElIcon><Top /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="index === blocks.length - 1"
+                      :title="t('pages.config.mailTemplate.editor.moveDown')"
+                      :aria-label="t('pages.config.mailTemplate.editor.moveDown')"
                       @click="moveBlock(block.id, 1)"
                     >
-                      <Bottom />
-                    </ElIcon>
-                    <ElIcon @click="duplicateBlock(block.id)"><CopyDocument /></ElIcon>
-                    <ElIcon class="mail-editor__node-danger" @click="removeBlock(block.id)">
-                      <Delete />
-                    </ElIcon>
+                      <ElIcon><Bottom /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      :title="t('pages.config.mailTemplate.editor.duplicateBlock')"
+                      :aria-label="t('pages.config.mailTemplate.editor.duplicateBlock')"
+                      @click="duplicateBlock(block.id)"
+                    >
+                      <ElIcon><CopyDocument /></ElIcon>
+                    </button>
+                    <button
+                      type="button"
+                      class="mail-editor__node-danger"
+                      :title="t('pages.config.mailTemplate.editor.deleteBlock')"
+                      :aria-label="t('pages.config.mailTemplate.editor.deleteBlock')"
+                      @click="removeBlock(block.id)"
+                    >
+                      <ElIcon><Delete /></ElIcon>
+                    </button>
                   </div>
                 </div>
 
@@ -771,6 +806,7 @@
     Tickets
   } from '@element-plus/icons-vue'
   import { VueDraggable } from 'vue-draggable-plus'
+  import FreesiaSpringHighlight from '@/components/core/base/freesia-spring-highlight/index.vue'
   import {
     Section as EmailSection,
     Text as EmailText,
@@ -786,11 +822,7 @@
     CodeInline as EmailCodeInline
   } from '@vue-email/components'
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
-  import {
-    fetchMailTemplateCreate,
-    fetchMailTemplateUpdate,
-    previewMailTemplate
-  } from '@/api/mailTemplate'
+  import { fetchMailTemplateUpdateContent, previewMailTemplate } from '@/api/mailTemplate'
   import {
     type EmailBlock,
     type EmailBlockType,
@@ -821,26 +853,17 @@
 
   const props = defineProps<{
     template: EditorTemplate
-    sourceId: string
-    draftOrigin: 'copy' | 'create'
     metadata: MailTemplateMetadata
     readOnly: boolean
   }>()
 
-  const emit = defineEmits<{
-    back: []
-    saved: [id: string, subject: string, content: string]
-  }>()
+  defineEmits<{ back: [] }>()
 
   const { t } = useI18n()
 
   const PLACEHOLDER_IMG = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
   const drafts = useTabDrafts()
-  const savedId = ref(props.template.id)
-  const draftSlot = (): ['editor' | 'copy-editor' | 'create-editor', string] =>
-    savedId.value
-      ? ['editor', savedId.value]
-      : [props.draftOrigin === 'create' ? 'create-editor' : 'copy-editor', props.sourceId]
+  const draftSlot = ['editor', props.template.id] as const
   const previewExample = ref<DisplayExample | null>(null)
   const previewPending = ref(false)
   const applying = ref(false)
@@ -900,7 +923,7 @@
   const fontSizes = ['12px', '13px', '14px', '16px', '18px', '20px', '24px', '28px', '32px']
   // ── 状态 ──
   const blocks = ref<EmailBlock[]>([])
-  const subject = ref(props.template.subject || '')
+  const subject = computed(() => props.template.subject)
   const selectedId = ref<string | null>(null)
   const saving = ref(false)
   const previewVisible = ref(false)
@@ -999,7 +1022,7 @@
   let restoredViewport = false
   function restoreEditorState() {
     if (props.readOnly) return
-    const state = drafts.read(...draftSlot())
+    const state = drafts.read(...draftSlot)
     if (state === null) return
     if (
       !isRecord(state) ||
@@ -1017,12 +1040,10 @@
               typeof b.original.html === 'string' &&
               typeof b.original.props === 'string'))
       ) ||
-      typeof state.subject !== 'string' ||
       typeof state.sourceDraft !== 'string'
     )
       invalid('draft')
     blocks.value = state.blocks as EmailBlock[]
-    subject.value = state.subject
     if (
       isRecord(state.applied) &&
       typeof state.applied.html === 'string' &&
@@ -1056,7 +1077,7 @@
       rightSidebarWidth.value = state.rightSidebarWidth
   }
   function clearEditorState() {
-    drafts.remove(...draftSlot())
+    drafts.remove(...draftSlot)
   }
   function persistEditorState() {
     if (props.readOnly || !drafts.live()) return
@@ -1065,8 +1086,7 @@
       return
     }
     try {
-      drafts.write(...draftSlot(), {
-        subject: subject.value,
+      drafts.write(...draftSlot, {
         blocks: blocks.value,
         applied: applied.value,
         sourceDraft: sourceDraft.value,
@@ -1283,8 +1303,10 @@
     block.props.content = (block.props.content || '') + `{{${name}}}`
   }
 
-  // ── 拖拽（调色板 → 画布） ──
+  // ── 组件与图层拖拽 ──
   const draggingType = ref<EmailBlockType | null>(null)
+  const draggingLayer = ref(false)
+
   function onPaletteDragStart(type: EmailBlockType, e: DragEvent) {
     if (visualReadOnly.value) return
     draggingType.value = type
@@ -1642,31 +1664,14 @@
       const input = currentInput()
       if (!input) return
       const submitted = snapshot()
-      const definition = { ...input, name: props.template.name }
-      const previousId = savedId.value
-      let id = previousId
-      if (id) await fetchMailTemplateUpdate({ ...definition, id })
-      else
-        id = await fetchMailTemplateCreate({
-          ...definition,
-          templateType: 'CUSTOM',
-          enabled: props.template.enabled,
-          remark: props.template.remark ?? undefined,
-          sort: props.template.sort
-        })
+      await fetchMailTemplateUpdateContent({ id: props.template.id, content: input.content })
       if (!drafts.live()) return
-      if (!previousId) {
-        drafts.remove(...draftSlot())
-        savedId.value = id
-      }
-
       initialSnapshot.value = JSON.stringify([input.subject, input.content, ''])
       if (snapshot() === submitted) {
         if (sourceDirty.value) acceptSource(input.content)
         clearEditorState()
       } else persistEditorState()
       ElMessage.success(t('pages.config.mailTemplate.editor.saveSuccess'))
-      emit('saved', id, input.subject, input.content)
     } catch (err) {
       showIssue(err)
     } finally {
@@ -1999,12 +2004,16 @@
       }
     }
 
-    &__left-panel {
-      display: flex;
+    &__left-panel,
+    &__layers {
       flex: 1;
-      flex-direction: column;
       min-height: 0;
       overflow-y: auto;
+    }
+
+    &__left-panel {
+      display: flex;
+      flex-direction: column;
     }
 
     &__pane {
@@ -2049,23 +2058,12 @@
       align-items: center;
       padding: 12px 6px;
       cursor: grab;
-      background: var(--el-bg-color);
+      background: transparent;
       border: 1px solid $border;
       border-radius: 8px;
-      transition:
-        color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        border-color 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        box-shadow 0.26s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
-      will-change: transform, box-shadow;
 
-      &:hover {
+      &:enabled:focus-visible {
         color: var(--el-color-primary);
-        background: var(--el-fill-color-light);
-        border-color: var(--el-color-primary-light-5);
-        box-shadow: 0 4px 12px rgb(31 41 55 / 6%);
-        transform: translateY(-1px);
       }
 
       &:focus-visible {
@@ -2075,7 +2073,6 @@
 
       &:active {
         cursor: grabbing;
-        transform: translateY(0) scale(0.99);
       }
     }
 
@@ -2091,10 +2088,7 @@
 
     // 图层列表
     &__layers {
-      flex: 1;
-      min-height: 0;
       padding: 0 8px 8px;
-      overflow-y: auto;
     }
 
     &__layers-empty {
@@ -2119,18 +2113,9 @@
       color: var(--el-text-color-regular);
       cursor: pointer;
       border-radius: 6px;
-      transition:
-        color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        background-color 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-        transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 
-      &:hover {
-        background: var(--el-fill-color-light);
-        transform: translateX(2px);
-
-        .mail-editor__layer-del {
-          opacity: 1;
-        }
+      &:hover .mail-editor__layer-del {
+        opacity: 1;
       }
 
       &.is-selected {
@@ -2237,6 +2222,7 @@
 
     &__mail-body {
       padding: 12px 20px 28px;
+      container-type: inline-size;
     }
 
     &__empty {
@@ -2280,58 +2266,99 @@
     }
 
     &__node-tools {
+      --node-action-size: 28px;
+
       position: absolute;
-      top: -13px;
+      top: 0;
       right: 8px;
       z-index: 5;
       display: flex;
       gap: 8px;
       align-items: center;
+      max-width: calc(100% - 16px);
+      transform: translateY(-50%);
+
+      @media (any-pointer: coarse) {
+        --node-action-size: 36px;
+      }
+
+      @container (width < 280px) {
+        right: -16px;
+        max-width: calc(100% + 32px);
+      }
     }
 
     &__node-badge {
-      padding: 2px 8px;
-      font-size: 11px;
+      padding: 0 7px;
+      overflow: hidden;
+      font-size: 12px;
       font-weight: 500;
+      line-height: var(--node-action-size);
       color: #fff;
+      text-overflow: ellipsis;
+      white-space: nowrap;
       background: var(--el-color-primary);
       border-radius: 4px;
       box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
     }
 
+    @container (width < 220px) {
+      &__node-badge:not(:only-child) {
+        display: none;
+      }
+    }
+
     &__node-actions {
       display: flex;
+      flex: none;
       gap: 8px;
-      padding: 3px 5px;
+      max-width: 100%;
+      padding: 2px 4px;
       background: var(--el-bg-color);
       border: 1px solid $border;
       border-radius: 6px;
       box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
 
-      .el-icon {
-        padding: 3px;
+      button {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: var(--node-action-size);
+        height: var(--node-action-size);
+        padding: 0;
         font-size: 14px;
         color: var(--el-text-color-regular);
         cursor: pointer;
+        background: transparent;
+        border: none;
         border-radius: 4px;
-        transition: all 0.14s;
+        transition:
+          color 0.14s,
+          background-color 0.14s;
 
-        &:hover {
-          color: var(--el-color-primary);
-          background: var(--el-fill-color);
+        // 扩大命中区，不增加浮层高度或挤占相邻按钮。
+        &::after {
+          position: absolute;
+          inset: -4px;
+          content: '';
         }
 
-        &.is-disabled {
+        &:enabled:is(:hover, :focus-visible) {
+          color: var(--el-color-primary);
+          background: var(--el-fill-color);
+
+          &.mail-editor__node-danger {
+            color: var(--el-color-danger);
+            background: var(--el-color-danger-light-9);
+          }
+        }
+
+        &:disabled {
           color: var(--el-text-color-placeholder);
-          pointer-events: none;
+          cursor: not-allowed;
           opacity: 0.4;
         }
       }
-    }
-
-    &__node-danger:hover {
-      color: var(--el-color-danger) !important;
-      background: var(--el-color-danger-light-9) !important;
     }
 
     // ══ 右栏 tabs ══

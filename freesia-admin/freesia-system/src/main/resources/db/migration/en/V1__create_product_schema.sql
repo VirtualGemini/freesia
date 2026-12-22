@@ -449,6 +449,7 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('EmailTemplate','MailTemplateUpdate','Edit mail templates','system:mail-template:update',13),
     ('EmailTemplate','MailTemplateDelete','Delete mail templates','system:mail-template:delete',14),
     ('EmailTemplate','MailTemplateEnable','Enable or disable mail templates','system:mail-template:enable',15),
+    ('EmailTemplate','MailTemplateEditor','Mail editor','system:mail-template:editor',16),
     ('MailRecord','MailRecordQuery','Query send records','system:mail-record:query',16)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 

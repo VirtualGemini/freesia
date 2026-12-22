@@ -189,6 +189,38 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         String enabler = operator("tpl-enabler", "enable", "SELF");
         data(call("PUT", "/api/mail-template/update-enabled?id=" + id + "&enabled=1", enabler, null));
     }
+    @Test void bodyAndMetadataPermissionsAreIndependentAndCopiesUseTheStoredSource() throws Exception {
+        String id = createDefault("PASSWORD_CHANGED_NOTICE", "en", 0);
+        String builtin = data(get("/builtin?sendType=PASSWORD_CHANGED_NOTICE&language=en")).path("id").asString();
+        String editor = operator("tpl-body", "editor", "SELF");
+        String updater = operator("tpl-meta", "update", "ALL");
+        String creator = operator("tpl-new", "create", "ALL");
+        String base = "/api/mail-template";
+        String body = "<p>Updated body</p>";
+        var change = Map.of("id", id, "content", body);
+        var form = new LinkedHashMap<String,Object>(Map.of("id", id, "name", "Revised notice", "sendType", "PASSWORD_CHANGED_NOTICE", "language", "en"));
+        assertThat(call("PUT", base + "/update-content", updater, change).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", base + "/update", editor, form).statusCode()).isEqualTo(403);
+        error(call("PUT", base + "/update-content", editor, Map.of("id", builtin, "content", body)), 403, 12007);
+        assertThat(call("PUT", base + "/update-content", editor, Map.of("id", id, "content", "")).statusCode()).isEqualTo(400);
+        data(call("PUT", base + "/update-content", editor, change));
+        data(call("PUT", base + "/update", updater, form));
+        form.put("content", "<p>Not authorized</p>");
+        assertThat(call("PUT", base + "/update", updater, form).statusCode()).isEqualTo(403);
+        form.put("copyFromId", builtin);
+        assertThat(call("PUT", base + "/update", updater, form).statusCode()).isEqualTo(400);
+        var saved = data(get("/get?id=" + id));
+        assertThat(saved.path("content").asString()).isEqualTo(body);
+        assertThat(saved.path("name").asString()).isEqualTo("Revised notice");
+        form.remove("id"); form.remove("copyFromId"); form.put("name", "Copied notice");
+        assertThat(call("POST", base + "/create", creator, form).statusCode()).isEqualTo(403);
+        form.put("copyFromId", id);
+        assertThat(call("POST", base + "/create", creator, form).statusCode()).isEqualTo(403);
+        String copier = operator("tpl-copy", "create", "ALL", "query");
+        String copy = data(call("POST", base + "/create", copier, form)).asString();
+        assertThat(data(get("/get?id=" + copy)).path("content").asString()).isEqualTo(body);
+    }
+
     @Test void aCreatorCanStartWithProgramContentWithoutReadingAnySavedOverrides() throws Exception {
         String base = "/api/mail-template";
         String purpose = "SENSITIVE_OPERATION_CODE";
@@ -243,13 +275,16 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(failure.path("msg").asString()).isEqualTo("Shorten the message or simplify the layout.").doesNotContain("BODY_SIZE");
     }
 
-    private String operator(String username, String operation, String scope) throws Exception {
+    private String operator(String username, String operation, String scope, String... additional) throws Exception {
         var options = data(call("GET", "/api/role/permission-options", token, null));
-        String permission = options.valueStream().filter(o -> ("system:mail-template:" + operation).equals(o.path("authMark").asString("")))
-                .findFirst().orElseThrow().path("id").asString();
+        var operations = new HashSet<>(List.of(additional));
+        operations.add(operation);
+        var permissions = operations.stream().map(op -> options.valueStream()
+                .filter(o -> ("system:mail-template:" + op).equals(o.path("authMark").asString("")))
+                .findFirst().orElseThrow().path("id").asString()).toList();
         String roleCode = username.replace('-', '_').toUpperCase(java.util.Locale.ROOT);
         String role = configuredRole((method, path, body) -> data(call(method, path, token, body)),
-                roleCode, username, scope, List.of(), List.of(permission));
+                roleCode, username, scope, List.of(), permissions);
         String password = UUID.randomUUID().toString();
         data(call("POST", "/api/account", token, Map.of("username", username, "password", password, "roleIds", List.of(role))));
         return data(call("POST", "/api/auth/login", null, Map.of("userName", username, "password", password))).path("token").asString();

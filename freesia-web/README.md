@@ -77,7 +77,11 @@ Switch between Storage settings, Mailbox settings, Mailbox groups, Mail template
 
 Create a role with basic details only, then configure its permissions from More. Check that query actions appear first and each log page has separate query and clear permissions. Sort the organization tree by creation and update time without moving nodes between parents. Check the 8px gap between actions in dialogs, drawers, both sides of list toolbars, the top bar and the mail editor. Check wrapped rows on small screens. Account details show two-factor status as text. Account security uses switches without duplicate status labels.
 
-In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. For read-only mail templates, **View Template** opens the read-only editor and **Preview Template** opens the preview.
+In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
+
+For a sliding hover background, wrap the list in `FreesiaSpringHighlight` with `v-slot="{ bindItem }"` and add `v-bind="bindItem(item.id)"` to each item. Use the same stable ID as the Vue key. Set `duration` (320 ms), `easing` (CSS timing function), `colorDuration` (100 ms) and `releaseThreshold` (remaining coverage, 0–1, default 0.5) per instance. Use `color`, `background` and `radius` for styling. Set `disabled` while dragging.
+
+Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 

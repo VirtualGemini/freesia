@@ -353,7 +353,7 @@
       {
         key: 'test',
         label: 'pages.config.mailAccount.actions.test',
-        icon: 'ri:mail-send-line',
+        icon: 'ri:send-ins-line',
         auth: 'system:mail-account:test',
         onSelect: () => handleTest(row)
       },

@@ -449,6 +449,7 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('EmailTemplate','MailTemplateUpdate','编辑邮件模板','system:mail-template:update',13),
     ('EmailTemplate','MailTemplateDelete','删除邮件模板','system:mail-template:delete',14),
     ('EmailTemplate','MailTemplateEnable','启停邮件模板','system:mail-template:enable',15),
+    ('EmailTemplate','MailTemplateEditor','邮件编辑器','system:mail-template:editor',16),
     ('MailRecord','MailRecordQuery','查询发送记录','system:mail-record:query',16)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 

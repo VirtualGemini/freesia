@@ -1,6 +1,6 @@
 import { invalid } from './template-content'
 export const DRAFT_PREFIX = 'freesia:mail-template:'
-type Source = 'create-editor' | 'editor' | 'copy-editor' | 'session' | 'create' | 'copy' | 'edit'
+type Source = 'editor' | 'session' | 'create' | 'copy' | 'edit'
 interface Owner {
   account: string
   session: string

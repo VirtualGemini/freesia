@@ -1,7 +1,7 @@
 import {
   previewMailTemplate,
-  type MailTemplateExample,
   type MailTemplate,
+  type MailTemplateExample,
   type MailTemplateMetadata
 } from '@/api/mailTemplate'
 import { previewDocument, validateTemplate } from './template-content'
@@ -31,8 +31,5 @@ export async function prepareExample(input: MailTemplateExample): Promise<Displa
   return { subject: example.subject, document: previewDocument(example.html) }
 }
 
-/** A not-yet-saved copy has a source, but no database identity of its own. */
-export type EditorTemplate = Pick<
-  MailTemplate,
-  'name' | 'sendType' | 'language' | 'templateType' | 'subject' | 'remark' | 'enabled' | 'sort'
-> & { id: string | null; content: string }
+export type EditorTemplate = MailTemplateExample &
+  Pick<MailTemplate, 'id' | 'name' | 'templateType'>

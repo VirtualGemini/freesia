@@ -6,6 +6,7 @@ import java.util.UUID;
 /** Creation with omitted content starts with the chosen built-in; explicitly empty/null content is never a default. */
 public final class TemplateInput {
     public UUID id;
+    public UUID copyFromId;
     public String name, type, sendType, language, templateType;
     public Integer enabled, sort;
     private String subject, content, remark;

@@ -54,7 +54,8 @@ export const mailRoutes: AppRouteRecord = {
           { title: '新增', authMark: 'system:mail-template:create' },
           { title: '编辑', authMark: 'system:mail-template:update' },
           { title: '删除', authMark: 'system:mail-template:delete' },
-          { title: '启停', authMark: 'system:mail-template:enable' }
+          { title: '启停', authMark: 'system:mail-template:enable' },
+          { title: '邮件编辑器', authMark: 'system:mail-template:editor' }
         ]
       }
     },
