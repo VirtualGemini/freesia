@@ -95,7 +95,7 @@ For existing menus and lists, use `v-spring` for hover and `v-spring.sortable` t
 
 Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
 
-Filter a list and scroll down, then switch between light and dark mode in the header. In a visible browser window, check that the list stays populated throughout the circular transition and the previous theme never flashes back at the end. Check that the filters and scroll position stay in place and no new list request is sent.
+Filter a list and scroll down, then switch between light and dark mode in the header. In a visible browser window, check that the list stays populated throughout the diagonal wipe (instant with reduced motion) and the previous theme never flashes back at the end. Check that the filters and scroll position stay in place and no new list request is sent.
 
 On the first visit to each log page, headers should appear at their final widths with the first rows. Check the stage tag colors in Login logs.
 

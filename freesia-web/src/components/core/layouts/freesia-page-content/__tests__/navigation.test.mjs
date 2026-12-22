@@ -339,19 +339,24 @@ test('theme snapshots and fallback switches keep the loaded page mounted', async
   }
   mocks['@/enums/appEnum'] = load('enums/appEnum.ts')
   const { themeAnimation } = load('utils/ui/animation.ts')
-  const click = new window.MouseEvent('click', { clientX: 100, clientY: 30 })
   let update
   document.startViewTransition = (change) => (update = change())
   t.after(() => {
     delete document.startViewTransition
   })
-  themeAnimation(click)
+  themeAnimation()
   await update
   assert.equal(store.systemThemeType, 'dark')
   assert.ok(row.isConnected, 'the new snapshot must include the loaded row')
   await settle()
+  window.matchMedia = () => ({ matches: true })
+  document.startViewTransition = () => assert.fail('reduced motion must not capture the page')
+  themeAnimation()
+  assert.equal(store.systemThemeType, 'light')
+  delete window.matchMedia
   delete document.startViewTransition
-  themeAnimation(click)
+  store.systemThemeType = 'dark'
+  themeAnimation()
   await settle()
   assert.equal(store.systemThemeType, 'light')
   assert.ok(row.isConnected)

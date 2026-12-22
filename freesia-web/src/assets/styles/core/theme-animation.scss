@@ -1,38 +1,29 @@
-$bg-animation-duration: 0.5s;
-
-// 保持快照的裁剪规则不变，只插值半径，避免 clip-path 动画结束时闪回旧快照。
-@property --theme-clip-radius {
-  syntax: '<length>';
-  inherits: false;
-  initial-value: 0;
-}
-
 html {
   &::view-transition-old(root),
   &::view-transition-new(root) {
     animation: none;
+    mix-blend-mode: normal;
   }
 
-  // 浅色快照始终在上层：切到日间时展开，切到夜间时收起。
-  &:not(.dark)::view-transition-new(root),
-  &.dark::view-transition-old(root) {
+  // Keep the dark snapshot on top in both directions, including the final frame.
+  &.dark::view-transition-new(root),
+  &:not(.dark)::view-transition-old(root) {
     z-index: 1;
-    clip-path: circle(var(--theme-clip-radius) at var(--x) var(--y));
-    animation: theme-reveal $bg-animation-duration ease-in both;
+    animation: theme-wipe 480ms cubic-bezier(0.4, 0, 0.2, 1) both;
   }
 
-  &.dark::view-transition-old(root) {
+  &:not(.dark)::view-transition-old(root) {
     animation-direction: reverse;
   }
 }
 
-@keyframes theme-reveal {
+@keyframes theme-wipe {
   from {
-    --theme-clip-radius: 0px;
+    clip-path: polygon(0 0, 0 0, 0 0);
   }
 
   to {
-    --theme-clip-radius: var(--r);
+    clip-path: polygon(0 0, 201% 0, 0 201%);
   }
 }
 
