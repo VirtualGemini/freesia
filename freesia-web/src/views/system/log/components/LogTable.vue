@@ -48,6 +48,7 @@
         v-if="canQuery"
         ref="freesiaTableRef"
         fit-content-columns
+        :class="{ 'is-awaiting-rows': loading && !data.length }"
         :loading="loading"
         :data="data"
         :columns="columns"
@@ -421,3 +422,21 @@
   onDeactivated(leave)
   onBeforeUnmount(leave)
 </script>
+
+<style lang="scss" scoped>
+  // Keep the loading overlay visible while the table sizes columns against the first rows.
+  .is-awaiting-rows :deep(.el-table__inner-wrapper) {
+    visibility: hidden;
+  }
+
+  :deep(.el-tag.log-action-tag) {
+    align-items: center;
+    justify-content: center;
+    min-height: 30px;
+    line-height: 20px;
+
+    .el-tag__content {
+      line-height: inherit;
+    }
+  }
+</style>

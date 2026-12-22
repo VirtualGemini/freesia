@@ -53,7 +53,7 @@
           {
             effect: 'plain',
             type: actionTagType(row.actionName),
-            class: 'operation-action-tag'
+            class: 'log-action-tag'
           },
           () => formatFallback(row.actionName)
         )
@@ -81,16 +81,3 @@
     }
   ]
 </script>
-
-<style lang="scss" scoped>
-  :deep(.el-tag.operation-action-tag) {
-    align-items: center;
-    justify-content: center;
-    min-height: 30px;
-    line-height: 20px;
-
-    .el-tag__content {
-      line-height: inherit;
-    }
-  }
-</style>

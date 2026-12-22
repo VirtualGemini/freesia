@@ -58,6 +58,7 @@
 </template>
 
 <script setup lang="ts">
+  import { formatDisplayTime } from '@/utils/time'
   import { formatMenuTitle } from '@/utils/router'
   import FreesiaButtonMore, {
     type ButtonMoreItem
@@ -140,7 +141,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.menu.search.placeholders.startTime',
         endPlaceholder: 'pages.system.menu.search.placeholders.endTime',
         rangeSeparator: 'pages.system.menu.search.rangeSeparator'
@@ -153,7 +154,7 @@
       props: {
         style: { width: '100%' },
         clearable: true,
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
+        valueFormat: 'x',
         startPlaceholder: 'pages.system.menu.search.placeholders.startTime',
         endPlaceholder: 'pages.system.menu.search.placeholders.endTime',
         rangeSeparator: 'pages.system.menu.search.rangeSeparator'
@@ -292,14 +293,14 @@
       label: 'pages.system.menu.columns.createTime',
       minWidth: 210,
       sortable: 'custom',
-      formatter: (row: AppRouteRecord) => row.meta?.createTime || '-'
+      formatter: (row: AppRouteRecord) => formatDisplayTime(row.meta?.createTime)
     },
     {
       prop: 'meta.updateTime',
       label: 'pages.system.menu.columns.updateTime',
       minWidth: 210,
       sortable: 'custom',
-      formatter: (row: AppRouteRecord) => row.meta?.updateTime || '-'
+      formatter: (row: AppRouteRecord) => formatDisplayTime(row.meta?.updateTime)
     },
     {
       prop: 'operation',
@@ -387,7 +388,7 @@
 
   const parseDateTime = (value?: string | null) => {
     if (!value) return null
-    const timestamp = Date.parse(value.replace(' ', 'T'))
+    const timestamp = Date.parse(value)
     return Number.isNaN(timestamp) ? null : timestamp
   }
 
@@ -395,10 +396,8 @@
     if (!start && !end) return true
     const target = parseDateTime(value)
     if (target === null) return false
-    const startTime = parseDateTime(start)
-    const endTime = parseDateTime(end)
-    if (startTime !== null && target < startTime) return false
-    if (endTime !== null && target > endTime) return false
+    if (start && target < Number(start)) return false
+    if (end && target > Number(end)) return false
     return true
   }
 

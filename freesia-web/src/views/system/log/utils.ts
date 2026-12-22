@@ -13,6 +13,21 @@ export function formatClient(value: unknown, unknownText: string) {
   return !value || value === 'Unknown' ? unknownText : String(value)
 }
 
+export function stageTagType(value: unknown): LogTagType {
+  switch (value) {
+    case 'password':
+      return 'primary'
+    case 'email_code':
+      return 'success'
+    case 'mfa':
+      return 'warning'
+    case 'logout':
+      return 'info'
+    default:
+      return 'info'
+  }
+}
+
 export function actionTagType(value: unknown): LogTagType {
   const action = String(value ?? '').toUpperCase()
   if (action.includes('DELETE')) return 'danger'
