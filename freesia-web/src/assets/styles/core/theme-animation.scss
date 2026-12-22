@@ -1,64 +1,41 @@
-// 定义基础变量
-$bg-animation-color-light: #000;
-$bg-animation-color-dark: #fff;
 $bg-animation-duration: 0.5s;
 
+// 保持快照的裁剪规则不变，只插值半径，避免 clip-path 动画结束时闪回旧快照。
+@property --theme-clip-radius {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0;
+}
+
 html {
-  --bg-animation-color: $bg-animation-color-light;
-
-  &.dark {
-    --bg-animation-color: $bg-animation-color-dark;
-  }
-
-  // View transition styles
-  &::view-transition-old(*) {
+  &::view-transition-old(root),
+  &::view-transition-new(root) {
     animation: none;
   }
 
-  &::view-transition-new(*) {
-    animation: clip $bg-animation-duration ease-in both;
-  }
-
-  &::view-transition-old(root) {
+  // 浅色快照始终在上层：切到日间时展开，切到夜间时收起。
+  &:not(.dark)::view-transition-new(root),
+  &.dark::view-transition-old(root) {
     z-index: 1;
+    clip-path: circle(var(--theme-clip-radius) at var(--x) var(--y));
+    animation: theme-reveal $bg-animation-duration ease-in both;
   }
 
-  &::view-transition-new(root) {
-    z-index: 9999;
-  }
-
-  &.dark {
-    &::view-transition-old(*) {
-      animation: clip $bg-animation-duration ease-in reverse both;
-    }
-
-    &::view-transition-new(*) {
-      animation: none;
-    }
-
-    &::view-transition-old(root) {
-      z-index: 9999;
-    }
-
-    &::view-transition-new(root) {
-      z-index: 1;
-    }
+  &.dark::view-transition-old(root) {
+    animation-direction: reverse;
   }
 }
 
-// 定义动画
-@keyframes clip {
+@keyframes theme-reveal {
   from {
-    clip-path: circle(0% at var(--x) var(--y));
+    --theme-clip-radius: 0px;
   }
 
   to {
-    clip-path: circle(var(--r) at var(--x) var(--y));
+    --theme-clip-radius: var(--r);
   }
 }
 
-// body 相关样式
 body {
-  // 让 body 底色与页面一致（亮色 #fafbfc / 暗色 #070707），作为任意图层透明时露白的兜底防御样式。
   background-color: var(--default-bg-color);
 }
