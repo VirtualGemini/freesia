@@ -236,12 +236,7 @@ class OrganizationManagementTest {
             query = node.path("id").asString();
         }
         assertThat(query).isNotBlank();
-        var created = call("POST", "/api/role", token,
-                "{\"roleCode\":\"READER\",\"roleName\":\"Reader\",\"description\":\"Reader\","
-                        + "\"enabled\":true,\"dataScope\":\"SELF\",\"customOrganizationIds\":[],"
-                        + "\"menuIds\":[\"" + query + "\"]}");
-        assertThat(created.statusCode()).isEqualTo(200);
-        String role = json.readTree(created.body()).path("data").asString();
+        String role = createRole("READER", "SELF", List.of("system:account:query"));
         var detail = call("GET", "/api/role/" + role, token, null);
         assertThat(detail.statusCode()).isEqualTo(200);
         JsonNode data = json.readTree(detail.body()).path("data");
@@ -286,10 +281,7 @@ class OrganizationManagementTest {
         String hrAccess = access("hr-officer", "x");
         var hrList = call("GET", "/api/account/list", hrAccess, null);
         assertThat(hrList.body()).contains("research-member", "finance-member", "organization-owner");
-        var role = call("POST", "/api/role", hrAccess,
-                roleInput("TEAM_VIEW", "ORG", List.of(permission("system:organization:query"))));
-        assertThat(role.statusCode()).isEqualTo(200);
-        String reader = json.readTree(role.body()).path("data").asString();
+        String reader = createRole("TEAM_VIEW", "ORG", List.of("system:organization:query"));
         assertThat(assign(hrAccess, target, List.of(reader), List.of()).statusCode()).isEqualTo(200);
         assertThat(assign(hrAccess, outsider, List.of(reader), List.of()).statusCode()).isEqualTo(200);
         String targetAccess = access("research-member", "x");
@@ -336,7 +328,7 @@ class OrganizationManagementTest {
         String account=createAccount("role-context",null);
         String selfRole=createRole("NULL_SELF","SELF",List.of("system:account:query"));
         assertThat(assign(token,account,List.of(selfRole),List.of()).statusCode()).isEqualTo(200);
-        var changed=call("PUT","/api/role/"+selfRole,token,roleInput("NULL_SELF","ORG",
+        var changed=call("PUT","/api/role/"+selfRole+"/permissions",token,rights("ORG",
                 List.of(permission("system:account:query"))));
         assertThat(changed.statusCode()).isEqualTo(200);
         var range = scopes.resolve(UUID.fromString(account), "system:account:query");
@@ -348,7 +340,7 @@ class OrganizationManagementTest {
     }
 
     @Test
-    void aCreatorCanDefineAllPermissionsButCannotEditPermissionsOrAssignWithoutTheCorrespondingAction() throws Exception {
+    void creationAndMetadataCannotGrantPermissionsOrChangeScope() throws Exception {
         String administrator=createRole("LIMITED_ADMIN","SELF",List.of("system:role:query","system:role:update","system:role:create"));
         String actor=createAccount("limited-admin",null);
         assertThat(assign(token,actor,List.of(administrator),List.of()).statusCode()).isEqualTo(200);
@@ -357,19 +349,31 @@ class OrganizationManagementTest {
         assertThat(call("GET","/api/role/list",limited,null).body()).contains(excess,"EXCESS");
         assertThat(call("GET","/api/role/list?roleCode=R_SUPER",limited,null).body()).contains("R_SUPER");
         assertThat(call("GET","/api/role/"+excess,limited,null).statusCode()).isEqualTo(200);
-        assertThat(call("PUT","/api/role/"+excess,limited,roleInput("EXCESS","SELF",
-                List.of(permission("system:organization:query")))).statusCode()).isEqualTo(403);
-        String update = permission("system:account:update");
-        assertThat(accountPage(limited, "/api/role/permission-options").toString()).contains(update);
-        String input = roleInput("GLOBAL_CREATED", "ALL", List.of(update));
-        var created = call("POST", "/api/role", limited, input);
+        assertThat(call("GET", "/api/role/permission-options", limited, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/organization/options?permission=system:role:create", limited, null).statusCode()).isEqualTo(403);
+        String metadata = roleInput("GLOBAL_CREATED");
+        String input = rights("ALL", List.of(permission("system:account:update")));
+        String mixed = metadata.substring(0, metadata.length() - 1) + "," + input.substring(1);
+        assertThat(call("POST", "/api/role", limited, mixed).statusCode()).isEqualTo(400);
+        assertThat(call("POST", "/api/role", token, mixed).statusCode()).isEqualTo(400);
+        var created = call("POST", "/api/role", limited, metadata);
         assertThat(created.statusCode()).isEqualTo(200);
         String id = json.readTree(created.body()).path("data").asString();
-        assertThat(accountPage(limited, "/api/role/" + id).path("dataScope").asString()).isEqualTo("ALL");
+        String path = "/api/role/" + id;
+        var empty = accountPage(limited, path);
+        assertThat(empty.path("dataScope").asString()).isEqualTo("SELF");
+        assertThat(empty.path("menuIds").size()).isZero();
+        assertThat(empty.path("customOrganizationIds").size()).isZero();
         assertThat(assign(limited, actor, List.of(id), List.of()).statusCode()).isEqualTo(403);
-        assertThat(call("PUT", "/api/role/" + id + "/permissions", limited, input).statusCode()).isEqualTo(403);
-        assertThat(call("POST", "/api/role", limited, input.replace("GLOBAL_CREATED", "INVALID_MENU")
-                .replace(update, UUID.randomUUID().toString())).statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path, token, mixed).statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path + "/permissions", limited, input).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", path + "/permissions", token, mixed).statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path + "/permissions", token, rights("ALL", List.of(UUID.randomUUID().toString()))).statusCode()).isEqualTo(400);
+        assertThat(call("PUT", path + "/permissions", token, input).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", path, limited, metadata).statusCode()).isEqualTo(200);
+        var configured = accountPage(limited, path);
+        assertThat(configured.path("dataScope").asString()).isEqualTo("ALL");
+        assertThat(configured.path("menuIds")).isEqualTo(json.readTree(input).path("menuIds"));
     }
 
     @Test
@@ -397,10 +401,7 @@ class OrganizationManagementTest {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String selected=createOrganization(root,"CUSTOM_SCOPE","Selected");
         String child=createOrganization(selected,"CUSTOM_CHILD","Not automatically selected");
-        var body=json.writeValueAsString(java.util.Map.of("roleCode","CUSTOM","roleName","CUSTOM","description","",
-                "enabled",true,"dataScope","CUSTOM_ORGS","customOrganizationIds",List.of(selected),
-                "menuIds",List.of(permission("system:organization:query"))));
-        String role=json.readTree(call("POST","/api/role",token,body).body()).path("data").asString();
+        String role = configuredRole("CUSTOM", "CUSTOM_ORGS", List.of(selected), List.of(permission("system:organization:query")));
         String account=createAccount("custom-scope-reader",null);
         assertThat(assign(token,account,List.of(role),List.of()).statusCode()).isEqualTo(200);
         String actor=access("custom-scope-reader","x");
@@ -448,10 +449,7 @@ class OrganizationManagementTest {
         String signedIn = access("delegation-officer", "x");
         String navigation = "/api/v3/system/menus/simple";
         String tree = "/api/organization/tree";
-        var created = call("POST", "/api/role", signedIn,
-                roleInput("HR_BRANCH_READ", "ORG", List.of(permission(view), permission(read))));
-        assertThat(created.statusCode()).as(created.body()).isEqualTo(200);
-        String reader = json.readTree(created.body()).path("data").asString();
+        String reader = createRole("HR_BRANCH_READ", "ORG", List.of(view, read));
         assertThat(accountPage(signedIn, navigation).toString()).doesNotContain("/system/organization");
         assertThat(accountPage(signedIn, "/api/account/" + hr + "/detail-card").toString()).doesNotContain(reader);
         assertThat(call("GET", tree, signedIn, null).statusCode()).isEqualTo(403);
@@ -631,7 +629,7 @@ class OrganizationManagementTest {
         String target=createRole("STATUS_TARGET","ALL",List.of("system:organization:query"));
         String access=access("status-admin","x");
         assertThat(call("PUT","/api/role/"+target+"/status",access,"{\"enabled\":false}").statusCode()).isEqualTo(403);
-        String changed=roleInput("STATUS_TARGET","ALL",List.of(permission("system:organization:query")))
+        String changed=roleInput("STATUS_TARGET")
                 .replace("\"enabled\":true","\"enabled\":false");
         assertThat(call("PUT","/api/role/"+target,access,changed).statusCode()).isEqualTo(403);
         assertThat(assign(token,actor,List.of(status),List.of()).statusCode()).isEqualTo(200);
@@ -681,9 +679,9 @@ class OrganizationManagementTest {
         String signedIn = access("race-delegator", "x");
         String role = createRole("CHANGING_RIGHTS", "ALL", List.of("system:organization:query"));
         assertThat(accountPage(signedIn, "/api/role/options?accountId=" + recipient).toString()).contains(role);
-        String replacement = roleInput("RACE_DELEGATOR", "ALL", List.of(permission("system:account:query")));
-        assertWriteRejectedAfter("system:role:update",
-                () -> call("PUT", "/api/role/" + authority, token, replacement),
+        String replacement = rights("ALL", List.of(permission("system:account:query")));
+        assertWriteRejectedAfter("system:role:permission",
+                () -> call("PUT", "/api/role/" + authority + "/permissions", token, replacement),
                 () -> assign(signedIn, recipient, List.of(role), List.of()));
         assertThat(accountPage(signedIn, "/api/account/" + recipient + "/detail-card").at("/account/roles").size()).isZero();
     }
@@ -768,10 +766,10 @@ class OrganizationManagementTest {
         assertThat(assign(token,actor,List.of(edit,narrow),List.of()).statusCode()).isEqualTo(200);
         String target=createRole("ROLE_EDIT_TARGET","ALL",List.of("system:organization:query"));
         String access=access("role-editor","x");
-        String payload=roleInput("ROLE_EDIT_TARGET","ALL",
+        String payload=rights("ALL",
                 List.of(permission("system:organization:query"),permission("system:organization:update")));
         assertThat(call("PUT","/api/role/"+target+"/permissions",access,payload).statusCode()).isEqualTo(200);
-        assertThat(call("PUT","/api/role/"+target,access,payload).statusCode()).isEqualTo(200);
+        assertThat(call("PUT","/api/role/"+target,access,payload).statusCode()).isEqualTo(400);
 
         String selfAssignment=createRole("SELF_ASSIGNMENT","SELF",List.of("system:account:query","system:account:assign-role"));
         String self=createAccount("self-assign-account",team);
@@ -883,15 +881,22 @@ class OrganizationManagementTest {
         }
         throw new IllegalArgumentException("Missing permission "+code);
     }
-    String roleInput(String code,String scope,List<String> menus) throws Exception {
-        return json.writeValueAsString(java.util.Map.of("roleCode",code,"roleName",code,"description","",
-                "enabled",true,"dataScope",scope,"customOrganizationIds",List.of(),"menuIds",menus));
+    String roleInput(String code) {
+        return json.writeValueAsString(java.util.Map.of("roleCode", code, "roleName", code, "description", "", "enabled", true));
+    }
+    String rights(String scope, List<String> menus) {
+        return json.writeValueAsString(java.util.Map.of("dataScope", scope, "customOrganizationIds", List.of(), "menuIds", menus));
+    }
+    String configuredRole(String code, String scope, List<String> organizations, List<String> menuIds) throws Exception {
+        return com.freesia.system.RoleHttpFixture.configuredRole((method, path, body) -> {
+            var result = call(method, path, token, json.writeValueAsString(body));
+            assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+            return json.readTree(result.body()).path("data");
+        }, code, code, scope, organizations, menuIds);
     }
     String createRole(String code,String scope,List<String> menus) throws Exception {
         var use=new java.util.ArrayList<String>();for(String p:menus)use.add(permission(p));
-        var result=call("POST","/api/role",token,roleInput(code,scope,use));
-        assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
-        return json.readTree(result.body()).path("data").asString();
+        return configuredRole(code, scope, List.of(), use);
     }
     String createAccount(String name,String organization) throws Exception {
         var result=call("POST","/api/account",token,"{\"username\":\""+name+"\",\"password\":\"x\",\"roleIds\":[],\"organizationId\":"

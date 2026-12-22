@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: policy changes are observed through real login requests, never a private counter API. */
@@ -340,10 +341,8 @@ class VerificationSettingsTest {
     }
 
     String role(String code, String scope, List<String> uses) throws Exception {
-        return data(call("POST", "/api/role", owner, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses
-        )), null)).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, json.writeValueAsString(body), null)),
+                code, code, scope, List.of(), uses);
     }
 
     String organization(String code) throws Exception {

@@ -321,14 +321,6 @@
 
   const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
-    if (!isSuperRole(row)) {
-      items.push({
-        key: 'permission',
-        label: 'pages.system.role.actions.permission',
-        icon: 'ri:user-3-line',
-        auth: 'system:role:permission'
-      })
-    }
     items.push({
       key: 'members',
       label: 'pages.system.role.actions.members',
@@ -337,6 +329,13 @@
     })
 
     if (!isSuperRole(row)) {
+      items.push({
+        key: 'permission',
+        label: 'pages.system.role.actions.permission',
+        icon: 'ri:user-3-line',
+        auth: 'system:role:permission'
+      })
+
       items.push({
         key: 'edit',
         label: 'pages.system.role.actions.editRole',

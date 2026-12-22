@@ -607,7 +607,7 @@
           "permission": "Permission settings",
           "editRole": "Edit Role",
           "deleteRole": "Delete Role",
-          "members": "View members"
+          "members": "Query members"
         },
         "search": {
           "roleName": "Role Name",
@@ -694,7 +694,6 @@
           "notCompleted": "We could not confirm the deletion. Check the role list before trying again."
         },
         "permissions": {
-          "title": "Role permissions",
           "data": "Data permissions",
           "use": "Menu permissions",
           "required": "Select at least one organization.",
@@ -1054,8 +1053,6 @@
           "mfa": {
             "title": "Multi-Factor Authentication (MFA)",
             "desc": "Password login requires one enabled verification method. TOTP and email MFA can both be enabled.",
-            "enabled": "Enabled",
-            "disabled": "Disabled",
             "comingSoon": "Coming soon",
             "recommended": "Recommended",
             "mutualExclusive": "TOTP and email MFA can both be enabled.",

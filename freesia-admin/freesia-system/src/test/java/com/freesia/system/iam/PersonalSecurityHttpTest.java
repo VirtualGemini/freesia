@@ -36,6 +36,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: real HTTP and infrastructure; TOTP expectations are the independent RFC 6238 SHA1 vector. */
@@ -359,8 +360,8 @@ class PersonalSecurityHttpTest {
         throw new AssertionError("Permission missing: " + code);
     }
     String role(String code, String scope, List<String> menu) throws Exception {
-        return data(call("POST", "/api/role", owner, Map.of("roleCode", code, "roleName", code, "description", "",
-                "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", menu))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                code, code, scope, List.of(), menu);
     }
     String account(String name, String org, List<String> roles) throws Exception {
         return data(call("POST", "/api/account", owner,

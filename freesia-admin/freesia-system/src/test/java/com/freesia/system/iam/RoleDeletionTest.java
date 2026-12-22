@@ -30,6 +30,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -269,7 +270,7 @@ class RoleDeletionTest {
         var changed = data(call("GET", "/api/role/" + first, token, null));
         var input = new java.util.LinkedHashMap<String, Object>(Map.of(
                 "roleCode", "CONFIRM_FIRST", "roleName", "Changed after preview", "description", "",
-                "enabled", true, "dataScope", "SELF", "menuIds", List.of(), "customOrganizationIds", List.of()));
+                "enabled", true));
         assertThat(call("PUT", "/api/role/" + first, token, json.writeValueAsString(input)).statusCode()).isEqualTo(200);
         assertThat(delete(token, List.of(first), confirmation).statusCode()).isEqualTo(409);
         assertThat(changed.path("roleName").asString()).isEqualTo("CONFIRM_FIRST");
@@ -366,9 +367,8 @@ class RoleDeletionTest {
     void customScopeReferencesAreRemovedWithDeletionAndNoLongerBlockTheirOrganization() throws Exception {
         String org = organization("deleted-custom-scope");
         String read = option("system:organization:query");
-        String target = data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", "DELETE_CUSTOM_SCOPE", "roleName", "Custom", "description", "", "enabled", true,
-                "dataScope", "CUSTOM_ORGS", "customOrganizationIds", List.of(org), "menuIds", List.of(read))))).asString();
+        String target = configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                "DELETE_CUSTOM_SCOPE", "Custom", "CUSTOM_ORGS", List.of(org), List.of(read));
         assertThat(call("DELETE", "/api/organization/" + org, token, null).statusCode()).isEqualTo(409);
         assertThat(data(delete(token, List.of(target), preview(token, List.of(target)).path("confirmationToken").asString())).asBoolean()).isTrue();
         assertThat(call("DELETE", "/api/organization/" + org, token, null).statusCode()).isEqualTo(200);
@@ -446,9 +446,8 @@ class RoleDeletionTest {
     }
 
     String role(String code, String scope, List<String> uses) throws Exception {
-        return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
 
     String account(String username, String organization, List<String> roles) throws Exception {

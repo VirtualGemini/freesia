@@ -383,9 +383,6 @@ declare namespace Api {
       roleCode: string
       description: string
       enabled: boolean
-      dataScope?: string
-      customOrganizationIds?: string[]
-      menuIds?: string[]
     }
 
     interface MenuSaveCommand {

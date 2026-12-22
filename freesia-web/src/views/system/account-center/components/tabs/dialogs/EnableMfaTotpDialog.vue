@@ -248,7 +248,7 @@
       <div v-if="activeStep === 'setup' && provision" class="space-y-1">
         <div class="flex items-center justify-between text-xs text-g-600">
           <span>{{ t('pages.system.accountCenter.security.mfa.totp.secretLabel') }}</span>
-          <div class="flex items-center gap-2">
+          <div class="freesia-button-row">
             <ElButton link size="small" @click="showSecret = !showSecret">
               {{
                 showSecret

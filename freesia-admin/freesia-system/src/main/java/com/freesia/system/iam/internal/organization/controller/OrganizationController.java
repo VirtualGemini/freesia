@@ -45,8 +45,7 @@ class OrganizationController {
     @GetMapping("/api/organization/options")
     R<List<OrganizationNode>> options(@RequestHeader("Authorization")String token,@RequestParam String permission) {
         UUID actor=sessions.authenticate(token);
-        if(!java.util.Set.of("system:account:create","system:account:transfer","system:role:create",
-                "system:role:update","system:role:permission").contains(permission)
+        if(!java.util.Set.of("system:account:create","system:account:transfer","system:role:permission").contains(permission)
                 ||!permissions.permissionsOf(actor).contains(permission))throw new ApiException(CommonErrorCode.FORBIDDEN);
         return R.ok(organizations.treeFor(actor,permission));
     }

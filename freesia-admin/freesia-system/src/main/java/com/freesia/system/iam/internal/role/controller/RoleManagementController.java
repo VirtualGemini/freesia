@@ -10,9 +10,6 @@ import com.freesia.system.iam.internal.role.query.RoleManagementQueries;
 import com.freesia.system.iam.internal.role.service.SaveRole;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.account.query.AccountManagementQueries;
-import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
@@ -24,9 +21,8 @@ import java.util.*;
 class RoleManagementController {
     private final Sessions sessions; private final RoleManagementQueries roles; private final SaveRole save;
     private final AccountManagementQueries accounts;
-    private final PermissionQueries permissions;
-    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save, AccountManagementQueries accounts,PermissionQueries permissions) {
-        this.sessions = sessions; this.roles = roles; this.save = save; this.accounts=accounts;this.permissions=permissions;
+    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save, AccountManagementQueries accounts) {
+        this.sessions = sessions; this.roles = roles; this.save = save; this.accounts=accounts;
     }
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.list")
@@ -61,13 +57,10 @@ class RoleManagementController {
     R<RoleDetail> detail(@PathVariable UUID id) {
         return R.ok(roles.detail(id));
     }
-    @RequireAuthenticated
+    @RequirePermission("system:role:permission")
     @Operation(summary = "iam.message.openapi.role-management.options")
     @GetMapping("/api/role/permission-options")
-    R<List<PermissionOption>> options(@RequestHeader("Authorization") String token) {
-        UUID actor=sessions.authenticate(token);var functions=permissions.permissionsOf(actor);
-        if(java.util.Set.of("system:role:query","system:role:create","system:role:update","system:role:permission")
-                .stream().noneMatch(functions::contains))throw new ApiException(CommonErrorCode.FORBIDDEN);
+    R<List<PermissionOption>> options() {
         return R.ok(roles.options());
     }
     @RequirePermission("system:role:members")
@@ -80,7 +73,7 @@ class RoleManagementController {
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.permissions")
     @PutMapping("/api/role/{id}/permissions")
-    R<UUID> permissions(@RequestHeader("Authorization")String token,@PathVariable UUID id,@RequestBody RoleInput input) {
+    R<UUID> permissions(@RequestHeader("Authorization")String token,@PathVariable UUID id,@RequestBody RolePermissionsInput input) {
         return R.ok(save.permissions(sessions.authenticate(token),id,input,org.slf4j.MDC.get("traceId")));
     }
     record RoleState(boolean enabled) {}

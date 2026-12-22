@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.List;
 import java.util.UUID;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -536,9 +537,8 @@ class MenuManagementTest {
     }
 
     String role(String code, String scope, List<String> uses) throws Exception {
-        return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", uses)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
 
     String account(String username, List<String> roles) throws Exception {

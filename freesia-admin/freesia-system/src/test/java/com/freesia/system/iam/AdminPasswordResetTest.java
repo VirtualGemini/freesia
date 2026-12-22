@@ -32,6 +32,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: direct reset, real independent devices, races, and conservative failure compensation through public HTTP. */
@@ -343,9 +344,8 @@ class AdminPasswordResetTest {
         throw new AssertionError("Missing permission " + permission);
     }
     String role(String code, String scope, List<String> uses) throws Exception {
-        return data(call("POST", "/api/role", owner, json.writeValueAsString(Map.of("roleCode", code, "roleName", code,
-                "description", "", "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(),
-                "menuIds", uses)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, json.writeValueAsString(body))),
+                code, code, scope, List.of(), uses);
     }
     String organization(String code) throws Exception {
         String root = data(call("GET", "/api/organization/tree", owner, null)).get(0).path("id").asString();

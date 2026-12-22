@@ -235,6 +235,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     return exports
   }
   labels.instant = load('utils/time.ts').pickerInstant
+  mocks['@/hooks/core/useTableColumns'] = mocks['./useTableColumns']
   mocks['@/hooks/core/useTable'] = load('hooks/core/useTable.ts')
   const Table = load('components/core/tables/freesia-table/index.vue').default
   mocks['./MailTemplatePage.vue'] = load('views/config/mail-template/MailTemplatePage.vue').default
@@ -272,6 +273,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   })
   for (const name of [
     'FreesiaFestivalTextScroll',
+    'FreesiaForm',
     'ElDialog',
     'ElTableColumn',
     'ElSpace',
@@ -430,7 +432,7 @@ test('switching between configuration lists or leaving them does not flash an em
   await showList('/mail/mail-template')
   await visit('/system/organization')
   await finish('organization', [])
-  assert.equal(root.querySelector('.el-table__empty-text')?.textContent, '暂无数据')
+  assert.equal(root.querySelector('.el-empty__description')?.textContent, '暂无数据')
   await router.push('/mail/mail-template')
   await settle()
   assert.ok(root.querySelector('.el-table__row'))

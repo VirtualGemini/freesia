@@ -6,6 +6,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.role.dto.RoleInput;
+import com.freesia.system.iam.internal.role.dto.RolePermissionsInput;
 import com.freesia.system.iam.internal.role.entity.RoleRow;
 import com.freesia.system.iam.internal.role.mapper.RoleWrites;
 import com.freesia.system.iam.internal.role.query.RoleManagementQueries;
@@ -25,35 +26,34 @@ public class SaveRole {
         this.jdbc = jdbc; this.writes = writes; this.roles = roles; this.authorization = authorization; this.actions = actions;
     }
     public UUID save(UUID actor, UUID id, RoleInput input, String trace) {
-        return save(actor,id,input,trace,id==null?"system:role:create":"system:role:update");
-    }
-    public UUID permissions(UUID actor,UUID id,RoleInput input,String trace) {
-        return save(actor,id,input,trace,"system:role:permission");
-    }
-    private UUID save(UUID actor,UUID id,RoleInput input,String trace,String permission) {
-        return actions.run(actor, permission, "role",
-                id == null ? null : id.toString(), trace, () -> {
+        String action = id == null ? "system:role:create" : "system:role:update";
+        return actions.run(actor, action, "role", id == null ? null : id.toString(), trace, () -> {
+            if (input.roleCode() == null || !input.roleCode().matches("[A-Za-z0-9_.:-]{1,80}")
+                    || input.roleName() == null || input.roleName().isBlank() || input.roleName().length() > 100
+                    || input.roleCode().equals("R_SUPER") || input.description() != null && input.description().length() > 500) {
+                throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            }
             if (id != null) {
                 var original = roles.forWrite(id);
-                if(input.menuIds()==null||input.customOrganizationIds()==null||input.dataScope()==null) {
-                    throw new ApiException(CommonErrorCode.BAD_REQUEST);
-                }
-                boolean authorizationChanged=!new HashSet<>(original.menuIds()).equals(new HashSet<>(input.menuIds()))
-                        ||!original.dataScope().equals(input.dataScope())
-                        ||!new HashSet<>(original.customOrganizationIds()).equals(new HashSet<>(input.customOrganizationIds()));
-                if(permission.equals("system:role:update")&&authorizationChanged) {
-                    authorization.require(actor, "system:role:permission");
-                }
-                if(permission.equals("system:role:permission")&&(!original.roleCode().equals(input.roleCode())
-                        ||!original.roleName().equals(input.roleName())||original.enabled()!=input.enabled()
-                        ||!original.description().equals(input.description())))throw new ApiException(CommonErrorCode.BAD_REQUEST);
                 if (original.enabled() != input.enabled()) authorization.require(actor, "system:role:status");
+                ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.changeDetails(id, input));
+                return id;
             }
-            if (input.roleCode() == null || !input.roleCode().matches("[A-Za-z0-9_.:-]{1,80}")
-                    || input.roleName() == null || input.roleName().isBlank() || input.roleName().length()>100
-                    || input.roleCode().equals("R_SUPER") || input.description() != null && input.description().length()>500
-                    || input.menuIds() == null || input.customOrganizationIds() == null
-                    || input.dataScope()==null || input.menuIds().contains(null)
+            var row = new RoleRow();
+            row.setRoleCode(input.roleCode());
+            row.setRoleName(input.roleName().trim());
+            row.setDescription(input.description() == null ? "" : input.description());
+            row.setEnabled(input.enabled());
+            row.setDataScope("SELF");
+            ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.insertSelective(row));
+            return row.getId();
+        });
+    }
+    public UUID permissions(UUID actor, UUID id, RolePermissionsInput input, String trace) {
+        return actions.run(actor, "system:role:permission", "role", id.toString(), trace, () -> {
+            roles.forWrite(id);
+            if (input.menuIds() == null || input.customOrganizationIds() == null
+                    || input.dataScope() == null || input.menuIds().contains(null)
                     || input.customOrganizationIds().contains(null)) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
@@ -67,17 +67,12 @@ public class SaveRole {
                         .param("ids", organizations).query(Integer.class).single() != organizations.size())) {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
-            UUID roleId = id;
-            if (roleId == null) {
-                var row = new RoleRow(); row.setRoleCode(input.roleCode()); row.setRoleName(input.roleName().trim());
-                row.setDescription(input.description() == null ? "" : input.description()); row.setEnabled(input.enabled());
-                row.setDataScope(input.dataScope()); ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.insertSelective(row)); roleId = row.getId();
-            } else {
-                ManagementActions.uniqueField(IamErrorCode.ROLE_CODE_TAKEN, () -> writes.changeDetails(id, input)); writes.clearUse(roleId); writes.clearOrganizations(roleId);
-            }
-            for (UUID menu : menus) writes.addUse(roleId, menu);
-            if ("CUSTOM_ORGS".equals(input.dataScope())) for (UUID org : organizations) writes.addOrganization(roleId, org);
-            return roleId;
+            writes.changeScope(id, input.dataScope());
+            writes.clearUse(id);
+            writes.clearOrganizations(id);
+            for (UUID menu : menus) writes.addUse(id, menu);
+            if ("CUSTOM_ORGS".equals(input.dataScope())) for (UUID org : organizations) writes.addOrganization(id, org);
+            return id;
         });
     }
     public boolean status(UUID actor,UUID id,boolean enabled,String trace) {

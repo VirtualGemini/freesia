@@ -1,7 +1,23 @@
 <template>
   <div class="freesia-full-height">
-    <ElCard class="freesia-table-card !mt-0">
-      <FreesiaTableHeader :loading="loading" @refresh="load">
+    <FreesiaSearchBar
+      v-if="canQuery"
+      v-show="showSearchBar"
+      v-model="formFilters"
+      :items="formItems"
+      @reset="handleReset"
+      @search="handleSearch"
+    />
+
+    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+      <FreesiaTableHeader
+        :showZebra="false"
+        :loading="loading"
+        v-model:columns="columnChecks"
+        :show-search-bar="canQuery ? showSearchBar : undefined"
+        @update:show-search-bar="showSearchBar = $event"
+        @refresh="load"
+      >
         <template #left>
           <ElButton
             v-if="allowed('create')"
@@ -11,52 +27,27 @@
           >
             {{ t('pages.system.organization.actions.add') }}
           </ElButton>
+          <ElButton v-if="canQuery" @click="toggleExpand" v-ripple>
+            {{
+              isExpanded
+                ? t('pages.system.menu.actions.collapse')
+                : t('pages.system.menu.actions.expand')
+            }}
+          </ElButton>
         </template>
       </FreesiaTableHeader>
 
-      <ElTable
-        v-loading="loading"
-        :empty-text="loading ? '' : undefined"
+      <FreesiaTable
+        ref="tableRef"
+        rowKey="id"
+        :loading="loading"
+        :columns="columns"
         :data="sortedRows"
+        :stripe="false"
+        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+        :default-expand-all="false"
         @sort-change="handleSortChange"
-        row-key="id"
-        height="calc(100vh - 292px)"
-        stripe
-        default-expand-all
-      >
-        <ElTableColumn
-          prop="name"
-          :label="t('pages.system.organization.fields.name')"
-          :min-width="headerWidth(t('pages.system.organization.fields.name'), 220)"
-        />
-        <ElTableColumn
-          prop="code"
-          :label="t('pages.system.organization.fields.code')"
-          :min-width="headerWidth(t('pages.system.organization.fields.code'), 180)"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          prop="sort"
-          sortable="custom"
-          :label="t('pages.system.organization.fields.sort')"
-          :width="headerWidth(t('pages.system.organization.fields.sort'), 120)"
-        />
-        <ElTableColumn
-          prop="remark"
-          :label="t('pages.system.organization.fields.remark')"
-          :min-width="headerWidth(t('pages.system.organization.fields.remark'), 180)"
-          show-overflow-tooltip
-        />
-        <ElTableColumn
-          :label="t('pages.system.organization.fields.operation')"
-          :width="headerWidth(t('pages.system.organization.fields.operation'), 120)"
-          fixed="right"
-        >
-          <template #default="{ row }">
-            <FreesiaButtonMore :list="buildActionList(row)" />
-          </template>
-        </ElTableColumn>
-      </ElTable>
+      />
     </ElCard>
 
     <ElDialog
@@ -66,43 +57,27 @@
           editing ? 'pages.system.organization.dialog.edit' : 'pages.system.organization.dialog.add'
         )
       "
-      width="560px"
+      :width="width > 892 ? '860px' : 'calc(100vw - 32px)'"
+      align-center
+      destroy-on-close
     >
-      <ElForm :model="form" label-width="92px" @submit.prevent="save">
-        <ElFormItem :label="t('pages.system.organization.fields.parent')">
-          <ElSelect
-            v-model="form.parentId"
-            class="w-full"
-            clearable
-            filterable
-            :disabled="editingRoot"
-          >
-            <ElOption
-              v-for="item in organizationOptions"
-              :key="item.id"
-              :label="item.label"
-              :value="item.id"
-              :disabled="item.id === editing"
-            />
-          </ElSelect>
-        </ElFormItem>
-        <ElFormItem :label="t('pages.system.organization.fields.name')" required>
-          <ElInput v-model="form.name" maxlength="100" />
-        </ElFormItem>
-        <ElFormItem :label="t('pages.system.organization.fields.code')" required>
-          <ElInput v-model="form.code" :disabled="editingRoot" maxlength="80" />
-        </ElFormItem>
-        <ElFormItem :label="t('pages.system.organization.fields.sort')">
-          <ElInputNumber v-model="form.sort" :disabled="editingRoot" :min="0" />
-        </ElFormItem>
-        <ElFormItem :label="t('pages.system.organization.fields.remark')">
-          <ElInput v-model="form.remark" type="textarea" maxlength="500" />
-        </ElFormItem>
-      </ElForm>
+      <FreesiaForm
+        ref="formRef"
+        v-model="form"
+        :items="formItemsForDialog"
+        :rules="rules"
+        :validate-on-rule-change="false"
+        :span="width > 640 ? 12 : 24"
+        :gutter="20"
+        label-width="auto"
+        :show-reset="false"
+        :show-submit="false"
+        @submit.prevent="save"
+      />
       <template #footer>
         <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
         <ElButton type="primary" :disabled="saving" @click="save">
-          {{ t('table.form.submit') }}
+          {{ t('common.confirm') }}
         </ElButton>
       </template>
     </ElDialog>
@@ -110,7 +85,9 @@
 </template>
 
 <script setup lang="ts">
-  import { headerWidth } from '@/utils/table/column-width'
+  import { useTableColumns } from '@/hooks/core/useTableColumns'
+  import { formatDisplayTime } from '@/utils/time'
+  import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { ElMessageBox, ElMessage } from 'element-plus'
   import FreesiaButtonMore, {
@@ -133,16 +110,162 @@
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = ref<Organization[]>([])
+  const canQuery = computed(() => allowed('query'))
+  const { width } = useWindowSize()
+  const tableRef = ref()
+  const isExpanded = ref(false)
+  const showSearchBar = ref(false)
+  interface Filters {
+    name?: string
+    code?: string
+    createTimeRange?: [string, string]
+    updateTimeRange?: [string, string]
+  }
+  const formFilters = ref<Filters>({})
+  const appliedFilters = ref<Filters>({})
+  const timeRange = {
+    style: { width: '100%' },
+    clearable: true,
+    valueFormat: 'x',
+    startPlaceholder: 'pages.system.menu.search.placeholders.startTime',
+    endPlaceholder: 'pages.system.menu.search.placeholders.endTime',
+    rangeSeparator: 'pages.system.menu.search.rangeSeparator'
+  }
+  const formItems = [
+    {
+      label: 'pages.system.organization.fields.name',
+      key: 'name',
+      type: 'input',
+      props: { clearable: true }
+    },
+    {
+      label: 'pages.system.organization.fields.code',
+      key: 'code',
+      type: 'input',
+      props: { clearable: true }
+    },
+    {
+      label: 'pages.system.menu.search.createTimeRange',
+      key: 'createTimeRange',
+      type: 'datetimerange',
+      props: timeRange
+    },
+    {
+      label: 'pages.system.menu.search.updateTimeRange',
+      key: 'updateTimeRange',
+      type: 'datetimerange',
+      props: timeRange
+    }
+  ]
+  const { columnChecks, columns } = useTableColumns(() => [
+    {
+      prop: 'name',
+      label: 'pages.system.organization.fields.name',
+      minWidth: 210,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'code',
+      label: 'pages.system.organization.fields.code',
+      minWidth: 145,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'sort',
+      label: 'pages.system.organization.fields.sort',
+      minWidth: 94,
+      sortable: 'custom'
+    },
+    {
+      prop: 'remark',
+      label: 'pages.system.organization.fields.remark',
+      minWidth: 130,
+      showOverflowTooltip: true
+    },
+    {
+      prop: 'createdAt',
+      label: 'pages.system.menu.columns.createTime',
+      minWidth: 195,
+      sortable: 'custom',
+      formatter: (row: Organization) => formatDisplayTime(row.createdAt)
+    },
+    {
+      prop: 'updatedAt',
+      label: 'pages.system.menu.columns.updateTime',
+      minWidth: 195,
+      sortable: 'custom',
+      formatter: (row: Organization) => formatDisplayTime(row.updatedAt)
+    },
+    {
+      prop: 'operation',
+      label: 'pages.system.organization.fields.operation',
+      width: 120,
+      fixed: 'right',
+      formatter: (row: Organization) => h(FreesiaButtonMore, { list: buildActionList(row) })
+    }
+  ])
+
+  function within(value: string, range?: [string, string]) {
+    if (!range) return true
+    const time = Date.parse(value)
+    return time >= Number(range[0]) && time <= Number(range[1])
+  }
+  const filteredRows = computed(() => {
+    const { name, code, createTimeRange, updateTimeRange } = appliedFilters.value
+    if (!name && !code && !createTimeRange && !updateTimeRange) return organizations.value
+    function filter(rows: Organization[]): Organization[] {
+      return rows.flatMap((row) => {
+        const children = filter(row.children ?? [])
+        const matches =
+          (!name || row.name.toLowerCase().includes(name.toLowerCase())) &&
+          (!code || row.code.toLowerCase().includes(code.toLowerCase())) &&
+          within(row.createdAt, createTimeRange) &&
+          within(row.updatedAt, updateTimeRange)
+        return matches || children.length ? [{ ...row, children }] : []
+      })
+    }
+    return filter(organizations.value)
+  })
   const { sortedRows, handleSortChange } = useTreeSort(
-    () => organizations.value,
-    (row) => row.sort
+    () => filteredRows.value,
+    (row, prop) =>
+      prop === 'sort' ? row.sort : Date.parse(prop === 'createdAt' ? row.createdAt : row.updatedAt)
   )
+  function handleSearch(filters: Filters) {
+    appliedFilters.value = filters
+    setExpanded(true)
+  }
+  function handleReset() {
+    appliedFilters.value = {}
+    setExpanded(false)
+  }
+  function toggleExpand() {
+    setExpanded(!isExpanded.value)
+  }
+  function setExpanded(expanded: boolean) {
+    isExpanded.value = expanded
+    nextTick(() => {
+      const table = tableRef.value?.elTableRef
+      if (!table) return
+      function processRows(rows: Organization[]) {
+        rows.forEach((row) => {
+          if (row.children?.length) {
+            table.toggleRowExpansion(row, expanded)
+            processRows(row.children)
+          }
+        })
+      }
+      processRows(sortedRows.value)
+    })
+  }
+
   const loading = ref(true)
   const saving = ref(false)
   const visible = ref(false)
   const editing = ref<string>()
   const editingRoot = ref(false)
-  const form = reactive<OrganizationInput>({
+  const formRef = ref()
+  const form = ref<OrganizationInput>({
     parentId: null,
     code: '',
     name: '',
@@ -160,6 +283,71 @@
     visit(organizations.value, 0)
     return options
   })
+
+  const rules = computed(() => ({
+    name: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.organization.messages.nameRequired'),
+        trigger: 'blur'
+      }
+    ],
+    code: [
+      {
+        required: true,
+        whitespace: true,
+        message: t('pages.system.organization.messages.codeRequired'),
+        trigger: 'blur'
+      }
+    ]
+  }))
+  const formItemsForDialog = computed(() => [
+    {
+      label: t('pages.system.organization.fields.parent'),
+      key: 'parentId',
+      type: 'select',
+      props: {
+        filterable: true,
+        disabled: editingRoot.value,
+        options: organizationOptions.value.map(({ id, label }) => ({
+          label,
+          value: id,
+          disabled: id === editing.value
+        }))
+      }
+    },
+    {
+      label: t('pages.system.organization.fields.name'),
+      key: 'name',
+      type: 'input',
+      props: { maxlength: 100 }
+    },
+    {
+      label: t('pages.system.organization.fields.code'),
+      key: 'code',
+      type: 'input',
+      props: { maxlength: 80, disabled: editingRoot.value }
+    },
+    {
+      label: t('pages.system.organization.fields.sort'),
+      key: 'sort',
+      type: 'number',
+      props: {
+        min: 0,
+        controlsPosition: 'right',
+        style: { width: '100%' },
+        disabled: editingRoot.value
+      }
+    },
+    {
+      label: t('pages.system.organization.fields.remark'),
+      key: 'remark',
+      type: 'input',
+      span: 24,
+      props: { type: 'textarea', maxlength: 500 }
+    }
+  ])
 
   function buildActionList(row: Organization): ButtonMoreItem[] {
     const items: ButtonMoreItem[] = []
@@ -185,19 +373,30 @@
     return items
   }
 
+  let generation = 0
   async function load() {
-    loading.value = true
+    const request = ++generation
+    loading.value = canQuery.value
+    if (!canQuery.value) {
+      organizations.value = []
+      showSearchBar.value = false
+      visible.value = false
+      return
+    }
     try {
-      organizations.value = await getOrganizations()
+      const tree = await getOrganizations()
+      if (request !== generation) return
+      organizations.value = tree
+      if (isExpanded.value) setExpanded(true)
     } finally {
-      loading.value = false
+      if (request === generation) loading.value = false
     }
   }
   function open(row?: Organization, parent?: Organization) {
     editing.value = row?.id
     editingRoot.value = row?.root ?? false
     Object.assign(
-      form,
+      form.value,
       row
         ? {
             parentId: row.parentId,
@@ -218,20 +417,11 @@
   }
   async function save() {
     if (saving.value) return
-    if (!form.code.trim() || !form.name.trim()) {
-      ElMessage.warning(
-        t(
-          !form.name.trim()
-            ? 'pages.system.organization.messages.nameRequired'
-            : 'pages.system.organization.messages.codeRequired'
-        )
-      )
-      return
-    }
+    if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
-      if (editing.value) await updateOrganization(editing.value, { ...form })
-      else await createOrganization({ ...form })
+      if (editing.value) await updateOrganization(editing.value, { ...form.value })
+      else await createOrganization({ ...form.value })
       visible.value = false
       ElMessage.success(t('pages.system.organization.messages.saveSuccess'))
       await load()
@@ -257,5 +447,5 @@
       if (error !== 'cancel' && error !== 'close') throw error
     }
   }
-  onMounted(load)
+  watch(canQuery, load, { immediate: true })
 </script>

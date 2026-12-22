@@ -73,7 +73,9 @@ Run `pnpm exec tsx --test src/components/core/forms/freesia-icon-picker/__tests_
 
 ### Navigation refresh regression
 
-Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organizations. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+Switch between Storage settings, Mailbox settings, Mailbox groups, Mail templates and Send records, then open Files, Accounts and Organization structure. Check that only one page occupies the layout during the transition. The menu animation should follow the global setting even when the template editor uses its own slide. With a slow query, leave the page and return before it finishes. An earlier reply must not clear the new list. The empty state should stay hidden during page transitions and while loading. A completed query with no rows should still show it.
+
+Create a role with basic details only, then configure its permissions from More. Check that query actions appear first and each log page has separate query and clear permissions. Sort the organization tree by creation and update time without moving nodes between parents. Check the 8px gap between actions in dialogs, drawers, both sides of list toolbars, the top bar and the mail editor. Check wrapped rows on small screens. Two-factor switches show their state without a duplicate text label.
 
 Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
 

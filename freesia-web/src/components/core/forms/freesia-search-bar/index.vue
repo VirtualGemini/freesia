@@ -71,7 +71,7 @@
         </ElCol>
         <ElCol :xs="24" :sm="24" :md="span" :lg="span" :xl="span" class="action-column">
           <div class="action-buttons-wrapper" :style="actionButtonsStyle">
-            <div class="form-buttons">
+            <div class="form-buttons freesia-button-row">
               <ElButton v-if="showReset" class="reset-button" @click="handleReset" v-ripple>
                 {{ t('table.searchBar.reset') }}
               </ElButton>
@@ -592,20 +592,15 @@
       .action-buttons-wrapper {
         display: flex;
         flex-wrap: wrap;
+        gap: 8px;
         align-items: center;
         justify-content: flex-end;
         margin-bottom: 12px;
       }
 
-      .form-buttons {
-        display: flex;
-        gap: 8px;
-      }
-
       .filter-toggle {
         display: flex;
         align-items: center;
-        margin-left: 10px;
         line-height: 32px;
         color: var(--theme-color);
         cursor: pointer;
@@ -639,7 +634,6 @@
       .action-column {
         .action-buttons-wrapper {
           flex-direction: column;
-          gap: 8px;
           align-items: stretch;
 
           .form-buttons {
@@ -648,7 +642,6 @@
 
           .filter-toggle {
             justify-content: center;
-            margin-left: 0;
           }
         }
       }

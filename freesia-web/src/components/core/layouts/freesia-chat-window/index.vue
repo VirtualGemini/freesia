@@ -74,7 +74,7 @@
             @keyup.enter.prevent="sendMessage"
           >
             <template #append>
-              <div class="flex gap-2 py-2">
+              <div class="freesia-button-row py-2">
                 <ElButton :icon="Paperclip" circle plain />
                 <ElButton :icon="Picture" circle plain />
                 <ElButton type="primary" @click="sendMessage" v-ripple>发送</ElButton>

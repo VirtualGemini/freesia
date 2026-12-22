@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real HTTP, CLI and isolated storage. SQL is used only to arrange or synchronize controlled faults. */
@@ -131,8 +132,8 @@ abstract class FileHttpFixture {
     }
     String role(String code, String scope, String... marks) throws Exception {
         var ids = Arrays.stream(marks).map(permissions::get).toList();
-        return data(call("POST", "/api/role", owner, Map.of("roleCode", code, "roleName", code, "description", "",
-                "enabled", true, "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", ids))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                code, code, scope, List.of(), ids);
     }
     record User(String id, String token) {}
     User account(String name, String organization, String... roles) throws Exception {

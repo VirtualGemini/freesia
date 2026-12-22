@@ -37,6 +37,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** S1: real HTTP and infrastructure; TOTP expectations are the independent RFC 6238 SHA1 vector. */
@@ -265,9 +266,8 @@ class SecurityLoginHttpTest {
         String auditPermission=data(call("GET","/api/role/permission-options",owner,null)).valueStream()
                 .filter(option -> "system:log:operation:query".equals(option.path("authMark").asString()))
                 .findFirst().orElseThrow().path("id").asString();
-        String auditRole=data(call("POST","/api/role",owner,Map.of(
-                "roleCode","DISABLE_AUDIT_READER","roleName","Disable audit reader","description","","enabled",true,
-                "dataScope","ALL","customOrganizationIds",List.of(),"menuIds",List.of(auditPermission)))).asString();
+        String auditRole=configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                "DISABLE_AUDIT_READER", "Disable audit reader", "ALL", List.of(), List.of(auditPermission));
         var codes=bind(username,auditRole);
         var first=recoverySession(username,"verbatim password ",codes.get(0));
         var second=recoverySession(username,"verbatim password ",codes.get(1));

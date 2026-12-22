@@ -365,26 +365,26 @@ SELECT id, 'Console', 'menu', 'Console', 'console', '/dashboard/console', true, 
 FROM freesia.sys_menu WHERE name='Dashboard';
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES
     ('LogManagement','menu','Logs','/log','/index/index','ri:file-list-3-line',90);
-INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,auth_mark,keep_alive,sort)
-SELECT root.id,page.name,'menu',page.title,page.path,page.component,page.auth_mark,true,page.sort
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_alive,sort)
+SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.sort
 FROM freesia.sys_menu root CROSS JOIN (VALUES
-    ('LoginLog','Login Logs','login','/system/log/login','system:log:login:query',1),
-    ('OperationLog','Operation Logs','operation','/system/log/operation','system:log:operation:query',2),
-    ('ApiLog','Access Logs','api','/system/log/api','system:log:api:query',3)
-) AS page(name,title,path,component,auth_mark,sort) WHERE root.name='LogManagement';
+    ('LoginLog','Login Logs','login','/system/log/login',1),
+    ('OperationLog','Operation Logs','operation','/system/log/operation',2),
+    ('ApiLog','Access Logs','api','/system/log/api',3)
+) AS page(name,title,path,component,sort) WHERE root.name='LogManagement';
 INSERT INTO freesia.sys_menu(name, menu_type, title, auth_mark, is_hide, sort) VALUES
-    ('AccountRead', 'button', 'Read accounts', 'system:account:query', true, 100),
-    ('RoleRead', 'button', 'Read roles', 'system:role:query', true, 110),
-    ('MenuRead', 'button', 'Read menus', 'system:menu:query', true, 120),
-    ('VerificationRead', 'button', 'Read verification settings', 'system:verification:query', true, 130);
+    ('AccountRead', 'button', 'Query accounts', 'system:account:query', true, 0),
+    ('RoleRead', 'button', 'Query roles', 'system:role:query', true, 0),
+    ('MenuRead', 'button', 'Query menus', 'system:menu:query', true, 0),
+    ('VerificationRead', 'button', 'Query verification settings', 'system:verification:query', true, 0);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
-    ('OrganizationRead','button','Read organizations','system:organization:query',true,140),
+    ('OrganizationRead','button','Query organizations','system:organization:query',true,0),
     ('OrganizationCreate','button','Create organizations','system:organization:create',true,141);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('OrganizationUpdate','button','Update organizations','system:organization:update',true,142),
     ('OrganizationDelete','button','Delete organizations','system:organization:delete',true,143);
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,auth_mark,sort) VALUES
-    ('Organization','menu','Organizations','/system/organization','/system/organization','system:organization:view',50);
+    ('Organization','menu','Organization structure','/system/organization','/system/organization','system:organization:view',50);
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('System','menu','System','/system','/index/index',30);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Account','menu','Accounts','account','/system/account',10 FROM freesia.sys_menu WHERE name='System';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Role','menu','Roles','role','/system/role',20 FROM freesia.sys_menu WHERE name='System';
@@ -402,9 +402,9 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleUpdate','button','Update roles','system:role:update',true,165),
     ('RoleStatus','button','Enable or disable roles','system:role:status',true,166),
     ('RolePermission','button','Configure role permissions','system:role:permission',true,167),
-    ('RoleMembers','button','Read role members','system:role:members',true,168),
+    ('RoleMembers','button','Query role members','system:role:members',true,1),
     ('RoleDelete','button','Delete roles','system:role:delete',true,169);
-INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','Read files','system:file:query',true,180);
+INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','Query files','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Menus','menu','Menus','menu','/system/menu',40 FROM freesia.sys_menu WHERE name='System';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
@@ -433,32 +433,35 @@ SELECT root.id,page.name,'menu',page.title,page.path,page.component,true,page.so
 ) AS page(name,title,path,component,sort) WHERE root.name='MailManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page JOIN (VALUES
-    ('MailAccount','MailAccountQuery','View sending accounts','system:mail-account:query',1),
+    ('MailAccount','MailAccountQuery','Query sending accounts','system:mail-account:query',1),
     ('MailAccount','MailAccountCreate','Create sending accounts','system:mail-account:create',2),
     ('MailAccount','MailAccountUpdate','Edit sending accounts','system:mail-account:update',3),
     ('MailAccount','MailAccountDelete','Delete sending accounts','system:mail-account:delete',4),
     ('MailAccount','MailAccountEnable','Enable or disable sending accounts','system:mail-account:enable',5),
     ('MailAccount','MailAccountTest','Test sending accounts','system:mail-account:test',6),
-    ('MailGroup','MailGroupQuery','View sending groups','system:mail-group:query',1),
+    ('MailGroup','MailGroupQuery','Query sending groups','system:mail-group:query',1),
     ('MailGroup','MailGroupCreate','Create sending groups','system:mail-group:create',2),
     ('MailGroup','MailGroupUpdate','Edit sending groups','system:mail-group:update',3),
     ('MailGroup','MailGroupEnable','Enable or disable sending groups','system:mail-group:enable',4),
     ('MailGroup','MailGroupDelete','Delete sending groups','system:mail-group:delete',5),
-    ('EmailTemplate','MailTemplateQuery','View mail templates','system:mail-template:query',11),
+    ('EmailTemplate','MailTemplateQuery','Query mail templates','system:mail-template:query',11),
     ('EmailTemplate','MailTemplateCreate','Create mail templates','system:mail-template:create',12),
     ('EmailTemplate','MailTemplateUpdate','Edit mail templates','system:mail-template:update',13),
     ('EmailTemplate','MailTemplateDelete','Delete mail templates','system:mail-template:delete',14),
     ('EmailTemplate','MailTemplateEnable','Enable or disable mail templates','system:mail-template:enable',15),
-    ('MailRecord','MailRecordQuery','View send records','system:mail-record:query',16)
+    ('MailRecord','MailRecordQuery','Query send records','system:mail-record:query',16)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
+    ('LoginLog','LoginLogQuery','Query login logs','system:log:login:query',0),
     ('LoginLog','LoginLogDelete','Delete login logs','system:log:login:delete',1),
     ('LoginLog','LoginLogClean','Clear all login logs','system:log:login:clean',2),
+    ('OperationLog','OperationLogQuery','Query operation logs','system:log:operation:query',0),
     ('OperationLog','OperationLogDelete','Delete operation logs','system:log:operation:delete',1),
     ('OperationLog','OperationLogClean','Clear all operation logs','system:log:operation:clean',2),
+    ('ApiLog','ApiLogQuery','Query access logs','system:log:api:query',0),
     ('ApiLog','ApiLogDelete','Delete access logs','system:log:api:delete',1),
     ('ApiLog','ApiLogClean','Clear all access logs','system:log:api:clean',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
@@ -875,7 +878,7 @@ COMMENT ON INDEX freesia.mail_message_open_owner IS 'Find unfinished accepted wo
 -- Account security and live verification settings.
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'AccessControl','menu','Access control','access-control','/settings/access-control',1 FROM freesia.sys_menu WHERE name='Config';
-INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','Read access control','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRead','button','Query access control','settings:access-control:query',10 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccessControlRecovery','button','Change password recovery','settings:access-control:forgot-password',20 FROM freesia.sys_menu WHERE name='AccessControl';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Verification','menu','Verification settings','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
@@ -987,7 +990,7 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,keep_
 SELECT id,'FileConfig','menu','Storage settings','file-config','/config/file-config',true,2 FROM freesia.sys_menu WHERE name='StorageManagement';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FROM freesia.sys_menu page CROSS JOIN (VALUES
-    ('FileConfigQuery','View storage settings','system:file-config:query',1),
+    ('FileConfigQuery','Query storage settings','system:file-config:query',1),
     ('FileConfigCreate','Create storage','system:file-config:create',2),
     ('FileConfigUpdate','Edit storage','system:file-config:update',3),
     ('FileConfigEnable','Toggle storage','system:file-config:enable',4),

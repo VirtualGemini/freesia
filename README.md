@@ -172,7 +172,9 @@ The command locks each account, re-encrypts and audits without changing bindings
 
 Built-in administration is global by default, with separate permissions for each action. The role permissions drawer has Menu permissions and Data permissions tabs. The six data scopes apply only to features that explicitly opt in. Combine only effective roles granting the same function. Accounts without an organization can hold roles; their relative organization ranges are empty. The unique owner and exclusive root remain protected.
 
-**High-trust actions:** Role creators can choose menus, buttons and all-data access they do not personally hold. Editing permissions and assigning roles are independent actions. Creation never binds the role automatically. Assignment allows adding any enabled ordinary role to yourself. Before upgrading, review existing administrators, especially those previously limited by data scope. Preserve menu bindings; do not convert old delegation entries into usage rights.
+New roles start with no menu or button grants, the self-only data scope and no members. Use **More → Permission settings** on a saved role to configure access. Editing basic details preserves existing grants.
+
+**High-trust actions:** Permission editors can grant ordinary menus, buttons and all-data access they do not personally hold. Role assignment requires a separate permission. Assignment allows adding any enabled ordinary role to yourself. Before upgrading, review existing administrators, especially those previously limited by data scope. Preserve existing menu bindings. For each log page, copy only its existing role bindings to the corresponding query button. Do not convert old delegation entries into usage rights.
 
 Administrators enter an initial nonblank password preserved verbatim, without a mandatory first-login change; accounts may start with no roles. Viewing role members requires its own permission.
 

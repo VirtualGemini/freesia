@@ -38,14 +38,13 @@
         <FreesiaIconButton
           v-if="shouldShowRefreshButton"
           icon="ri:refresh-line"
-          class="!ml-3 refresh-btn max-sm:!hidden"
-          :style="{ marginLeft: !isLeftMenu ? '10px' : '0' }"
+          class="ml-2 refresh-btn max-sm:!hidden"
           @click="reload"
         />
 
         <!-- 快速入口 -->
         <FreesiaFastEnter v-if="shouldShowFastEnter && width >= headerBarFastEnterMinWidth">
-          <FreesiaIconButton icon="ri:function-line" class="ml-3" />
+          <FreesiaIconButton icon="ri:function-line" class="ml-2" />
         </FreesiaFastEnter>
 
         <!-- 面包屑 -->
@@ -60,7 +59,7 @@
         <FreesiaMixedMenu v-if="isTopLeftMenu" :list="menuList" />
       </div>
 
-      <div class="flex-c gap-2.5">
+      <div class="flex-c gap-2">
         <!-- 搜索 -->
         <div
           v-if="shouldShowGlobalSearch"
@@ -82,7 +81,7 @@
         <FreesiaIconButton
           v-if="shouldShowFullscreen"
           :icon="isFullscreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-fill'"
-          :class="[!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn', 'ml-3']"
+          :class="!isFullscreen ? 'full-screen-btn' : 'exit-full-screen-btn'"
           class="max-md:!hidden"
           @click="toggleFullScreen"
         />

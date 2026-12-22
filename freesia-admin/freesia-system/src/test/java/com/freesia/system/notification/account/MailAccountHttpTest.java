@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.concurrent.*;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Public HTTP against isolated infrastructure. Every configured SMTP host is loopback. */
@@ -307,8 +308,8 @@ class MailAccountHttpTest {
     }
     private String role(String scope, List<String> use) throws Exception {
         String name = "mail-" + UUID.randomUUID();
-        return data(call("POST", "/api/role", owner, Map.of("roleCode", name, "roleName", name, "enabled", true,
-                "dataScope", scope, "customOrganizationIds", List.of(), "menuIds", permissionIds(use)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, owner, body)),
+                name, name, scope, List.of(), permissionIds(use));
     }
     private List<String> permissionIds(List<String> names) {
         return names.stream().map(name -> {
@@ -319,7 +320,7 @@ class MailAccountHttpTest {
     private void rolePermissions(String role, List<String> use) throws Exception {
         var fields = data(call("GET", "/api/role/" + role, owner, null));
         var input = new LinkedHashMap<String,Object>();
-        for (String field : List.of("roleCode", "roleName", "description", "enabled", "dataScope", "customOrganizationIds"))
+        for (String field : List.of("dataScope", "customOrganizationIds"))
             input.put(field, fields.get(field));
         input.put("menuIds", permissionIds(use));
         data(call("PUT", "/api/role/" + role + "/permissions", owner, input));

@@ -207,9 +207,6 @@
                   <span class="px-1.5 py-0.5 text-[10px] rounded bg-theme/10 text-theme">
                     {{ t('pages.system.accountCenter.security.mfa.recommended') }}
                   </span>
-                  <span v-if="totpMfaOn" class="ml-1 text-xs text-green-600">
-                    {{ t('pages.system.accountCenter.security.mfa.enabled') }}
-                  </span>
                 </div>
                 <div class="mt-1 text-xs text-g-500">
                   {{ t('pages.system.accountCenter.security.mfa.totp.desc') }}
@@ -217,6 +214,7 @@
               </div>
               <ElSwitch
                 :model-value="totpMfaOn"
+                :aria-label="t('pages.system.accountCenter.security.mfa.items.totp')"
                 @click.stop
                 @change="(val: string | number | boolean) => onMfaTotpSwitchChange(Boolean(val))"
               />
@@ -248,15 +246,17 @@
               <div class="setting-main">
                 <div class="text-sm font-medium">
                   {{ t('pages.system.accountCenter.security.mfa.items.email') }}
-                  <span v-if="emailMfaOn" class="ml-2 text-xs text-green-600">
-                    {{ t('pages.system.accountCenter.security.mfa.enabled') }}
-                  </span>
                 </div>
                 <div class="mt-1 text-xs text-g-500">
                   {{ t('pages.system.accountCenter.security.mfa.email.hint') }}
                 </div>
               </div>
-              <ElSwitch :model-value="emailMfaOn" @click.stop @change="onMfaEmailSwitchClick" />
+              <ElSwitch
+                :model-value="emailMfaOn"
+                :aria-label="t('pages.system.accountCenter.security.mfa.items.email')"
+                @click.stop
+                @change="onMfaEmailSwitchClick"
+              />
             </div>
           </div>
         </section>

@@ -41,6 +41,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -128,9 +129,8 @@ class LogManagementHttpTest {
             if (menus.contains(permission)) use.add(item.path("id").asString());
         }
         assertThat(use).hasSameSizeAs(menus);
-        return data(call("POST", "/api/role", token, json.writeValueAsString(Map.of(
-                "roleCode", code, "roleName", code, "description", "", "enabled", true, "dataScope", scope,
-                "customOrganizationIds", List.of(), "menuIds", use)))).asString();
+        return configuredRole((method, path, body) -> data(call(method, path, token, json.writeValueAsString(body))),
+                code, code, scope, List.of(), use);
     }
 
     private static final String BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "

@@ -34,7 +34,7 @@
         >
           {{ t('table.form.submit') }}
         </ElButton>
-        <div v-if="fields?.tab === 'menu'" class="permission-tools">
+        <div v-if="fields?.tab === 'menu'" class="permission-tools freesia-button-row">
           <ElButton :disabled="saving" @click="fields.toggleSelection()">
             {{
               t(`pages.system.role.permissions.${fields.selectedAll ? 'clearAll' : 'selectAll'}`)
@@ -63,12 +63,10 @@
   const props = defineProps<{
     modelValue: boolean
     roleData?: Api.SystemManage.RoleListItem
-    draft?: RoleRights
   }>()
   const emit = defineEmits<{
     (event: 'update:modelValue', value: boolean): void
     (event: 'success'): void
-    (event: 'apply', value: RoleRights): void
   }>()
   const { t } = useI18n()
   const account = useAccountStore()
@@ -85,7 +83,6 @@
   const permissions = shallowRef<PermissionNode[]>([])
   const organizations = shallowRef<Organization[]>([])
   const optionsReady = ref(false)
-  let optionsPermission = ''
   let optionsGeneration = 0
   let optionsFlight: Promise<boolean> | undefined
   const visible = computed({
@@ -101,7 +98,7 @@
     return JSON.stringify([dataScope, [...customOrganizationIds].sort(), [...menuIds].sort()])
   }
   watch(visible, (open) => {
-    const source = props.draft ?? props.roleData
+    const source = props.roleData
     if (!open || !source) return
     rights.value = {
       dataScope: source.dataScope,
@@ -140,14 +137,9 @@
       organizations.value = []
     }
   )
-  async function prepare(force = false, permission = 'system:role:permission') {
+  async function prepare(force = false) {
+    const permission = 'system:role:permission'
     if (!hasAuth(permission)) return false
-    if (permission !== optionsPermission) {
-      optionsPermission = permission
-      optionsGeneration++
-      optionsFlight = undefined
-      optionsReady.value = false
-    }
     if (force) optionsReady.value = false
     if (optionsFlight) return optionsFlight
     if (optionsReady.value && !force) return true
@@ -190,23 +182,12 @@
       menuIds,
       customOrganizationIds: dataScope === 'CUSTOM_ORGS' ? customOrganizationIds : []
     }
-    if (props.draft) {
-      emit('apply', payload)
-      visible.value = false
-      return
-    }
     if (!role) return
     saving.value = true
     try {
       await request.put({
         url: `/api/role/${role.roleId}/permissions`,
-        data: {
-          roleName: role.roleName,
-          roleCode: role.roleCode,
-          description: role.description,
-          enabled: role.enabled,
-          ...payload
-        }
+        data: payload
       })
       ElMessage.success(t('pages.system.role.permissions.saved'))
       saved = true
@@ -235,7 +216,6 @@
   }
 
   .permission-tools {
-    display: flex;
     margin-inline-start: auto;
   }
 

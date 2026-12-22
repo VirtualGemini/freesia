@@ -1,6 +1,7 @@
 <template>
   <div class="freesia-full-height">
     <component
+      v-if="canQuery"
       :is="searchComponent"
       ref="searchBar"
       v-show="showSearchBar"
@@ -11,14 +12,15 @@
     <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
       <FreesiaTableHeader
         v-model:columns="columnChecks"
-        v-model:showSearchBar="showSearchBar"
+        :show-search-bar="canQuery ? showSearchBar : undefined"
+        @update:show-search-bar="showSearchBar = $event"
         :loading="loading"
         @refresh="refresh"
       >
         <template #left>
           <ElSpace wrap>
             <ElButton
-              v-if="canDelete"
+              v-if="canQuery && canDelete"
               class="freesia-batch-delete"
               type="danger"
               plain
@@ -43,6 +45,7 @@
         </template>
       </FreesiaTableHeader>
       <FreesiaTable
+        v-if="canQuery"
         ref="freesiaTableRef"
         fit-content-columns
         :loading="loading"
@@ -55,6 +58,7 @@
       />
     </ElCard>
     <LogDetailDrawer
+      v-if="canQuery"
       v-model:visible="detailVisible"
       :title="`pages.system.log.${kind}.detail.title`"
       :record="currentRecord"
@@ -116,6 +120,7 @@
   const { t, te } = useI18n()
   const route = useRoute()
   const router = useRouter()
+  const canQuery = computed(() => hasAuth(`system:log:${kind}:query`))
   const canDelete = computed(() => hasAuth(`system:log:${kind}:delete`))
   const canClean = computed(() => hasAuth(`system:log:${kind}:clean`))
   const freesiaTableRef = ref()
@@ -133,6 +138,8 @@
     data,
     loading,
     pagination,
+    clearData,
+    cancelRequest,
     fetchData,
     getData,
     replaceSearchParams,
@@ -319,6 +326,7 @@
     }
   }
   async function refresh() {
+    if (!canQuery.value) return
     void searchBar.value?.loadOptions?.()
     const result = await fetchData()
     if (!result || result.total == null) return
@@ -365,7 +373,7 @@
   let previousLink = ''
   let inactive = false
   function enter() {
-    if (route.path !== `/log/${kind}`) return
+    if (!canQuery.value || route.path !== `/log/${kind}`) return
     const query = linkedQuery(route.query)
     const link = JSON.stringify(query)
     if (link !== previousLink) {
@@ -376,6 +384,20 @@
       void getData()
     } else void refresh()
   }
+  watch(canQuery, (allowed) => {
+    if (allowed) {
+      if (!inactive) enter()
+      return
+    }
+    cancelRequest()
+    clearData()
+    clearSelection()
+    previousLink = ''
+    showSearchBar.value = false
+    detailRequest++
+    detailVisible.value = false
+    currentRecord.value = undefined
+  })
   onMounted(enter)
   onActivated(() => {
     if (inactive) {

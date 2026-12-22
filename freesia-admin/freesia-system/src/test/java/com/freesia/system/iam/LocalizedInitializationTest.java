@@ -76,7 +76,21 @@ class LocalizedInitializationTest {
                         ? List.of("Super administrator")
                         : List.of("超级管理员"));
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='Organization'").query(String.class).single())
-                .isEqualTo(language.equals("en") ? "Organizations" : "组织管理");
+                .isEqualTo(language.equals("en") ? "Organization structure" : "组织架构");
+        assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='MailAccountTest'").query(String.class).single())
+                .isEqualTo(language.equals("en") ? "Test sending accounts" : "测试发件账号");
+        var queries = jdbc.sql("""
+                SELECT q.title FROM freesia.sys_menu q JOIN freesia.sys_menu page ON page.id=q.parent_id
+                WHERE q.menu_type='button' AND q.auth_mark LIKE '%:query'
+                AND NOT EXISTS (SELECT 1 FROM freesia.sys_menu other WHERE other.parent_id=q.parent_id
+                    AND other.id<>q.id AND other.sort<=q.sort)
+                """).query(String.class).list();
+        assertThat(queries).hasSize(15).allSatisfy(title -> assertThat(title).startsWith(language.equals("en") ? "Query " : "查询"));
+        assertThat(jdbc.sql("""
+                SELECT page.name FROM freesia.sys_menu page JOIN freesia.sys_menu action ON action.parent_id=page.id
+                WHERE action.auth_mark LIKE 'system:log:%:query' AND action.menu_type='button' AND page.auth_mark IS NULL
+                ORDER BY page.sort
+                """).query(String.class).list()).containsExactly("LoginLog", "OperationLog", "ApiLog");
 
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name IN ('LoginLog','OperationLog','ApiLog') ORDER BY sort")
                 .query(String.class).list()).containsExactlyElementsOf(language.equals("en")

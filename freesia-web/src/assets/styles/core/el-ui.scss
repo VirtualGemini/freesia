@@ -395,15 +395,36 @@ html.dark .el-card {
 
   // 底部按钮区
   .el-picker-panel__footer {
-    flex-wrap: wrap;
-    gap: 6px;
-
     .el-button {
       min-height: 28px;
       padding: 4px 10px;
       font-size: 12px;
     }
   }
+}
+
+// 与列表工具栏的 ElSpace wrap 一致，避免 flex gap 和组件默认外边距叠加。
+.freesia-button-row,
+.el-dialog__footer:has(> .el-button),
+.el-dialog__footer > .dialog-footer,
+.el-drawer__footer:has(> .el-button),
+.el-message-box__btns,
+.el-picker-panel__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+
+  > .el-button + .el-button {
+    margin-left: 0;
+  }
+}
+
+.el-dialog__footer:has(> .el-button),
+.el-dialog__footer > .dialog-footer,
+.el-drawer__footer:has(> .el-button),
+.el-picker-panel__footer {
+  justify-content: flex-end;
 }
 
 // 修改el-button样式
