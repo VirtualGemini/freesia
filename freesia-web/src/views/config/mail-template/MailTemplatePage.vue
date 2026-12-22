@@ -117,7 +117,8 @@
               </template>
               <ElSelect
                 v-model="formModel.sendType"
-                :disabled="dialogMode === 'edit' || submitLoading"
+                :disabled="dialogMode === 'edit'"
+                :inert="submitLoading || undefined"
                 @change="changeCategory"
                 :placeholder="t('pages.config.mailTemplate.form.placeholders.sendType')"
               >
@@ -170,7 +171,8 @@
             <ElFormItem :label="t('mail.record.language')" prop="language">
               <ElSelect
                 v-model="formModel.language"
-                :disabled="dialogMode === 'edit' || submitLoading"
+                :disabled="dialogMode === 'edit'"
+                :inert="submitLoading || undefined"
                 @change="changeCategory"
               >
                 <ElOption v-for="option in languageOptions" :key="option.value" v-bind="option" />
@@ -203,7 +205,12 @@
         <ElButton :disabled="submitLoading" @click="handleDialogClose">
           {{ t('common.cancel') }}
         </ElButton>
-        <ElButton type="primary" :disabled="submitLoading" @click="handleSubmit">
+        <ElButton
+          type="primary"
+          :aria-busy="submitLoading"
+          :disabled="submitLoading"
+          @click="handleSubmit"
+        >
           {{ t('table.form.submit') }}
         </ElButton>
       </template>
@@ -986,11 +993,11 @@
             : 'pages.config.mailTemplate.messages.createSuccess'
         )
       )
-      dialogMode.value = 'edit'
-      formSourceId.value = currentEditId.value
       if (submitted === formSnapshot()) {
         handleDialogClose()
       } else {
+        dialogMode.value = 'edit'
+        formSourceId.value = currentEditId.value
         drafts.write('session', 'form', { mode: 'edit', id: currentEditId.value })
         writeFormDraft()
       }

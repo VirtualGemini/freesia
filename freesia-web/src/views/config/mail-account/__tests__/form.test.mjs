@@ -179,6 +179,33 @@ test('priority rejects out-of-range and fractional input without clipping it or 
   }
 })
 
+test('saving locks the form without repainting its inputs as disabled and unlocks on failure', async () => {
+  const request = Promise.withResolvers()
+  let calls = 0
+  api.fetchMailAccountUpdate = () => {
+    calls++
+    return request.promise
+  }
+  const form = await mount()
+  try {
+    const field = form.root.querySelector('input[type="password"]')
+    const submit = button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(submit.disabled, true)
+    assert.equal(field.disabled, false)
+    assert.ok(field.closest('form[inert][aria-busy="true"]'))
+    submit.click()
+    request.reject(Error('unavailable'))
+    await flush()
+    assert.equal(calls, 1)
+    assert.equal(submit.disabled, false)
+    assert.equal(field.closest('[inert]'), null)
+    assert.equal(form.root.querySelector('input[type="password"]'), field)
+  } finally {
+    form.close()
+  }
+})
+
 test('failed save retains the exact password and input node; close and success clear it without storing it', async () => {
   win.localStorage.clear()
   win.sessionStorage.clear()

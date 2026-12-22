@@ -70,14 +70,16 @@
       class="file-config-dialog"
       :close-on-click-modal="!submitLoading"
       :close-on-press-escape="!submitLoading"
-      :show-close="!submitLoading"
+      :before-close="(done) => !submitLoading && done()"
       @close="handleDialogClose"
       @closed="handleDialogClosed"
     >
       <ElForm
         ref="formRef"
         :model="formModel"
-        :disabled="dialogMode === 'view' || submitLoading"
+        :disabled="dialogMode === 'view'"
+        :inert="submitLoading || undefined"
+        :aria-busy="submitLoading"
         :rules="formRules"
         :label-width="formLabelWidth"
         label-position="right"

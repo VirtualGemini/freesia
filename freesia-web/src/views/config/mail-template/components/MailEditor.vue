@@ -76,6 +76,7 @@
             type="primary"
             :icon="Check"
             :disabled="saving || applying"
+            :aria-busy="saving"
             @click="handleSave"
           >
             {{ t('pages.config.mailTemplate.editor.save') }}

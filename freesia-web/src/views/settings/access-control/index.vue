@@ -20,7 +20,9 @@
             </div>
             <ElSwitch
               v-model="enabled"
-              :disabled="loading || saving || !hasAuth('settings:access-control:forgot-password')"
+              :disabled="loading || !hasAuth('settings:access-control:forgot-password')"
+              :inert="saving || undefined"
+              :aria-busy="saving"
               :aria-label="t('pages.settings.accessControl.sections.forgotPassword.title')"
               @change="save"
             />
@@ -36,7 +38,7 @@
           :closable="false"
           :title="t('pages.settings.accessControl.unsaved')"
         >
-          <ElButton :disabled="saving" @click="save">{{
+          <ElButton :aria-busy="saving" :disabled="saving" @click="save">{{
             t('pages.settings.accessControl.retry')
           }}</ElButton>
         </ElAlert>

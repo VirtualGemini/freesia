@@ -109,6 +109,7 @@
   import AccountDetailDrawer from './modules/account-detail-drawer.vue'
   import AccountEditDrawer from './modules/account-edit-drawer.vue'
   import AccountLifecycleDialog from './modules/account-lifecycle-dialog.vue'
+  import FreesiaOverflowTooltip from '@/components/core/base/freesia-overflow-tooltip/index.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { ElTag } from 'element-plus'
   import { useAccountStore } from '@/store/modules/user'
@@ -220,6 +221,7 @@
           prop: 'accountInfo',
           label: 'pages.system.account.columns.accountInfo',
           minWidth: 400,
+          showOverflowTooltip: false,
           formatter: (row: AccountListItem) =>
             h('div', { class: 'user flex-c' }, [
               h(FreesiaAccountAvatar, {
@@ -227,9 +229,9 @@
                 path: row.avatar,
                 label: row.nickname || row.username
               }),
-              h('div', { class: 'ml-2' }, [
-                h('p', { class: 'user-name' }, row.username),
-                h('p', { class: 'email' }, row.email || '-')
+              h('div', { class: 'ml-2 min-w-0' }, [
+                h(FreesiaOverflowTooltip, { class: 'user-name', text: row.username }),
+                h(FreesiaOverflowTooltip, { class: 'email', text: row.email || '-' })
               ])
             ])
         },

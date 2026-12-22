@@ -1,7 +1,5 @@
 // 优化 Element Plus 组件库默认样式
 
-@use '@styles/core/mixin.scss' as *;
-
 :root {
   // 系统主色
   --main-color: var(--el-color-primary);
@@ -441,6 +439,23 @@ html.dark .el-card {
   }
 }
 
+// 保存锁仍阻止重复提交，但短请求不应让按钮在正常色和禁用色之间闪动。
+:is(.el-dialog, .el-drawer, .el-form, .vs-section, .mail-editor)
+  .el-button.is-disabled[aria-busy='true'],
+.el-dialog__footer:has(.el-button[aria-busy='true']) .el-button.is-disabled:not([aria-busy]) {
+  --el-button-disabled-text-color: var(--el-button-text-color);
+  --el-button-disabled-bg-color: var(--el-button-bg-color);
+  --el-button-disabled-border-color: var(--el-button-border-color);
+
+  cursor: progress;
+
+  &:hover {
+    --el-button-disabled-text-color: var(--el-button-hover-text-color);
+    --el-button-disabled-bg-color: var(--el-button-hover-bg-color);
+    --el-button-disabled-border-color: var(--el-button-hover-border-color);
+  }
+}
+
 // ---------- 圆角描边平滑：让按钮（尤其空心按钮）的圆角边框更顺滑、不发锯齿 ----------
 // 背景：Chrome 对 1px <border> 沿圆角的抗锯齿较差，在非 Retina / 远程缩放显示下，
 //      空心按钮的圆角边框会呈现明显锯齿（“像被很钝的锯子锯过一个角”）。
@@ -537,20 +552,18 @@ html.dark .el-card {
   overflow: hidden;
 }
 
-// 账号详情/编辑抽屉：保留默认变暗遮罩（与日志管理抽屉一致，打开时页面背景变暗），并替换面板阴影。
-// 1) 遮罩：使用 Element Plus 默认遮罩（var(--el-overlay-color-lighter)），让抽屉下方页面整体变暗。
-// 2) 替换面板自带的 var(--el-box-shadow-dark)：原阴影含 48px 模糊 + 16px 扩散的大范围暗色层，
-//    面板贴在右侧，这层柔光向左溢出约 60px，形成生硬的暗色”影子”，故换成更克制的边缘阴影。
-// 3) 白色模式用外阴影（立体感好）；暗色模式改用 layeredEdgeShadow mixin 生成的密集多层黑影
-//    （0.1px 间隔逐层叠加、不透明度线性递减），模拟极细腻的”粒子化”渐变，与设置面板抽屉共用同一实现。
-.account-drawer-modal {
-  .el-drawer {
-    box-shadow: -8px 0 20px -8px rgba(0, 0, 0, 0.35) !important;
-  }
+// 暗色面板靠明度和边缘高光分层，阴影只负责贴近页面的一侧。
+.account-drawer-modal .el-drawer {
+  box-shadow: -8px 0 20px -8px rgb(0 0 0 / 35%);
 }
 
-html.dark .account-drawer-modal .el-drawer {
-  @include layeredEdgeShadow();
+html.dark .el-drawer.rtl {
+  --el-drawer-bg-color: color-mix(in srgb, var(--default-box-color) 97%, white);
+
+  box-shadow:
+    inset 1px 0 rgb(255 255 255 / 9%),
+    -3px 0 8px rgb(0 0 0 / 24%),
+    -16px 0 36px -12px rgb(0 0 0 / 38%);
 }
 
 // 修改el-tag样式
@@ -714,11 +727,17 @@ html.dark .account-drawer-modal .el-drawer {
   }
 }
 
-.dialog-fade-leave-active {
-  animation: fade-out 0.2s linear;
+// 退出时只有遮罩容器做淡出。避免多层动画在不同帧结束，旧内容再次显现。
+.el-modal-dialog.dialog-fade-leave-active {
+  animation: freesia-dialog-leave 180ms ease-out both;
 
-  .el-dialog:not(.is-draggable) {
-    animation: dialog-close 0.5s;
+  > .el-overlay-dialog {
+    pointer-events: none;
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
   }
 }
 
@@ -734,25 +753,8 @@ html.dark .account-drawer-modal .el-drawer {
   }
 }
 
-@keyframes dialog-close {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  100% {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-}
-
-// 遮罩层动画
-@keyframes fade-out {
-  0% {
-    opacity: 1;
-  }
-
-  100% {
+@keyframes freesia-dialog-leave {
+  to {
     opacity: 0;
   }
 }

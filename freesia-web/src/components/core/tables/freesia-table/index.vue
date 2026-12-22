@@ -98,6 +98,7 @@
   import { storeToRefs } from 'pinia'
   import { useI18n } from 'vue-i18n'
   import { ColumnOption } from '@/types'
+  import { overflowTooltipOptions } from '@/components/core/base/freesia-overflow-tooltip/index.vue'
   import { measureColumns } from '@/utils/table/column-width'
   import { displayTimeZone } from '@/utils/time'
   import { useTableStore } from '@/store/modules/table'
@@ -316,6 +317,11 @@
     return {
       ...attrs,
       ...tableProps,
+      tooltipOptions: {
+        ...overflowTooltipOptions,
+        effect: props.tooltipEffect ?? overflowTooltipOptions.effect,
+        ...props.tooltipOptions
+      },
       height: height.value,
       stripe: stripe.value,
       border: border.value,

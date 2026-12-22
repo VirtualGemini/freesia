@@ -161,7 +161,8 @@
       :model="form"
       class="profile-form"
       :rules="rules"
-      :disabled="submitting"
+      :inert="submitting || undefined"
+      :aria-busy="submitting"
       label-width="86px"
       label-position="top"
     >

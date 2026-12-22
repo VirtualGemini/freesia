@@ -458,7 +458,8 @@
         :model="formModel"
         :rules="formRules"
         label-width="auto"
-        :disabled="submitting"
+        :inert="submitting || undefined"
+        :aria-busy="submitting"
         @submit.prevent="handleSubmit"
       >
         <ElFormItem :label="t('pages.config.mailAccount.group.form.fields.name')" prop="name">
@@ -493,9 +494,13 @@
         <ElButton :disabled="submitting" @click="formVisible = false">{{
           t('common.cancel')
         }}</ElButton>
-        <ElButton type="primary" :disabled="submitting" @click="handleSubmit">{{
-          t('table.form.submit')
-        }}</ElButton>
+        <ElButton
+          type="primary"
+          :aria-busy="submitting"
+          :disabled="submitting"
+          @click="handleSubmit"
+          >{{ t('table.form.submit') }}</ElButton
+        >
       </template>
     </ElDialog>
   </div>

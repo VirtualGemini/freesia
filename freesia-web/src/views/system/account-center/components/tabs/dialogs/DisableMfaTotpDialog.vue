@@ -59,7 +59,7 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
-    :show-close="!submitting"
+    :before-close="(done) => !submitting && done()"
     :close-on-press-escape="!submitting"
   >
     <ElForm label-position="top">

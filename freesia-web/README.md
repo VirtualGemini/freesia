@@ -39,6 +39,10 @@ Before opening Settings for the first time, enter table fullscreen, exit with Es
 
 Open Account Details, Log Details and Settings repeatedly, then try the icon picker on a phone. The backdrop should dim as the drawer slides in, without flashing or fading the drawer contents. Check that both Esc and a click on the backdrop close the drawer.
 
+In dark mode the settings drawer should stand out against the dimmed page.
+
+Save a form with a fast response, then repeat with a slow response and a rejected request. Check that editable fields do not flash disabled colors, duplicate submissions are blocked, and a failed save leaves the draft available for retry.
+
 Tables request fresh data on search, page changes and refresh. Only the latest response updates the table. If the selected page disappears, the table requests the last available page. Cached menu pages can still retain filters, pagination, column visibility and order. Mail template drafts are stored separately.
 
 Use the sortable column headers to sort times and quantities on the current page. Menu and organization trees sort siblings under each parent. Clearing the sort restores the original order without changing saved values.
@@ -79,13 +83,15 @@ Create a role with basic details only, then configure its permissions from More.
 
 In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
+`FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip.
+
 For a sliding hover background, wrap the list in `FreesiaSpringHighlight` with `v-slot="{ bindItem }"` and add `v-bind="bindItem(item.id)"` to each item. Use the same stable ID as the Vue key. Set `duration` (320 ms), `easing` (CSS timing function), `colorDuration` (100 ms) and `releaseThreshold` (remaining coverage, 0–1, default 0.5) per instance. Use `color`, `background` and `radius` for styling. Set `disabled` while dragging.
 
 For existing menus and lists, use `v-spring` for hover and `v-spring.sortable` to pause highlighting during column reordering. In sidebar menus, the same highlight slides back to the active route on pointer leave (`v-spring.restore` for the dual sidebar). The permission and organization trees highlight each node. In collapsed mode, the highlight stays on the parent while its popup is open. Tables highlight whole body rows, including fixed cells, but not headers. Language, time zone and table density use check marks without bold text. Standard and tree selects, including the role data scope selector, use the same sliding background without per-form bindings. Use `v-spring.active` for segmented controls, `v-spring.border` for outlined choices and `v-spring.underline` for tabs. Hovering over a tab must not move the underline or add a background. Check both side panels in the mail editor, notifications and horizontal and mixed navigation. The work tab bar keeps its existing behavior.
 
 Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
 
-Filter a list and scroll down, then switch between light and dark mode in the header. The circular transition should show the populated list throughout. Check that the filters and scroll position stay in place and no new list request is sent.
+Filter a list and scroll down, then switch between light and dark mode in the header. In a visible browser window, check that the list stays populated throughout the circular transition and the previous theme never flashes back at the end. Check that the filters and scroll position stay in place and no new list request is sent.
 
 On the first visit to each log page, headers should appear at their final widths with the first rows. Check the stage tag colors in Login logs.
 

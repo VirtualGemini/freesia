@@ -355,6 +355,9 @@ async function mountSecurity(t, statuses) {
         subscribeBrowserSession: () => () => {}
       },
       '@/api/security': { fetchPersonalSecurityStatus: () => statuses.shift() },
+      './dialogs/DisableMfaTotpDialog.vue': {
+        default: (p) => h('button', { id: 'finish-disable', onClick: () => p.onSuccess() })
+      },
       './dialogs/QualifyEmailDialog.vue': {
         default: (p) =>
           p.visible
@@ -383,6 +386,24 @@ async function mountSecurity(t, statuses) {
   await flush()
   return root
 }
+
+test('a security save keeps the previous rows mounted until the new status arrives', async (t) => {
+  const request = Promise.withResolvers()
+  const root = await mountSecurity(t, [
+    { mfa: { totp: true }, recoveryRemaining: 9 },
+    request.promise
+  ])
+  const row = root.querySelector('.setting-row')
+  root.querySelector('#finish-disable').click()
+  await nextTick()
+  assert.equal(root.querySelector('.setting-row'), row)
+  assert.ok(row.closest('[aria-busy="true"]'))
+  request.resolve({ mfa: { totp: false }, recoveryRemaining: 0 })
+  await flush()
+  assert.equal(root.querySelector('.setting-row'), row)
+  assert.equal(row.closest('[aria-busy="true"]'), null)
+  assert.doesNotMatch(root.textContent, /security.recoveryCount/)
+})
 
 test('recovery codes have their own row immediately after enabled TOTP, even when none remain', async (t) => {
   const counts = [

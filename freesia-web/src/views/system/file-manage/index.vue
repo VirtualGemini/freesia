@@ -150,8 +150,9 @@
       align-center
       :close-on-press-escape="!uploadLoading"
       :close-on-click-modal="!uploadLoading"
-      :show-close="!uploadLoading"
+      :before-close="(done) => !uploadLoading && done()"
       @close="handleUploadDialogClose"
+      @closed="resetUploadForm"
     >
       <ElCheckbox v-if="allowDirect" v-model="direct" :disabled="uploadLoading || !!pending">
         {{ t('pages.system.fileManage.direct') }}
@@ -661,6 +662,7 @@
   let transfer: AbortController | undefined
 
   async function openUploadDialog() {
+    resetUploadForm()
     const version = ++uploadVersion
     uploadDialogVisible.value = true
     const available = await directUploadAvailable().catch(() => false)
@@ -678,6 +680,10 @@
     transfer = undefined
     uploadLoading.value = false
     uploadDialogVisible.value = false
+  }
+
+  function resetUploadForm() {
+    if (uploadDialogVisible.value) return
     direct.value = allowDirect.value = false
     clearSelection()
     uploadRef.value?.clearFiles()
@@ -838,6 +844,7 @@
       clearData()
       closeDetail()
       handleUploadDialogClose()
+      resetUploadForm()
       selectedRows.value = []
       fileTypeOptions.value = []
       if (owner.value && canQuery.value) {

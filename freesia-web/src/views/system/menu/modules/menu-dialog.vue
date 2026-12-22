@@ -37,7 +37,7 @@
     <template #footer>
       <span class="dialog-footer">
         <ElButton @click="handleCancel">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" :disabled="saving" @click="handleSubmit">{{
+        <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="handleSubmit">{{
           t('common.confirm')
         }}</ElButton>
       </span>

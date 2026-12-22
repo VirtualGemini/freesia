@@ -22,7 +22,8 @@
       label-position="right"
       class="mail-account-form"
       autocomplete="off"
-      :disabled="submitting"
+      :inert="submitting || undefined"
+      :aria-busy="submitting"
       @submit.prevent="handleSubmit"
     >
       <ElRow :gutter="16">
@@ -207,7 +208,7 @@
       <ElButton :disabled="submitting" @click="dialogVisible = false">{{
         t('common.cancel')
       }}</ElButton>
-      <ElButton type="primary" :disabled="submitting" @click="handleSubmit">
+      <ElButton type="primary" :aria-busy="submitting" :disabled="submitting" @click="handleSubmit">
         {{ t('table.form.submit') }}
       </ElButton>
     </template>

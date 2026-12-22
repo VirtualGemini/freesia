@@ -5,26 +5,30 @@
         <h2 class="page-title">{{ t('title') }}</h2>
         <p class="page-desc">{{ t('description') }}</p>
       </div>
-      <div class="vs-list" :aria-busy="loading">
+      <div class="vs-list" :aria-busy="loading || saving !== ''">
         <ElAlert v-if="loadFailed" type="error" :closable="false" :title="t('loadFailed')" />
         <div v-for="scene in scenes" :key="scene.sceneKey" class="vs-section">
           <div class="vs-section__head">
             <div class="vs-section__title">{{ t(`scenes.${scene.sceneKey}`) }}</div>
-            <ElButton v-if="canEdit" :disabled="loading || saving !== ''" @click="save(scene)">{{
-              t('save')
-            }}</ElButton>
+            <ElButton
+              v-if="canEdit"
+              :disabled="loading || saving !== ''"
+              :aria-busy="saving !== ''"
+              @click="save(scene)"
+              >{{ t('save') }}</ElButton
+            >
           </div>
           <p class="vs-section__desc">{{
             scene.sceneKey === 'email-code' ? t('emailDescription') : t('pairDescription')
           }}</p>
-          <div class="vs-section__fields">
+          <div class="vs-section__fields" :inert="saving !== '' || undefined">
             <div class="vs-field">
               <span class="vs-field__label">{{ t('maxAttempts') }}</span>
               <ElInputNumber
                 v-model="scene.maxAttempts"
                 :min="1"
                 :max="100"
-                :disabled="!canEdit || saving !== ''"
+                :disabled="!canEdit"
                 controls-position="right"
               />
               <span class="vs-field__unit">{{ t('times') }}</span>
@@ -36,7 +40,7 @@
                   v-model="scene.windowSeconds"
                   :min="1"
                   :max="86400"
-                  :disabled="!canEdit || saving !== ''"
+                  :disabled="!canEdit"
                   controls-position="right"
                 />
                 <span class="vs-field__unit">{{ t('seconds') }}</span>
@@ -47,7 +51,7 @@
                   v-model="scene.recoverySeconds"
                   :min="1"
                   :max="86400"
-                  :disabled="!canEdit || saving !== ''"
+                  :disabled="!canEdit"
                   controls-position="right"
                 />
                 <span class="vs-field__unit">{{ t('seconds') }}</span>
@@ -58,21 +62,23 @@
         <div v-if="ip" class="vs-section">
           <div class="vs-section__head">
             <div class="vs-section__title">{{ t('ipTitle') }}</div>
-            <ElButton v-if="canEdit" :disabled="loading || saving !== ''" @click="saveIp">{{
-              t('save')
-            }}</ElButton>
+            <ElButton
+              v-if="canEdit"
+              :disabled="loading || saving !== ''"
+              :aria-busy="saving !== ''"
+              @click="saveIp"
+              >{{ t('save') }}</ElButton
+            >
           </div>
           <p class="vs-section__desc">{{ t('ipDescription') }}</p>
-          <div class="vs-section__fields">
-            <ElCheckbox v-model="ipEnabled" :disabled="!canEdit || saving !== ''">{{
-              t('ipEnabled')
-            }}</ElCheckbox>
+          <div class="vs-section__fields" :inert="saving !== '' || undefined">
+            <ElCheckbox v-model="ipEnabled" :disabled="!canEdit">{{ t('ipEnabled') }}</ElCheckbox>
             <div v-if="ipEnabled" class="vs-field">
               <span class="vs-field__label">{{ t('requestLimit') }}</span>
               <ElInputNumber
                 v-model="ipMaximum"
                 :min="1"
-                :disabled="!canEdit || saving !== ''"
+                :disabled="!canEdit"
                 controls-position="right"
               />
               <span class="vs-field__unit">{{ t('times') }}</span>
@@ -83,7 +89,7 @@
                 v-model="ip.windowSeconds"
                 :min="1"
                 :max="86400"
-                :disabled="!canEdit || saving !== ''"
+                :disabled="!canEdit"
                 controls-position="right"
               />
               <span class="vs-field__unit">{{ t('seconds') }}</span>

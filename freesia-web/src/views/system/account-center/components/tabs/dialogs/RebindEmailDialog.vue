@@ -171,7 +171,7 @@
     sendingProofCode.value = false
     sendingBindCode.value = false
     factor.value = props.totpEnabled ? 'totp' : 'email'
-    step.value = 'verify_identity'
+    if (props.visible) step.value = 'verify_identity'
     proofTicket.value = ''
     proofExpiresInSeconds.value = 0
     proofCooldown.value = 0
@@ -322,7 +322,7 @@
     align-center
     :close-on-click-modal="false"
     :lock-scroll="false"
-    :show-close="!submitting && !verifyingIdentity"
+    :before-close="(done) => !submitting && !verifyingIdentity && done()"
     :close-on-press-escape="!submitting && !verifyingIdentity"
   >
     <div class="mb-4 text-xs text-g-500">

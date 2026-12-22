@@ -49,13 +49,14 @@
   const refresh = async (background = false) => {
     if (!browserSessionId.value) return
     const current = ++generation
-    if (!background) {
-      status.value = null
-      loading.value = true
-    }
+    if (!background) loading.value = true
     try {
       const fresh = await fetchPersonalSecurityStatus()
       if (current === generation && (!background || !dialogOpen.value)) status.value = fresh
+    } catch (error) {
+      // A failed authoritative refresh must not leave outdated security controls active.
+      if (current === generation && !background) status.value = null
+      throw error
     } finally {
       if (current === generation) loading.value = false
     }
@@ -65,6 +66,7 @@
     (session) => {
       if (!session || session === loadedSession) return
       loadedSession = session
+      status.value = null
       void refresh().catch(() => {})
     },
     { immediate: true }
@@ -127,7 +129,11 @@
       </p>
     </header>
 
-    <div v-loading="loading" :aria-busy="loading">
+    <div
+      v-loading="loading && !status"
+      :aria-busy="loading"
+      :inert="(loading && !!status) || undefined"
+    >
       <template v-if="status">
         <section class="setting-section">
           <div class="setting-main">

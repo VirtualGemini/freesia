@@ -90,7 +90,7 @@
     :title="t('pages.system.fileManage.editAvatar')"
     :close-on-click-modal="false"
     :close-on-press-escape="!saving"
-    :show-close="!saving"
+    :before-close="(done) => !saving && done()"
     @closed="pending = undefined"
   >
     <FreesiaCutterImg
