@@ -174,6 +174,50 @@ const submit = async (root) => {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
+test('the slider shares one fill edge when dragging, reversing and resetting', async (t) => {
+  const Slider = load('../../../components/core/forms/freesia-drag-verify/index.vue').default
+  const passed = ref(false)
+  const slider = ref()
+  const app = createApp(() =>
+    h(Slider, {
+      ref: slider,
+      value: passed.value,
+      'onUpdate:value': (value) => (passed.value = value),
+      width: 300
+    })
+  )
+  app.component('FreesiaSvgIcon', () => null)
+  const root = document.createElement('div')
+  app.mount(root)
+  t.after(() => app.unmount())
+  const track = root.querySelector('.drag_verify')
+  const handle = root.querySelector('.dv_handler')
+  const fill = () => track.style.getPropertyValue('--drag-fill')
+  const mouse = (type, clientX) =>
+    handle.dispatchEvent(new win.MouseEvent(type, { bubbles: true, clientX }))
+
+  mouse('mousedown', 20)
+  mouse('mousemove', 162)
+  assert.equal(fill(), '162px')
+  mouse('mousemove', 130)
+  assert.equal(fill(), '130px')
+  mouse('mouseup', 130)
+  assert.equal(fill(), '0px')
+  assert.equal(passed.value, false)
+
+  mouse('mousedown', 20)
+  mouse('mousemove', 290)
+  await nextTick()
+  assert.equal(fill(), '280px')
+  assert.equal(passed.value, true)
+  assert.equal(track.textContent.trim(), 'success')
+  slider.value.reset()
+  await nextTick()
+  assert.equal(fill(), '0px')
+  assert.equal(passed.value, false)
+  assert.equal(track.textContent.trim(), '按住滑块拖动')
+})
+
 test('recovery is always linked; password and email forms switch directly and preserve the destination', async () => {
   const page = mount(Login)
   assert.doesNotMatch(page.root.textContent, /验证器丢失|Lost your authenticator/)
