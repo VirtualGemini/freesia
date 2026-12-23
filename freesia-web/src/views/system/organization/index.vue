@@ -37,17 +37,13 @@
         </template>
       </FreesiaTableHeader>
 
-      <FreesiaTable
-        :class="{ 'is-large-tree': largeTree }"
-        :expand-row-keys="expandedKeys"
-        @expand-change="changeBranch"
-        rowKey="id"
+      <FreesiaTreeTable
+        :windowed="largeTree"
+        :expanded-keys="expandedKeys"
+        :on-branch="changeBranch"
         :loading="loading"
         :columns="columns"
         :data="sortedRows"
-        :stripe="false"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-        :default-expand-all="false"
         @sort-change="handleSortChange"
       />
     </ElCard>
@@ -100,6 +96,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAuth } from '@/hooks/core/useAuth'

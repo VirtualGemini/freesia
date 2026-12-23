@@ -73,9 +73,7 @@
       --tree-cell-padding: 12px;
     }
 
-    .freesia-table:not(.is-large-tree)
-      .el-table__body
-      tr[class*='el-table__row--level-']:not(.el-table__row--level-0) {
+    .freesia-table .el-table__body tr[class*='el-table__row--level-']:not(.el-table__row--level-0) {
       opacity: var(--freesia-row-reveal);
       transition:
         --freesia-row-reveal var(--freesia-expand),
@@ -122,15 +120,5 @@
   .el-table__expand-icon,
   .el-tree-node__expand-icon {
     transition: none !important;
-  }
-}
-
-// The table commits its final height once. Do not animate padding on hundreds of rows.
-@media (prefers-reduced-motion: no-preference) {
-  .freesia-table.is-large-tree .el-table__body tr.el-table__row {
-    transition: opacity var(--freesia-expand);
-    @starting-style {
-      opacity: 0;
-    }
   }
 }
