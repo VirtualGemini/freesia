@@ -3,6 +3,7 @@
   <div class="cutter-container" :class="{ 'is-cover': cover }">
     <div
       class="cutter-component"
+      :inert="saving"
       @pointerdown="panImage"
       @pointermove="panImage"
       @pointerup="panImage"
@@ -47,6 +48,7 @@
             :disabled="saving || !temImgPath"
             :aria-busy="saving"
             class="ml-2"
+            @click="confirmCrop"
             >{{ confirmLabel }}</ElButton
           >
           <div v-else></div>
@@ -328,6 +330,23 @@
   // 实时预览
   function cutterPrintImg(result: { dataURL: string }) {
     temImgPath.value = result.dataURL
+  }
+
+  // Cover mode uses the entire canvas. Snapshot it before the library's confirm handler
+  // clears the editor, without relying on the debounced preview from the previous drag.
+  function confirmCrop(event: MouseEvent) {
+    if (!props.cover || props.originalGraph || props.watermarkText) return
+    event.stopPropagation()
+    const canvas: HTMLCanvasElement | undefined = imgCutterModal.value?.$refs.canvas
+    if (!canvas || props.saving || !temImgPath.value) return
+    canvas.toBlob(
+      (blob) => {
+        if (blob) emit('cropped', blob)
+        else emit('error', new Error('Unable to export crop'))
+      },
+      `image/${props.fileType}`,
+      props.quality
+    )
   }
 
   // 裁剪完成
