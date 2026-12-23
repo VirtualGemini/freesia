@@ -38,7 +38,9 @@
       </FreesiaTableHeader>
 
       <FreesiaTable
-        ref="tableRef"
+        :class="{ 'is-large-tree': largeTree }"
+        :expand-row-keys="expandedKeys"
+        @expand-change="changeBranch"
         rowKey="id"
         :loading="loading"
         :columns="columns"
@@ -98,6 +100,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
@@ -113,11 +116,9 @@
   const { t } = useI18n()
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
-  const organizations = ref<Organization[]>([])
+  const organizations = shallowRef<Organization[]>([])
   const canQuery = computed(() => allowed('query'))
   const { width } = useWindowSize()
-  const tableRef = ref()
-  const isExpanded = ref(false)
   const showSearchBar = ref(false)
   interface Filters {
     name?: string
@@ -243,25 +244,8 @@
     appliedFilters.value = {}
     setExpanded(false)
   }
-  function toggleExpand() {
-    setExpanded(!isExpanded.value)
-  }
-  function setExpanded(expanded: boolean) {
-    isExpanded.value = expanded
-    nextTick(() => {
-      const table = tableRef.value?.elTableRef
-      if (!table) return
-      function processRows(rows: Organization[]) {
-        rows.forEach((row) => {
-          if (row.children?.length) {
-            table.toggleRowExpansion(row, expanded)
-            processRows(row.children)
-          }
-        })
-      }
-      processRows(sortedRows.value)
-    })
-  }
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
+    useTreeExpansion(sortedRows)
 
   const loading = ref(true)
   const saving = ref(false)
@@ -390,8 +374,9 @@
     try {
       const tree = await getOrganizations()
       if (request !== generation) return
+      const expandNewRows = isExpanded.value
       organizations.value = tree
-      if (isExpanded.value) setExpanded(true)
+      if (expandNewRows) setExpanded(true)
     } finally {
       if (request === generation) loading.value = false
     }

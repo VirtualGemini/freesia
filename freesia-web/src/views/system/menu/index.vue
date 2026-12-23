@@ -34,7 +34,9 @@
       </FreesiaTableHeader>
 
       <FreesiaTable
-        ref="tableRef"
+        :class="{ 'is-large-tree': largeTree }"
+        :expand-row-keys="expandedKeys"
+        @expand-change="changeBranch"
         rowKey="id"
         :loading="loading"
         :columns="columns"
@@ -65,6 +67,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
@@ -94,8 +97,6 @@
 
   // 状态管理
   const loading = ref(false)
-  const isExpanded = ref(false)
-  const tableRef = ref()
   const showSearchBar = ref(false)
 
   // 弹窗相关
@@ -224,23 +225,17 @@
     }
   }
 
-  /**
-   * 递归统计某节点子树内的权限标识（按钮）数量。
-   * 计数规则：父级展示其所有分组 + 直接权限的权限标识总数；分组展示自身分组下的数量；
-   * 仅含直接权限的页面展示其直接权限数量。容器 / 分组节点自身不计为权限标识。
-   * 注：行数据已由 convertAuthListToChildren 将 meta.authList 展开为 isAuthButton 子节点，
-   * 故此处只需统计子树内的 isAuthButton 叶子，避免与 authList 重复计数。
-   * @param row 菜单行数据
-   * @returns 该节点子树内的权限标识数量
-   */
-  const countPermissionMarks = (row: AppRouteRecord): number => {
-    const children = row.children
-    if (!children || children.length === 0) return 0
-    return children.reduce(
-      (total, child) => total + (child.meta?.isAuthButton ? 1 : countPermissionMarks(child)),
-      0
-    )
-  }
+  const permissionCounts = computed(() => {
+    const counts = new Map<string, number>()
+    function count(row: AppRouteRecord): number {
+      if (row.meta.isAuthButton) return 1
+      const total = row.children?.reduce((sum, child) => sum + count(child), 0) ?? 0
+      if (row.id) counts.set(row.id, total)
+      return total
+    }
+    filteredTableData.value.forEach(count)
+    return counts
+  })
 
   // 表格列配置
   const { columnChecks, columns } = useTableColumns(() => [
@@ -280,7 +275,7 @@
           return row.meta?.authMark || ''
         }
         // 目录 / 分组 / 页面：展示其子树内的权限标识总数（无则留空）
-        const count = countPermissionMarks(row)
+        const count = permissionCounts.value.get(row.id ?? '') ?? 0
         return count > 0 ? t('pages.system.menu.messages.authCount', { count }) : ''
       }
     },
@@ -348,7 +343,7 @@
   }
 
   // 数据相关
-  const tableData = ref<AppRouteRecord[]>([])
+  const tableData = shallowRef<AppRouteRecord[]>([])
 
   /**
    * 重置搜索条件
@@ -480,8 +475,9 @@
     return results
   }
 
+  const menuRows = computed(() => convertAuthListToChildren(tableData.value))
   const { sortedRows: filteredTableData, handleSortChange } = useTreeSort(
-    () => searchMenu(convertAuthListToChildren(tableData.value)),
+    () => searchMenu(menuRows.value),
     (row, prop) =>
       parseDateTime(prop === 'meta.createTime' ? row.meta.createTime : row.meta.updateTime) ??
       Number.MIN_SAFE_INTEGER
@@ -601,23 +597,6 @@
     }
   }
 
-  /**
-   * 切换展开/收起所有菜单
-   */
-  const toggleExpand = (): void => {
-    isExpanded.value = !isExpanded.value
-    nextTick(() => {
-      if (tableRef.value?.elTableRef && filteredTableData.value) {
-        const processRows = (rows: AppRouteRecord[]) => {
-          rows.forEach((row) => {
-            if (row.children?.length) {
-              tableRef.value.elTableRef.toggleRowExpansion(row, isExpanded.value)
-              processRows(row.children)
-            }
-          })
-        }
-        processRows(filteredTableData.value)
-      }
-    })
-  }
+  const { expandedKeys, isExpanded, toggleExpand, changeBranch, largeTree } =
+    useTreeExpansion(filteredTableData)
 </script>
