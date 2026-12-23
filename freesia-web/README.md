@@ -23,6 +23,8 @@ Only explicit Access expiry permits one refresh and one continuation of the unex
 
 Navigation, breadcrumbs, work tabs and permission trees use the server title for the active language, falling back to the default name. Custom tab names win. Search also matches other translations.
 
+Expand **Languages** next to a directory, menu or button name to enter optional titles. Clearing a translation restores the default name without changing the other language.
+
 Menu maintenance refreshes the current account's usable navigation without reloading the app. Clearing a cached iframe menu's external link switches back to its internal page without leaving an empty iframe above it. Tabs whose paths are no longer registered are removed, including fixed tabs; the 404 fallback does not make a stale tab valid. Hidden but usable pages remain valid.
 
 Login, refresh and logout send `X-Freesia-CSRF: 1` through the same-origin `/api` proxy. Production requires HTTPS and Secure cookies; do not enable cross-origin credential access as a workaround.

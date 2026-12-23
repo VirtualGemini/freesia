@@ -69,7 +69,13 @@
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
-  import { menuNodeType, menuErrorKey, nodeTag, type MenuNodeType } from './menu-node'
+  import {
+    changedTitles,
+    menuNodeType,
+    menuErrorKey,
+    nodeTag,
+    type MenuNodeType
+  } from './menu-node'
   import {
     fetchCreateMenu,
     fetchDeleteMenu,
@@ -544,6 +550,9 @@
             isFullPage: formData.isFullPage
           }
 
+    const original = editData.value?.meta.titleI18n
+    const changes = changedTitles(formData.titleI18n, original)
+    if (Object.keys(changes).length) payload.titleI18n = changes
     if (saving.value) return
     saving.value = true
     try {
@@ -557,7 +566,12 @@
       dialogVisible.value = false
       await getMenuList()
     } catch (error) {
-      showMutationError(error, menuId ? 'edit' : 'create', type, payload.title)
+      showMutationError(
+        error,
+        menuId ? 'edit' : 'create',
+        type,
+        formatMenuTitle(payload.title, formData.titleI18n)
+      )
     } finally {
       saving.value = false
     }

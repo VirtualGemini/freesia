@@ -31,6 +31,23 @@
         </ElRadioGroup>
       </template>
 
+      <template #name>
+        <MenuTitleField
+          :key="String(visible)"
+          v-model="form.name"
+          v-model:translations="form.titleI18n"
+          :placeholder="t('pages.system.menu.dialog.placeholders.name', { type: typeName })"
+        />
+      </template>
+      <template #authName>
+        <MenuTitleField
+          :key="String(visible)"
+          v-model="form.authName"
+          v-model:translations="form.titleI18n"
+          :placeholder="t('pages.system.menu.dialog.placeholders.authName')"
+        />
+      </template>
+
       <!-- 图标选择器 -->
       <template #icon>
         <FreesiaIconPicker v-model="form.icon" />
@@ -52,7 +69,7 @@
   import type { FormRules } from 'element-plus'
   import { ElIcon, ElTooltip } from 'element-plus'
   import { QuestionFilled } from '@element-plus/icons-vue'
-  import { formatMenuTitle } from '@/utils/router'
+  import MenuTitleField from './menu-title-field.vue'
   import { menuNodeType, type MenuNodeType } from '../menu-node'
   import type { AppRouteRecord } from '@/types/router'
   import type { FormItem } from '@/components/core/forms/freesia-form/index.vue'
@@ -89,6 +106,7 @@
     parentId: string
     menuType: MenuNodeType
     name: string
+    titleI18n: Record<string, string>
     path: string
     label: string
     menuAuthMark: string
@@ -140,6 +158,7 @@
     parentId: '',
     menuType: 'menu',
     name: '',
+    titleI18n: {},
     path: '',
     label: '',
     menuAuthMark: '',
@@ -172,7 +191,7 @@
       },
       {
         min: 2,
-        max: 20,
+        max: 120,
         message: t('pages.system.menu.dialog.validation.nameLength', { type: typeName.value }),
         trigger: 'blur'
       }
@@ -224,11 +243,7 @@
         ...baseItems,
         {
           label: t('pages.system.menu.dialog.fields.name', { type: typeName.value }),
-          key: 'name',
-          type: 'input',
-          props: {
-            placeholder: t('pages.system.menu.dialog.placeholders.name', { type: typeName.value })
-          }
+          key: 'name'
         },
         {
           label: createLabelTooltip(
@@ -365,9 +380,7 @@
         ...baseItems,
         {
           label: t('pages.system.menu.dialog.fields.authName'),
-          key: 'authName',
-          type: 'input',
-          props: { placeholder: t('pages.system.menu.dialog.placeholders.authName') }
+          key: 'authName'
         },
         {
           label: t('pages.system.menu.dialog.fields.authLabel'),
@@ -396,6 +409,7 @@
    */
   const resetForm = (): void => {
     formRef.value?.reset()
+    form.titleI18n = {}
     form.parentId = ''
     form.menuType = 'menu'
   }
@@ -407,9 +421,10 @@
     if (!props.editData) return
 
     const row = props.editData
+    form.titleI18n = { ...row.meta.titleI18n }
     form.parentId = row.parentId || ''
     if (form.menuType !== 'button') {
-      form.name = formatMenuTitle(row.meta?.title || '')
+      form.name = row.meta.title || ''
       form.path = row.path || ''
       form.label = String(row.name ?? '')
       form.menuAuthMark = row.meta?.authMark || ''

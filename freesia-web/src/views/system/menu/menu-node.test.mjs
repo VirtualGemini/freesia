@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { menuErrorKey, menuNodeType } from './menu-node.ts'
+import { changedTitles, menuErrorKey, menuNodeType } from './menu-node.ts'
 
 const button = { meta: { title: 'Edit', isAuthButton: true } }
 const page = { meta: { title: 'Accounts' }, path: 'account', component: '/system/account' }
@@ -41,4 +41,10 @@ test('only replace known menu errors, keeping ambiguous or uncertain write messa
   for (const code of [10015, 10016, 408, 403, 503]) {
     assert.equal(menuErrorKey(code, 'directory'), undefined)
   }
+})
+
+test('only edited languages are sent, including explicit removal', () => {
+  assert.deepEqual(changedTitles({ zh: '名称', en: '  ' }, { zh: '名称', en: 'Name' }), { en: '' })
+  assert.deepEqual(changedTitles({ en: ' Name ' }), { en: 'Name' })
+  assert.deepEqual(changedTitles({}, { zh: '名称' }), {})
 })

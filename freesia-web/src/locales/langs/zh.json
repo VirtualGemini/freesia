@@ -771,6 +771,7 @@
             "fixedTab": "固定标签",
             "isHideTab": "标签隐藏",
             "isFullPage": "全屏页面",
+            "translations": "多语言",
             "authName": "按钮名称",
             "authLabel": "权限标识",
             "authSort": "按钮排序"
@@ -799,7 +800,7 @@
           },
           "validation": {
             "nameRequired": "请输入{type}名称。",
-            "nameLength": "{type}名称长度应为 2 到 20 个字符。",
+            "nameLength": "{type}名称长度应为 2 到 120 个字符。",
             "pathRequired": "请输入{type}的路由地址。",
             "labelRequired": "请输入路由名称。",
             "authNameRequired": "请输入按钮名称。",

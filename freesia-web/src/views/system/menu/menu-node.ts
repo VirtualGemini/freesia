@@ -28,3 +28,15 @@ export function menuErrorKey(code: number, type: MenuNodeType) {
       return undefined
   }
 }
+
+// Submit only edited languages so an unrelated save cannot overwrite another translation.
+export function changedTitles(
+  draft: Record<string, string>,
+  original: Record<string, string> = {}
+) {
+  return Object.fromEntries(
+    Object.entries(draft)
+      .map(([lang, title]) => [lang, title.trim()])
+      .filter(([lang, title]) => title !== (original[lang] ?? ''))
+  )
+}

@@ -770,6 +770,7 @@
             "fixedTab": "Fixed Tab",
             "isHideTab": "Hide Tab",
             "isFullPage": "Full Page",
+            "translations": "Languages",
             "authName": "Button Name",
             "authLabel": "Permission Mark",
             "authSort": "Button Order",
@@ -799,7 +800,7 @@
           },
           "validation": {
             "nameRequired": "Enter the {type} name.",
-            "nameLength": "The {type} name must be 2 to 20 characters long.",
+            "nameLength": "The {type} name must be 2 to 120 characters long.",
             "pathRequired": "Enter the {type} route path.",
             "labelRequired": "Enter the route name.",
             "authNameRequired": "Enter the button name.",
