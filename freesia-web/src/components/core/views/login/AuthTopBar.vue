@@ -37,32 +37,14 @@
           />
         </div>
       </div>
-      <ElDropdown
-        v-if="shouldShowLanguage"
-        @command="changeLanguage"
-        popper-class="langDropDownStyle"
-      >
+      <FreesiaLanguageMenu v-if="shouldShowLanguage" @select="changeLanguage">
         <div class="btn language-btn h-8 w-8 c-p flex-cc tad-300">
           <FreesiaSvgIcon
             icon="ri:translate-2"
             class="text-[19px] text-g-800 transition-colors duration-300"
           />
         </div>
-        <template #dropdown>
-          <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
-            <div v-for="lang in languageOptions" :key="lang.value" class="lang-btn-item">
-              <ElDropdownItem :command="lang.value" :aria-current="locale === lang.value">
-                <span class="menu-txt flex-1">{{ lang.label }}</span>
-                <FreesiaSvgIcon
-                  icon="ri:check-fill"
-                  class="text-base"
-                  v-if="locale === lang.value"
-                />
-              </ElDropdownItem>
-            </div>
-          </ElDropdownMenu>
-        </template>
-      </ElDropdown>
+      </FreesiaLanguageMenu>
       <div
         v-if="shouldShowThemeToggle"
         class="btn theme-btn h-8 w-8 c-p flex-cc tad-300"
@@ -79,7 +61,7 @@
 
 <script setup lang="ts">
   import { presetKey, themeSwatch } from '@/config/modules/themeColors'
-  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
+  import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
@@ -87,7 +69,6 @@
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { changeLanguageWithMotion } from '@/utils/ui/language-motion'
   import { themeAnimation } from '@/utils/ui/animation'
-  import { languageOptions } from '@/locales'
   import { LanguageEnum } from '@/enums/appEnum'
   import AppConfig from '@/config'
 

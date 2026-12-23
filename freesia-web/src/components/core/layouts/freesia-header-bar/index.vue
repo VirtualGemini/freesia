@@ -91,27 +91,13 @@
         />
 
         <!-- 国际化按钮 -->
-        <ElDropdown
-          @command="changeLanguage"
-          popper-class="langDropDownStyle"
+        <FreesiaLanguageMenu
           v-if="shouldShowLanguage"
+          :saving="savingLanguage"
+          @select="changeLanguage"
         >
           <FreesiaIconButton icon="ri:translate-2" class="language-btn text-[19px]" />
-          <template #dropdown>
-            <ElDropdownMenu v-spring="'.el-dropdown-menu__item'">
-              <div v-for="item in languageOptions" :key="item.value" class="lang-btn-item">
-                <ElDropdownItem
-                  :command="item.value"
-                  :disabled="savingLanguage"
-                  :aria-current="locale === item.value"
-                >
-                  <span class="menu-txt flex-1">{{ item.label }}</span>
-                  <FreesiaSvgIcon icon="ri:check-fill" v-if="locale === item.value" />
-                </ElDropdownItem>
-              </div>
-            </ElDropdownMenu>
-          </template>
-        </ElDropdown>
+        </FreesiaLanguageMenu>
 
         <!-- 通知按钮 -->
         <FreesiaIconButton
@@ -184,7 +170,7 @@
 </template>
 
 <script setup lang="ts">
-  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
+  import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
   import { useFullscreen, useWindowSize } from '@vueuse/core'
@@ -193,7 +179,6 @@
   import { useUserStore } from '@/store/modules/user'
   import { useMenuStore } from '@/store/modules/menu'
   import AppConfig from '@/config'
-  import { languageOptions } from '@/locales'
   import { mittBus } from '@/utils/sys'
   import { changeLanguageWithMotion } from '@/utils/ui/language-motion'
   import { themeAnimation } from '@/utils/ui/animation'
