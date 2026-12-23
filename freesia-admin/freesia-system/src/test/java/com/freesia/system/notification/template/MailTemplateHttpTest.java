@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
 
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.concurrent.*;
@@ -33,6 +34,17 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
     @Override Infrastructure infrastructure() { return ENV; }
     @DynamicPropertySource static void configure(DynamicPropertyRegistry p) { ENV.register(p); }
 
+    @Test void builtinTimeFiltersIncludeBothBoundaries() throws Exception {
+        var builtin = data(get("/builtin?sendType=LOGIN_CODE&language=en"));
+        for (String field : List.of("createTime", "updateTime")) {
+            var time = Instant.parse(builtin.path(field).asString());
+            String page = "/page?templateType=SYSTEM&" + field;
+            assertThat(data(get(page + "Start=" + time + "&" + field + "End=" + time)).path("total").asInt()).isEqualTo(18);
+            assertThat(data(get(page + "Start=" + time.plusSeconds(1))).path("total").asInt()).isZero();
+            assertThat(data(get(page + "End=" + time.minusSeconds(1))).path("total").asInt()).isZero();
+        }
+    }
+
     @Test void everyFixedPurposeHasTwoAddressableReadOnlyDefinitionsWithoutRealMailPolicy() throws Exception {
         Set<String> purposes = Set.of("LOGIN_CODE", "LOGIN_MFA_CODE", "PASSWORD_RESET_CODE", "BIND_EMAIL_CODE",
                 "REBIND_EMAIL_CODE", "EMAIL_LOGIN_ENABLE_CODE", "SENSITIVE_OPERATION_CODE", "EMAIL_CHANGED_NOTICE", "PASSWORD_CHANGED_NOTICE");
@@ -43,6 +55,12 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(metadata.path("previewSample").propertyNames()).doesNotContain("fromAddress", "toAddress");
         var page = data(get("/page?templateType=SYSTEM&size=100"));
         assertThat(page.path("total").asInt()).isEqualTo(18);
+        var installedAt = Instant.parse(page.path("records").path(0).path("createTime").asString());
+        assertThat(installedAt).isBeforeOrEqualTo(Instant.now());
+        for (var row : page.path("records")) {
+            assertThat(Instant.parse(row.path("createTime").asString())).isEqualTo(installedAt);
+            assertThat(Instant.parse(row.path("updateTime").asString())).isEqualTo(installedAt);
+        }
         error(get("/builtin?sendType=REGISTER_CODE&language=en"), 400, 12006);
         Set<String> ids = new HashSet<>();
         for (String purpose : purposes) for (String language : List.of("zh", "en")) {
@@ -50,6 +68,8 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
             assertThat(builtin.path("language").asString()).isEqualTo(language);
             assertThat(builtin.path("type").asString()).isEqualTo(purpose);
             assertThat(builtin.path("templateType").asString()).isEqualTo("SYSTEM");
+            assertThat(Instant.parse(builtin.path("createTime").asString())).isEqualTo(installedAt);
+            assertThat(Instant.parse(builtin.path("updateTime").asString())).isEqualTo(installedAt);
             String id = builtin.path("id").asString();
             assertThat(ids.add(id)).isTrue();
             assertThat(data(get("/get?id=" + id))).isEqualTo(builtin);
