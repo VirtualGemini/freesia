@@ -234,9 +234,13 @@
         >
           <div class="flex gap-2 w-full">
             <ElInput v-model="form.previousCode" inputmode="numeric" autocomplete="one-time-code" />
-            <ElButton v-if="mode === 'enable'" :disabled="sending" @click="sendCode">{{
-              t('security.send')
-            }}</ElButton>
+            <ElButton
+              v-if="mode === 'enable'"
+              class="code-send-btn"
+              :disabled="sending"
+              @click="sendCode"
+              >{{ t('security.send') }}</ElButton
+            >
           </div>
         </ElFormItem>
       </ElForm>

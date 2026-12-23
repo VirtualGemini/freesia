@@ -429,6 +429,12 @@ html.dark .el-card {
 
 // 修改el-button样式
 .el-button {
+  // 登录页和个人中心的验证码倒计时不改变输入框宽度。
+  &.code-send-btn {
+    flex: none;
+    width: 110px;
+  }
+
   &.el-button--text {
     background-color: transparent !important;
     padding: 0 !important;

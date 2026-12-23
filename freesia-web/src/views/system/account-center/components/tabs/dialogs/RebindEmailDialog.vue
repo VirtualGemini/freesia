@@ -356,6 +356,7 @@
             inputmode="numeric"
           />
           <ElButton
+            class="code-send-btn"
             :disabled="proofCooldown > 0 || sendingProofCode"
             :aria-busy="sendingProofCode"
             @click="sendProofCode"
@@ -419,6 +420,7 @@
             inputmode="numeric"
           />
           <ElButton
+            class="code-send-btn"
             :disabled="bindCooldown > 0 || sendingBindCode"
             :aria-busy="sendingBindCode"
             @click="sendBindCode"
