@@ -149,3 +149,37 @@ test('resolve literal names reactively, with regional fallback and multilingual 
   assert.ok(matchesMenuTitle(meta, 'ACCOUNT'))
   assert.ok(matchesMenuTitle(meta, 'original'))
 })
+
+test('title refresh retains route references and cannot add or change grants', () => {
+  const current = [
+    {
+      id: '1',
+      path: '/old',
+      meta: { title: 'Before', authList: [{ id: 'a', title: 'Edit', authMark: 'edit' }] }
+    }
+  ]
+  const { meta } = current[0]
+  processor(false).refreshTitles(current, [
+    { id: '2', meta: { title: 'Different' } },
+    {
+      id: '1',
+      path: '/other',
+      meta: {
+        title: 'After',
+        titleI18n: { zh: '名称' },
+        authList: [
+          { id: 'a', title: 'Update', titleI18n: {}, authMark: 'other' },
+          { id: 'b', title: 'New grant' }
+        ]
+      }
+    }
+  ])
+  assert.equal(current.length, 1)
+  assert.equal(current[0].path, '/old')
+  assert.equal(current[0].meta, meta)
+  assert.deepEqual(meta, {
+    title: 'After',
+    titleI18n: { zh: '名称' },
+    authList: [{ id: 'a', title: 'Update', titleI18n: {}, authMark: 'edit' }]
+  })
+})

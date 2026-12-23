@@ -62,6 +62,7 @@
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
+  import { useMenuStore } from '@/store/modules/menu'
   import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
   import RoleRightsFields, {
@@ -120,6 +121,18 @@
     permissions.value = []
     organizations.value = []
   })
+  // Keep the active draft intact. The next opening must use fresh role options
+  // after menu maintenance, not after an ordinary locale switch.
+  const menus = useMenuStore()
+  watch(
+    () => menus.menuList,
+    () => {
+      if (visible.value) return
+      optionsGeneration++
+      optionsReady.value = false
+      optionsFlight = undefined
+    }
+  )
   async function prepare(force = false) {
     const permission = 'system:role:permission'
     if (!hasAuth(permission)) return false

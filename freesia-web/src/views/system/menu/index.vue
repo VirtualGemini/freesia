@@ -209,13 +209,13 @@
   /**
    * 获取菜单列表数据
    */
-  const getMenuList = async (): Promise<void> => {
+  const getMenuList = async (titlesOnly = false): Promise<void> => {
     loading.value = true
 
     try {
       const list = await fetchGetManagedMenus()
       tableData.value = list
-      await refreshDynamicNavigation(router)
+      await refreshDynamicNavigation(router, titlesOnly)
     } catch {
       // The shared HTTP boundary displays the server error; retain the previous tree.
     } finally {
@@ -349,7 +349,6 @@
   const handleReset = (): void => {
     Object.assign(formFilters, { ...initialSearchState })
     Object.assign(appliedFilters, { ...initialSearchState })
-    getMenuList()
   }
 
   /**
@@ -357,7 +356,7 @@
    */
   const handleSearch = (): void => {
     Object.assign(appliedFilters, { ...formFilters })
-    getMenuList()
+    if (appliedFilters.name?.trim()) setExpanded(true)
   }
 
   /**
@@ -545,6 +544,7 @@
     if (editData.value && (!menuId || !initial)) return
     const type = formData.menuType
     const payload = toMenuCommand(formData)
+    let titlesOnly = false
     saving.value = true
     try {
       if (menuId && initial) {
@@ -553,6 +553,7 @@
           dialogVisible.value = false
           return
         }
+        titlesOnly = Object.keys(patch).every((key) => key === 'title' || key === 'titleI18n')
         await fetchUpdateMenu(menuId, patch)
         ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
       } else {
@@ -561,7 +562,7 @@
         ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
       }
       dialogVisible.value = false
-      await getMenuList()
+      await getMenuList(titlesOnly)
     } catch (error) {
       showMutationError(
         error,
@@ -598,6 +599,6 @@
     }
   }
 
-  const { expandedKeys, isExpanded, toggleExpand, changeBranch, largeTree } =
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
     useTreeExpansion(filteredTableData)
 </script>
