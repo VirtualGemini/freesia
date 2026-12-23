@@ -66,7 +66,11 @@
 
   const props = withDefaults(defineProps<Props>(), {})
 
-  const visibleItems = computed(() => props.list.filter((item) => !item.auth || hasAuth(item.auth)))
+  const visibleItems = computed(() =>
+    props.auth && !hasAuth(props.auth)
+      ? []
+      : props.list.filter((item) => !item.auth || hasAuth(item.auth))
+  )
 
   const emit = defineEmits<{
     (e: 'click', item: ButtonMoreItem): void
@@ -78,6 +82,7 @@
   }
 
   const handleClick = (item: ButtonMoreItem) => {
+    if (item.disabled || !visibleItems.value.includes(item)) return
     if (item.onSelect) return item.onSelect()
     emit('click', item)
   }

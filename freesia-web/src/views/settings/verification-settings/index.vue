@@ -175,6 +175,7 @@
   const ipMaximum = ref(100)
   const positive = (value: unknown) => Number.isInteger(value) && Number(value) > 0
   onMounted(async () => {
+    if (!hasAuth('system:verification:query')) return
     loading.value = true
     try {
       const [policies, source] = await Promise.all([

@@ -372,7 +372,9 @@
     active.value = false
   })
 
+  const canBatch = computed(() => canAccess('system:file:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -401,7 +403,7 @@
         size: 'size'
       },
       columnsFactory: () => [
-        { type: 'selection', width: 52 },
+        ...(canBatch.value ? [{ type: 'selection' as const, width: 52 }] : []),
         {
           type: 'index',
           label: t('table.column.index'),
@@ -460,6 +462,10 @@
         }
       ]
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   function getContentTypeTagType(contentType?: string) {

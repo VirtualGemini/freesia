@@ -15,7 +15,7 @@ const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')
 const { editAction, deleteAction } = require('../row-actions.ts')
 
-function mountMenu(t, list, onClick) {
+function mountMenu(t, list, onClick, auth) {
   const permissions = reactive(new Set())
   const touch = ref(false)
   const url = new URL('../index.vue', import.meta.url)
@@ -35,7 +35,7 @@ function mountMenu(t, list, onClick) {
     exports,
     computed
   )
-  const app = createApp(exports.default, { list, onClick })
+  const app = createApp(exports.default, { list, onClick, auth })
   app.component('ElDropdown', ({ trigger }, { slots }) =>
     h('section', { 'data-trigger': trigger }, [slots.default(), slots.dropdown()])
   )
@@ -79,4 +79,24 @@ test('role-style items without a callback still emit their selection exactly onc
   mountMenu(t, [editAction], (item) => selected.push(item.key))
   document.querySelector('menu button').click()
   assert.deepEqual(selected, ['edit'])
+})
+
+test('the group permission and each action must still be granted at click time', async (t) => {
+  const { permissions } = mountMenu(
+    t,
+    [{ ...editAction, auth: 'update', onSelect: assert.fail }],
+    assert.fail,
+    'query'
+  )
+  permissions.add('update')
+  await nextTick()
+  assert.equal(document.querySelector('menu'), null)
+  permissions.add('query')
+  await nextTick()
+  const action = document.querySelector('menu button')
+  assert.ok(action)
+  permissions.delete('update')
+  action.click()
+  await nextTick()
+  assert.equal(document.querySelector('menu'), null)
 })

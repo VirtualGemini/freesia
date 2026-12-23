@@ -98,6 +98,7 @@
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
+  import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     getOrganizations,
@@ -111,6 +112,7 @@
   defineOptions({ name: 'Organization' })
   const { t } = useI18n()
   const { hasAuth } = useAuth()
+  const account = useAccountStore()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = ref<Organization[]>([])
   const canQuery = computed(() => allowed('query'))
@@ -267,6 +269,14 @@
   const visible = ref(false)
   const editing = ref<string>()
   const editingRoot = ref(false)
+  const canSave = computed(() =>
+    editing.value
+      ? allowed('update') && (!editingRoot.value || account.info.roles?.includes('R_SUPER'))
+      : allowed('create')
+  )
+  watch(canSave, (allowed) => {
+    if (!allowed) visible.value = false
+  })
   const formRef = ref()
   const form = ref<OrganizationInput>({
     parentId: null,
@@ -361,7 +371,7 @@
         icon: 'ri:add-line',
         onSelect: () => open(undefined, row)
       })
-    if (allowed('update'))
+    if (allowed('update') && (!row.root || account.info.roles?.includes('R_SUPER')))
       items.push({
         ...editAction,
         label: 'pages.system.organization.actions.edit',
@@ -419,7 +429,7 @@
     visible.value = true
   }
   async function save() {
-    if (saving.value) return
+    if (!canSave.value || saving.value) return
     if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {

@@ -130,7 +130,9 @@
     const result = await fetchMailAccountPage(params)
     return { ...result, current: result.page }
   }
+  const canBatch = computed(() => hasAuth('system:mail-account:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -153,7 +155,7 @@
       apiParams: { page: 1, size: 20 },
       paginationKey: { current: 'page', size: 'size' },
       columnsFactory: () => [
-        { type: 'selection', width: 52 },
+        ...(canBatch.value ? [{ type: 'selection' as const, width: 52 }] : []),
         { type: 'index', label: 'table.column.index', minWidth: 70 },
         {
           prop: 'name',
@@ -243,6 +245,10 @@
         }
       ]
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   const searchItems = computed(() => {

@@ -182,7 +182,11 @@
       textKey: 'common.status.unknown'
     }
 
+  const canBatch = computed(
+    () => hasAuth('system:account:delete') || hasAuth('system:account:disable')
+  )
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -205,11 +209,15 @@
         ...searchForm.value
       },
       columnsFactory: () => [
-        {
-          type: 'selection',
-          width: 52,
-          selectable: (row: AccountListItem) => !row.protectedAccount
-        },
+        ...(canBatch.value
+          ? [
+              {
+                type: 'selection' as const,
+                width: 52,
+                selectable: (row: AccountListItem) => !row.protectedAccount
+              }
+            ]
+          : []),
         { type: 'index', minWidth: 96, label: t('table.column.index') },
         {
           prop: 'organizationName',
@@ -285,6 +293,10 @@
         }
       ]
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   function buildActionList(row: AccountListItem): ButtonMoreItem[] {

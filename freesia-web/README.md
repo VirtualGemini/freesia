@@ -85,6 +85,8 @@ Create a role with basic details only, then configure its permissions from More.
 
 Grant only the account query action. Reloading a previously denied page should open the first available page. A shared directory must not reopen another page after its query permission is revoked.
 
+Check lists with read-only access: no batch checkboxes or empty More buttons should appear. Revoking a write permission must also disable the corresponding open form or close it.
+
 Role actions offer only permission settings, editing and deletion. Only account readers can see affected accounts in a deletion preview. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
 `FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip.

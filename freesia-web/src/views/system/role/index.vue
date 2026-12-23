@@ -133,7 +133,9 @@
   const isSuperRole = (row?: RoleListItem) => row?.roleCode === 'R_SUPER'
   const getRoleTypeTagType = (type?: number) => (type === 0 ? 'danger' : 'info')
 
+  const canBatch = computed(() => hasAuth('system:role:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -155,7 +157,15 @@
         size: 20
       },
       columnsFactory: () => [
-        { type: 'selection', width: 52, selectable: (row: RoleListItem) => !isSystemRole(row) },
+        ...(canBatch.value
+          ? [
+              {
+                type: 'selection' as const,
+                width: 52,
+                selectable: (row: RoleListItem) => !isSystemRole(row)
+              }
+            ]
+          : []),
         { type: 'index', label: t('table.column.index'), minWidth: 96 },
         {
           prop: 'roleName',
@@ -228,6 +238,10 @@
         })
       }
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   const dialogType = ref<'add' | 'edit'>('add')
