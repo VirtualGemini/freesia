@@ -71,6 +71,17 @@ class LocalizedInitializationTest {
                 SELECT column_default FROM information_schema.columns
                 WHERE table_schema='freesia' AND table_name='sys_profile' AND column_name='language'
                 """).query(String.class).single()).startsWith("'" + language + "'");
+        assertThat(jdbc.sql("SELECT name FROM freesia.sys_organization").query(String.class).list())
+                .containsExactly(language.equals("en") ? "System Organization" : "系统组织");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM freesia.sys_menu m WHERE NOT EXISTS (
+                    SELECT 1 FROM freesia.sys_role_menu_permission p JOIN freesia.sys_role r ON r.id=p.role_id
+                    WHERE p.menu_id=m.id AND r.role_code='R_SUPER' AND r.built_in AND r.enabled AND r.data_scope='ALL')
+                """).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT name FROM freesia.mail_group WHERE enabled").query(String.class).list())
+                .containsExactly(language.equals("en") ? "Default group" : "默认分组");
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.mail_account").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.mail_template").query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT role_name FROM freesia.sys_role ORDER BY role_code").query(String.class).list())
                 .containsExactlyElementsOf(language.equals("en")
                         ? List.of("Super administrator")
@@ -161,6 +172,18 @@ class LocalizedInitializationTest {
                 """).query(String.class).list());
         snapshot.put("indexes", jdbc.sql("""
                 SELECT indexdef FROM pg_indexes WHERE schemaname='freesia' ORDER BY indexname
+                """).query(String.class).list());
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_file_access").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("""
+                SELECT c.storage || ':' || c.enabled || ':' || c.is_default || ':' || r.base_path
+                FROM freesia.sys_file_config c JOIN freesia.sys_file_config_revision r
+                ON c.id=r.config_id AND c.revision=r.revision ORDER BY c.storage
+                """).query(String.class).list()).containsExactly("1:true:false:", "10:true:true:uploads",
+                        "11:false:false:/uploads", "12:false:false:/uploads", "20:false:false:uploads");
+        snapshot.put("storage", jdbc.sql("""
+                SELECT (to_jsonb(r) - ARRAY['id','config_id','created_at'])::text
+                FROM freesia.sys_file_config_revision r JOIN freesia.sys_file_config c ON r.config_id=c.id
+                ORDER BY c.storage
                 """).query(String.class).list());
         snapshot.put("roles", jdbc.sql("""
                 SELECT (to_jsonb(r) - ARRAY['id','role_name','created_at','updated_at'])::text

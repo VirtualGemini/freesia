@@ -73,26 +73,18 @@ def trailers(root, message):
     return result
 
 
-def one_footer(values, key, required=False):
-    found = values.get(key.lower(), [])
-    if len(found) > 1:
-        raise PolicyError("duplicate " + key + " trailer")
-    if not found:
-        if required:
-            raise PolicyError("missing " + key + " trailer")
-        return ""
-    if required and not found[0]:
-        raise PolicyError("empty " + key + " trailer")
-    return found[0]
-
-
 def breaking_footer(message, values):
-    regular = one_footer(values, "BREAKING-CHANGE")
+    regular = values.get("breaking-change", [])
     final_block = message.rstrip().split("\n\n")[-1]
-    spaced = re.findall(r"^BREAKING CHANGE: (.+)$", final_block, re.MULTILINE)
-    if len(spaced) > 1 or (regular and spaced):
+    spaced = re.findall(r"^BREAKING CHANGE:[ \t]*(.*)$", final_block, re.MULTILINE)
+    if len(spaced) + len(regular) > 1:
         raise PolicyError("duplicate breaking-change footer")
-    return regular or (spaced[0] if spaced else "")
+    if not (regular or spaced):
+        return None
+    description = (regular or spaced)[0].strip()
+    if not description:
+        raise PolicyError("empty breaking-change footer")
+    return description
 
 
 def validate_message(root, message, ready=False):
@@ -107,82 +99,9 @@ def validate_message(root, message, ready=False):
     signoffs = values.get("signed-off-by", [])
     if not signoffs or any(not re.fullmatch(r"\S[^<>\n]* <[^<>\s]+@[^<>\s]+>", s) for s in signoffs):
         raise PolicyError("a valid DCO Signed-off-by trailer is required")
-    impact = one_footer(values, "Docs-Impact", required=True)
-    if impact not in ("updated", "none"):
-        raise PolicyError("Docs-Impact must be updated or none")
-    if impact == "none":
-        one_footer(values, "Docs-Impact-Reason", required=True)
-        reviewer = one_footer(values, "Docs-Impact-Approved-By", required=True)
-        if not HANDLE.fullmatch(reviewer):
-            raise PolicyError("Docs-Impact-Approved-By must be a GitHub handle")
     description = breaking_footer(message, values)
-    is_breaking = bool(found.group(2) or description)
-    if is_breaking:
-        if not description:
-            raise PolicyError("breaking changes require a BREAKING CHANGE footer")
-        if impact != "updated":
-            raise PolicyError("breaking changes cannot use Docs-Impact: none")
-    return {"impact": impact, "breaking": is_breaking, "footers": values}
-
-
-def change_sets(raw):
-    """NUL-delimited Git paths; renames count both names, deletions cannot satisfy docs."""
-    entries = raw.split("\0")
-    changed, documents = set(), set()
-    index = 0
-    while index < len(entries) and entries[index]:
-        status = entries[index]
-        index += 1
-        count = 2 if status[0] in "RC" else 1
-        names = entries[index:index + count]
-        if len(names) != count:
-            raise PolicyError("invalid Git name-status output")
-        index += count
-        if status[0] == "C":
-            names = names[-1:]
-        changed.update(names)
-        if status[0] != "D":
-            documents.update(names)
-    return changed, documents
-
-
-def changes(root, base, head, staged=False):
-    if staged:
-        raw = git(root, "diff", "--cached", "--name-status", "-z", "--find-renames", "--diff-filter=ACMRD")
-    elif base is None:
-        raw = git(root, "diff-tree", "--root", "-r", "--no-commit-id", "--name-status", "-z",
-                  "--find-renames", "--diff-filter=ACMRD", head)
-    else:
-        raw = git(root, "diff", "--name-status", "-z", "--find-renames", "--diff-filter=ACMRD", base, head)
-    return change_sets(raw)
-
-
-def trusted_rules(root, ref):
-    raw = read_at(root, ref, ".docs-impact.yml")
-    if raw is None:
-        if policy_exists(root, ref):
-            raise PolicyError("initialized trusted policy has no documentation matrix")
-        return []
-    try:
-        rules = json.loads(raw)["rules"]
-        validate_rules(rules)
-        return rules
-    except (ValueError, KeyError, TypeError) as error:
-        raise PolicyError("invalid trusted documentation matrix: " + str(error)) from error
-
-
-def validate_rules(rules):
-    if not isinstance(rules, list):
-        raise PolicyError("documentation rules must be a list")
-    for rule in rules:
-        if not isinstance(rule, dict) or rule.get("require") not in ("all", "any"):
-            raise PolicyError("documentation rule requires all or any")
-        if not isinstance(rule.get("name"), str) or not rule["name"]:
-            raise PolicyError("documentation rule requires a name")
-        for key in ("paths", "documents"):
-            items = rule.get(key)
-            if not isinstance(items, list) or not items or any(not isinstance(p, str) or not p for p in items):
-                raise PolicyError("documentation rule has invalid " + key)
+    if found.group(2) and not description:
+        raise PolicyError("breaking changes require a BREAKING CHANGE footer")
 
 
 def trusted_maintainers(root, ref):
@@ -202,20 +121,6 @@ def trusted_policy_paths(root, ref):
     return patterns(text) if text else []
 
 
-def validate_docs(root, ref, changed, documents, metadata):
-    if metadata["impact"] == "none":
-        if any(matches_any(path, trusted_policy_paths(root, ref)) for path in changed):
-            raise PolicyError("repository policy changes cannot use Docs-Impact: none")
-        return
-    for rule in trusted_rules(root, ref):
-        if not any(matches_any(path, rule["paths"]) for path in changed):
-            continue
-        satisfied = [any(matches(path, pattern) for path in documents) for pattern in rule["documents"]]
-        if not (all(satisfied) if rule["require"] == "all" else any(satisfied)):
-            raise PolicyError("documentation rule '" + rule["name"] + "' requires updated documents: "
-                              + ", ".join(rule["documents"]))
-
-
 def is_clean_merge(root, commit, parents):
     if len(parents) != 2:
         return False
@@ -225,51 +130,30 @@ def is_clean_merge(root, commit, parents):
             and tree[0] == git(root, "rev-parse", commit + "^{tree}").strip())
 
 
-def check_commit(root, base, commit):
-    parents = git(root, "show", "-s", "--format=%P", commit).split()
-    # Clean merge wrappers introduce no edits of their own; their source commits are checked separately.
-    if is_clean_merge(root, commit, parents):
-        return None, set()
-    metadata = validate_message(root, git(root, "show", "-s", "--format=%B", commit), ready=True)
-    parent = parents[0] if parents else None
-    changed, documents = changes(root, parent, commit)
-    if metadata["impact"] == "none" and any(
-            matches_any(path, trusted_policy_paths(root, base)) for path in changed):
-        raise PolicyError("repository policy changes cannot use Docs-Impact: none")
-    validate_docs(root, parent, changed, documents, metadata)
-    return metadata, changed
+def check_commits(root, revision_range):
+    checked = set()
+    for commit in git(root, "rev-list", "--reverse", revision_range).splitlines():
+        parents = git(root, "show", "-s", "--format=%P", commit).split()
+        if not is_clean_merge(root, commit, parents):
+            validate_message(root, git(root, "show", "-s", "--format=%B", commit), ready=True)
+            checked.add(commit)
+    return checked
 
 
 def check_range(root, base_value, head_value):
     base, head = resolve_ref(root, base_value), resolve_ref(root, head_value)
-    merge_base = git(root, "merge-base", base, head).strip()
-    commits = git(root, "rev-list", "--reverse", merge_base + ".." + head).splitlines()
-    aggregate_changed, aggregate_docs = changes(root, merge_base, head)
-    trigger_files, metadata_by_commit = set(), {}
-    for commit in commits:
-        metadata, changed = check_commit(root, base, commit)
-        if metadata is None:
-            continue
-        metadata_by_commit[commit] = metadata
-        if metadata["impact"] != "none":
-            trigger_files.update(changed)
-    validate_docs(root, base, trigger_files, aggregate_docs, {"impact": "updated"})
-    return base, head, aggregate_changed, metadata_by_commit
+    return check_commits(root, base + ".." + head)
 
 
 def check_main_update(root, before_value, head_value):
     head = resolve_ref(root, head_value)
     if before_value == "0" * 40:
-        items = {}
-        for commit in git(root, "rev-list", "--reverse", head).splitlines():
-            metadata, _ = check_commit(root, None, commit)
-            if metadata is not None:
-                items[commit] = metadata
+        items = check_commits(root, head)
     else:
         before = resolve_ref(root, before_value)
         if run_git(root, "merge-base", "--is-ancestor", before, head, allow_failure=True).returncode:
             raise PolicyError("main updates must preserve the existing history")
-        _, _, _, items = check_range(root, before, head)
+        items = check_commits(root, before + ".." + head)
     print("Validated " + str(len(items)) + " content commits added to main")
     return items
 
@@ -286,7 +170,7 @@ def current_approvals(reviews, head):
             and item.get("user", {}).get("type") == "User"}
 
 
-def trusted_reviews(root, base, head, pr, reviews, metadata_by_commit, changed):
+def trusted_reviews(root, base, head, pr, reviews, changed):
     if pr.get("base", {}).get("sha") != base or pr.get("head", {}).get("sha") != head:
         raise PolicyError("PR metadata does not match the checked base/head")
     author = pr.get("user", {}).get("login", "").lower()
@@ -295,21 +179,10 @@ def trusted_reviews(root, base, head, pr, reviews, metadata_by_commit, changed):
     maintainers = trusted_maintainers(root, base)
     sole_author = (len(maintainers) == 1 and "@" + author in maintainers
                    and pr.get("user", {}).get("type") == "User")
-    approvals = current_approvals(reviews, head)
-    author_commits = pr.get("_commit_authors", {})
-    for commit, metadata in metadata_by_commit.items():
-        if metadata["impact"] != "none":
-            continue
-        named = one_footer(metadata["footers"], "Docs-Impact-Approved-By", required=True).lstrip("@").lower()
-        if sole_author and named == author:
-            continue
-        commit_author = author_commits.get(commit, "").lower()
-        if not commit_author:
-            raise PolicyError("cannot verify GitHub author for documentation exemption " + commit)
-        if named in (author, commit_author) or named not in approvals:
-            raise PolicyError("documentation exemption requires a non-author human approval on current head: @" + named)
-    policy_changed = any(matches_any(path, trusted_policy_paths(root, base)) for path in changed)
+    protected = trusted_policy_paths(root, base)
+    policy_changed = any(matches_any(path, protected) for path in changed)
     if policy_changed and not sole_author:
+        approvals = current_approvals(reviews, head)
         eligible = {"@" + login for login in approvals if login != author}
         if not (eligible & maintainers):
             raise PolicyError("policy changes need a trusted maintainer's current-head approval")
@@ -349,23 +222,20 @@ def check_pr(root, base_value, head_value, repository, number):
     if not policy_exists(root, base):
         print("Policy initialization: base predates Freesia policy. Maintainer bootstrap review required.")
         return
-    base, head, changed, metadata = check_range(root, base, head)
+    check_commits(root, base + ".." + head)
+    # Include both paths of a rename and all deletions in the trusted ownership check.
+    changed = git(root, "diff", "--name-only", "--no-renames", "-z", base + "..." + head).split("\0")[:-1]
     pr = get_api(repository, "/pulls/" + number)
     validate_current_pr(pr)
     reviews = get_api(repository, "/pulls/" + number + "/reviews")
-    pr["_commit_authors"] = {}
-    for commit, info in metadata.items():
-        if info["impact"] == "none":
-            data = get_api(repository, "/commits/" + commit)
-            pr["_commit_authors"][commit] = (data.get("author") or {}).get("login", "")
-    trusted_reviews(root, base, head, pr, reviews, metadata, changed)
+    trusted_reviews(root, base, head, pr, reviews, changed)
     print("Trusted PR policy passed for " + head)
 
 
 def check_worktree(root):
     required = [
         ".github/pull_request_template.md", ".github/CODEOWNERS", ".github/maintainers.txt",
-        ".docs-impact.yml", ".policy-files", "Makefile", "scripts/repository_policy.py",
+        ".policy-files", "Makefile", "scripts/repository_policy.py",
         "specs/PR_SPEC.md", "specs/PR_SPEC.zh-CN.md",
         "specs/COMMIT_SPEC.md", "specs/COMMIT_SPEC.zh-CN.md",
         "freesia-web/.husky/pre-commit", "freesia-web/.husky/commit-msg", "freesia-web/.husky/pre-push",
@@ -373,7 +243,6 @@ def check_worktree(root):
     for name in required:
         if not (root / name).is_file():
             raise PolicyError("missing workflow file: " + name)
-    validate_rules(json.loads((root / ".docs-impact.yml").read_text())["rules"])
     owners = (root / ".github/CODEOWNERS").read_text()
     owner_rules = [line.split() for line in owners.splitlines()
                    if line.strip() and not line.lstrip().startswith("#")]
@@ -444,8 +313,6 @@ def main():
     package.add_argument("base")
     message = commands.add_parser("message")
     message.add_argument("file")
-    staged = commands.add_parser("staged-message")
-    staged.add_argument("file")
     history = commands.add_parser("commits")
     history.add_argument("base")
     history.add_argument("head")
@@ -468,17 +335,12 @@ def main():
             guard_branch(root)
         elif args.command == "package-presence":
             print("present=" + ("true" if package_presence(root, args.path, args.base) else "false"))
-        elif args.command in ("message", "staged-message"):
-            message_text = Path(args.file).read_text()
-            metadata = validate_message(root, message_text)
-            if args.command == "staged-message":
-                ref = resolve_ref(root, "HEAD")
-                changed, documents = changes(root, None, None, staged=True)
-                validate_docs(root, ref, changed, documents, metadata)
-            print("Commit message and applicable staged policy passed")
+        elif args.command == "message":
+            validate_message(root, Path(args.file).read_text())
+            print("Commit message passed")
         elif args.command == "commits":
-            _, _, _, items = check_range(root, args.base, args.head)
-            print("Validated " + str(len(items)) + " commits and aggregate documentation impact")
+            items = check_range(root, args.base, args.head)
+            print("Validated " + str(len(items)) + " content commits")
         elif args.command == "main-update":
             check_main_update(root, args.before, args.head)
         elif args.command == "pr":

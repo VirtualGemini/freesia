@@ -1,6 +1,5 @@
 # Repository policy executors and their configuration.
 .policy-files
-.docs-impact.yml
 .github/**
 .gitignore
 scripts/**

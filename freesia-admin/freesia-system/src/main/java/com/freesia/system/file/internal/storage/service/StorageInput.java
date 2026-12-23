@@ -91,7 +91,7 @@ final class StorageInput {
         boolean clear = config.path("clearSessionToken").asBoolean(false);
         if (clear && config.has("sessionToken")) throw FileError.INVALID.error();
         if (!replace && !clear && !config.has("sessionToken")) return retain(old, target, null);
-        boolean same = old != null && old.target().authority().equals(target.authority());
+        boolean same = old != null && old.access() != null && old.target().authority().equals(target.authority());
         StorageCredentials.Login previous = null;
         if (!replace || same && !clear && !config.has("sessionToken")) {
             retain(old, target, null);
@@ -105,7 +105,7 @@ final class StorageInput {
     }
 
     private static Location.Access retain(Location old, Location.Target target, String hostKey) {
-        if (old == null || !target.authority().equals(old.target().authority())
+        if (old == null || old.access() == null || !target.authority().equals(old.target().authority())
                 || !Objects.equals(hostKey, old.access().hostKey())) throw FileError.INVALID.error();
         return old.access();
     }

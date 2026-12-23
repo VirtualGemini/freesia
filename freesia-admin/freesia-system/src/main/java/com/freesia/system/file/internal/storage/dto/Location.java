@@ -13,6 +13,7 @@ public record Location(UUID configId, UUID revisionId, int storage, Target targe
     public record Access(String version, String cipher, String hostKey) {
         @Override public String toString() { return "Access[redacted]"; }
     }
+    public boolean needsCredentials() { return target.endpoint() != null && access == null; }
     public String basePath() { return target.basePath; }
     public Map<String, Object> settings() {
         var fields = new LinkedHashMap<String, Object>();
@@ -21,7 +22,7 @@ public record Location(UUID configId, UUID revisionId, int storage, Target targe
             fields.put("host", target.endpoint);
             fields.put("port", target.port);
             if (storage == 11) fields.put("mode", target.mode);
-            else fields.put("hostKey", access.hostKey);
+            else if (access != null) fields.put("hostKey", access.hostKey);
         } else if (storage == 20) {
             fields.put("endpoint", target.endpoint);
             fields.put("bucket", target.bucket);

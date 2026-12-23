@@ -55,7 +55,7 @@ class BootstrapAvailabilityTest extends IntegrationTest {
                     Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                     "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                     SystemTestApplication.class.getName(), "bootstrap-admin",
-                    "--username=nonblank-owner", "--password-file=" + secret,
+                    "--password-file=" + secret,
                     "--spring.datasource.url=" + database.getJdbcUrl(),
                     "--spring.datasource.username=" + database.getUsername(),
                     "--spring.datasource.password=" + database.getPassword(),
@@ -73,7 +73,13 @@ class BootstrapAvailabilityTest extends IntegrationTest {
             assertThat(Files.readString(output)).contains("Administrator initialization completed.");
             var jdbc = JdbcClient.create(new DriverManagerDataSource(
                     database.getJdbcUrl(), database.getUsername(), database.getPassword()));
-            assertThat(jdbc.sql("SELECT password_hash FROM freesia.sys_account WHERE username='nonblank-owner'")
+            assertThat(jdbc.sql("""
+                    SELECT a.password_hash FROM freesia.sys_account a
+                    JOIN freesia.sys_organization o ON o.id=a.organization_id AND o.is_root
+                    JOIN freesia.sys_account_role ar ON ar.account_id=a.id
+                    JOIN freesia.sys_role r ON r.id=ar.role_id AND r.built_in AND r.role_code='R_SUPER'
+                    WHERE a.username='Freesia' AND o.name='系统组织'
+                    """)
                     .query(String.class).single()).startsWith("$argon2id$");
             assertThat(jdbc.sql("SELECT completed_at IS NOT NULL FROM freesia.sys_bootstrap WHERE purpose='first-super'")
                     .query(Boolean.class).single()).isTrue();

@@ -1,8 +1,6 @@
-# Freesia Admin Commit Spec
-
-English | [简体中文](./COMMIT_SPEC.zh-CN.md)
-
-This repository uses Conventional Commits.
+<h1 align="center" id="top">Freesia Admin Commit Spec</h1>
+<p align="center">This repository uses Conventional Commits.</p>
+<p align="center">English | <a href="./COMMIT_SPEC.zh-CN.md">简体中文</a></p>
 
 ## 1. Format
 
@@ -24,42 +22,46 @@ chore(repo): update gitignore rules
 
 ## 2. Allowed Types
 
-- `feat`: new feature.
-- `fix`: bug fix.
-- `docs`: documentation change.
-- `style`: code style change without behavior impact.
-- `refactor`: refactoring without feature or bug-fix intent.
-- `perf`: performance improvement.
-- `test`: test addition or update.
-- `build`: build flow, dependency, or packaging configuration change.
-- `ci`: CI configuration or script change.
-- `revert`: revert a commit.
-- `chore`: tooling, maintenance, or non-business change.
-- `wip`: temporary work-in-progress commit. Clean up or squash before merge.
+| Type | Description |
+| --- | --- |
+| `feat` | new feature. |
+| `fix` | bug fix. |
+| `docs` | documentation change. |
+| `style` | code style change without behavior impact. |
+| `refactor` | refactoring without feature or bug-fix intent. |
+| `perf` | performance improvement. |
+| `test` | test addition or update. |
+| `build` | build flow, dependency, or packaging configuration change. |
+| `ci` | CI configuration or script change. |
+| `revert` | revert a commit. |
+| `chore` | tooling, maintenance, or non-business change. |
+| `wip` | temporary work-in-progress commit. Clean up or squash before merge. |
 
 ## 3. Recommended Scopes
 
-- `root`: root README, contribution guide, or repository configuration.
-- `docs`: documentation.
-- `frontend`: frontend application.
-- `backend`: backend application.
-- `auth`: authentication, registration, password recovery.
-- `user`: users and profile.
-- `role`: roles and permission assignment.
-- `menu`: menus and dynamic routes.
-- `file`: file center.
-- `file-config`: file configuration management.
-- `dependencies`: backend BOM and version management.
-- `common`: response, pagination and error contracts.
-- `framework`: backend starter capabilities.
-- `iam`: accounts, authentication, RBAC and sign-in policy module.
-- `notification`: notification channels, mail and templates module.
-- `audit`: audit records and queries module.
-- `dashboard`: product overview module.
-- `extensions`: optional extension adapters.
-- `infra`: root PostgreSQL/Valkey and other infrastructure orchestration.
-- `server`: backend startup module and application configuration.
-- `repo`: repository governance, ignore rules, hooks, or commit rules.
+| Scope | Description |
+| --- | --- |
+| `root` | root README, contribution guide, or repository configuration. |
+| `docs` | documentation. |
+| `frontend` | frontend application. |
+| `backend` | backend application. |
+| `auth` | authentication, registration, password recovery. |
+| `user` | users and profile. |
+| `role` | roles and permission assignment. |
+| `menu` | menus and dynamic routes. |
+| `file` | file center. |
+| `file-config` | file configuration management. |
+| `dependencies` | backend BOM and version management. |
+| `common` | response, pagination and error contracts. |
+| `framework` | backend starter capabilities. |
+| `iam` | accounts, authentication, RBAC and sign-in policy module. |
+| `notification` | notification channels, mail and templates module. |
+| `audit` | audit records and queries module. |
+| `dashboard` | product overview module. |
+| `extensions` | optional extension adapters. |
+| `infra` | root PostgreSQL/Valkey and other infrastructure orchestration. |
+| `server` | backend startup module and application configuration. |
+| `repo` | repository governance, ignore rules, hooks, or commit rules. |
 
 Custom scopes are allowed when they describe the changed area more clearly.
 
@@ -106,29 +108,22 @@ Breaking changes must use `BREAKING CHANGE:` and should include migration notes 
 
 The root commit spec describes the repository-wide message format. Tooling that depends on a single package's toolchain should stay under that package.
 
-The [PR workflow](./PR_SPEC.md) uses task-branch commits and maintainer merges with merge commits, squash or rebase; no direct main commits. Keep the format and types, adding real trailers to every content commit:
+The [PR workflow](./PR_SPEC.md) uses task-branch commits and maintainer merges with merge commits, squash or rebase; no direct main commits. Keep the format and types, adding a valid sign-off to every content commit:
 
 ```text
 Signed-off-by: Your Name <your-email@example.com>
-Docs-Impact: updated
 ```
 
-Use `git commit -s` to sign off contributions you are entitled to submit. For no documentation impact:
+Use `git commit -s` to sign off contributions you are entitled to submit.
 
-```text
-Docs-Impact: none
-Docs-Impact-Reason: concrete explanation
-Docs-Impact-Approved-By: @reviewer-login
-```
-
-Range checks verify metadata and actual GitHub exemption approval; naming a reviewer is not approval. Breaking commits include `BREAKING CHANGE:` and `Docs-Impact: updated`. Confirm the change with a maintainer in a GitHub issue or PR discussion before implementation, and link the confirmation and migration/rollback plan in the PR. See the PR spec. Local `wip` is temporary; ready ranges cannot include wip, `fixup!` or `squash!`.
+Breaking commits must include `BREAKING CHANGE:`. Confirm the change with a maintainer in a GitHub issue or PR discussion before implementation, and link the confirmation and migration/rollback plan in the PR. See the PR spec. Local `wip` is temporary; ready ranges cannot include wip, `fixup!` or `squash!`.
 
 Before publishing a task branch or marking a PR ready, run `make check-commits BASE_REF=origin/main HEAD_REF=HEAD`. A later fix/revert does not excuse invalid earlier metadata in the range.
 
 ## 7. Pre-PR Checklist
 
-- The commit message follows this spec.
-- Each commit has one main intent.
-- No unrelated formatting, build output, or local configuration is included.
-- Frontend changes have run the relevant frontend checks.
-- Backend changes have run the relevant backend checks.
+- [ ] The commit message follows this spec.
+- [ ] Each commit has one main intent.
+- [ ] No unrelated formatting, build output, or local configuration is included.
+- [ ] Frontend changes have run the relevant frontend checks.
+- [ ] Backend changes have run the relevant backend checks.

@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -17,7 +18,7 @@ public final class BootstrapAdministratorCommand {
     private BootstrapAdministratorCommand() {}
 
     public static void run(Class<?> application, String[] arguments) {
-        String username = option(arguments, "--username=");
+        String username = Objects.requireNonNullElse(option(arguments, "--username="), "Freesia");
         String file = option(arguments, "--password-file=");
         if (Arrays.stream(arguments).anyMatch(value -> value.startsWith("--password="))) {
             throw new IllegalArgumentException("Use hidden console input or --password-file, never a password argument");

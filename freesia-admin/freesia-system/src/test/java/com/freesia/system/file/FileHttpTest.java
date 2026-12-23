@@ -26,6 +26,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import(FileHttpTest.AuditFault.class)
 class FileHttpTest extends FileHttpFixture {
+    @Test void remoteExamplesRequireCredentialsBeforeUseAndBindTheFirstSavedCredentials() throws Exception {
+        for (int type : List.of(11, 12, 20)) {
+            var records = data(call("GET", "/api/file-config/page?enabled=0&storage=" + type, owner, null)).path("records");
+            var example = records.valueStream().filter(row -> row.path("config").toString().contains("example.invalid"))
+                    .findFirst().orElseThrow();
+            var id = example.path("id").asString();
+            var settings = example.path("config");
+            String enable = "/api/file-config/update-enabled?id=" + id + "&enabled=1";
+            error(call("PUT", enable, owner, null), 503, 13015);
+            error(call("PUT", "/api/file-config/update-master?id=" + id, owner, null), 503, 13015);
+            error(call("POST", "/api/file-config/test?id=" + id, owner, null), 503, 13015);
+            if (type == 12) {
+                assertThat(settings.has("hostKey")).isFalse();
+                continue;
+            }
+            var fields = new HashMap<String, Object>();
+            settings.properties().forEach(entry -> fields.put(entry.getKey(), entry.getValue()));
+            error(updateStorage(id, type, fields), 400, 13001);
+            fields.put(type == 11 ? "username" : "accessKey", "example-user");
+            fields.put(type == 11 ? "password" : "accessSecret", UUID.randomUUID().toString());
+            data(updateStorage(id, type, fields));
+            data(call("PUT", enable, owner, null));
+            assertThat(data(call("GET", "/api/file-config/get?id=" + id, owner, null)).path("config")).isEqualTo(settings);
+        }
+    }
+
     @Test void ftpConfigurationDoesNotReturnCredentialsOrForwardThemToANewHost() throws Exception {
         var settings = new HashMap<String, Object>(Map.of("host", "ftp.example.test", "port", 2121,
                 "username", "private-identity", "password", UUID.randomUUID().toString(), "mode", "Passive", "basePath", "/files"));
