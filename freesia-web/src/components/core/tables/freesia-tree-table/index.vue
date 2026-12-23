@@ -183,35 +183,46 @@
     }
   )
 
-  function prefix(row: T, depth: number, label: string) {
+  // Keep expansion state out of ElTable's body render effect. Only branch
+  // buttons need to react while the existing rows are folding away.
+  function Branch({ row, label }: { row: T; label: string }) {
     const expanded = row.id && open.value.has(row.id)
+    return h(
+      'button',
+      {
+        type: 'button',
+        class: ['el-table__expand-icon', { 'el-table__expand-icon--expanded': expanded }],
+        'aria-expanded': !!expanded,
+        'aria-label': label,
+        onClick: (event: MouseEvent) => {
+          event.stopPropagation()
+          props.onBranch(row, !expanded)
+        }
+      },
+      [h(ElIcon, null, () => h(ArrowRight))]
+    )
+  }
+  function prefix(row: T, depth: number, label: string) {
     const indent = h('span', {
       class: 'el-table__indent',
       style: { paddingLeft: `${Math.min(depth * 16, 120)}px` }
     })
     const arrow = row.children?.length
-      ? h(
-          'button',
-          {
-            type: 'button',
-            class: ['el-table__expand-icon', { 'el-table__expand-icon--expanded': expanded }],
-            'aria-expanded': !!expanded,
-            'aria-label': label,
-            onClick: (event: MouseEvent) => {
-              event.stopPropagation()
-              props.onBranch(row, !expanded)
-            }
-          },
-          [h(ElIcon, null, () => h(ArrowRight))]
-        )
+      ? h(Branch, { row, label })
       : h('span', { class: 'el-table__placeholder' })
     return [indent, arrow]
+  }
+  // Keep expensive formatters (tags and action menus) mounted for unchanged
+  // rows. Their own reactive reads still track locale and permission changes.
+  function FormattedCell({ row, format }: { row: T; format: (row: T) => unknown }) {
+    return format(row)
   }
   const displayColumns = computed(() =>
     props.columns.map((col, i) => ({
       ...col,
       formatter: (item: (typeof page.value)[number]) => {
         const original = item.original()
+        if (i && col.formatter) return h(FormattedCell, { row: original, format: col.formatter })
         const content = col.formatter
           ? col.formatter(original)
           : Reflect.get(original, col.prop ?? '')
