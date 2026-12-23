@@ -32,10 +32,10 @@ docker compose --env-file docker.prod.env up -d --build --wait
 docker compose --env-file docker.prod.env run --rm --no-deps freesia-admin bootstrap-admin
 ```
 
-将 HTTPS 入口反向代理到 `127.0.0.1:18081`。最后一步仅首次安装执行，按提示设置 `Super` 的登录密码，不提供通用密码。
+将 HTTPS 入口反向代理到 `127.0.0.1:18081`。最后一步仅首次安装执行，按提示为默认管理员账号 `Freesia` 设置登录密码，不提供通用密码。
 
 - **语言**：空库默认中文。需要英文时，在首次启动前导出 `FREESIA_DB_LANGUAGE=en`，后续保持一致。已有库不能通过切换语言或重跑初始化脚本升级。
-- **初始数据**：一个「系统」组织、一个超级管理员角色、一个默认邮箱分组、18 个中英文邮件模版。默认写入私有本地目录，也可使用数据库存储。
+- **初始数据**：根组织「系统组织」（英文安装为 `System Organization`）、一个超级管理员角色、一个默认邮箱分组、18 个中英文邮件模版。默认写入私有本地目录，也可使用数据库存储。
 - **可选服务**：FTP、SFTP、S3 示例默认停用。使用远程存储、SMTP 或 TOTP 前，按[部署配置](./docker-compose.yml)分别提供对应密钥。
 
 ## 本地开发

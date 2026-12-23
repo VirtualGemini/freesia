@@ -78,7 +78,7 @@ class BootstrapAvailabilityTest extends IntegrationTest {
                     JOIN freesia.sys_organization o ON o.id=a.organization_id AND o.is_root
                     JOIN freesia.sys_account_role ar ON ar.account_id=a.id
                     JOIN freesia.sys_role r ON r.id=ar.role_id AND r.built_in AND r.role_code='R_SUPER'
-                    WHERE a.username='Super'
+                    WHERE a.username='Freesia' AND o.name='系统组织'
                     """)
                     .query(String.class).single()).startsWith("$argon2id$");
             assertThat(jdbc.sql("SELECT completed_at IS NOT NULL FROM freesia.sys_bootstrap WHERE purpose='first-super'")

@@ -32,10 +32,10 @@ docker compose --env-file docker.prod.env up -d --build --wait
 docker compose --env-file docker.prod.env run --rm --no-deps freesia-admin bootstrap-admin
 ```
 
-Point the HTTPS proxy at `127.0.0.1:18081`. Run the last command only on first installation. It prompts for the `Super` password. There is no shared default password.
+Point the HTTPS proxy at `127.0.0.1:18081`. Run the last command only on first installation. It prompts you to set a password for the default administrator account, `Freesia`. There is no shared default password.
 
 - **Language:** A new database defaults to Chinese. For English, export `FREESIA_DB_LANGUAGE=en` before first startup and keep the same setting. Switching languages or rerunning initialization does not upgrade an existing database.
-- **Initial data:** One System organization, one super administrator role, one default mailbox group and 18 English and Chinese mail templates. Uploads use private local storage by default. Database storage is also enabled.
+- **Initial data:** One root organization (`System Organization` in English, `系统组织` in Chinese), one super administrator role, one default mailbox group and 18 English and Chinese mail templates. Uploads use private local storage by default. Database storage is also enabled.
 - **Optional services:** FTP, SFTP and S3 examples start disabled. Provision separate keys for remote storage, SMTP and TOTP in the [Compose volumes](./docker-compose.yml) before using those features.
 
 ## Local development

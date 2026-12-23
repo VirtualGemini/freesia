@@ -72,7 +72,7 @@ class LocalizedInitializationTest {
                 WHERE table_schema='freesia' AND table_name='sys_profile' AND column_name='language'
                 """).query(String.class).single()).startsWith("'" + language + "'");
         assertThat(jdbc.sql("SELECT name FROM freesia.sys_organization").query(String.class).list())
-                .containsExactly(language.equals("en") ? "System" : "系统");
+                .containsExactly(language.equals("en") ? "System Organization" : "系统组织");
         assertThat(jdbc.sql("""
                 SELECT count(*) FROM freesia.sys_menu m WHERE NOT EXISTS (
                     SELECT 1 FROM freesia.sys_role_menu_permission p JOIN freesia.sys_role r ON r.id=p.role_id

@@ -18,7 +18,7 @@ public final class BootstrapAdministratorCommand {
     private BootstrapAdministratorCommand() {}
 
     public static void run(Class<?> application, String[] arguments) {
-        String username = Objects.requireNonNullElse(option(arguments, "--username="), "Super");
+        String username = Objects.requireNonNullElse(option(arguments, "--username="), "Freesia");
         String file = option(arguments, "--password-file=");
         if (Arrays.stream(arguments).anyMatch(value -> value.startsWith("--password="))) {
             throw new IllegalArgumentException("Use hidden console input or --password-file, never a password argument");

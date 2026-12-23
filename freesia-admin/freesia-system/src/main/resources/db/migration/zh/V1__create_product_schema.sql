@@ -5,7 +5,7 @@ CREATE SCHEMA IF NOT EXISTS freesia;
 COMMENT ON SCHEMA freesia IS 'Freesia 业务表所在 schema；Flyway 历史表固定保存在 public。';
 
 -- 身份与访问管理：账号、资料、角色、菜单及认证策略均由 IAM 拥有。
--- 账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Super。
+-- 账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Freesia。
 -- 组织不设启停状态，仅承载树和数据范围。
 CREATE TABLE freesia.sys_organization (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
@@ -33,7 +33,7 @@ COMMENT ON COLUMN freesia.sys_organization.created_at IS '创建时间，带时�
 COMMENT ON COLUMN freesia.sys_organization.updated_at IS '最近更新时间，由写用例维护。';
 CREATE UNIQUE INDEX uk_organization_root ON freesia.sys_organization(is_root) WHERE is_root;
 COMMENT ON INDEX freesia.uk_organization_root IS '只允许一个专属根。';
-INSERT INTO freesia.sys_organization(code,name,is_root) VALUES ('ROOT','系统',true);
+INSERT INTO freesia.sys_organization(code,name,is_root) VALUES ('ROOT','系统组织',true);
 
 CREATE TABLE freesia.sys_account (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
@@ -53,7 +53,7 @@ CREATE TABLE freesia.sys_account (
     CHECK (username = btrim(username) AND length(username) BETWEEN 3 AND 50),
     CHECK (password_hash LIKE '$argon2id$%')
 );
-COMMENT ON TABLE freesia.sys_account IS '账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Super。';
+COMMENT ON TABLE freesia.sys_account IS '账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Freesia。';
 COMMENT ON COLUMN freesia.sys_account.id IS '账号主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_account.username IS '登录名，必须无首尾空白且为 3–50 字符；未删除账号内唯一。';
 COMMENT ON COLUMN freesia.sys_account.organization_id IS '可空单一所属组织，根仅供唯一超管。';
