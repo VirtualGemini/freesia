@@ -24,6 +24,10 @@ function prefetchBuild(base: string, current: string[], latest: string[]) {
 }
 
 export function observeWebUpdates(base: string, notify: () => void) {
+  // The prompt outlives its observer. Share the guard across remounts and entry bundles
+  // until Confirm or Close reloads the document.
+  const page = document.documentElement.dataset
+  if (page.freesiaUpdatePending) return () => {}
   const current = entryAssets(document) ?? []
   if (!current.length) return () => {}
 
@@ -35,6 +39,7 @@ export function observeWebUpdates(base: string, notify: () => void) {
     window.clearInterval(timer)
   }
   async function check() {
+    if (page.freesiaUpdatePending) return stop()
     if (pending || document.hidden || signal.aborted) return
     pending = true
     const request = new AbortController()
@@ -61,6 +66,8 @@ export function observeWebUpdates(base: string, notify: () => void) {
     }
     if (latest && latest.join('\n') !== current.join('\n') && !signal.aborted && !document.hidden) {
       stop()
+      if (page.freesiaUpdatePending) return
+      page.freesiaUpdatePending = 'true'
       notify()
       prefetchBuild(base, current, latest)
     }

@@ -53,3 +53,32 @@ test('only verified asset changes prompt once and background tabs defer checks',
   )
   stop()
 })
+
+test('successive deployments share one prompt across concurrent checks and remounts', async (t) => {
+  const { window } = new JSDOM(html('old'), { pretendToBeVisual: true })
+  const { document, DOMParser, AbortController } = window
+  Object.assign(globalThis, { window, document, DOMParser, AbortController })
+  t.after(() => window.close())
+  let build = 0
+  const request = t.mock.method(globalThis, 'fetch', async () => new Response(html(++build)))
+  const notify = t.mock.fn()
+  const online = () => window.dispatchEvent(new window.Event('online'))
+  const stop = observeWebUpdates('/', notify)
+  const stopSecond = observeWebUpdates('/', notify)
+  online()
+  await flush()
+  assert.equal(notify.mock.callCount(), 1)
+  stop()
+  stopSecond()
+
+  const calls = request.mock.callCount()
+  const stopRemounted = observeWebUpdates('/', notify)
+  online()
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  window.dispatchEvent(new window.Event('vite:preloadError'))
+  await flush()
+  assert.equal(notify.mock.callCount(), 1)
+  assert.equal(request.mock.callCount(), calls)
+  assert.equal(document.querySelectorAll('link[rel="prefetch"]').length, 1)
+  stopRemounted()
+})
