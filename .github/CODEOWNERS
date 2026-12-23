@@ -21,4 +21,4 @@
 /Makefile @VirtualGemini
 /AGENTS.md @VirtualGemini
 /CONTRIBUTING*.md @VirtualGemini
-/specs/** @VirtualGemini
+/docs/specs/** @VirtualGemini

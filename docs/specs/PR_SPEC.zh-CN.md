@@ -37,15 +37,15 @@ Husky 在本地校验分支、暂存代码和提交消息，推送前检查完�
 
 ## 提交审核
 
-- PR 目标为 `main`，标题使用 Conventional Commits。按[模板](../.github/pull_request_template.md)说明问题、行为、范围、已执行的验证与限制；未完成时使用 Draft。
+- PR 目标为 `main`，标题使用 Conventional Commits。按[模板](../../.github/pull_request_template.md)说明问题、行为、范围、已执行的验证与限制；未完成时使用 Draft。
 - 新增运行时依赖前，说明用途、许可证、替代方案和移除成本，并征得维护者确认。依赖升级单独开 PR。
 - 破坏已发布 API、数据库、配置或界面契约前，先在 issue 或 PR 中取得维护者确认，并附上确认链接、迁移与回退方案。
 - 人工审核关注功能、模块边界、权限、事务、失败处理和测试。严重或高风险问题必须修复；中风险问题修复或由维护者说明接受理由。作者和 Agent 不为自己的改动批准审核。
 
 ## 可信检查与合并
 
-[CI](../.github/workflows/ci.yml) 验证后端、前端和仓库规则。[Trusted Policy](../.github/workflows/policy.yml) 只执行可信目标分支的策略，将 PR 代码作为 Git 数据读取。不得在 `pull_request_target` 中执行未经信任的代码。
+[CI](../../.github/workflows/ci.yml) 验证后端、前端和仓库规则。[Trusted Policy](../../.github/workflows/policy.yml) 只执行可信目标分支的策略，将 PR 代码作为 Git 数据读取。不得在 `pull_request_target` 中执行未经信任的代码。
 
-[策略文件](../.policy-files)受 [CODEOWNERS](../.github/CODEOWNERS) 保护。修改策略需[维护者](../.github/maintainers.txt)对最新提交的有效人工批准；唯一维护者本人发起 PR 时仅豁免该脚本检查，不替代平台要求。批准后重跑 Trusted Policy，更新提交后重新审核。
+[策略文件](../../.policy-files)受 [CODEOWNERS](../../.github/CODEOWNERS) 保护。修改策略需[维护者](../../.github/maintainers.txt)对最新提交的有效人工批准；唯一维护者本人发起 PR 时仅豁免该脚本检查，不替代平台要求。批准后重跑 Trusted Policy，更新提交后重新审核。
 
 维护者确认必要检查通过、讨论已解决后，使用 merge commit、squash 或 rebase 手动合并。不要改写已共享历史。合并后确认 `main` 的 CI 状态，再清理任务分支。

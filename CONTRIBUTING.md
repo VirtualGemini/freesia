@@ -4,9 +4,9 @@
 
 ## Submit a change
 
-1. Read the [development guide](./specs/DEVELOPMENT_SPEC.md). For bugs, provide reproduction steps, expected behavior and actual results without credentials or personal data.
-2. Branch from the latest `main`. Keep each change focused and use `git commit -s` to sign off your own work under the [commit guidelines](./specs/COMMIT_SPEC.md).
-3. Run the [applicable checks](./specs/PR_SPEC.md). Describe the change, results and known limitations in the PR. A maintainer reviews and merges it.
+1. Read the [development guide](./docs/specs/DEVELOPMENT_SPEC.md). For bugs, provide reproduction steps, expected behavior and actual results without credentials or personal data.
+2. Branch from the latest `main`. Keep each change focused and use `git commit -s` to sign off your own work under the [commit guidelines](./docs/specs/COMMIT_SPEC.md).
+3. Run the [applicable checks](./docs/specs/PR_SPEC.md). Describe the change, results and known limitations in the PR. A maintainer reviews and merges it.
 
 ## Discuss first
 

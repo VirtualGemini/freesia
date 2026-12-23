@@ -69,4 +69,10 @@ __pycache__/
 /.agents/
 /skills-lock.json
 /.scratch/
-/docs/
+
+# Keep local working documents private; only publish repository specifications.
+/docs/*
+!/docs/specs/
+/docs/specs/*
+!/docs/specs/*_SPEC.md
+!/docs/specs/*_SPEC.zh-CN.md

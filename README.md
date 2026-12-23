@@ -1,6 +1,6 @@
 <p align="center"><img src="./freesia-web/src/assets/images/common/logo.svg" alt="Freesia" width="116" height="116" /></p>
 <h1 align="center" id="top">Freesia</h1>
-<p align="center">A lightweight admin system for small teams. Manage access through accounts, roles and menus, and apply data scopes where your business needs them.</p>
+<p align="center">A lightweight admin template crafted with elegance.</p>
 <p align="center">English | <a href="./README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
@@ -33,7 +33,7 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 
 Run the last command only on first installation. Set a password for the `Freesia` administrator account when prompted, then sign in at [http://127.0.0.1:18080](http://127.0.0.1:18080).
 
-- The default Chinese installation names the root organization `系统组织`. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. The root will be `System Organization`. Keep this setting unchanged for existing databases.
+- New databases use Chinese by default. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. Keep this setting unchanged for existing databases.
 - The sample configuration is for local use only. Do not expose it to the public internet.
 
 ## Local development
@@ -85,7 +85,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to `localhost:
 
 ## Documentation
 
-[Frontend development](./freesia-web/README.md) · [Development guide](./specs/DEVELOPMENT_SPEC.md) · [Contributing](./CONTRIBUTING.md) · [Commits](./specs/COMMIT_SPEC.md) · [Pull requests](./specs/PR_SPEC.md)
+[Frontend development](./freesia-web/README.md) · [Development guide](./docs/specs/DEVELOPMENT_SPEC.md) · [Contributing](./CONTRIBUTING.md) · [Commits](./docs/specs/COMMIT_SPEC.md) · [Pull requests](./docs/specs/PR_SPEC.md)
 
 ## License
 

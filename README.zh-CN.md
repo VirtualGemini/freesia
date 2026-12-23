@@ -1,6 +1,6 @@
 <p align="center"><img src="./freesia-web/src/assets/images/common/logo.svg" alt="Freesia" width="116" height="116" /></p>
 <h1 align="center" id="top">Freesia</h1>
-<p align="center">面向小型团队的轻量级管理系统。用一套账号、角色和菜单管理访问权限，按需接入业务数据权限。</p>
+<p align="center">一个轻量且优雅的管理后台模版。</p>
 <p align="center"><a href="./README.md">English</a> | 简体中文</p>
 
 <p align="center">
@@ -33,7 +33,7 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 
 最后一条命令只需在首次安装时执行。按提示为管理员账号 `Freesia` 设置密码，然后打开 [http://127.0.0.1:18080](http://127.0.0.1:18080) 登录。
 
-- 默认初始化中文数据，根组织为「系统组织」。如需英文数据，在首次启动前将 `docker.env` 中的 `FREESIA_DB_LANGUAGE` 改为 `en`，根组织为 `System Organization`。已有数据库请保持原设置。
+- 默认初始化中文数据。如需英文数据，在首次启动前将 `docker.env` 中的 `FREESIA_DB_LANGUAGE` 改为 `en`。已有数据库请保持原设置。
 - 示例配置仅供本机体验，不要直接暴露到公网。
 
 ## 本地开发
@@ -85,7 +85,7 @@ pnpm dev
 
 ## 文档
 
-[前端开发](./freesia-web/README.zh-CN.md) · [开发规范](./specs/DEVELOPMENT_SPEC.zh-CN.md) · [贡献指南](./CONTRIBUTING.zh-CN.md) · [提交规范](./specs/COMMIT_SPEC.zh-CN.md) · [PR 流程](./specs/PR_SPEC.zh-CN.md)
+[前端开发](./freesia-web/README.zh-CN.md) · [开发规范](./docs/specs/DEVELOPMENT_SPEC.zh-CN.md) · [贡献指南](./CONTRIBUTING.zh-CN.md) · [提交规范](./docs/specs/COMMIT_SPEC.zh-CN.md) · [PR 流程](./docs/specs/PR_SPEC.zh-CN.md)
 
 ## 许可证
 
