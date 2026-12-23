@@ -1,7 +1,7 @@
 <!-- 更多按钮 -->
 <template>
   <div>
-    <ElDropdown v-if="visibleItems.length" :trigger="touch ? 'click' : 'hover'">
+    <ElDropdown v-if="visibleItems.length" :persistent="false" :trigger="touch ? 'click' : 'hover'">
       <FreesiaIconButton
         role="button"
         :aria-label="t('table.actions.more')"
