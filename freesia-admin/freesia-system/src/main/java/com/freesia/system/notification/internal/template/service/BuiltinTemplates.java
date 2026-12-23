@@ -17,6 +17,8 @@ import java.util.*;
 @DependsOnDatabaseInitialization
 public final class BuiltinTemplates {
     static final List<String> LANGUAGES = List.of("zh", "en");
+    private static final String LAYOUT = """
+            <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.6;"><p style="margin:0;">%s</p></div>""";
     private final Map<UUID, MailTemplate> templates;
 
     public BuiltinTemplates(Flyway flyway) {
@@ -35,7 +37,8 @@ public final class BuiltinTemplates {
                 if (!purpose.isTemplate()) continue;
                 UUID id = id(purpose, language);
                 String name = Objects.requireNonNull(entries.getProperty(purpose.name() + ".name"));
-                String html = Objects.requireNonNull(entries.getProperty(purpose.name() + ".html"));
+                String body = Objects.requireNonNull(entries.getProperty(purpose.name() + ".body"));
+                String html = LAYOUT.formatted(body.replace("\n\n", "<br /><br />"));
                 catalog.put(id, new MailTemplate(id, name, purpose.name(), language, "SYSTEM", "Freesia — " + name,
                         html, 1, 1, null, installedAt, installedAt));
             }
