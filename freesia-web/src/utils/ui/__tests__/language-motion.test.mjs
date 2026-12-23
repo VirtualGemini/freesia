@@ -7,7 +7,7 @@ const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM
 
 test('sweep the final label in place without copying or splitting the previous translation', async (t) => {
   const { window } = new JSDOM(
-    '<button><span>Add Group</span></button><time>12:00</time><p>Cancel</p><div>Search</div><b data-language-static>Freesia</b><i class="el-icon">Icon</i><input type="password">',
+    '<button><span>Add Group</span></button><time>12:00</time><p>Cancel</p><div>Search<i class="el-icon"></i>tail</div><b data-language-static>Freesia</b><i class="el-icon">Icon</i><input type="password">',
     { pretendToBeVisual: true }
   )
   t.after(() => window.close())
@@ -34,7 +34,8 @@ test('sweep the final label in place without copying or splitting the previous t
   })
   window.Range.prototype.getBoundingClientRect = function () {
     const top = this.startContainer.parentNode === offscreen ? 400 : 10
-    return { top, bottom: top + 16, left: 10, right: 60, width: 50, height: 16 }
+    const left = this.startContainer.data === 'tail' ? 80 : 10
+    return { top, bottom: top + 16, left, right: left + 50, width: 50, height: 16 }
   }
   window.Element.prototype.checkVisibility = () => true
   document.elementFromPoint = () => document.body
@@ -57,7 +58,7 @@ test('sweep the final label in place without copying or splitting the previous t
   })
   assert.equal(animations.length, 113)
   assert.ok(animations.some((a) => a.el === time))
-  assert.ok(animations.some((a) => a.el === filled))
+  assert.equal(animations.find((a) => a.el === filled).frames[0].backgroundSize, '360px 100%')
   assert.ok(!animations.some((a) => a.el.matches('i,b,input,p')))
   assert.equal(animations[0].el, label)
   assert.deepEqual(

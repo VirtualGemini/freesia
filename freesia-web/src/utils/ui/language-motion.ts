@@ -38,7 +38,13 @@ function visibleLabels() {
         (visible.top + visible.bottom) / 2
       )
       if (!hit || !(el.contains(hit) || hit.contains(el))) return
-      labels.set(el, { left: box.left - rect.left, width: box.width })
+      // Direct text can straddle an inline icon or a highlighted word. Paint
+      // one sweep over the whole phrase rather than just its last text node.
+      const previous = labels.get(el)
+      const start = box.left - rect.left
+      const left = previous ? Math.min(previous.left, start) : start
+      const right = Math.max(start + box.width, previous ? previous.left + previous.width : start)
+      labels.set(el, { left, width: right - left })
     }
     if (el.matches('input,textarea')) {
       // Native glyphs only: never inspect values, clone controls or expose secrets.
