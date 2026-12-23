@@ -669,6 +669,17 @@ html.dark .el-drawer.rtl {
   padding: 25px 20px !important;
 }
 
+.el-message-box.freesia-update-prompt {
+  .el-message-box__message {
+    font-size: min(14px, 4vw);
+    white-space: nowrap;
+  }
+
+  @media (width <= 640px) {
+    width: 100% !important;
+  }
+}
+
 .el-message-box.freesia-table-confirmation {
   .el-message-box__message {
     width: 100%;

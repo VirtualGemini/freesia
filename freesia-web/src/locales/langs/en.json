@@ -108,7 +108,7 @@
       "custom": "Custom"
     },
     "newBuildTitle": "Update available",
-    "newBuildMessage": "A new version is available. Confirming or closing this dialog will reload the page. Unsaved changes will be lost.",
+    "newBuildMessage": "Update ready. Click Confirm to reload.",
     "close": "Close",
     "updated": "Updated to version {version}.",
     "updateTitle": "System update",

@@ -40,7 +40,8 @@
   const stopUpdates = observeWebUpdates(import.meta.env.BASE_URL, () => {
     confirmAction(t('common.newBuildMessage'), t('common.newBuildTitle'), {
       confirmButtonText: t('common.confirmAction'),
-      cancelButtonText: t('common.close'),
+      showCancelButton: false,
+      customClass: 'freesia-update-prompt',
       closeOnHashChange: false
     }).then(reload, reload)
   })
