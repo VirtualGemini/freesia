@@ -47,7 +47,7 @@ Change role permissions and close the drawer. It should discard the draft withou
 
 Settings → Theme Color and the sign-in palette show the light shade at bottom left and the dark shade at top right. Freesia Violet (#7656D6 / #B9A5F5) is the default and replaces the former #E1D9FC swatch. Settings also accepts a custom HEX value. Switching modes adapts the displayed shade without replacing the saved value. Confirm to apply without reloading the page; clear to restore the default. Check persistence after reopening Settings and reloading.
 
-The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload. The prompt has a single line of text and only one footer button. Both Confirm and the close icon reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
+The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload; development entries are ignored. The browser can fetch changed entry scripts and styles while the prompt is open. Reload never waits for prefetching. The prompt has a single line of text and only one footer button. Both Confirm and the close icon reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
 
 **Language transition** in theme settings is on by default. It is saved locally, copied and reset separately from the language selector. Turning it off skips text measurement and animation on both the sign-in page and the header.
 

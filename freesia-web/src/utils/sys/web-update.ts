@@ -5,12 +5,27 @@ function entryAssets(doc: Document) {
   const styles = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'), (el) =>
     el.getAttribute('href')
   )
-  return [entry, ...styles].join('\n')
+  return [entry, ...styles.filter((href): href is string => !!href)]
+}
+
+// Warm the HTTP cache while the prompt is open. Never execute the next build in
+// this document or delay a user-initiated reload waiting for speculative work.
+function prefetchBuild(base: string, current: string[], latest: string[]) {
+  const assets = `${base}assets/`
+  for (const path of latest) {
+    if (current.includes(path) || !path.startsWith(assets)) continue
+    if (!/^index-[\w-]+\.(js|css)$/.test(path.slice(assets.length))) continue
+    const link = document.createElement('link')
+    link.rel = 'prefetch'
+    link.href = path
+    link.crossOrigin = 'anonymous'
+    document.head.append(link)
+  }
 }
 
 export function observeWebUpdates(base: string, notify: () => void) {
-  const current = entryAssets(document)
-  if (!current) return () => {}
+  const current = entryAssets(document) ?? []
+  if (!current.length) return () => {}
 
   let pending = false
   const events = new AbortController()
@@ -26,7 +41,7 @@ export function observeWebUpdates(base: string, notify: () => void) {
     const abort = () => request.abort()
     signal.addEventListener('abort', abort)
     const timeout = window.setTimeout(abort, 10000)
-    let latest: string | undefined
+    let latest: string[] | undefined
     try {
       const response = await fetch(`${base}index.html`, {
         cache: 'no-store',
@@ -44,9 +59,10 @@ export function observeWebUpdates(base: string, notify: () => void) {
       signal.removeEventListener('abort', abort)
       pending = false
     }
-    if (latest && latest !== current && !signal.aborted && !document.hidden) {
+    if (latest && latest.join('\n') !== current.join('\n') && !signal.aborted && !document.hidden) {
       stop()
       notify()
+      prefetchBuild(base, current, latest)
     }
   }
   const timer = window.setInterval(check, 60000)

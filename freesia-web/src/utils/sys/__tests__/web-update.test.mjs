@@ -8,11 +8,19 @@ const html = (id) => `<script type="module" src="/assets/index-${id}.js"></scrip
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 
 test('only verified asset changes prompt once and background tabs defer checks', async (t) => {
-  const { window } = new JSDOM(html('old'))
+  const { window } = new JSDOM(html('old'), { url: 'https://app.invalid/app/' })
   const { document, DOMParser, AbortController } = window
   Object.assign(globalThis, { window, document, DOMParser, AbortController })
   t.after(() => window.close())
-  const responses = [new Error('offline'), 'gateway', html('old'), html('new')]
+  const responses = [
+    new Error('offline'),
+    'gateway',
+    html('old'),
+    html('new').replace('/assets/', '/app/assets/') +
+      '<link rel="stylesheet" href="/app/assets/index-new.css">' +
+      '<link rel="stylesheet" href="//other.invalid/app/assets/index-new.css">' +
+      '<link rel="stylesheet" href="/api/other-page.css">'
+  ]
   const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/app/index.html')
     assert.equal(options.cache, 'no-store')
@@ -39,5 +47,9 @@ test('only verified asset changes prompt once and background tabs defer checks',
   preload()
   assert.equal(request.mock.callCount(), 4)
   assert.equal(notify.mock.callCount(), 1)
+  assert.deepEqual(
+    Array.from(document.querySelectorAll('link[rel="prefetch"]'), (el) => el.href),
+    ['https://app.invalid/app/assets/index-new.js', 'https://app.invalid/app/assets/index-new.css']
+  )
   stop()
 })
