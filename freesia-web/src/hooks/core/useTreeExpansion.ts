@@ -7,27 +7,25 @@ interface TreeRow<T> {
 
 // Only IDs are state. Filtering or sorting may replace the row objects entirely.
 export function useTreeExpansion<T extends TreeRow<T>>(rows: Ref<T[]>) {
-  const index = computed(() => {
-    const branches: string[] = []
+  const branches = computed(() => {
+    const ids: string[] = []
     const stack = [...rows.value]
-    let count = 0
     while (stack.length) {
       const row = stack.pop()!
-      count++
       if (row.id && row.children?.length) {
-        branches.push(row.id)
+        ids.push(row.id)
         stack.push(...row.children)
       }
     }
-    return { branches, count }
+    return ids
   })
   const open = shallowRef(new Set<string>())
-  const expandedKeys = computed(() => index.value.branches.filter((id) => open.value.has(id)))
+  const expandedKeys = computed(() => branches.value.filter((id) => open.value.has(id)))
   const isExpanded = computed(
-    () => expandedKeys.value.length > 0 && expandedKeys.value.length === index.value.branches.length
+    () => expandedKeys.value.length > 0 && expandedKeys.value.length === branches.value.length
   )
   function setExpanded(expanded: boolean) {
-    open.value = new Set(expanded ? index.value.branches : [])
+    open.value = new Set(expanded ? branches.value : [])
   }
   function toggleExpand() {
     setExpanded(!isExpanded.value)
@@ -39,6 +37,5 @@ export function useTreeExpansion<T extends TreeRow<T>>(rows: Ref<T[]>) {
     else next.delete(row.id)
     open.value = next
   }
-  const largeTree = computed(() => index.value.count > 64)
-  return { expandedKeys, isExpanded, setExpanded, toggleExpand, changeBranch, largeTree }
+  return { expandedKeys, isExpanded, setExpanded, toggleExpand, changeBranch }
 }
