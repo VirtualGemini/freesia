@@ -413,12 +413,12 @@ class OrganizationManagementTest {
     }
 
     @Test
-    void membersAreGlobalButProfileChangesCannotModifyRolesOrOrganizations() throws Exception {
+    void accountQueriesAreGlobalButProfileChangesCannotModifyRolesOrOrganizations() throws Exception {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String visible=createOrganization(root,"VISIBLE","Visible");
         String hidden=createOrganization(root,"HIDDEN","Hidden");
         String reader=createRole("SHARED_READER","ORG",List.of("system:organization:query"));
-        String inspector=createRole("INSPECTOR","ORG",List.of("system:role:query","system:role:members","system:account:query","system:account:update"));
+        String inspector=createRole("INSPECTOR","ORG",List.of("system:role:query","system:account:query","system:account:update"));
         String admin=createAccount("visible-inspector",visible);
         String known=createAccount("visible-member",visible);
         String secret=createAccount("hidden-member",hidden);
@@ -426,9 +426,9 @@ class OrganizationManagementTest {
         assertThat(assign(token,known,List.of(reader),List.of()).statusCode()).isEqualTo(200);
         assertThat(assign(token,secret,List.of(reader),List.of()).statusCode()).isEqualTo(200);
         String access=access("visible-inspector","x");
-        var members=call("GET","/api/role/"+reader+"/members",access,null);
-        assertThat(members.statusCode()).isEqualTo(200);
-        assertThat(members.body()).contains("visible-member", "hidden-member", "\"visibleCount\":2");
+        var list=call("GET","/api/account/list?username=member",access,null);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.body()).contains("visible-member", "hidden-member");
         assertThat(call("PUT","/api/account/"+known,access,"{\"username\":\"visible-member\",\"organizationId\":\""+hidden+"\"}").statusCode()).isEqualTo(400);
         assertThat(call("PUT","/api/account/"+known,access,"{\"username\":\"visible-member\",\"roleCodes\":[]}").statusCode()).isEqualTo(400);
         assertThat(call("PUT","/api/account/"+known,access,"{\"username\":\"visible-member\",\"remark\":\"Updated\",\"nickname\":\"Name\",\"email\":null,\"phone\":null}")

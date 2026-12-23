@@ -81,6 +81,8 @@ class LocalizedInitializationTest {
                 .isEqualTo(language.equals("en") ? "Test sending accounts" : "测试发件账号");
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='MailTemplateEditor' AND auth_mark='system:mail-template:editor'")
                 .query(String.class).single()).isEqualTo(language.equals("en") ? "Mail editor" : "邮件编辑器");
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_menu WHERE auth_mark='system:role:members'")
+                .query(Integer.class).single()).isZero();
         var queries = jdbc.sql("""
                 SELECT q.title FROM freesia.sys_menu q JOIN freesia.sys_menu page ON page.id=q.parent_id
                 WHERE q.menu_type='button' AND q.auth_mark LIKE '%:query'

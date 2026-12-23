@@ -72,24 +72,10 @@
       :batch="deletionBatch"
       @deleted="handleDeleted"
     />
-    <ElDialog
-      v-model="membersVisible"
-      :title="t('pages.system.role.members.title')"
-      width="min(600px, 94vw)"
-    >
-      <ElTable :data="visibleMembers">
-        <ElTableColumn
-          prop="username"
-          :label="t('pages.system.role.members.account')"
-          :min-width="headerWidth(t('pages.system.role.members.account'))"
-        />
-      </ElTable>
-    </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { headerWidth } from '@/utils/table/column-width'
   import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime } from '@/utils/time'
@@ -107,7 +93,6 @@
   import RolePermissionDrawer from './modules/role-permission-drawer.vue'
   import RoleDeleteDialog from './modules/role-delete-dialog.vue'
   import { ElTag } from 'element-plus'
-  import request from '@/utils/http'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
 
@@ -139,12 +124,10 @@
   const currentRoleData = ref<RoleListItem | undefined>(undefined)
   const freesiaTableRef = ref()
   const selectedRows = ref<RoleListItem[]>([])
-  const membersVisible = ref(false)
   const deleteVisible = ref(false)
   const deletionPreview = ref<RoleDeletionImpact>()
   const deletionBatch = ref(false)
   const preparingDeletion = ref(false)
-  const visibleMembers = ref<Array<{ accountId: string; username: string }>>([])
 
   const isSystemRole = (row?: RoleListItem) => row?.type === 0
   const isSuperRole = (row?: RoleListItem) => row?.roleCode === 'R_SUPER'
@@ -311,9 +294,6 @@
       case 'delete':
         deleteRole(row)
         break
-      case 'members':
-        void showMembers(row.roleId)
-        break
     }
   }
 
@@ -329,13 +309,6 @@
 
   const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
-    items.push({
-      key: 'members',
-      label: 'pages.system.role.actions.members',
-      icon: 'ri:group-line',
-      auth: 'system:role:members'
-    })
-
     if (!isSuperRole(row)) {
       items.push({
         key: 'permission',
@@ -360,16 +333,6 @@
     }
 
     return items
-  }
-  async function showMembers(id: string) {
-    const result = await request.get<{
-      records: Array<{ accountId: string; username: string }>
-      visibleCount: number
-    }>({
-      url: `/api/role/${id}/members`
-    })
-    visibleMembers.value = result.records
-    membersVisible.value = true
   }
   const deleteRole = (row: RoleListItem) => {
     if (isSystemRole(row)) {

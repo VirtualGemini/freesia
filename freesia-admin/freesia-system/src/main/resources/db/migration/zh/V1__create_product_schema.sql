@@ -410,7 +410,6 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('RoleUpdate','button','角色编辑','system:role:update',true,165),
     ('RoleStatus','button','角色启停','system:role:status',true,166),
     ('RolePermission','button','角色授权','system:role:permission',true,167),
-    ('RoleMembers','button','查询角色成员','system:role:members',true,1),
     ('RoleDelete','button','删除角色','system:role:delete',true,169);
 INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES ('FileRead','button','查询文件','system:file:query',true,180);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
