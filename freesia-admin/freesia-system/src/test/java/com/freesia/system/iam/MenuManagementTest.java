@@ -109,6 +109,26 @@ class MenuManagementTest {
     }
 
     @Test
+    void titleOverridesAreValidatedAndMergedPerLanguage() throws Exception {
+        String menus = "/api/v3/system/menus";
+        String id = data(call("POST", menus, token, """
+                {"menuType":"menu","name":"Translated","title":"Default","path":"/translated",
+                 "component":"/system/menu","titleI18n":{"zh":"  测试  ","en":"Test"}}
+                """)).asString();
+        String url = menus + "/" + id;
+        for (String invalid : List.of("null", "{\"de\":\"Test\"}", "{\"en\":1}",
+                "{\"zh\":\"" + "a".repeat(121) + "\"}")) {
+            assertThat(call("PUT", url, token, "{\"titleI18n\":" + invalid + "}").statusCode()).isEqualTo(400);
+        }
+        assertThat(call("PUT", url, token, "{\"sort\":2}").statusCode()).isEqualTo(200);
+        assertThat(call("PUT", url, token, "{\"titleI18n\":{\"en\":\"  \"}}").statusCode()).isEqualTo(200);
+        var sql = jdbc.sql("SELECT title_i18n::text FROM freesia.sys_menu WHERE id=:id").param("id", UUID.fromString(id));
+        assertThat(json.readTree(sql.query(String.class).single())).isEqualTo(json.readTree("{\"zh\":\"测试\"}"));
+        assertThat(call("PUT", url, token, "{\"titleI18n\":{\"zh\":null}}").statusCode()).isEqualTo(200);
+        assertThat(sql.query(String.class).single()).isEqualTo("{}");
+    }
+
+    @Test
     void theGlobalMaintenanceDirectoryPreservesTheExistingTreeAndPresentationMetadata() throws Exception {
         var response = call("GET", "/api/v3/system/menus", token, null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);

@@ -97,6 +97,7 @@ Resolve error messages from the supported `Accept-Language`, defaulting to Simpl
 
 ### 3.1 Backend internationalization
 
+- Menu writes accept a `titleI18n` object with optional `zh` and `en` strings (120 characters after trimming). Missing keys survive; a blank or null value clears only that key. A null object is invalid.
 - Editable `sys_menu.title_i18n` is IAM metadata, not a message catalog. Each V1 keeps its installation language in `title` and explicitly seeds the other language as an override.
 - Use Spring `MessageSource` and UTF-8 `.properties` resources, not another translation framework, database translation center, or translation administration UI. Fixed system text is reviewed and released with code. Business data such as nicknames, custom role names, and notes remains verbatim.
 - Only enabled OpenAPI documents use the Swagger selector (`lang=en` by default, `lang=zh` for Simplified Chinese). Disabled documentation routes follow the normal error negotiation below.
