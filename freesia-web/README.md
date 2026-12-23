@@ -43,7 +43,7 @@ Settings → Theme Color and the sign-in palette show the light shade at bottom 
 
 The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload. The prompt has a single line of text and only one footer button. Both Confirm and the close icon reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
 
-Switch languages on the sign-in page or from the header. Only changed text in view should dissolve and reappear from left to right. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
+Switch languages on the sign-in page or from the header. A white highlight reveals only changed translations in view from left to right over 1.04 seconds, regardless of the theme color. Buttons lay out the new label once, without leftover text or transient wrapping when switching between long and short labels. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
 
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 

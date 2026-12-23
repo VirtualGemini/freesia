@@ -1,7 +1,6 @@
 import { nextTick } from 'vue'
 
-const veil = 'freesia-translating'
-const spark = 'freesia-ember'
+const reveal = 'data-language-reveal'
 let cancelMotion: (() => void) | undefined
 let rendering: Set<string> | undefined
 
@@ -13,12 +12,12 @@ export function trackTranslation<T>(message: T): T {
 
 // Vue patches interpolations in place, but replaces the child of a text-only label.
 function changedLabels(records: MutationRecord[]) {
-  const changed = new Map<Text, string>()
+  const changed = new Set<Text>()
   for (const record of records) {
     const text = record.type === 'characterData' ? record.target : record.addedNodes[0]
     const old = record.oldValue ?? record.removedNodes[0]?.nodeValue
-    if (text instanceof Text && old?.trim() && old !== text.data && !changed.has(text)) {
-      changed.set(text, old)
+    if (text instanceof Text && old?.trim() && old !== text.data) {
+      changed.add(text)
     }
   }
   return changed
@@ -29,9 +28,9 @@ export async function changeLanguageWithMotion(apply: () => void) {
   cancelMotion?.()
   if (
     document.hidden ||
-    !window.CSS?.highlights ||
-    !window.Highlight ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    !window.HTMLElement.prototype.animate ||
+    !window.CSS?.supports('background-clip', 'text') ||
+    window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
   ) {
     apply()
     return
@@ -54,16 +53,16 @@ export async function changeLanguageWithMotion(apply: () => void) {
     rendering = undefined
     observer.disconnect()
   }
-  const labels: { text: Text; range: Range; edge: Range; value: string; ghost: HTMLElement }[] = []
-  const ghosts = document.createElement('div')
-  ghosts.setAttribute('aria-hidden', 'true')
-  ghosts.className = 'freesia-language-ghosts'
-  for (const [text, old] of changedLabels(changes)) {
+  // Measure the final translation, not its container: a short label can be centered in a wide cell.
+  const labels = new Map<HTMLElement, { left: number; width: number }>()
+  for (const text of changedLabels(changes)) {
     const el = text.parentElement
+    const value = text.data.trim()
     if (
       !el?.isConnected ||
-      !text.data.trim() ||
-      (!translated.has(text.data.trim()) && !el.closest('.el-pagination')) ||
+      !value ||
+      (!translated.has(value) && !el.closest('.el-pagination')) ||
+      el.textContent?.trim() !== value ||
       el.closest('input,textarea,script,style,svg,[contenteditable],[aria-hidden="true"]')
     )
       continue
@@ -84,62 +83,40 @@ export async function changeLanguageWithMotion(apply: () => void) {
       Math.max(0, Math.min(innerHeight - 1, box.top + box.height / 2))
     )
     if (!hit || !(el.contains(hit) || hit.contains(el))) continue
+    // Never clip a control's own fill or override a custom text gradient.
     const style = getComputedStyle(el)
-    const ghost = document.createElement('span')
-    ghost.textContent = old
-    Object.assign(ghost.style, {
-      font: style.font,
-      letterSpacing: style.letterSpacing,
-      color: style.color,
-      left: `${box.left}px`,
-      top: `${box.top}px`,
-      lineHeight: `${parseFloat(style.fontSize) * 1.2}px`,
-      maxWidth: `${Math.max(box.width, el.getBoundingClientRect().right - box.left)}px`
-    })
-    ghosts.append(ghost)
-    labels.push({ text, range, edge: range.cloneRange(), value: text.data, ghost })
-    if (labels.length === 100) break
+    if (style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') continue
+    labels.set(el, { left: box.left - el.getBoundingClientRect().left, width: box.width })
+    if (labels.size === 100) break
   }
-  if (!labels.length) return
+  if (!labels.size) return
 
-  // One pair of highlights for the entire viewport. Move the text boundary, not the layout.
-  document.body.append(ghosts)
-  const registry = CSS.highlights as HighlightRegistry & Map<string, Highlight>
-  registry.set(veil, new Highlight(...labels.map(({ range }) => range)))
-  registry.set(spark, new Highlight(...labels.map(({ edge }) => edge)))
-  let frame: number
+  // Slide a continuous gradient across the real glyphs. No old text, overlay or per-frame DOM edits.
+  const animations: Animation[] = []
+  for (const [el, { left, width }] of labels) {
+    el.setAttribute(reveal, '')
+    const size = `${3 * width}px 100%`
+    animations.push(
+      el.animate(
+        [
+          { backgroundSize: size, backgroundPositionX: `${left - 2 * width}px` },
+          { backgroundSize: size, backgroundPositionX: `${left}px` }
+        ],
+        { duration: 1040, easing: 'cubic-bezier(0.25, 0.3, 0.45, 1)', fill: 'both' }
+      )
+    )
+  }
   const events = new AbortController()
   function finish() {
-    cancelAnimationFrame(frame)
+    if (events.signal.aborted) return
     events.abort()
-    ghosts.remove()
-    registry.delete(veil)
-    registry.delete(spark)
+    for (const animation of animations) animation.cancel()
+    for (const el of labels.keys()) el.removeAttribute(reveal)
     cancelMotion = undefined
   }
   cancelMotion = finish
   for (const type of ['scroll', 'resize', 'pointerdown', 'keydown', 'visibilitychange']) {
     window.addEventListener(type, finish, { signal: events.signal, capture: true })
   }
-  const start = performance.now()
-  function draw(now: number) {
-    const progress = Math.max(0, (now - start - 185) / 360)
-    if (progress >= 1) return finish()
-    for (const { text, range, edge, value, ghost } of labels) {
-      if (!text.isConnected || text.data !== value) {
-        ghost.remove()
-        range.collapse()
-        edge.collapse()
-        continue
-      }
-      const length = value.length
-      const offset = Math.floor(progress * (length + 1))
-      const end = Math.min(offset + 1, length)
-      edge.setStart(text, offset)
-      edge.setEnd(text, progress ? end : 0)
-      range.setStart(text, progress ? end : 0)
-    }
-    frame = requestAnimationFrame(draw)
-  }
-  draw(start)
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish)
 }
