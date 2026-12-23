@@ -566,7 +566,7 @@
         {
           prop: 'subject',
           label: 'pages.config.mailTemplate.columns.subject',
-          minWidth: 200,
+          minWidth: 320,
           showOverflowTooltip: true,
           formatter: (row: MailTemplate) => row.subject || '-'
         },
