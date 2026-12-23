@@ -190,7 +190,6 @@
   <div class="freesia-account-center-page freesia-full-height">
     <ElCard class="freesia-table-card freesia-account-center-card">
       <div
-        v-loading="loading"
         ref="accountCenterTabsShellRef"
         class="tab-scroll-shell"
         :class="{ 'is-scrollable': accountCenterTabsScrollable }"
@@ -233,6 +232,7 @@
               @detail-updated="onDetailUpdated"
             />
           </ElTabPane>
+          <div v-if="loading" v-loading="true" class="absolute inset-0" aria-busy="true" />
         </ElTabs>
         <ElButton
           v-if="accountCenterTabsScrollable"
@@ -255,11 +255,21 @@
   }
 
   .freesia-account-center-card :deep(.el-card__body) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     overflow-y: auto;
   }
 
   .tab-scroll-shell {
     position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tab-scroll-shell,
+  .tab-scroll-tabs {
+    flex: 1 0 auto;
   }
 
   .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {
