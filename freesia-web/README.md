@@ -21,7 +21,7 @@ The login slider is local interaction, not server-side protection; no captcha ti
 
 Only explicit Access expiry permits one refresh and one continuation of the unexecuted request. Concurrent requests share refresh work; network/503 failures and uncertain refresh responses retain the page/session without automatically replaying business operations. Logout synchronizes across tabs. Same-account login can restore work tabs after permission checks; account changes clear them. Existing dashboard content remains a demo.
 
-In backend mode, switching the UI language leaves menu, breadcrumb, work tab and role permission names as returned by the server. Page controls still follow the UI language.
+Navigation, breadcrumbs, work tabs and permission trees use the server title for the active language, falling back to the default name. Custom tab names win. Search also matches other translations.
 
 Menu maintenance refreshes the current account's usable navigation without reloading the app. Clearing a cached iframe menu's external link switches back to its internal page without leaving an empty iframe above it. Tabs whose paths are no longer registered are removed, including fixed tabs; the 404 fallback does not make a stale tab valid. Hidden but usable pages remain valid.
 

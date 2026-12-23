@@ -42,6 +42,7 @@
 
 <script setup lang="ts">
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
+  import { formatMenuTitle } from '@/utils/router'
   import { useI18n } from 'vue-i18n'
   import type { TreeInstance, TreeOptionProps } from 'element-plus'
   import type { Organization } from '@/api/organization'
@@ -55,6 +56,7 @@
     id: string
     parentId: string | null
     title: string
+    titleI18n?: Record<string, string>
     menuType: 'menu' | 'button'
     children?: PermissionNode[]
   }
@@ -70,7 +72,7 @@
   const menuTree = ref<TreeInstance>()
   const organizationTree = ref<TreeInstance>()
   const menuProps: TreeOptionProps = {
-    label: 'title',
+    label: (node) => formatMenuTitle(node.title, node.titleI18n ?? {}),
     class: (node) => ({ 'permission-action': node.menuType === 'button' })
   }
   const permissionTree = computed(() => {

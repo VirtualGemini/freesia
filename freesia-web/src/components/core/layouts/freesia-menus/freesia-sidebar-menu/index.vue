@@ -19,7 +19,7 @@
             <ElTooltip
               class="box-item"
               effect="dark"
-              :content="formatMenuTitle(menu.meta.title)"
+              :content="formatMenuTitle(menu.meta.title, menu.meta.titleI18n)"
               placement="right"
               :offset="15"
               :hide-after="0"
@@ -44,7 +44,7 @@
                   }"
                 />
                 <span v-if="dualMenuShowText" class="text-md text-g-700">
-                  {{ formatMenuTitle(menu.meta.title) }}
+                  {{ formatMenuTitle(menu.meta.title, menu.meta.titleI18n) }}
                 </span>
                 <div v-if="menu.meta.showBadge" class="freesia-badge freesia-badge-dual" />
               </div>

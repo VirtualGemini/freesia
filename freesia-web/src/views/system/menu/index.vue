@@ -60,7 +60,7 @@
 <script setup lang="ts">
   import { confirmAction } from '@/utils/ui/confirm'
   import { formatDisplayTime } from '@/utils/time'
-  import { formatMenuTitle } from '@/utils/router'
+  import { formatMenuTitle, matchesMenuTitle } from '@/utils/router'
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
@@ -242,7 +242,7 @@
       prop: 'meta.title',
       label: 'pages.system.menu.columns.title',
       minWidth: 240,
-      formatter: (row: AppRouteRecord) => formatMenuTitle(row.meta?.title)
+      formatter: (row: AppRouteRecord) => formatMenuTitle(row.meta.title, row.meta.titleI18n ?? {})
     },
     {
       prop: 'type',
@@ -368,25 +368,6 @@
     getMenuList()
   }
 
-  /**
-   * 深度克隆对象
-   * @param obj 要克隆的对象
-   * @returns 克隆后的对象
-   */
-  const deepClone = <T,>(obj: T): T => {
-    if (obj === null || typeof obj !== 'object') return obj
-    if (obj instanceof Date) return new Date(obj) as T
-    if (Array.isArray(obj)) return obj.map((item) => deepClone(item)) as T
-
-    const cloned = {} as T
-    for (const key in obj) {
-      if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        cloned[key] = deepClone(obj[key])
-      }
-    }
-    return cloned
-  }
-
   const parseDateTime = (value?: string | null) => {
     if (!value) return null
     const timestamp = Date.parse(value)
@@ -409,7 +390,7 @@
    */
   const convertAuthListToChildren = (items: AppRouteRecord[]): AppRouteRecord[] => {
     return items.map((item) => {
-      const clonedItem = deepClone(item)
+      const clonedItem = { ...item }
 
       if (clonedItem.children?.length) {
         clonedItem.children = convertAuthListToChildren(clonedItem.children)
@@ -423,6 +404,7 @@
           parentId: item.id,
           meta: {
             title: auth.title,
+            titleI18n: auth.titleI18n ?? {},
             authMark: auth.authMark,
             sort: auth.sort,
             isEnable: auth.isEnable,
@@ -458,9 +440,8 @@
       const searchName = appliedFilters.name?.toLowerCase().trim() || ''
       const searchRoute = appliedFilters.route?.toLowerCase().trim() || ''
       const searchStatus = appliedFilters.status
-      const menuTitle = formatMenuTitle(item.meta?.title || '').toLowerCase()
       const menuPath = (item.path || '').toLowerCase()
-      const nameMatch = !searchName || menuTitle.includes(searchName)
+      const nameMatch = !searchName || matchesMenuTitle(item.meta, searchName)
       const routeMatch = !searchRoute || menuPath.includes(searchRoute)
       const statusMatch =
         searchStatus === undefined || (item.meta?.isEnable !== false) === searchStatus
@@ -478,7 +459,7 @@
       if (item.children?.length) {
         const matchedChildren = searchMenu(item.children)
         if (matchedChildren.length > 0) {
-          const clonedItem = deepClone(item)
+          const clonedItem = { ...item }
           clonedItem.children = matchedChildren
           results.push(clonedItem)
           continue
@@ -486,7 +467,7 @@
       }
 
       if (nameMatch && routeMatch && statusMatch && createTimeMatch && updateTimeMatch) {
-        results.push(deepClone(item))
+        results.push(item)
       }
     }
 
@@ -494,7 +475,7 @@
   }
 
   const { sortedRows: filteredTableData, handleSortChange } = useTreeSort(
-    () => convertAuthListToChildren(searchMenu(tableData.value)),
+    () => searchMenu(convertAuthListToChildren(tableData.value)),
     (row, prop) =>
       parseDateTime(prop === 'meta.createTime' ? row.meta.createTime : row.meta.updateTime) ??
       Number.MIN_SAFE_INTEGER
@@ -586,7 +567,7 @@
     const id = resolveMenuId(row)
     if (!id) return
     const type = menuNodeType(row)
-    const name = formatMenuTitle(row.meta.title)
+    const name = formatMenuTitle(row.meta.title, row.meta.titleI18n ?? {})
     try {
       await confirmAction(
         t('pages.system.menu.messages.confirmDelete', { type: typeName(type), name }),

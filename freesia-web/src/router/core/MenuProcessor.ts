@@ -58,6 +58,13 @@ export class MenuProcessor {
    */
   private async processBackendMenu(): Promise<AppRouteRecord[]> {
     const list = await fetchGetMenuList()
+    const markBackendTitles = (nodes: AppRouteRecord[]) => {
+      for (const node of nodes) {
+        node.meta.titleI18n ??= {}
+        if (node.children) markBackendTitles(node.children)
+      }
+    }
+    markBackendTitles(list)
     return this.filterEmptyMenus(list)
   }
 
@@ -242,7 +249,7 @@ export class MenuProcessor {
     const suggestedPath = path.split('/').pop() || path.slice(1)
 
     logger.error('routeNested', {
-      title: formatMenuTitle(menuTitle),
+      title: formatMenuTitle(menuTitle, route.meta?.titleI18n),
       parentName,
       routeName,
       level: level + 1,

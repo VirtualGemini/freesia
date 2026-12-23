@@ -50,6 +50,7 @@ function processor(isFrontendMode) {
 test('backend log titles and permissions survive path normalization verbatim', async () => {
   const [menu] = await processor(false).getMenuList()
   assert.equal(menu.meta.title, '日志管理')
+  assert.deepEqual(menu.meta.titleI18n, {})
   assert.deepEqual(
     menu.children.map((child) => child.meta.title),
     titles
@@ -130,4 +131,21 @@ test('only confirmed log routes publish a work tab and title, even after a slow 
   assert.equal(pageTitles.at(-1), titles[1])
   await router.push('/log/operation?traceId=example')
   assert.equal(scrolls, 1)
+})
+
+test('resolve literal names reactively, with regional fallback and multilingual search', () => {
+  const locale = { value: 'en-US' }
+  const { formatMenuTitle, matchesMenuTitle } = load('../../utils/router.ts', {
+    '@/locales': { default: { global: { locale, te: () => true } }, $t: () => 'Static' },
+    '@/config': {},
+    nprogress: {},
+    'nprogress/nprogress.css': {}
+  })
+  const meta = { title: 'menus.original', titleI18n: { en: 'Account', zh: '  ' } }
+  assert.equal(formatMenuTitle(meta.title), 'Static')
+  assert.equal(formatMenuTitle(meta.title, meta.titleI18n), 'Account')
+  locale.value = 'zh-CN'
+  assert.equal(formatMenuTitle(meta.title, meta.titleI18n), meta.title)
+  assert.ok(matchesMenuTitle(meta, 'ACCOUNT'))
+  assert.ok(matchesMenuTitle(meta, 'original'))
 })

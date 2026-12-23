@@ -80,6 +80,7 @@ export interface SettingState {
 export interface WorkTab {
   /** 标签标题 */
   title: string
+  titleI18n?: Record<string, string>
   /** 自定义标题 */
   customTitle?: string
   /** 路由路径 */

@@ -43,7 +43,7 @@
               @click="searchGoPage(item)"
               @pointerenter="$event.pointerType !== 'touch' && highlightOnHover(index)"
             >
-              {{ formatMenuTitle(item.meta.title) }}
+              {{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}
               <FreesiaSvgIcon
                 v-show="isHighlighted(index)"
                 icon="fluent:arrow-enter-left-20-filled"
@@ -67,7 +67,7 @@
               @click="searchGoPage(item)"
               @pointerenter="$event.pointerType !== 'touch' && highlightOnHoverHistory(index)"
             >
-              {{ formatMenuTitle(item.meta.title) }}
+              {{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}
               <div
                 class="size-5 selected-icon select-none rounded-full text-g-500 flex-cc c-p"
                 @click.stop="deleteHistory(index)"
@@ -107,7 +107,7 @@
   import { Search } from '@element-plus/icons-vue'
   import { mittBus } from '@/utils/sys'
   import { useMenuStore } from '@/store/modules/menu'
-  import { formatMenuTitle } from '@/utils/router'
+  import { formatMenuTitle, matchesMenuTitle } from '@/utils/router'
   import { handleMenuJump } from '@/utils/navigation'
   import { type ScrollbarInstance } from 'element-plus'
 
@@ -128,6 +128,29 @@
   const historyHIndex = ref(0)
   const searchResultScrollbar = ref<ScrollbarInstance>()
   const isKeyboardNavigating = ref(false) // 新增状态：是否正在使用键盘导航
+
+  // Refresh history only from the currently authorized navigation tree.
+  watch(
+    menuList,
+    (menus) => {
+      const byPath = new Map<string, AppRouteRecord>()
+      function index(items: AppRouteRecord[]) {
+        for (const item of items) {
+          byPath.set(item.path || String(item.meta.link || ''), item)
+          if (item.children) index(item.children)
+        }
+      }
+      index(menus)
+      for (const item of historyResult.value) {
+        const live = byPath.get(item.path || String(item.meta.link || ''))
+        if (live) {
+          item.meta.title = live.meta.title
+          item.meta.titleI18n = live.meta.titleI18n
+        }
+      }
+    },
+    { immediate: true }
+  )
 
   // 生命周期钩子
   onMounted(() => {
@@ -192,15 +215,13 @@
     const flattenAndMatch = (item: AppRouteRecord) => {
       if (item.meta?.isHide) return
 
-      const lowerItemTitle = formatMenuTitle(item.meta.title).toLowerCase()
-
       if (item.children && item.children.length > 0) {
         item.children.forEach(flattenAndMatch)
         return
       }
 
       if (
-        lowerItemTitle.includes(lowerVal) &&
+        matchesMenuTitle(item.meta, lowerVal) &&
         ((item.path && item.path.trim()) || item.meta.link || item.meta.isIframe)
       ) {
         result.push({ ...item, children: undefined })
@@ -278,7 +299,7 @@
       historyResult.value.pop()
     }
 
-    const cleanedItem = { ...item }
+    const cleanedItem = { ...item, meta: { ...item.meta } }
     delete cleanedItem.children
     delete cleanedItem.meta.authList
     historyResult.value.unshift(cleanedItem)

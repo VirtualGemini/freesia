@@ -15,7 +15,7 @@
           />
         </div>
         <span class="menu-name">
-          {{ formatMenuTitle(item.meta.title) }}
+          {{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}
         </span>
         <div v-if="item.meta.showBadge" class="freesia-badge" style="right: 10px" />
       </template>
@@ -52,7 +52,7 @@
 
       <template #title>
         <span class="menu-name">
-          {{ formatMenuTitle(item.meta.title) }}
+          {{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}
         </span>
         <div v-if="item.meta.showBadge" class="freesia-badge" />
         <div v-if="item.meta.showTextBadge && (level > 0 || menuOpen)" class="freesia-text-badge">

@@ -54,6 +54,7 @@ export const setWorktab = (to: RouteLocationNormalized): void => {
       if (iframeRoute?.meta) {
         worktabStore.openTab({
           title: iframeRoute.meta.title,
+          titleI18n: iframeRoute.meta.titleI18n,
           icon: normalizeIcon(iframeRoute.meta.icon),
           path,
           name: name as string,
@@ -65,6 +66,7 @@ export const setWorktab = (to: RouteLocationNormalized): void => {
     } else if (useSettingStore().showWorkTab || path === useCommon().homePath.value) {
       worktabStore.openTab({
         title: meta.title as string,
+        titleI18n: meta.titleI18n as Record<string, string> | undefined,
         icon: normalizeIcon(routeMeta.icon),
         path,
         name: name as string,

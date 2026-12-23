@@ -140,7 +140,7 @@
     return props.list.map((item) => ({
       ...item,
       isActive: isMenuItemActive(item),
-      formattedTitle: formatMenuTitle(item.meta.title)
+      formattedTitle: formatMenuTitle(item.meta.title, item.meta.titleI18n)
     }))
   })
 

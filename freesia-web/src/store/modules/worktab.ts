@@ -153,6 +153,7 @@ export const useWorktabStore = defineStore(
           params: tab.params,
           query: tab.query,
           title: tab.title || existingTab.title,
+          titleI18n: tab.titleI18n,
           fixedTab: tab.fixedTab ?? existingTab.fixedTab,
           keepAlive: tab.keepAlive ?? existingTab.keepAlive,
           name: tab.name || existingTab.name,
@@ -449,6 +450,7 @@ export const useWorktabStore = defineStore(
               // 持久化的标签可能仍含旧标题或翻译键；保留用户单独设置的 customTitle。
               if (valid && typeof resolved.meta.title === 'string') {
                 tab.title = resolved.meta.title
+                tab.titleI18n = resolved.meta.titleI18n as WorkTab['titleI18n']
               }
               return valid
             }

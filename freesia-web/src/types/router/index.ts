@@ -28,6 +28,7 @@ import { RouteRecordRaw } from 'vue-router'
 export interface RouteMeta extends Record<string | number | symbol, unknown> {
   /** 路由标题 */
   title: string
+  titleI18n?: Record<string, string>
   /** 路由图标 */
   icon?: string
   /** 是否显示徽章 */
@@ -48,6 +49,7 @@ export interface RouteMeta extends Record<string | number | symbol, unknown> {
   authList?: Array<{
     id?: string
     title: string
+    titleI18n?: Record<string, string>
     authMark: string
     sort?: number
     isEnable?: boolean
