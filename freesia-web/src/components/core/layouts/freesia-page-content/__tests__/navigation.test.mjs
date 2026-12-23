@@ -418,10 +418,19 @@ test('switching between configuration lists or leaving them does not flash an em
   assert.ok(root.querySelector('.pagination'))
   async function visit(path) {
     const previous = router.currentRoute.value.path
+    const page = root.querySelector('.freesia-page-view')
+    const pager = page?.querySelector('.pagination')
+    const row = page?.querySelector('.el-table__row')
     await router.push(path)
     await nextTick()
     assert.ok(root.querySelector(`.${settings.pageTransition.value}-leave-active`), previous)
-    await settle(() => noEmptyMessage(`${previous} → ${path}`))
+    await settle(() => {
+      noEmptyMessage(`${previous} → ${path}`)
+      if (pager && page.isConnected) {
+        assert.equal(page.querySelector('.pagination'), pager, `pager left early: ${previous}`)
+        assert.equal(page.querySelector('.el-table__row'), row, `row left early: ${previous}`)
+      }
+    })
   }
   async function showList(path) {
     if (router.currentRoute.value.path === path) return

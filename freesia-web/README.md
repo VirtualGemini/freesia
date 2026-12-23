@@ -39,7 +39,7 @@ Manual lock covers only the current tab. Unlock it with the password you chose w
 
 Compare the header avatar with the lock dialog and the locked screen, then reload while locked. All three should show the current account’s avatar. If it is unavailable, they should show the first character of the nickname or username instead.
 
-On initial load and when switching lists, pagination appears with the rows, not with an empty loading table. It stays in place while visible rows are being refreshed.
+On initial load and when switching lists, pagination appears with the rows, not with an empty loading table. It stays with the rows during refresh and until the outgoing page has faded away. Returning to a cleared list never shows the previous result while waiting for new data.
 
 For confirmations such as deletion, logout and discarding edits, clicking the backdrop or pressing Esc must do nothing. Check that explicit cancel and close actions still work.
 

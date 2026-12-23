@@ -87,6 +87,8 @@
     nextTick,
     watchEffect,
     getCurrentInstance,
+    inject,
+    type Ref,
     useAttrs,
     watch,
     onMounted,
@@ -251,8 +253,15 @@
   const stripe = computed(() => props.stripe ?? isZebra.value)
   // 表格尺寸
   const size = computed(() => props.size ?? tableSize.value)
-  // 数据是否为空
-  const isEmpty = computed(() => props.data?.length === 0)
+  // A cached list clears its data on deactivation. Hold only the rendered rows
+  // through the route transition, never the request or the next page's data.
+  const leavingPage = inject<Ref<Element | undefined> | null>('freesia-leaving-page', null)
+  const displayedRows = computed<FreesiaTableProps['data']>((previous) => {
+    if (previous && props.pagination && leavingPage?.value?.contains(tableRootRef.value ?? null))
+      return previous
+    return props.data
+  })
+  const isEmpty = computed(() => displayedRows.value?.length === 0)
 
   const paginationHeight = ref(0)
   const tableHeaderHeight = ref(0)
@@ -317,6 +326,7 @@
     return {
       ...attrs,
       ...tableProps,
+      data: displayedRows.value,
       tooltipOptions: {
         ...overflowTooltipOptions,
         effect: props.tooltipEffect ?? overflowTooltipOptions.effect,
@@ -466,7 +476,7 @@
   watchEffect(
     () => {
       // 访问响应式数据以建立依赖追踪
-      void props.data?.length // 追踪数据变化
+      void displayedRows.value?.length // 追踪数据变化
       const shouldShow = props.showTableHeader
 
       // 只有在需要显示表格头部时才查找
@@ -493,7 +503,7 @@
       width,
       locale,
       size,
-      () => props.data,
+      displayedRows,
       () => props.columns,
       () => props.fitContentColumns && displayTimeZone()
     ],
