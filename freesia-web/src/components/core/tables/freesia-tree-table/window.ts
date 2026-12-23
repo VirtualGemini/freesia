@@ -30,3 +30,19 @@ export function rowWindow(length: number, top: number, height: number, size: num
   const end = Math.min(first + Math.ceil(height / size) + 5, length)
   return { start, end, before: start * size, after: (length - end) * size }
 }
+
+// Only the two viewport slices participate. Retain outgoing children until the
+// fold completes and include the siblings moving up from below the viewport.
+export function transitionRows<T extends TreeItem>(before: T[], after: T[], opening: boolean) {
+  const compact = opening ? before : after
+  const extended = opening ? after : before
+  if (!compact.length || compact[0].id !== extended[0]?.id) return
+  let sibling = 0
+  const moving: T[] = []
+  for (const row of extended) {
+    if (row.id === compact[sibling]?.id) sibling++
+    else moving.push(row)
+  }
+  if (!moving.length) return
+  return { rows: [...extended, ...compact.slice(sibling)], moving }
+}

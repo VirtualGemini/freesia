@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { rowWindow, visibleRows } from './window.ts'
+import { rowWindow, transitionRows, visibleRows } from './window.ts'
 
 test('a 5000-node chain remains iterative, ordered and bounded at either scroll edge', () => {
   const nodes = Array.from({ length: 5000 }, (_, i) => ({ id: String(i) }))
@@ -16,4 +16,15 @@ test('a 5000-node chain remains iterative, ordered and bounded at either scroll 
     }
   open.delete('12')
   assert.equal(visibleRows([nodes[0]], open).length, 13)
+})
+
+test('a fold keeps displaced siblings and only animates changed children in the viewport', () => {
+  const [a, b, c, child, leaf] = ['a', 'b', 'c', 'child', 'leaf'].map((id) => ({ id }))
+  const compact = [a, b, c]
+  const expanded = [a, child, leaf, b]
+  const expected = { rows: [a, child, leaf, b, c], moving: [child, leaf] }
+  assert.deepEqual(transitionRows(compact, expanded, true), expected)
+  assert.deepEqual(transitionRows(expanded, compact, false), expected)
+  assert.equal(transitionRows(compact, compact, true), undefined)
+  assert.equal(transitionRows(expanded, [b, c], false), undefined)
 })

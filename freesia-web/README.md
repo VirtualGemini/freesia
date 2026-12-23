@@ -53,7 +53,7 @@ The production client compares entry assets every minute while visible, when a t
 
 Display tags in table cells use the same 30 px height at every density. Tags outside tables and chips inside selection controls keep their own sizes.
 
-Menu and organization trees retain expanded nodes by ID across sorting. Small trees animate row height; larger trees apply expansion in one batch without animating every cell.
+Menu and organization trees retain expanded nodes by ID across sorting. Small trees animate row height; larger trees slide the visible siblings and fold the changed children without resizing individual cells. Scrolling interrupts the transition.
 
 Large menu and organization tables mount just the visible rows and a small buffer. Scrolling and density changes use measured row heights. The fixed action column and sibling sort stay available. Check that navigating to an organization list shows no empty state while data is pending.
 
