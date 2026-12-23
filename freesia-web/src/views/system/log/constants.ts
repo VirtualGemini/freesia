@@ -25,7 +25,6 @@ export const OPERATION_TYPE_OPTIONS = [
   { label: 'pages.system.log.operation.types.CREATE', value: 'CREATE' },
   { label: 'pages.system.log.operation.types.UPDATE', value: 'UPDATE' },
   { label: 'pages.system.log.operation.types.DELETE', value: 'DELETE' },
-  { label: 'pages.system.log.operation.types.CLEAN', value: 'CLEAN' },
   { label: 'pages.system.log.operation.types.FORCE', value: 'FORCE' }
 ]
 
