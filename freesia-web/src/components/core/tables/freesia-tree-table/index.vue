@@ -68,8 +68,8 @@
   useResizeObserver(wrap, () => {
     if (wrap.value?.clientHeight) height.value = wrap.value.clientHeight
   })
-  useResizeObserver(firstRow, () => {
-    const measured = firstRow.value?.getBoundingClientRect().height
+  useResizeObserver(firstRow, ([entry]) => {
+    const measured = entry?.borderBoxSize?.[0]?.blockSize ?? firstRow.value?.offsetHeight
     if (measured && measured !== size.value) {
       const offset = top.value / size.value
       size.value = measured
