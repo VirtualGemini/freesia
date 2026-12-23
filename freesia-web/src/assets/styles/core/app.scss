@@ -192,6 +192,15 @@
 
   @media (max-width: 640px) {
     height: auto;
+
+    // Auto height would turn the virtual spacers into a full-tree viewport.
+    &:has(.windowed-tree) {
+      height: var(--freesia-full-height);
+
+      .freesia-table-card {
+        min-height: 320px;
+      }
+    }
   }
 }
 
