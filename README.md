@@ -33,7 +33,7 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 
 Run the last command only on first installation. Set a password for the `Freesia` administrator account when prompted, then sign in at [http://127.0.0.1:18080](http://127.0.0.1:18080).
 
-- The default Chinese installation names the root organization `系统组织`. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. The root will be `System Organization`. Keep this setting unchanged for existing databases.
+- New databases use Chinese by default. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. Keep this setting unchanged for existing databases.
 - The sample configuration is for local use only. Do not expose it to the public internet.
 
 ## Local development
