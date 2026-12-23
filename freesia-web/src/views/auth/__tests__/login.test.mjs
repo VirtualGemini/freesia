@@ -24,7 +24,7 @@ const vue = require('vue')
 const { createApp, h, ref, nextTick } = vue
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')
-const options = { config: ref(null), loadingConfig: ref(true), configFailed: ref(false) }
+const options = { config: ref(null), configFailed: ref(false) }
 const api = {}
 const messages = []
 const replacements = []
@@ -131,7 +131,9 @@ function mount(component) {
   app.component('RouterLink', ({ to }, { slots }) =>
     h('a', { href: `${to.name}:${to.query?.redirect ?? ''}` }, slots.default())
   )
-  app.component('ElButton', (_, { slots }) => h('button', { type: 'button' }, slots.default()))
+  app.component('ElButton', (props, { slots }) =>
+    h('button', { type: 'button', disabled: props.disabled }, slots.default())
+  )
   if (component !== Mfa)
     app.component('ElInput', (props) =>
       h('input', {
@@ -223,7 +225,8 @@ test('recovery is always linked; password and email forms switch directly and pr
   assert.doesNotMatch(page.root.textContent, /验证器丢失|Lost your authenticator/)
   const recovery = () => page.root.querySelector('a[href="ForgetPassword:"]')
   assert.ok(recovery())
-  options.loadingConfig.value = false
+  assert.doesNotMatch(page.root.textContent, /common.loading/)
+  assert.equal(page.root.querySelector('a[href="CodeLogin:/log/login"]'), null)
   options.configFailed.value = true
   await nextTick()
   assert.ok(recovery())
@@ -236,7 +239,17 @@ test('recovery is always linked; password and email forms switch directly and pr
     'login.emailCodeLogin'
   )
   page.close()
+  options.config.value = null
   const code = mount(CodeLogin)
+  assert.doesNotMatch(code.root.textContent, /common.loading|login.code.disabled/)
+  const email = code.root.querySelector('input')
+  input(email, 'sample@example.test')
+  assert.equal(code.root.querySelectorAll('button:disabled').length, 2)
+  options.config.value = { loginMethods: ['email_code'] }
+  await nextTick()
+  assert.equal(code.root.querySelector('input'), email)
+  assert.equal(email.value, 'sample@example.test')
+  assert.equal(code.root.querySelectorAll('button:disabled').length, 0)
   assert.equal(code.root.querySelectorAll('input').length, 2)
   assert.equal(code.root.querySelectorAll('a').length, 1)
   assert.equal(
