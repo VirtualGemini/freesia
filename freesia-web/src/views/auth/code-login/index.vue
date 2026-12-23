@@ -10,17 +10,16 @@
         <div class="form">
           <AuthLoggedInGuard>
             <h3 class="title">{{ $t('login.code.emailTitle') }}</h3>
-            <p v-if="loadingConfig" role="status">{{ $t('common.loading') }}</p>
-            <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">{{
+            <ElButton v-if="configFailed" link type="primary" @click="loadConfig">{{
               $t('login.accessRetry')
             }}</ElButton>
-            <p v-else-if="!config?.loginMethods.includes('email_code')" class="sub-title">{{
+            <p v-else-if="config && !emailCodeEnabled" class="sub-title">{{
               $t('login.code.disabled')
             }}</p>
             <p v-else class="sub-title">{{ $t('login.code.subTitle') }}</p>
 
             <ElForm
-              v-if="config?.loginMethods.includes('email_code')"
+              v-if="!configFailed && (!config || emailCodeEnabled)"
               ref="formRef"
               :model="formData"
               :rules="rules"
@@ -45,7 +44,7 @@
                   />
                   <ElButton
                     class="custom-height code-send-btn"
-                    :disabled="countdown > 0 || sendingCode"
+                    :disabled="!emailCodeEnabled || countdown > 0 || sendingCode"
                     :aria-busy="sendingCode"
                     @click="handleSendCode"
                   >
@@ -59,7 +58,7 @@
                   class="w-full custom-height"
                   type="primary"
                   @click="handleSubmit"
-                  :disabled="loading"
+                  :disabled="!emailCodeEnabled || loading"
                   :aria-busy="loading"
                   v-ripple
                 >
@@ -91,7 +90,8 @@
   import { completeLogin } from '../shared/completeLogin'
 
   import { useAccessConfig } from '../shared/useAccessConfig'
-  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
+  const { config, configFailed, loadConfig } = useAccessConfig()
+  const emailCodeEnabled = computed(() => config.value?.loginMethods.includes('email_code'))
   defineOptions({ name: 'CodeLogin' })
 
   const { t, locale } = useI18n()
@@ -146,7 +146,8 @@
   }
 
   const handleSendCode = async () => {
-    if (sendingCode.value || countdown.value > 0 || !formRef.value) return
+    if (!emailCodeEnabled.value || sendingCode.value || countdown.value > 0 || !formRef.value)
+      return
     sendingCode.value = true
     try {
       const valid = await formRef.value.validateField('email').catch(() => false)
@@ -169,7 +170,7 @@
   }
 
   const handleSubmit = async () => {
-    if (loading.value || !formRef.value) return
+    if (!emailCodeEnabled.value || loading.value || !formRef.value) return
     loading.value = true
     try {
       const valid = await formRef.value.validate().catch(() => false)

@@ -193,6 +193,11 @@
   @media (max-width: 640px) {
     height: auto;
 
+    // Center the initial spinner in the available space, not an empty row.
+    &:has(.freesia-table > .is-awaiting-rows) {
+      height: var(--freesia-full-height);
+    }
+
     // Auto height would turn the virtual spacers into a full-tree viewport.
     &:has(.windowed-tree) {
       height: var(--freesia-full-height);

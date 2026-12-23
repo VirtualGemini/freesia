@@ -34,7 +34,6 @@
       </FreesiaTableHeader>
 
       <FreesiaTreeTable
-        :windowed="largeTree"
         :expanded-keys="expandedKeys"
         :on-branch="changeBranch"
         :loading="loading"
@@ -609,6 +608,6 @@
     }
   }
 
-  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch } =
     useTreeExpansion(filteredTableData)
 </script>

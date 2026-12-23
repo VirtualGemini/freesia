@@ -390,6 +390,18 @@ async function mountSecurity(t, statuses) {
   return root
 }
 
+test('initial security loading occupies the tab pane without the settings header', async (t) => {
+  const request = Promise.withResolvers()
+  const root = await mountSecurity(t, [request.promise])
+  assert.ok(root.querySelector('[aria-busy="true"]'))
+  assert.equal(root.querySelector('header'), null)
+  request.resolve({ mfa: { totp: false }, recoveryRemaining: 0 })
+  await flush()
+  assert.ok(root.querySelector('header'))
+  assert.ok(root.querySelector('.setting-row'))
+  assert.equal(root.querySelector('[aria-busy="true"]'), null)
+})
+
 test('a security save keeps the previous rows mounted until the new status arrives', async (t) => {
   const request = Promise.withResolvers()
   const root = await mountSecurity(t, [

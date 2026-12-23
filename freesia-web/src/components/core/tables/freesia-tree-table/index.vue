@@ -1,15 +1,5 @@
 <template>
   <FreesiaTable
-    v-if="!windowed"
-    :columns="columns"
-    :data="data"
-    row-key="id"
-    :stripe="false"
-    :expand-row-keys="expandedKeys"
-    @expand-change="onBranch"
-  />
-  <FreesiaTable
-    v-else
     ref="table"
     class="windowed-tree"
     row-key="id"
@@ -32,7 +22,6 @@
     data: T[]
     columns: ColumnOption[]
     expandedKeys: string[]
-    windowed: boolean
     onBranch: (row: T, expanded: boolean) => void
   }>()
   const table = ref<InstanceType<typeof FreesiaTable>>()
@@ -56,8 +45,8 @@
       original: () => row
     }))
   })
-  const folding = shallowRef<typeof page.value>()
-  const rendered = computed(() => folding.value ?? page.value)
+  const folding = shallowRef<{ rows: typeof page.value }>()
+  const rendered = computed(() => folding.value?.rows ?? page.value)
   const spacers = computed(() => {
     const extraHeight = (rendered.value.length - page.value.length) * size.value
     return {
@@ -96,7 +85,7 @@
       top.value = event.scrollTop
   }
   watch(rows, (next, previous) => {
-    if (!props.windowed || !top.value) return
+    if (!top.value) return
     const offset = wrap.value?.scrollTop ?? top.value
     const anchor = previous[Math.floor(offset / size.value)]
     const ids = new Map(next.map((entry, i) => [entry.row.id, i]))
@@ -105,15 +94,12 @@
       const parents = new Map(previous.map((entry) => [entry.row.id, entry.parent]))
       while (id && !ids.has(id)) id = parents.get(id)
     }
-    scrollTo(id ? (ids.get(id) ?? 0) * size.value + (offset % size.value) : 0)
+    // Clamp before animating: a second scroll event from the browser clamping
+    // the shorter range would otherwise cancel the fold on the next frame.
+    const target = id ? (ids.get(id) ?? 0) * size.value + (offset % size.value) : 0
+    scrollTo(Math.min(target, next.length * size.value - height.value))
   })
-  watch(
-    () => props.windowed,
-    () => {
-      top.value = 0
-    }
-  )
-  let interrupted: { ids: (string | undefined)[]; time: number; opening: boolean } | undefined
+  let interrupted: { ids: (string | undefined)[]; reveal: number; opening: boolean } | undefined
   // Only animate a real branch toggle. Scrolling, sorting and loading data must
   // replace the window immediately, including halfway through an animation.
   watch(
@@ -122,36 +108,55 @@
       const last = interrupted
       interrupted = undefined
       const body = wrap.value
-      if (!body || data !== oldData || keys.length === oldKeys.length || !props.windowed) return
+      if (!body || data !== oldData || keys.length === oldKeys.length) return
       const style = getComputedStyle(body)
       const duration = Number(style.getPropertyValue('--freesia-expand-ms'))
       if (!duration) return
+      const easing = style.getPropertyValue('--freesia-expand-easing')
       const opening = keys.length > oldKeys.length
       const plan = transitionRows(previous, next, opening)
-      if (!plan) return
+      if (!plan) {
+        // A scrolled branch may disappear entirely. The windows no longer
+        // align, so settle the new viewport together instead of pairing unrelated rows.
+        if (!opening && previous[0]?.id !== next[0]?.id) {
+          const layer = body.querySelector('.el-table__body')
+          const animation = layer?.animate(
+            [
+              { transform: `translateY(${size.value}px)`, opacity: 0.6 },
+              { transform: 'none', opacity: 1 }
+            ],
+            { duration, easing }
+          )
+          cleanup(() => animation?.cancel())
+        }
+        return
+      }
       const ids = plan.moving.map((row) => row.id)
       const reverse =
         last &&
         last.opening !== opening &&
         last.ids.length === ids.length &&
         ids.every((id, i) => id === last.ids[i])
+      // Reverse from the eased position on screen, not the elapsed time.
+      const start = reverse ? last.reveal : opening ? 0 : 1
+      const end = opening ? 1 : 0
       const animations: Animation[] = []
       cleanup(() => {
-        if (folding.value !== plan.rows) return
-        interrupted = { ids, time: Number(animations[0]?.currentTime ?? 0), opening }
+        if (folding.value !== plan) return
+        const progress = animations[0]?.effect?.getComputedTiming().progress ?? 0
+        interrupted = { ids, reveal: start + (end - start) * progress, opening }
         animations.forEach((animation) => animation.cancel())
         folding.value = undefined
       })
-      folding.value = plan.rows
+      folding.value = plan
       await nextTick()
-      if (folding.value !== plan.rows) return
+      if (folding.value !== plan) return
       const elements = body.querySelectorAll<HTMLElement>('.el-table__body tr')
       const moving = new Set(plan.moving)
       const timing = {
-        duration,
-        easing: style.getPropertyValue('--freesia-expand-easing'),
-        fill: 'both',
-        direction: opening ? 'normal' : 'reverse'
+        duration: duration * Math.abs(end - start),
+        easing,
+        fill: 'both'
       } as const
       let offset = 0
       for (const [i, row] of plan.rows.entries()) {
@@ -159,19 +164,16 @@
         if (!el) continue
         const child = moving.has(row)
         if (child || offset) {
-          const folded = {
-            transform: `translateY(${-offset}px) scaleY(${child ? 0 : 1})`,
-            opacity: child ? 0 : 1
-          }
-          const expanded = { transform: 'translateY(0) scaleY(1)', opacity: 1 }
-          const animation = el.animate([folded, expanded], timing)
-          if (reverse) animation.currentTime = duration - last.time
-          animations.push(animation)
+          const frame = (reveal: number) => ({
+            transform: `translateY(${offset * (reveal - 1)}px) scaleY(${child ? reveal : 1})`,
+            opacity: child ? reveal : 1
+          })
+          animations.push(el.animate([frame(start), frame(end)], timing))
         }
         if (child) offset += size.value
       }
       await Promise.allSettled(animations.map((animation) => animation.finished))
-      if (folding.value === plan.rows) {
+      if (folding.value === plan) {
         folding.value = undefined
         animations.forEach((animation) => animation.cancel())
         animations.length = 0

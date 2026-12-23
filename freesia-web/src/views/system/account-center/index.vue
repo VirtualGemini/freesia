@@ -24,7 +24,7 @@
 
   defineOptions({ name: 'AccountCenter' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width } = useWindowSize()
   const route = useRoute()
   const router = useRouter()
@@ -160,7 +160,7 @@
   })
 
   watch(
-    () => [activeTab.value, width.value],
+    () => [activeTab.value, width.value, locale.value],
     () => {
       nextTick(updateAccountCenterTabsScrollState)
     },
@@ -190,7 +190,6 @@
   <div class="freesia-account-center-page freesia-full-height">
     <ElCard class="freesia-table-card freesia-account-center-card">
       <div
-        v-loading="loading"
         ref="accountCenterTabsShellRef"
         class="tab-scroll-shell"
         :class="{ 'is-scrollable': accountCenterTabsScrollable }"
@@ -207,7 +206,7 @@
           link
           size="small"
           class="tab-scroll-nav tab-scroll-nav--left"
-          aria-label="向左滚动个人中心标签"
+          :aria-label="t('common.scrollTabsLeft')"
           @click="scrollAccountCenterTabs('left')"
         />
         <ElTabs
@@ -233,6 +232,7 @@
               @detail-updated="onDetailUpdated"
             />
           </ElTabPane>
+          <div v-if="loading" v-loading="true" class="absolute inset-0" aria-busy="true" />
         </ElTabs>
         <ElButton
           v-if="accountCenterTabsScrollable"
@@ -241,7 +241,7 @@
           link
           size="small"
           class="tab-scroll-nav tab-scroll-nav--right"
-          aria-label="向右滚动个人中心标签"
+          :aria-label="t('common.scrollTabsRight')"
           @click="scrollAccountCenterTabs('right')"
         />
       </div>
@@ -255,11 +255,21 @@
   }
 
   .freesia-account-center-card :deep(.el-card__body) {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
     overflow-y: auto;
   }
 
   .tab-scroll-shell {
     position: relative;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .tab-scroll-shell,
+  .tab-scroll-tabs {
+    flex: 1 0 auto;
   }
 
   .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {

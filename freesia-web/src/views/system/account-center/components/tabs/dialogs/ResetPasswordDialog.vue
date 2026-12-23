@@ -321,7 +321,7 @@
               inputmode="numeric"
             />
             <ElButton
-              class="mfa-code-button"
+              class="code-send-btn"
               :disabled="cooldown > 0 || sendingCode"
               :aria-busy="sendingCode"
               @click="sendEmailCode"
@@ -351,10 +351,5 @@
 <style scoped>
   .mfa-verification {
     margin-top: 0;
-  }
-
-  .mfa-code-button {
-    flex: 0 0 104px;
-    width: 104px;
   }
 </style>

@@ -28,3 +28,11 @@ test('a fold keeps displaced siblings and only animates changed children in the 
   assert.equal(transitionRows(compact, compact, true), undefined)
   assert.equal(transitionRows(expanded, [b, c], false), undefined)
 })
+
+test('a fold reuses the mounted window when no siblings need to be added', () => {
+  const [parent, child, sibling] = ['a', 'child', 'b'].map((id) => ({ id }))
+  const expanded = [parent, child, sibling]
+  const compact = [parent, sibling]
+  assert.equal(transitionRows(expanded, compact, false).rows, expanded)
+  assert.equal(transitionRows(compact, expanded, true).rows, expanded)
+})

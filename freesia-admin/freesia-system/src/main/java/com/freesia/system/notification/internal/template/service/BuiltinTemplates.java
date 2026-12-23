@@ -2,6 +2,9 @@ package com.freesia.system.notification.internal.template.service;
 
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -11,11 +14,16 @@ import java.util.*;
 
 /** Program-owned catalog, never a set of editable database rows. IDs depend only on the stable key. */
 @Component
+@DependsOnDatabaseInitialization
 public final class BuiltinTemplates {
     static final List<String> LANGUAGES = List.of("zh", "en");
     private final Map<UUID, MailTemplate> templates;
 
-    public BuiltinTemplates() {
+    public BuiltinTemplates(Flyway flyway) {
+        // The immutable catalog ships with V1. Its installation time survives application restarts.
+        var installedAt = Arrays.stream(flyway.info().applied())
+                .filter(m -> MigrationVersion.fromVersion("1").equals(m.getVersion()) && m.getState().isApplied())
+                .findFirst().orElseThrow().getInstalledOn().toInstant();
         var catalog = new LinkedHashMap<UUID, MailTemplate>();
         for (String language : LANGUAGES) {
             Properties entries = new Properties();
@@ -29,7 +37,7 @@ public final class BuiltinTemplates {
                 String name = Objects.requireNonNull(entries.getProperty(purpose.name() + ".name"));
                 String html = Objects.requireNonNull(entries.getProperty(purpose.name() + ".html"));
                 catalog.put(id, new MailTemplate(id, name, purpose.name(), language, "SYSTEM", "Freesia — " + name,
-                        html, 1, 1, null, null, null));
+                        html, 1, 1, null, installedAt, installedAt));
             }
         }
         templates = Map.copyOf(catalog);

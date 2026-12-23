@@ -325,14 +325,6 @@
     :lock-scroll="false"
     :before-close="(done) => !submitting && !verifyingIdentity && done()"
   >
-    <div class="mb-4 text-xs text-g-500">
-      {{
-        step === 'verify_identity'
-          ? t('pages.system.accountCenter.security.email.dialog.verifyStep')
-          : t('pages.system.accountCenter.security.email.dialog.bindStep')
-      }}
-    </div>
-
     <ElForm
       v-if="step === 'verify_identity'"
       ref="identityFormRef"
@@ -353,9 +345,6 @@
           }}</ElRadioButton>
         </ElRadioGroup>
       </ElFormItem>
-      <div class="mb-4 text-sm text-g-600">
-        {{ t('pages.system.accountCenter.security.email.dialog.proofTip') }}
-      </div>
 
       <ElFormItem v-if="isCurrentEmailProof" :label="currentEmailSendTip" prop="currentEmailCode">
         <div class="flex gap-2 w-full">
@@ -367,6 +356,7 @@
             inputmode="numeric"
           />
           <ElButton
+            class="code-send-btn"
             :disabled="proofCooldown > 0 || sendingProofCode"
             :aria-busy="sendingProofCode"
             @click="sendProofCode"
@@ -430,6 +420,7 @@
             inputmode="numeric"
           />
           <ElButton
+            class="code-send-btn"
             :disabled="bindCooldown > 0 || sendingBindCode"
             :aria-busy="sendingBindCode"
             @click="sendBindCode"

@@ -1,3 +1,4 @@
+import type { stableLoading } from '@/directives/core/stable-loading'
 import type {
   AuthDirective,
   RolesDirective,
@@ -7,6 +8,7 @@ import type {
 
 declare module 'vue' {
   export interface GlobalDirectives {
+    vStableLoading: typeof stableLoading
     vAuth: AuthDirective
     vRoles: RolesDirective
     vRipple: RippleDirective

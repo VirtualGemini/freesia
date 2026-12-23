@@ -44,5 +44,8 @@ export function transitionRows<T extends TreeItem>(before: T[], after: T[], open
     else moving.push(row)
   }
   if (!moving.length) return
-  return { rows: [...extended, ...compact.slice(sibling)], moving }
+  // Keep the live slice by reference unless there are displaced siblings.
+  // A new array makes ElTable rebuild its store even if every row is unchanged.
+  const rows = sibling === compact.length ? extended : [...extended, ...compact.slice(sibling)]
+  return { rows, moving }
 }

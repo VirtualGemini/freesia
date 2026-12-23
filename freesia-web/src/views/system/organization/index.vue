@@ -19,12 +19,7 @@
         @refresh="load"
       >
         <template #left>
-          <ElButton
-            v-if="allowed('create')"
-            :disabled="!organizations.length"
-            @click="open()"
-            v-ripple
-          >
+          <ElButton v-if="canQuery && allowed('create')" @click="open()" v-ripple>
             {{ t('pages.system.organization.actions.add') }}
           </ElButton>
           <ElButton v-if="canQuery" @click="toggleExpand" v-ripple>
@@ -38,7 +33,6 @@
       </FreesiaTableHeader>
 
       <FreesiaTreeTable
-        :windowed="largeTree"
         :expanded-keys="expandedKeys"
         :on-branch="changeBranch"
         :loading="loading"
@@ -77,7 +71,12 @@
       />
       <template #footer>
         <ElButton :disabled="saving" @click="visible = false">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="save">
+        <ElButton
+          type="primary"
+          :aria-busy="saving"
+          :disabled="saving || !parentReady"
+          @click="save"
+        >
           {{ t('common.confirm') }}
         </ElButton>
       </template>
@@ -243,7 +242,7 @@
     appliedFilters.value = {}
     setExpanded(false)
   }
-  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch } =
     useTreeExpansion(sortedRows)
 
   const loading = ref(true)
@@ -267,6 +266,7 @@
     remark: null,
     sort: 0
   })
+  const parentReady = computed(() => editingRoot.value || !!form.value.parentId)
   const organizationOptions = computed(() => {
     const options: Array<{ id: string; label: string }> = []
     function visit(nodes: Organization[], depth: number) {
@@ -304,6 +304,7 @@
       type: 'select',
       props: {
         filterable: true,
+        loading: loading.value && !organizations.value.length,
         disabled: editingRoot.value,
         options: organizationOptions.value.map(({ id, label }) => ({
           label,
@@ -383,6 +384,9 @@
       if (request !== generation) return
       const expandNewRows = isExpanded.value
       organizations.value = tree
+      if (visible.value && !editing.value && !form.value.parentId) {
+        form.value.parentId = tree[0]?.id ?? null
+      }
       if (expandNewRows) setExpanded(true)
     } finally {
       if (request === generation) loading.value = false
@@ -410,9 +414,10 @@
           }
     )
     visible.value = true
+    if (!row && !loading.value && !organizations.value.length) void load()
   }
   async function save() {
-    if (!canSave.value || saving.value) return
+    if (!canSave.value || !parentReady.value || saving.value) return
     if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {

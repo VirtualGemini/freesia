@@ -119,7 +119,8 @@
 </script>
 
 <template>
-  <div class="github-security-settings">
+  <div v-if="loading && !status" v-loading="true" class="absolute inset-0" aria-busy="true" />
+  <div v-else class="github-security-settings">
     <header class="border-b border-g-300 pb-3">
       <h1 class="text-xl font-medium leading-8 text-g-900">
         {{ t('pages.system.accountCenter.security.title') }}
@@ -129,11 +130,7 @@
       </p>
     </header>
 
-    <div
-      v-loading="loading && !status"
-      :aria-busy="loading"
-      :inert="(loading && !!status) || undefined"
-    >
+    <div :aria-busy="loading" :inert="(loading && !!status) || undefined">
       <div v-if="status" class="freesia-data-enter">
         <section class="setting-section">
           <div class="setting-main">

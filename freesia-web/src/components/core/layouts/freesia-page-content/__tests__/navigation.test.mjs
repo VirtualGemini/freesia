@@ -312,7 +312,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     ])
   )
   app.component('ElCard', (_, { slots }) => h('div', slots.default?.()))
-  app.directive('loading', {})
+  app.directive('stable-loading', {})
   app.directive('ripple', {})
   app.component('FreesiaTable', Table)
   const { ElTable, ElEmpty, localeContextKey } = require('element-plus')
@@ -322,6 +322,62 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   app.config.warnHandler = () => {}
   return { app, root, requests, router, settings, load, mocks }
 }
+
+test('tree folds ease forward and can reverse from the current reveal without snapping', async (t) => {
+  const { app, root, router, mocks } = mountLists(t)
+  const Tree = mocks['@/components/core/tables/freesia-tree-table/index.vue']
+  const data = [{ id: 'a', children: [{ id: 'child' }] }, { id: 'b' }]
+  const expandedKeys = ref(['a'])
+  router.addRoute({
+    path: '/tree',
+    component: {
+      render: () => h(Tree, { data, columns: [], expandedKeys: expandedKeys.value, onBranch() {} })
+    }
+  })
+  await router.push('/tree')
+  app.use(router).mount(root)
+  await settle()
+  const wrap = root.querySelector('.el-table__body-wrapper .el-scrollbar__wrap')
+  wrap.style.setProperty('--freesia-expand-ms', '260')
+  const rows = () => wrap.querySelectorAll('.el-table__body tr')
+  assert.equal(rows().length, 3)
+  const animations = []
+  for (const row of rows()) {
+    row.animate = (frames, timing) => {
+      const { promise, resolve } = Promise.withResolvers()
+      animations.push({ frames, timing, resolve })
+      return {
+        finished: promise,
+        effect: { getComputedTiming: () => ({ progress: 0.75 }) },
+        cancel: resolve
+      }
+    }
+  }
+  expandedKeys.value = []
+  await settle()
+  assert.deepEqual(
+    animations[0].frames.map((frame) => frame.opacity),
+    [1, 0]
+  )
+  assert.notEqual(animations[0].timing.direction, 'reverse')
+  assert.equal(rows().length, 3)
+  expandedKeys.value = ['a']
+  await settle()
+  const resumed = animations[2]
+  assert.deepEqual(
+    resumed.frames.map((frame) => frame.opacity),
+    [0.25, 1]
+  )
+  assert.equal(resumed.timing.duration, 195)
+  animations.forEach(({ resolve }) => resolve())
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(rows().length, 3)
+  wrap.style.setProperty('--freesia-expand-ms', '0')
+  expandedKeys.value = []
+  await settle()
+  assert.equal(rows().length, 2)
+  assert.equal(animations.length, 4)
+})
 
 test('theme snapshots and fallback switches keep the loaded page mounted', async (t) => {
   const { app, root, requests, router, settings, load, mocks } = mountLists(t)

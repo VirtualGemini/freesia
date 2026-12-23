@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.*;
 
 @Component
@@ -64,16 +65,20 @@ public final class TemplateQueries {
             if (offset < count) records.addAll(db.sql(FIELDS + where + " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset")
                     .params(params).param("limit", size).param("offset", offset).query((rs, n) -> row(rs, false)).list());
         }
-        // Built-ins have no DB creation time. Keep them after dated rows using their stable purpose/language order.
+        // Keep built-ins after custom rows in stable purpose/language order.
         List<MailTemplate> defaults = "CUSTOM".equals(f.templateType()) ? List.of() : builtins.all().stream()
                 .filter(t -> (!specified(f.name()) || t.name().toLowerCase(Locale.ROOT).contains(f.name().toLowerCase(Locale.ROOT)))
                         && (!specified(f.sendType()) || f.sendType().equals(t.sendType())) && (!specified(f.language()) || f.language().equals(t.language()))
-                        && (f.enabled() == null || f.enabled() == t.enabled()) && !specified(f.remark()) && f.createTimeStart() == null
-                        && f.createTimeEnd() == null && f.updateTimeStart() == null && f.updateTimeEnd() == null)
+                        && (f.enabled() == null || f.enabled() == t.enabled()) && !specified(f.remark())
+                        && within(t.createTime(), f.createTimeStart(), f.createTimeEnd())
+                        && within(t.updateTime(), f.updateTimeStart(), f.updateTimeEnd()))
                 .sorted(Comparator.comparing(MailTemplate::sendType).thenComparing(MailTemplate::language)).toList();
         defaults.stream().skip(Math.max(0L, offset - count)).limit(size - records.size()).map(MailTemplate::summary).forEach(records::add);
         long total = count + defaults.size();
         return new Page(List.copyOf(records), total, page, size, Math.ceilDiv(total, size));
+    }
+    private static boolean within(Instant time, Instant start, Instant end) {
+        return (start == null || !time.isBefore(start)) && (end == null || !time.isAfter(end));
     }
     private static boolean specified(String s) { return s != null && !s.isEmpty(); }
     private static void add(StringBuilder where, Map<String,Object> params, String condition, String key, Object value) {

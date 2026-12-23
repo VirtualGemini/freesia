@@ -394,7 +394,7 @@ INSERT INTO freesia.sys_menu(name,menu_type,title,auth_mark,is_hide,sort) VALUES
     ('OrganizationDelete','button','删除组织','system:organization:delete',true,143);
 INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,auth_mark,sort) VALUES
     ('Organization','menu','组织架构','/system/organization','/system/organization','system:organization:view',50);
-INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,sort) VALUES ('System','menu','系统管理','/system','/index/index',30);
+INSERT INTO freesia.sys_menu(name,menu_type,title,path,component,icon,sort) VALUES ('System','menu','系统管理','/system','/index/index','ri:apps-2-line',30);
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Account','menu','账号管理','account','/system/account',10 FROM freesia.sys_menu WHERE name='System';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort) SELECT id,'Role','menu','角色管理','role','/system/role',20 FROM freesia.sys_menu WHERE name='System';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='System'),path='organization',sort=30 WHERE name='Organization';

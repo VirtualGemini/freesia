@@ -1,12 +1,12 @@
 <template>
-  <div class="freesia-full-height access-control-page">
+  <div class="freesia-full-height policy-settings-page">
     <ElCard class="freesia-table-card">
       <div class="page-header">
         <h2 class="page-title">{{ t('pages.settings.accessControl.title') }}</h2>
         <p class="page-desc">{{ t('pages.settings.accessControl.description') }}</p>
       </div>
 
-      <ElForm v-loading="loading" label-position="top" class="access-control-form">
+      <ElForm v-stable-loading="loading" label-position="top" class="vs-list" :aria-busy="loading">
         <ElAlert
           v-if="loadFailed"
           type="error"
@@ -104,30 +104,9 @@
   }
 </script>
 
+<style scoped lang="scss" src="../policy-settings.scss"></style>
 <style lang="scss" scoped>
-  .access-control-page {
-    // 该页为普通表单内容（非 FreesiaTable 自管滚动），需让卡片体在内容超高时滚动，
-    // 覆盖 .freesia-table-card .el-card__body 的 overflow:hidden（仅作用于本页）。
-    :deep(.el-card__body) {
-      overflow-y: auto;
-    }
-
-    .page-header {
-      margin-bottom: 20px;
-
-      .page-title {
-        margin: 0 0 8px;
-        font-size: 18px;
-        font-weight: 600;
-      }
-
-      .page-desc {
-        margin: 0;
-        font-size: 13px;
-        color: var(--el-text-color-secondary);
-      }
-    }
-
+  .policy-settings-page {
     .ac-section {
       padding: 18px 0;
       border-bottom: 1px solid var(--el-border-color-lighter);

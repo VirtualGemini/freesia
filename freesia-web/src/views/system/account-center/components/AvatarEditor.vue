@@ -36,6 +36,10 @@
     mounted = false
     window.removeEventListener('focus', refresh)
   })
+  function resetEditor() {
+    pending.value = undefined
+    saving.value = false
+  }
   async function upload(image: Blob) {
     if (!owner || !mounted || !isSameSession(owner) || saving.value || props.disabled) return
     const target = props.accountId
@@ -54,14 +58,13 @@
         ElMessage.error(t('httpMsg.saveUnknown'))
         return
       }
-      pending.value = undefined
       emit('saved', path)
       visible.value = false
       ElMessage.success(t('pages.system.accountCenter.messages.avatarUploadSuccess'))
     } catch {
       // Keep the crop for an explicit retry; the request already reported the failure.
     } finally {
-      saving.value = false
+      if (visible.value) saving.value = false
       // The default can change while uploading, including between a failed save and a retry.
       void refresh()
     }
@@ -91,7 +94,7 @@
     width="584px"
     :title="t('pages.system.fileManage.editAvatar')"
     :before-close="(done) => !saving && done()"
-    @closed="pending = undefined"
+    @closed="resetEditor"
   >
     <FreesiaCutterImg
       class="freesia-avatar-cutter"

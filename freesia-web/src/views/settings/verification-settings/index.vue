@@ -5,13 +5,9 @@
         <h2 class="page-title">{{ t('title') }}</h2>
         <p class="page-desc">{{ t('description') }}</p>
       </div>
-      <div
-        class="vs-list"
-        :class="{ 'freesia-data-enter': !!ip || loadFailed }"
-        :aria-busy="loading || saving !== ''"
-      >
+      <div v-stable-loading="loading" class="vs-list" :aria-busy="loading || saving !== ''">
         <ElAlert v-if="loadFailed" type="error" :closable="false" :title="t('loadFailed')" />
-        <div v-for="scene in scenes" :key="scene.sceneKey" class="vs-section">
+        <div v-for="scene in scenes" :key="scene.sceneKey" class="vs-section freesia-data-enter">
           <div class="vs-section__head">
             <div class="vs-section__title">{{ t(`scenes.${scene.sceneKey}`) }}</div>
             <ElButton
@@ -63,7 +59,7 @@
             </template>
           </div>
         </div>
-        <div v-if="ip" class="vs-section">
+        <div v-if="ip" class="vs-section freesia-data-enter">
           <div class="vs-section__head">
             <div class="vs-section__title">{{ t('ipTitle') }}</div>
             <ElButton

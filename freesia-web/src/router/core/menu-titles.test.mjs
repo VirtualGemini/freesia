@@ -66,6 +66,22 @@ test('frontend routes keep their explicit translation keys', async () => {
   assert.equal(menu.children[0].meta.title, 'menus.log.login')
 })
 
+test('the account center route uses a translated title in both languages', () => {
+  const { authenticatedRoutes } = load('../routes/authenticatedRoutes.ts', {})
+  const router = createRouter({ history: createMemoryHistory(), routes: authenticatedRoutes })
+  const { title } = router.resolve('/system/account-center').meta
+  for (const [language, expected] of [
+    ['zh', '账号中心'],
+    ['en', 'Account center']
+  ]) {
+    const messages = require(`../../locales/langs/${language}.json`)
+    assert.equal(
+      title.split('.').reduce((entry, key) => entry[key], messages),
+      expected
+    )
+  }
+})
+
 test('restored work tabs refresh stale translation keys and keep user-defined titles', () => {
   const router = createRouter({
     history: createMemoryHistory(),

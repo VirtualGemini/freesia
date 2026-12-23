@@ -21,7 +21,7 @@
     showArrow: false,
     offset: 6,
     showAfter: 180,
-    hideAfter: 80,
+    hideAfter: 350,
     enterable: true,
     transition: 'freesia-overflow-fade',
     popperOptions: { modifiers: [{ name: 'preventOverflow', options: { padding: 12 } }] }

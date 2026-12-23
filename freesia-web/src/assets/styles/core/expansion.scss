@@ -55,58 +55,6 @@
   transition: margin-top var(--freesia-expand);
 }
 
-// Element Plus toggles display on mounted descendants. Drive the entire row
-// with one transition instead of starting several transitions per cell.
-@property --freesia-row-reveal {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 1;
-}
-
-@supports (transition-behavior: allow-discrete) {
-  @media (prefers-reduced-motion: no-preference) {
-    // Match the three Element Plus table densities, including the divider.
-    .freesia-table .el-table--small {
-      --tree-cell-padding: 4px;
-    }
-    .freesia-table .el-table--large {
-      --tree-cell-padding: 12px;
-    }
-
-    .freesia-table .el-table__body tr[class*='el-table__row--level-']:not(.el-table__row--level-0) {
-      opacity: var(--freesia-row-reveal);
-      transition:
-        --freesia-row-reveal var(--freesia-expand),
-        display var(--freesia-expand-duration) allow-discrete;
-
-      > td.el-table__cell {
-        // Keeping a real border would leave a 1px jump per row on bulk collapse.
-        padding-top: calc(var(--tree-cell-padding, 8px) * var(--freesia-row-reveal));
-        padding-bottom: calc((var(--tree-cell-padding, 8px) + 1px) * var(--freesia-row-reveal));
-        border-bottom-width: 0;
-        box-shadow: inset 0 -1px var(--el-table-border-color);
-
-        > .cell {
-          height: calc-size(auto, size * var(--freesia-row-reveal));
-          @supports not (height: calc-size(auto, size)) {
-            // Single-line tree rows, including the 32px action button.
-            max-height: calc(2.5rem * var(--freesia-row-reveal));
-          }
-        }
-      }
-
-      &[style*='display: none'] {
-        --freesia-row-reveal: 0;
-        pointer-events: none;
-      }
-
-      @starting-style {
-        --freesia-row-reveal: 0;
-      }
-    }
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   :root {
     --freesia-expand-ms: 0;

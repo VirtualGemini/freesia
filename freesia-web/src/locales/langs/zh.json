@@ -34,7 +34,6 @@
       "title": "搜索"
     },
     "user": {
-      "accountCenter": "账号中心",
       "docs": "使用文档",
       "github": "Github",
       "lockScreen": "锁定屏幕",
@@ -321,6 +320,9 @@
     "gohome": "返回首页"
   },
   "menus": {
+    "accountCenter": {
+      "title": "账号中心"
+    },
     "config": {
       "title": "配置管理",
       "accessControl": "访问控制",
@@ -408,8 +410,7 @@
           "activeStatus": "活跃状态",
           "createTime": "创建时间",
           "updateTime": "编辑时间",
-          "operation": "操作",
-          "organization": "组织"
+          "operation": "操作"
         },
         "detailCard": {
           "title": "账号详情",
@@ -983,8 +984,6 @@
             "dialog": {
               "title": "更换邮箱",
               "bindTitle": "绑定邮箱",
-              "verifyStep": "验证当前身份",
-              "bindStep": "绑定新邮箱",
               "current": "当前邮箱",
               "currentMasked": "当前邮箱：{email}",
               "proofTypeLabel": "验证方式",
@@ -992,7 +991,6 @@
               "sendToCurrentEmail": "向 {email} 发送验证码",
               "proofTotp": "TOTP 动态口令",
               "proofPassword": "当前密码",
-              "proofTip": "完成当前身份验证后，才能继续绑定新邮箱。",
               "currentEmailCode": "当前邮箱验证码",
               "currentEmailCodePlaceholder": "请输入当前邮箱收到的 6 位验证码",
               "totpCode": "TOTP 动态口令",
@@ -2041,8 +2039,6 @@
           "enterContent": "请输入邮件正文。",
           "createSuccess": "新增成功。",
           "updateSuccess": "更新成功。",
-          "enabledSuccess": "已启用。",
-          "disabledSuccess": "已禁用。",
           "previewEmpty": "正文为空，请先填写邮件正文。",
           "exitEditorTitle": "退出邮件编辑器",
           "confirmExitEditor": "退出后会丢失未保存的修改，确定退出吗？",

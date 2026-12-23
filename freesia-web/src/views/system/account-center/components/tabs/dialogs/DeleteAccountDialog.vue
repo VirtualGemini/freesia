@@ -226,7 +226,7 @@
           <div class="flex w-full gap-2">
             <ElInput v-model="form.emailCode" maxlength="6" />
             <ElButton
-              class="danger-dialog__send-code"
+              class="code-send-btn"
               :disabled="cooldown > 0 || sendingCode"
               :aria-busy="sendingCode"
               @click="sendCode"
@@ -294,10 +294,5 @@
 <style scoped>
   .danger-dialog {
     min-height: 168px;
-  }
-
-  .danger-dialog__send-code {
-    flex: none;
-    width: 116px;
   }
 </style>

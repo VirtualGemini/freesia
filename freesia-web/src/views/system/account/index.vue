@@ -225,12 +225,6 @@
           : []),
         { type: 'index', minWidth: 96, label: t('table.column.index') },
         {
-          prop: 'organizationName',
-          label: t('pages.system.account.columns.organization'),
-          minWidth: 160,
-          formatter: (row: AccountListItem) => row.organizationName || '-'
-        },
-        {
           prop: 'accountInfo',
           label: 'pages.system.account.columns.accountInfo',
           minWidth: 400,

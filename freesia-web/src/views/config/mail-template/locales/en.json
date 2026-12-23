@@ -1,5 +1,5 @@
 {
-  "enabledHint": "Only one custom template can be active for each purpose and language. Enabling a new one replaces the previous one. If none is active, the built-in template for that language is used.",
+  "enabledHint": "Only one custom template can be active for each purpose and language. Enabling a new custom template disables the previous one. If the built-in template is in use, the custom template takes its place without disabling it. When no custom template is active, the system uses the built-in template for that language.",
   "validation": {
     "markup": "This formatting isn’t supported. Simplify it and try again.",
     "attribute": "Remove automatic redirects or other unsupported actions and try again.",

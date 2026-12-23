@@ -1,24 +1,30 @@
 import { fetchGetAccessConfig } from '@/api/auth'
 
+// Share only public sign-in options during quick switches between the two login screens.
+let cached: Api.Auth.AccessConfig | null = null
+let expiresAt = 0
+let pending: Promise<Api.Auth.AccessConfig> | undefined
+
 /** Loading or retrying sign-in options must not block password sign-in or recovery. */
 export function useAccessConfig() {
-  const config = ref<Api.Auth.AccessConfig | null>(null)
-  const loadingConfig = ref(false)
+  const config = ref(Date.now() < expiresAt ? cached : null)
   const configFailed = ref(false)
 
   const loadConfig = async () => {
-    if (loadingConfig.value) return
-    loadingConfig.value = true
+    if (config.value) return
     configFailed.value = false
     try {
-      config.value = await fetchGetAccessConfig()
+      pending ??= fetchGetAccessConfig().finally(() => {
+        pending = undefined
+      })
+      cached = await pending
+      expiresAt = Date.now() + 30_000
+      config.value = cached
     } catch {
       configFailed.value = true
-    } finally {
-      loadingConfig.value = false
     }
   }
 
   onMounted(loadConfig)
-  return { config, loadingConfig, configFailed, loadConfig }
+  return { config, configFailed, loadConfig }
 }

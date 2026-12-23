@@ -31,17 +31,15 @@ function visibleLabels() {
       clip = clipped
     }
     function add(box: DOMRect) {
-      const visible = intersect(clip, box)
-      if (!visible) return
-      // A midpoint hit test misses partially covered cells and transparent overlays.
-      // Merge direct text fragments around inline icons into a single sweep.
+      if (!intersect(clip, box)) return
+      // Ancestor clipping decides eligibility, not sweep width. A partially visible
+      // label can move into view, but text beyond its own ellipsis stays clipped.
+      const start = Math.max(0, box.left - rect.left)
+      const end = Math.min(rect.width, box.right - rect.left)
+      if (end <= start) return
       const previous = labels.get(el)
-      const start = visible.left - rect.left
       const left = previous ? Math.min(previous.left, start) : start
-      const right = Math.max(
-        visible.right - rect.left,
-        previous ? previous.left + previous.width : start
-      )
+      const right = previous ? Math.max(previous.left + previous.width, end) : end
       const centered = style.display.includes('flex')
         ? style.justifyContent === 'center'
         : style.textAlign === 'center'
@@ -127,7 +125,9 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
     cancelMotion = undefined
   }
   cancelMotion = finish
-  for (const type of ['scroll', 'resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
+  // Nested scrollers can reposition automatically when translations change width.
+  window.addEventListener('scroll', finish, { signal: events.signal })
+  for (const type of ['resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
     window.addEventListener(type, finish, { signal: events.signal, capture: true })
   }
   void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish)

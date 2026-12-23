@@ -98,9 +98,12 @@
       >
         <div class="flex gap-2 w-full">
           <ElInput v-model="code" inputmode="numeric" autocomplete="one-time-code" />
-          <ElButton :disabled="saving || sending || cooldown > 0" @click="send">{{
-            cooldown ? `${cooldown}s` : t('security.send')
-          }}</ElButton>
+          <ElButton
+            class="code-send-btn"
+            :disabled="saving || sending || cooldown > 0"
+            @click="send"
+            >{{ cooldown ? `${cooldown}s` : t('security.send') }}</ElButton
+          >
         </div>
       </ElFormItem>
     </ElForm>

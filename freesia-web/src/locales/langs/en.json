@@ -34,7 +34,6 @@
       "title": "Search"
     },
     "user": {
-      "accountCenter": "Account center",
       "docs": "Document",
       "github": "Github",
       "lockScreen": "Lock screen",
@@ -321,6 +320,9 @@
     "gohome": "Go Home"
   },
   "menus": {
+    "accountCenter": {
+      "title": "Account center"
+    },
     "config": {
       "title": "Configuration",
       "accessControl": "Access control",
@@ -408,8 +410,7 @@
           "activeStatus": "Active Status",
           "createTime": "Created At",
           "updateTime": "Edited At",
-          "operation": "Operation",
-          "organization": "Organization"
+          "operation": "Operation"
         },
         "detailCard": {
           "title": "Account Details",
@@ -983,8 +984,6 @@
             "dialog": {
               "title": "Change Email",
               "bindTitle": "Bind Email",
-              "verifyStep": "Verify Current Identity",
-              "bindStep": "Bind New Email",
               "current": "Current Email",
               "currentMasked": "Current email: {email}",
               "proofTypeLabel": "Verification Method",
@@ -992,7 +991,6 @@
               "sendToCurrentEmail": "Send a code to {email}",
               "proofTotp": "TOTP Code",
               "proofPassword": "Current Password",
-              "proofTip": "Finish current identity verification before binding a new email.",
               "currentEmailCode": "Current Email Code",
               "currentEmailCodePlaceholder": "Enter the 6-digit code sent to your current email",
               "totpCode": "TOTP Code",
@@ -2041,8 +2039,6 @@
           "enterContent": "Please enter the email body.",
           "createSuccess": "Added successfully.",
           "updateSuccess": "Updated successfully.",
-          "enabledSuccess": "Enabled.",
-          "disabledSuccess": "Disabled.",
           "previewEmpty": "The body is empty; please fill in the email body first.",
           "exitEditorTitle": "Exit Mail Editor",
           "confirmExitEditor": "Unsaved changes will be lost after exiting. Continue?",

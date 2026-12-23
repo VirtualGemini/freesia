@@ -26,11 +26,6 @@
   .custom-height {
     @apply !h-[40px];
   }
-
-  /* 发送验证码按钮：固定最小宽度，避免文案在「发送验证码」与「60s」间切换时收缩 */
-  .code-send-btn {
-    @apply min-w-[110px];
-  }
 }
 
 /* 滑入动画 */

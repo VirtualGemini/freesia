@@ -12,7 +12,7 @@
       'fit-content-columns': fitContentColumns
     }"
     :style="containerHeight"
-    v-loading="showLoading && isEmpty"
+    v-stable-loading="showLoading && isEmpty"
   >
     <div class="table-content" :class="awaitingRows ? 'is-awaiting-rows' : 'freesia-data-enter'">
       <ElTable ref="elTableRef" v-bind="mergedTableProps">

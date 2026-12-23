@@ -37,7 +37,7 @@
         <ul v-spring="'.btn-item'" class="py-4 mt-3 border-t border-g-300/80">
           <li class="btn-item" @click="goPage('/system/account-center')">
             <FreesiaSvgIcon icon="ri:user-3-line" />
-            <span>{{ $t('topBar.user.accountCenter') }}</span>
+            <span>{{ $t('menus.accountCenter.title') }}</span>
           </li>
           <li v-if="WEB_LINKS.DOCS" class="btn-item" @click="toDocs()">
             <FreesiaSvgIcon icon="ri:book-2-line" />

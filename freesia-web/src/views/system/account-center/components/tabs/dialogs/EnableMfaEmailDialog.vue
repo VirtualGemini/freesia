@@ -119,6 +119,7 @@
           <ElInput v-model="form.code" inputmode="numeric" autocomplete="one-time-code" />
           <ElButton
             v-if="!enable && form.factor === 'email'"
+            class="code-send-btn"
             :disabled="sending || cooldown > 0"
             @click="sendCode"
           >

@@ -90,9 +90,8 @@
                 </ElButton>
               </div>
 
-              <div class="mt-5 flex-cb text-sm text-gray-600">
-                <span v-if="loadingConfig" role="status">{{ $t('common.loading') }}</span>
-                <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">
+              <div class="mt-5 min-h-5 flex-cb text-sm text-gray-600">
+                <ElButton v-if="configFailed" link type="primary" @click="loadConfig">
                   {{ $t('login.accessRetry') }}
                 </ElButton>
                 <RouterLink
@@ -130,7 +129,7 @@
   const { isDark } = storeToRefs(settingStore)
   const { t, locale } = useI18n()
 
-  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
+  const { config, configFailed, loadConfig } = useAccessConfig()
 
   const dragVerify = ref()
 
