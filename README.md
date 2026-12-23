@@ -1,6 +1,6 @@
 <p align="center"><img src="./freesia-web/src/assets/images/common/logo.svg" alt="Freesia" width="116" height="116" /></p>
 <h1 align="center" id="top">Freesia</h1>
-<p align="center">A lightweight admin system for small teams. Manage access through accounts, roles and menus, and apply data scopes where your business needs them.</p>
+<p align="center">A lightweight admin template crafted with elegance.</p>
 <p align="center">English | <a href="./README.zh-CN.md">简体中文</a></p>
 
 <p align="center">

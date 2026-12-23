@@ -1,6 +1,6 @@
 <p align="center"><img src="./freesia-web/src/assets/images/common/logo.svg" alt="Freesia" width="116" height="116" /></p>
 <h1 align="center" id="top">Freesia</h1>
-<p align="center">面向小型团队的轻量级管理系统。用一套账号、角色和菜单管理访问权限，按需接入业务数据权限。</p>
+<p align="center">一个轻量且优雅的管理后台模版。</p>
 <p align="center"><a href="./README.md">English</a> | 简体中文</p>
 
 <p align="center">
