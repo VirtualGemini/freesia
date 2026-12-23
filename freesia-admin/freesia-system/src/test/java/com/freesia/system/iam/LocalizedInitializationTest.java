@@ -86,6 +86,8 @@ class LocalizedInitializationTest {
                 .containsExactlyElementsOf(language.equals("en")
                         ? List.of("Super administrator")
                         : List.of("超级管理员"));
+        assertThat(jdbc.sql("SELECT icon FROM freesia.sys_menu WHERE name='System' AND parent_id IS NULL").query(String.class).single())
+                .isEqualTo("ri:apps-2-line");
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='Organization'").query(String.class).single())
                 .isEqualTo(language.equals("en") ? "Organization structure" : "组织架构");
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='MailAccountTest'").query(String.class).single())
