@@ -13,30 +13,28 @@
 
 | 层级 | 技术 |
 | --- | --- |
-| 前端 | Vue 3 · TypeScript · Vite · Element Plus · Pinia · Tailwind CSS |
-| 后端 | Java 25 · Spring Boot 4 · Spring Modulith · JdbcClient · MyBatis-Flex |
-| 数据与部署 | PostgreSQL 18 · Flyway · Valkey · Docker Compose · Nginx |
+| 前端 | Vue 3.5.22 · TypeScript 5.6.3 · Vite 7.1.7 · Pinia 3.0.3 |
+| 界面 | Element Plus 2.11.4 · Tailwind CSS 4.1.14 |
+| 后端 | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
+| 数据访问 | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
+| 数据库与缓存 | PostgreSQL 18.4 · Valkey 8.1.6 |
+| 构建与部署 | Node.js 24 · pnpm 11.8.0 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
 
 ## 快速开始
 
-**生产部署示例** · 准备 Docker Compose 和一个 HTTPS 入口。先通过部署环境导出独立的 `FREESIA_DB_PASSWORD` 和 `FREESIA_REDIS_PASSWORD`，不要把口令写入仓库。
+安装 Git 和 Docker Compose 后，使用仓库自带的 [docker.env](./docker.env) 在本机启动：
 
 ```sh
 git clone https://github.com/VirtualGemini/freesia.git
 cd freesia
-
-: "${FREESIA_DB_PASSWORD:?Set FREESIA_DB_PASSWORD}"
-: "${FREESIA_REDIS_PASSWORD:?Set FREESIA_REDIS_PASSWORD}"
-docker compose --env-file docker.prod.env config --quiet
-docker compose --env-file docker.prod.env up -d --build --wait
-docker compose --env-file docker.prod.env run --rm --no-deps freesia-admin bootstrap-admin
+docker compose --env-file docker.env up -d --build --wait
+docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-admin
 ```
 
-将 HTTPS 入口反向代理到 `127.0.0.1:18081`。最后一步仅首次安装执行，按提示为默认管理员账号 `Freesia` 设置登录密码，不提供通用密码。
+最后一条命令只需在首次安装时执行。按提示为管理员账号 `Freesia` 设置密码，然后打开 [http://127.0.0.1:18080](http://127.0.0.1:18080) 登录。
 
-- **语言**：空库默认中文。需要英文时，在首次启动前导出 `FREESIA_DB_LANGUAGE=en`，后续保持一致。已有库不能通过切换语言或重跑初始化脚本升级。
-- **初始数据**：根组织「系统组织」（英文安装为 `System Organization`）、一个超级管理员角色、一个默认邮箱分组、18 个中英文邮件模版。默认写入私有本地目录，也可使用数据库存储。
-- **可选服务**：FTP、SFTP、S3 示例默认停用。使用远程存储、SMTP 或 TOTP 前，按[部署配置](./docker-compose.yml)分别提供对应密钥。
+- 默认初始化中文数据，根组织为「系统组织」。如需英文数据，在首次启动前将 `docker.env` 中的 `FREESIA_DB_LANGUAGE` 改为 `en`，根组织为 `System Organization`。已有数据库请保持原设置。
+- 示例配置仅供本机体验，不要直接暴露到公网。
 
 ## 本地开发
 
@@ -76,8 +74,7 @@ pnpm dev
 **计划中**
 
 - [ ] 最近使用的设备：登录记录、设备识别与远程退出
-- [ ] 聊天：单聊、群聊、未读提醒与消息搜索
-- [ ] 聊天管理：群组、成员权限、禁言与消息举报处理
+- [ ] 聊天：单聊
 - [ ] Agent 管理：模型接入、智能体配置与版本发布
 - [ ] Agent 工具与知识库：工具授权、知识源与访问范围
 - [ ] Agent 运行记录：会话、调用追踪与用量统计

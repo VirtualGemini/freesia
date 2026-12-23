@@ -13,30 +13,28 @@
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | Vue 3 · TypeScript · Vite · Element Plus · Pinia · Tailwind CSS |
-| Backend | Java 25 · Spring Boot 4 · Spring Modulith · JdbcClient · MyBatis-Flex |
-| Data and deployment | PostgreSQL 18 · Flyway · Valkey · Docker Compose · Nginx |
+| Frontend | Vue 3.5.22 · TypeScript 5.6.3 · Vite 7.1.7 · Pinia 3.0.3 |
+| UI | Element Plus 2.11.4 · Tailwind CSS 4.1.14 |
+| Backend | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
+| Data access | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
+| Database and cache | PostgreSQL 18.4 · Valkey 8.1.6 |
+| Build and deployment | Node.js 24 · pnpm 11.8.0 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
 
 ## Quick start
 
-**Production deployment** · Prepare Docker Compose and an HTTPS reverse proxy. Export separate `FREESIA_DB_PASSWORD` and `FREESIA_REDIS_PASSWORD` secrets in the deployment environment. Keep them out of the repository.
+With Git and Docker Compose installed, use the included [docker.env](./docker.env) to run Freesia locally:
 
 ```sh
 git clone https://github.com/VirtualGemini/freesia.git
 cd freesia
-
-: "${FREESIA_DB_PASSWORD:?Set FREESIA_DB_PASSWORD}"
-: "${FREESIA_REDIS_PASSWORD:?Set FREESIA_REDIS_PASSWORD}"
-docker compose --env-file docker.prod.env config --quiet
-docker compose --env-file docker.prod.env up -d --build --wait
-docker compose --env-file docker.prod.env run --rm --no-deps freesia-admin bootstrap-admin
+docker compose --env-file docker.env up -d --build --wait
+docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-admin
 ```
 
-Point the HTTPS proxy at `127.0.0.1:18081`. Run the last command only on first installation. It prompts you to set a password for the default administrator account, `Freesia`. There is no shared default password.
+Run the last command only on first installation. Set a password for the `Freesia` administrator account when prompted, then sign in at [http://127.0.0.1:18080](http://127.0.0.1:18080).
 
-- **Language:** A new database defaults to Chinese. For English, export `FREESIA_DB_LANGUAGE=en` before first startup and keep the same setting. Switching languages or rerunning initialization does not upgrade an existing database.
-- **Initial data:** One root organization (`System Organization` in English, `系统组织` in Chinese), one super administrator role, one default mailbox group and 18 English and Chinese mail templates. Uploads use private local storage by default. Database storage is also enabled.
-- **Optional services:** FTP, SFTP and S3 examples start disabled. Provision separate keys for remote storage, SMTP and TOTP in the [Compose volumes](./docker-compose.yml) before using those features.
+- The default Chinese installation names the root organization `系统组织`. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. The root will be `System Organization`. Keep this setting unchanged for existing databases.
+- The sample configuration is for local use only. Do not expose it to the public internet.
 
 ## Local development
 
@@ -76,8 +74,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to `localhost:
 **Planned**
 
 - [ ] Recently used devices: sign-in history, device recognition and remote sign-out
-- [ ] Chat: direct and group conversations, unread alerts and message search
-- [ ] Chat administration: groups, member permissions, muting and abuse reports
+- [ ] Chat: one-to-one messaging
 - [ ] Agent management: model providers, agent configuration and version releases
 - [ ] Agent tools and knowledge bases: tool permissions, knowledge sources and access scopes
 - [ ] Agent activity: sessions, invocation traces and usage reports
