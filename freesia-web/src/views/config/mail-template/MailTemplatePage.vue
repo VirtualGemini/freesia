@@ -541,7 +541,7 @@
         {
           prop: 'sendType',
           label: 'pages.config.mailTemplate.columns.sendType',
-          minWidth: 180,
+          minWidth: 260,
           showOverflowTooltip: true,
           formatter: (row: MailTemplate) => sendTypeLabel(row.sendType || row.type)
         },
