@@ -18,7 +18,7 @@ export const authenticatedRoutes: AppRouteRecordRaw[] = [
         path: '',
         name: 'AccountCenter',
         component: () => import('@views/system/account-center/index.vue'),
-        meta: { title: '账号中心', isHide: true, keepAlive: true, isHideTab: true }
+        meta: { title: 'menus.accountCenter.title', isHide: true, keepAlive: true, isHideTab: true }
       }
     ]
   }

@@ -34,7 +34,6 @@
       "title": "Search"
     },
     "user": {
-      "accountCenter": "Account center",
       "docs": "Document",
       "github": "Github",
       "lockScreen": "Lock screen",
@@ -321,6 +320,9 @@
     "gohome": "Go Home"
   },
   "menus": {
+    "accountCenter": {
+      "title": "Account center"
+    },
     "config": {
       "title": "Configuration",
       "accessControl": "Access control",

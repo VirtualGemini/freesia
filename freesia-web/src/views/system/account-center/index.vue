@@ -24,7 +24,7 @@
 
   defineOptions({ name: 'AccountCenter' })
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { width } = useWindowSize()
   const route = useRoute()
   const router = useRouter()
@@ -160,7 +160,7 @@
   })
 
   watch(
-    () => [activeTab.value, width.value],
+    () => [activeTab.value, width.value, locale.value],
     () => {
       nextTick(updateAccountCenterTabsScrollState)
     },
@@ -206,7 +206,7 @@
           link
           size="small"
           class="tab-scroll-nav tab-scroll-nav--left"
-          aria-label="向左滚动个人中心标签"
+          :aria-label="t('common.scrollTabsLeft')"
           @click="scrollAccountCenterTabs('left')"
         />
         <ElTabs
@@ -241,7 +241,7 @@
           link
           size="small"
           class="tab-scroll-nav tab-scroll-nav--right"
-          aria-label="向右滚动个人中心标签"
+          :aria-label="t('common.scrollTabsRight')"
           @click="scrollAccountCenterTabs('right')"
         />
       </div>

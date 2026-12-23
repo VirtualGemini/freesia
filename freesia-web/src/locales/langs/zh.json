@@ -34,7 +34,6 @@
       "title": "搜索"
     },
     "user": {
-      "accountCenter": "账号中心",
       "docs": "使用文档",
       "github": "Github",
       "lockScreen": "锁定屏幕",
@@ -321,6 +320,9 @@
     "gohome": "返回首页"
   },
   "menus": {
+    "accountCenter": {
+      "title": "账号中心"
+    },
     "config": {
       "title": "配置管理",
       "accessControl": "访问控制",
