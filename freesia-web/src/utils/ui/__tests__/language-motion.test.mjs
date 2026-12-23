@@ -77,6 +77,8 @@ test('sweep the final label in place without copying or splitting the previous t
   assert.equal(button.textContent, '新增分组')
   assert.equal(label.childNodes.length, 1)
   assert.ok(!document.body.textContent.includes('Add Group'))
+  button.dispatchEvent(new window.Event('scroll'))
+  assert.equal(label.hasAttribute('data-language-reveal'), true)
   window.dispatchEvent(new window.Event('scroll'))
   assert.equal(label.hasAttribute('data-language-reveal'), false)
 

@@ -127,7 +127,9 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
     cancelMotion = undefined
   }
   cancelMotion = finish
-  for (const type of ['scroll', 'resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
+  // Nested scrollers can reposition automatically when translations change width.
+  window.addEventListener('scroll', finish, { signal: events.signal })
+  for (const type of ['resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
     window.addEventListener(type, finish, { signal: events.signal, capture: true })
   }
   void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish)
