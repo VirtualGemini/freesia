@@ -15,6 +15,20 @@ public interface VerificationWrites {
             """)
     int setRecovery(@Param("enabled") boolean enabled);
 
+    @Update("""
+            UPDATE freesia.sys_access_control SET password_login_enabled=#{enabled},
+                password_generation=password_generation + CASE WHEN password_login_enabled AND NOT #{enabled} THEN 1 ELSE 0 END
+            WHERE scope_key='global'
+            """)
+    int setPasswordLogin(@Param("enabled") boolean enabled);
+
+    @Update("""
+            UPDATE freesia.sys_access_control SET email_login_enabled=#{enabled},
+                email_generation=email_generation + CASE WHEN email_login_enabled AND NOT #{enabled} THEN 1 ELSE 0 END
+            WHERE scope_key='global'
+            """)
+    int setEmailLogin(@Param("enabled") boolean enabled);
+
     @Update("UPDATE freesia.sys_login_ip_policy SET max_requests=#{input.maxRequests},window_seconds=#{input.windowSeconds},version=version+1 WHERE scope_key='global'")
     int updateIp(@Param("input") com.freesia.system.iam.internal.verification.dto.IpPolicyChange input);
 

@@ -81,6 +81,8 @@
     <FreesiaSvgIcon icon="ri:edit-line" />
   </button>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="visible"
     append-to-body
     destroy-on-close
@@ -88,8 +90,6 @@
     class="avatar-editor-dialog"
     width="584px"
     :title="t('pages.system.fileManage.editAvatar')"
-    :close-on-click-modal="false"
-    :close-on-press-escape="!saving"
     :before-close="(done) => !saving && done()"
     @closed="pending = undefined"
   >

@@ -14,6 +14,7 @@ public enum SecurityError implements ErrorCode {
     CODE_EXHAUSTED(10109, 400, "iam.error.security-code-exhausted", "The code expired or reached its error limit; request a new code"),
     MAIL_UNCONFIRMED(10110, 503, "iam.error.security-mail-unconfirmed", "Mail acceptance could not be confirmed; do not automatically resend"),
     MAIL_REJECTED(10111, 503, "iam.error.security-mail-rejected", "The mail was not accepted; you may request a new code"),
+    LOGIN_DISABLED(10116, 403, "iam.error.login-disabled", "This sign-in method is disabled"),
     RECOVERY_DISABLED(10112, 403, "iam.error.recovery-disabled", "Password recovery is unavailable"),
     RECOVERY_UNCERTAIN(10113, 503, "iam.error.recovery-uncertain", "Password reset could not be confirmed"),
     PASSWORD_UNCHANGED(10114, 400, "iam.error.recovery-unchanged", "Request a new code and choose a different password"),

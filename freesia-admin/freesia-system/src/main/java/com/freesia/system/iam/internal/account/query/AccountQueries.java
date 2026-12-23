@@ -73,6 +73,11 @@ public class AccountQueries {
     public static String avatar(UUID account, UUID file) {
         return file == null ? null : "/api/account/avatar/" + account + "/" + file;
     }
+    public Optional<String> timeZone(UUID id) {
+        return jdbc.sql("SELECT time_zone FROM freesia.sys_profile WHERE account_id=:id AND time_zone IS NOT NULL")
+                .param("id", id).query(String.class).optional();
+    }
+
     public AccountInfo current(UUID id) {
         return jdbc.sql("""
                 SELECT a.id, a.username, p.email, p.phone, p.language, p.time_zone, p.nickname, p.avatar_file_id,

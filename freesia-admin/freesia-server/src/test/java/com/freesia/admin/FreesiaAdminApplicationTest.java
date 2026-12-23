@@ -82,12 +82,16 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
     }
 
     @Test
-    void documentDistinguishesFullLogDeletionLoginOutcomesAndFileErrors() throws Exception {
+    void documentExcludesLogDeletionAndDistinguishesLoginOutcomesAndFileErrors() throws Exception {
         var api = document("/v3/api-docs");
         var paths = api.path("paths");
-        var clear = paths.path("/api/log/{kind}/clean").path("delete");
-        assertThat(clear.path("summary").asString()).containsIgnoringCase("all logs");
-        assertThat(clear.path("parameters").toString()).contains("confirm", "true").doesNotContain("params");
+        assertThat(paths.has("/api/log/{kind}/clean")).isFalse();
+        assertThat(paths.has("/api/log/{kind}/delete-batch")).isFalse();
+        assertThat(paths.path("/api/log/archives").path("get").path("parameters").toString()).contains("kind", "createdStart");
+        assertThat(api.at("/components/schemas/ArchiveDetail/properties").propertyNames()).contains("job", "volumes");
+        assertThat(api.at("/components/schemas/ArchivePreview/properties").propertyNames()).contains("destination", "count", "busy");
+        assertThat(api.at("/components/schemas/ArchivePage/properties").propertyNames()).contains("records", "current");
+        assertThat(paths.path("/api/log/archives/{id}/download").path("get").at("/responses/200/content").has("application/zip")).isTrue();
         var data = api.at("/components/schemas/PasswordLoginResponse/properties/data/oneOf");
         assertThat(data.toString()).contains("/Access", "/Challenge");
         assertThat(api.at("/components/schemas/Challenge/properties").propertyNames()).contains("mfaChallenge", "mfaMethods");

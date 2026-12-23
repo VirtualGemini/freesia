@@ -51,6 +51,9 @@
     </ElCard>
 
     <ElDialog
+      :before-close="(done) => !saving && done()"
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
       v-model="visible"
       :title="
         t(
@@ -75,7 +78,7 @@
         @submit.prevent="save"
       />
       <template #footer>
-        <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
+        <ElButton :disabled="saving" @click="visible = false">{{ t('common.cancel') }}</ElButton>
         <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="save">
           {{ t('common.confirm') }}
         </ElButton>

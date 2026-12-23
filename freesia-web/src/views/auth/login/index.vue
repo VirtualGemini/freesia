@@ -10,7 +10,13 @@
         <div class="form">
           <AuthLoggedInGuard>
             <h3 class="title">{{ $t('login.title') }}</h3>
-            <p class="sub-title">{{ $t('login.subTitle') }}</p>
+            <p class="sub-title">{{
+              $t(
+                config && !config.loginMethods.includes('password')
+                  ? 'login.ownerOnly'
+                  : 'login.subTitle'
+              )
+            }}</p>
             <ElForm
               ref="formRef"
               :model="formData"

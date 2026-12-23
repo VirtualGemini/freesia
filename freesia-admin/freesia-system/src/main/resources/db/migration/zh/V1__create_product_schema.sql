@@ -294,6 +294,10 @@ COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确
 CREATE TABLE freesia.sys_access_control (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
     scope_key varchar(16) NOT NULL UNIQUE CHECK (scope_key = 'global'),
+    password_login_enabled boolean NOT NULL DEFAULT true,
+    email_login_enabled boolean NOT NULL DEFAULT true,
+    password_generation bigint NOT NULL DEFAULT 0 CHECK (password_generation>=0),
+    email_generation bigint NOT NULL DEFAULT 0 CHECK (email_generation>=0),
     forgot_password_enabled boolean NOT NULL DEFAULT true,
     recovery_generation bigint NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
     access_seconds integer NOT NULL DEFAULT 1800 CHECK (access_seconds > 0),
@@ -302,6 +306,10 @@ CREATE TABLE freesia.sys_access_control (
 COMMENT ON TABLE freesia.sys_access_control IS '全局认证与会话策略；当前仅支持一条 global 配置。';
 COMMENT ON COLUMN freesia.sys_access_control.id IS '策略主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_access_control.scope_key IS '策略范围固定为 global，唯一约束保证只有一条全局配置。';
+COMMENT ON COLUMN freesia.sys_access_control.password_login_enabled IS '普通账号密码登录。';
+COMMENT ON COLUMN freesia.sys_access_control.email_login_enabled IS '邮箱验证码直接登录。';
+COMMENT ON COLUMN freesia.sys_access_control.password_generation IS '关闭密码登录时递增，使旧验证挑战失效。';
+COMMENT ON COLUMN freesia.sys_access_control.email_generation IS '关闭邮箱登录时递增，使旧验证码失效。';
 COMMENT ON COLUMN freesia.sys_access_control.forgot_password_enabled IS '全局密码找回开关；仅在邮件可用时开放。';
 COMMENT ON COLUMN freesia.sys_access_control.recovery_generation IS '关闭时递增，重新开启后旧找回码仍无效。';
 COMMENT ON COLUMN freesia.sys_access_control.access_seconds IS 'Access 凭据有效秒数，必须大于 0；默认 1800 秒（30 分钟）。';
@@ -457,14 +465,11 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
 SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
 FROM freesia.sys_menu page JOIN (VALUES
     ('LoginLog','LoginLogQuery','查询登录日志','system:log:login:query',0),
-    ('LoginLog','LoginLogDelete','删除登录日志','system:log:login:delete',1),
-    ('LoginLog','LoginLogClean','全部清空登录日志','system:log:login:clean',2),
+    ('LoginLog','LoginLogArchive','归档登录日志','system:log:login:archive',1),
     ('OperationLog','OperationLogQuery','查询操作日志','system:log:operation:query',0),
-    ('OperationLog','OperationLogDelete','删除操作日志','system:log:operation:delete',1),
-    ('OperationLog','OperationLogClean','全部清空操作日志','system:log:operation:clean',2),
+    ('OperationLog','OperationLogArchive','归档操作日志','system:log:operation:archive',1),
     ('ApiLog','ApiLogQuery','查询访问日志','system:log:api:query',0),
-    ('ApiLog','ApiLogDelete','删除访问日志','system:log:api:delete',1),
-    ('ApiLog','ApiLogClean','全部清空访问日志','system:log:api:clean',2)
+    ('ApiLog','ApiLogArchive','归档访问日志','system:log:api:archive',1)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
@@ -885,6 +890,23 @@ INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
 SELECT id,'Verification','menu','验证设置','verification-settings','/settings/verification-settings',2 FROM freesia.sys_menu WHERE name='Config';
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='Verification') WHERE name='VerificationRead';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'VerificationUpdate','button','修改验证设置','system:verification:update',20 FROM freesia.sys_menu WHERE name='Verification';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'LogSettings','menu','日志设置','log-settings','/settings/log-settings',3 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,path,component,sort)
+SELECT id,'LogArchive','menu','归档记录','archive','/system/log/archive',4 FROM freesia.sys_menu WHERE name='LogManagement';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort)
+SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort
+FROM freesia.sys_menu page JOIN (VALUES
+    ('AccessControl','AccessControlPasswordLogin','修改密码登录开关','settings:access-control:password-login',11),
+    ('AccessControl','AccessControlEmailLogin','修改邮箱验证码登录开关','settings:access-control:email-login',12),
+    ('LogSettings','LogSettingsQuery','查询日志设置','settings:log:query',0),
+    ('LogSettings','LogSettingsRetention','修改日志保留设置','settings:log:retention',1),
+    ('LogSettings','LogSettingsCleanup','修改自动清理设置','settings:log:cleanup',2),
+    ('LogSettings','LogSettingsArchive','修改日志归档设置','settings:log:archive',3),
+    ('LogArchive','LogArchiveQuery','查询归档记录','system:log:archive:query',0),
+    ('LogArchive','LogArchiveDownload','下载归档文件','system:log:archive:download',1),
+    ('LogArchive','LogArchiveRetry','重新归档','system:log:archive:retry',2)
+) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
 INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
@@ -969,17 +991,17 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS '此位置启�
 CREATE TABLE freesia.sys_file_object (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     revision_id uuid NOT NULL REFERENCES freesia.sys_file_config_revision(id),
-    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT')),
+    purpose varchar(10) NOT NULL CHECK (purpose IN ('FILE','PROBE','AVATAR','DIRECT','ARCHIVE')),
     state varchar(16) NOT NULL CHECK (state IN ('WRITING','READY','DELETING','DELETE_FAILED','CLEANUP','DELETED')),
     size_bytes bigint CHECK (size_bytes>=0),
     content_type varchar(128),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
+    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR','ARCHIVE') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
 );
 COMMENT ON TABLE freesia.sys_file_object IS '存储操作台账；只有完整登记的普通文件才允许读取。';
 COMMENT ON COLUMN freesia.sys_file_object.id IS '对象 UUIDv7，唯一受控存储键。';
 COMMENT ON COLUMN freesia.sys_file_object.revision_id IS '不可变物理位置。';
-COMMENT ON COLUMN freesia.sys_file_object.purpose IS '用途：普通、探测、个人头像、直传暂存。';
+COMMENT ON COLUMN freesia.sys_file_object.purpose IS '普通文件、探测、头像、直传暂存或私有日志归档。';
 COMMENT ON COLUMN freesia.sys_file_object.state IS '写入中、完整、删除中、删除失败、待清理、已删除。';
 COMMENT ON COLUMN freesia.sys_file_object.size_bytes IS '登记时确认的字节数，未完成可空。';
 COMMENT ON COLUMN freesia.sys_file_object.content_type IS '受控响应类型，探测及未完成时可空。';
@@ -1075,3 +1097,98 @@ COMMENT ON COLUMN freesia.sys_file_content.content IS '二进制块，最多 256
 
 ALTER TABLE freesia.sys_profile ADD COLUMN avatar_file_id uuid;
 COMMENT ON COLUMN freesia.sys_profile.avatar_file_id IS '可空头像文件引用；删除文件不阻塞，读取失败时回退到昵称或账号。';
+
+CREATE TABLE freesia.sys_log_policy (
+    scope_key text PRIMARY KEY DEFAULT 'global' CHECK (scope_key='global'),
+    retention_days integer NOT NULL DEFAULT 180 CHECK (retention_days>=180),
+    cleanup_enabled boolean NOT NULL DEFAULT true,
+    cleanup_days integer NOT NULL DEFAULT 181 CHECK (cleanup_days>retention_days AND cleanup_days<=365000),
+    config_id uuid,
+    auto_archive boolean NOT NULL DEFAULT false CHECK (NOT auto_archive OR config_id IS NOT NULL),
+    last_run date
+);
+COMMENT ON TABLE freesia.sys_log_policy IS '全局日志保留与归档设置。';
+COMMENT ON COLUMN freesia.sys_log_policy.scope_key IS '全局策略。';
+COMMENT ON COLUMN freesia.sys_log_policy.retention_days IS '最低在线保留天数。';
+COMMENT ON COLUMN freesia.sys_log_policy.cleanup_enabled IS '启用自动清理。';
+COMMENT ON COLUMN freesia.sys_log_policy.cleanup_days IS '清理阈值，按完整 UTC 天数计算。';
+COMMENT ON COLUMN freesia.sys_log_policy.config_id IS '归档存储配置，不使用默认配置兜底。';
+COMMENT ON COLUMN freesia.sys_log_policy.auto_archive IS '清理前须归档。';
+COMMENT ON COLUMN freesia.sys_log_policy.last_run IS '最近完成的 UTC 调度日。';
+INSERT INTO freesia.sys_log_policy DEFAULT VALUES;
+
+CREATE TABLE freesia.sys_log_archive (
+    id uuid PRIMARY KEY DEFAULT uuidv7(),
+    kind text NOT NULL CHECK (kind IN ('login','operation','api')),
+    start_at timestamptz NOT NULL,
+    end_at timestamptz NOT NULL CHECK (end_at>start_at),
+    config_id uuid NOT NULL,
+    config_name text NOT NULL,
+    actor_id uuid,
+    username text,
+    retry_actor uuid,
+    state text NOT NULL DEFAULT 'QUEUED' CHECK (state IN ('QUEUED','RUNNING','DONE','FAILED')),
+    expected bigint NOT NULL CHECK (expected>0),
+    processed bigint NOT NULL DEFAULT 0,
+    size_bytes bigint NOT NULL DEFAULT 0,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    finished_at timestamptz,
+    lease uuid,
+    lease_until timestamptz,
+    failure text
+);
+COMMENT ON TABLE freesia.sys_log_archive IS '持久化日志归档任务。';
+COMMENT ON COLUMN freesia.sys_log_archive.id IS '归档编号。';
+COMMENT ON COLUMN freesia.sys_log_archive.kind IS '日志类别。';
+COMMENT ON COLUMN freesia.sys_log_archive.start_at IS '入库起点，包含。';
+COMMENT ON COLUMN freesia.sys_log_archive.end_at IS '入库终点，不包含。';
+COMMENT ON COLUMN freesia.sys_log_archive.config_id IS '创建时目标。';
+COMMENT ON COLUMN freesia.sys_log_archive.config_name IS '目标名称快照。';
+COMMENT ON COLUMN freesia.sys_log_archive.actor_id IS '创建者，空为系统。';
+COMMENT ON COLUMN freesia.sys_log_archive.username IS '账号快照。';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_actor IS '最近一次手动重试的操作者。';
+COMMENT ON COLUMN freesia.sys_log_archive.state IS '任务状态。';
+COMMENT ON COLUMN freesia.sys_log_archive.expected IS '预计记录数。';
+COMMENT ON COLUMN freesia.sys_log_archive.processed IS '已校验记录数。';
+COMMENT ON COLUMN freesia.sys_log_archive.size_bytes IS '归档压缩字节数。';
+COMMENT ON COLUMN freesia.sys_log_archive.created_at IS '创建时间。';
+COMMENT ON COLUMN freesia.sys_log_archive.finished_at IS '完成时间。';
+COMMENT ON COLUMN freesia.sys_log_archive.lease IS '处理令牌，阻止过期工作线程提交。';
+COMMENT ON COLUMN freesia.sys_log_archive.lease_until IS '中断后重新接管的时间。';
+COMMENT ON COLUMN freesia.sys_log_archive.failure IS '失败原因码，不保存异常文本。';
+CREATE INDEX log_archive_created ON freesia.sys_log_archive(created_at DESC,id DESC);
+CREATE INDEX log_archive_pending ON freesia.sys_log_archive(state,lease_until,created_at) WHERE state IN ('QUEUED','RUNNING');
+
+CREATE TABLE freesia.sys_log_volume (
+    object_id uuid PRIMARY KEY,
+    archive_id uuid NOT NULL REFERENCES freesia.sys_log_archive(id),
+    part integer NOT NULL CHECK (part>0),
+    records integer NOT NULL CHECK (records>0),
+    size_bytes bigint NOT NULL CHECK (size_bytes>0),
+    sha256 text NOT NULL CHECK (length(sha256)=64),
+    valid boolean NOT NULL DEFAULT true,
+    UNIQUE(archive_id,part)
+);
+COMMENT ON TABLE freesia.sys_log_volume IS '私有归档分卷，校验后登记。';
+COMMENT ON COLUMN freesia.sys_log_volume.object_id IS '存储对象标识。';
+COMMENT ON COLUMN freesia.sys_log_volume.archive_id IS '所属任务。';
+COMMENT ON COLUMN freesia.sys_log_volume.part IS '分卷序号。';
+COMMENT ON COLUMN freesia.sys_log_volume.records IS '日志条数。';
+COMMENT ON COLUMN freesia.sys_log_volume.size_bytes IS '压缩字节数。';
+COMMENT ON COLUMN freesia.sys_log_volume.sha256 IS '压缩文件摘要。';
+COMMENT ON COLUMN freesia.sys_log_volume.valid IS '完整性可用状态。';
+
+CREATE TABLE freesia.sys_log_coverage (
+    kind text NOT NULL,
+    log_id uuid NOT NULL,
+    object_id uuid NOT NULL REFERENCES freesia.sys_log_volume(object_id),
+    PRIMARY KEY(kind,log_id)
+);
+COMMENT ON TABLE freesia.sys_log_coverage IS '在线日志与已校验分卷的精确对应，清理在线行时一并移除。';
+COMMENT ON COLUMN freesia.sys_log_coverage.kind IS '日志类别。';
+COMMENT ON COLUMN freesia.sys_log_coverage.log_id IS '在线日志标识。';
+COMMENT ON COLUMN freesia.sys_log_coverage.object_id IS '包含该记录的分卷。';
+CREATE INDEX log_coverage_volume ON freesia.sys_log_coverage(object_id);
+CREATE INDEX ix_login_log_retention ON freesia.sys_login_log(created_at,id);
+CREATE INDEX ix_operation_log_retention ON freesia.sys_operation_log(created_at,id);
+CREATE INDEX ix_api_log_retention ON freesia.sys_api_log(created_at,id);

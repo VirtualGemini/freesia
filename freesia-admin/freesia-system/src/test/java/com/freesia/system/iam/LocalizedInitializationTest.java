@@ -87,12 +87,12 @@ class LocalizedInitializationTest {
                 AND NOT EXISTS (SELECT 1 FROM freesia.sys_menu other WHERE other.parent_id=q.parent_id
                     AND other.id<>q.id AND other.sort<=q.sort)
                 """).query(String.class).list();
-        assertThat(queries).hasSize(15).allSatisfy(title -> assertThat(title).startsWith(language.equals("en") ? "Query " : "查询"));
+        assertThat(queries).hasSize(17).allSatisfy(title -> assertThat(title).startsWith(language.equals("en") ? "Query " : "查询"));
         assertThat(jdbc.sql("""
                 SELECT page.name FROM freesia.sys_menu page JOIN freesia.sys_menu action ON action.parent_id=page.id
                 WHERE action.auth_mark LIKE 'system:log:%:query' AND action.menu_type='button' AND page.auth_mark IS NULL
                 ORDER BY page.sort
-                """).query(String.class).list()).containsExactly("LoginLog", "OperationLog", "ApiLog");
+                """).query(String.class).list()).containsExactly("LoginLog", "OperationLog", "ApiLog", "LogArchive");
 
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name IN ('LoginLog','OperationLog','ApiLog') ORDER BY sort")
                 .query(String.class).list()).containsExactlyElementsOf(language.equals("en")
@@ -107,9 +107,9 @@ class LocalizedInitializationTest {
                 ? List.of("Mail management/Mailbox settings", "Mail management/Mailbox groups",
                     "Mail management/Mail templates", "Mail management/Send records",
                     "Storage management/Files", "Storage management/Storage settings",
-                    "Configuration/Access control", "Configuration/Verification settings")
+                    "Configuration/Access control", "Configuration/Verification settings", "Configuration/Log settings")
                 : List.of("邮箱管理/邮箱配置", "邮箱管理/邮箱分组", "邮箱管理/邮件模版", "邮箱管理/发送记录",
-                    "存储管理/文件管理", "存储管理/存储配置", "配置管理/访问控制", "配置管理/验证设置"));
+                    "存储管理/文件管理", "存储管理/存储配置", "配置管理/访问控制", "配置管理/验证设置", "配置管理/日志设置"));
         assertThat(jdbc.sql("""
                 SELECT action.auth_mark FROM freesia.sys_menu page JOIN freesia.sys_menu action ON action.parent_id=page.id
                 WHERE page.name='MailGroup' ORDER BY action.sort
@@ -126,8 +126,8 @@ class LocalizedInitializationTest {
                 JOIN pg_attribute a ON a.attrelid=c.oid AND a.attnum>0 AND NOT a.attisdropped
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
-        assertThat(tableComments).hasSize(34).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(314).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(tableComments).hasSize(38).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(353).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());

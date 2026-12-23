@@ -1,13 +1,13 @@
 <template>
   <ElDrawer
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="drawerVisible"
     :title="t('pages.system.account.editDrawer.title')"
     :size="drawerSize"
     append-to-body
     modal-class="account-drawer-modal"
     class="account-edit-drawer"
-    :close-on-click-modal="!pending"
-    :close-on-press-escape="!pending"
     :before-close="beforeClose"
     @opened="tabTransitionReady = true"
     @closed="handleClosed"

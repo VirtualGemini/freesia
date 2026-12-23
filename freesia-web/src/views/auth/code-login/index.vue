@@ -10,9 +10,17 @@
         <div class="form">
           <AuthLoggedInGuard>
             <h3 class="title">{{ $t('login.code.emailTitle') }}</h3>
-            <p class="sub-title">{{ $t('login.code.subTitle') }}</p>
+            <p v-if="loadingConfig" role="status">{{ $t('common.loading') }}</p>
+            <ElButton v-else-if="configFailed" link type="primary" @click="loadConfig">{{
+              $t('login.accessRetry')
+            }}</ElButton>
+            <p v-else-if="!config?.loginMethods.includes('email_code')" class="sub-title">{{
+              $t('login.code.disabled')
+            }}</p>
+            <p v-else class="sub-title">{{ $t('login.code.subTitle') }}</p>
 
             <ElForm
+              v-if="config?.loginMethods.includes('email_code')"
               ref="formRef"
               :model="formData"
               :rules="rules"
@@ -58,15 +66,14 @@
                   {{ $t('login.btnText') }}
                 </ElButton>
               </div>
-
-              <div class="mt-5 text-sm">
-                <RouterLink
-                  class="text-theme"
-                  :to="{ name: 'Login', query: { redirect: route.query.redirect } }"
-                  >{{ $t('login.passwordLogin') }}</RouterLink
-                >
-              </div>
             </ElForm>
+            <div class="mt-5 text-sm">
+              <RouterLink
+                class="text-theme"
+                :to="{ name: 'Login', query: { redirect: route.query.redirect } }"
+                >{{ $t('login.passwordLogin') }}</RouterLink
+              >
+            </div>
           </AuthLoggedInGuard>
         </div>
       </div>
@@ -83,6 +90,8 @@
   import { logger, logText } from '@/utils/sys/logger'
   import { completeLogin } from '../shared/completeLogin'
 
+  import { useAccessConfig } from '../shared/useAccessConfig'
+  const { config, loadingConfig, configFailed, loadConfig } = useAccessConfig()
   defineOptions({ name: 'CodeLogin' })
 
   const { t, locale } = useI18n()

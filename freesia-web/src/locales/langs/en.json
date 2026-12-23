@@ -248,7 +248,8 @@
       "subTitle": "Enter the code you received to sign in",
       "sendBtn": "Send code",
       "sent": "Verification code sent, please check.",
-      "emailInvalid": "Invalid email format."
+      "emailInvalid": "Invalid email format.",
+      "disabled": "Email code sign-in is disabled."
     },
     "mfaChallenge": {
       "title": "Two-step verification",
@@ -267,7 +268,8 @@
       "message": "Welcome back"
     },
     "sixDigits": "Enter the six-digit code.",
-    "authenticatorDigits": "Enter the six digits shown in your authenticator app."
+    "authenticatorDigits": "Enter the six digits shown in your authenticator app.",
+    "ownerOnly": "Only the original super administrator can sign in with a password."
   },
   "forgetPassword": {
     "title": "Forgot password?",
@@ -321,7 +323,8 @@
     "config": {
       "title": "Configuration",
       "accessControl": "Access control",
-      "verification": "Verification settings"
+      "verification": "Verification settings",
+      "logSettings": "Log Settings"
     },
     "storage": {
       "title": "Storage management",
@@ -354,7 +357,8 @@
       "title": "Log Management",
       "login": "Login Logs",
       "operation": "Operation Logs",
-      "api": "Access Logs"
+      "api": "Access Logs",
+      "archive": "Archive History"
     },
     "result": {
       "title": "Result Page",
@@ -1272,14 +1276,10 @@
       "log": {
         "common": {
           "auth": {
-            "query": "Query",
-            "delete": "Delete",
-            "clean": "Clean"
+            "query": "Query"
           },
           "actions": {
-            "detail": "Log Details",
-            "clean": "Clean",
-            "delete": "Delete Log"
+            "detail": "Log Details"
           },
           "search": {
             "username": "Account",
@@ -1337,11 +1337,6 @@
             "result": "Result",
             "audit": "Audit"
           },
-          "messages": {
-            "cleanTitle": "Clear all online records",
-            "deleteTitle": "Confirm log deletion",
-            "removed": "Deleted {count} records. New events will still be logged."
-          },
           "unknown": "Unknown"
         },
         "login": {
@@ -1381,10 +1376,6 @@
             "password_email": "Password and email code",
             "password_recover": "Password and recovery code",
             "password_mfa": "Password and MFA"
-          },
-          "messages": {
-            "confirmDelete": "Permanently delete {count} selected records from Login Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
-            "confirmClean": "Permanently clear all online records in Login Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
           },
           "sections": {
             "auth": "Auth",
@@ -1427,10 +1418,6 @@
             "CLEAN": "Clean",
             "FORCE": "Force"
           },
-          "messages": {
-            "confirmDelete": "Permanently delete {count} selected records from Operation Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
-            "confirmClean": "Permanently clear all online records in Operation Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
-          },
           "sections": {
             "operation": "Operation",
             "change": "Data Change"
@@ -1461,16 +1448,53 @@
             "apiTime": "Request Time",
             "costTimeMs": "Cost"
           },
-          "messages": {
-            "confirmDelete": "Permanently delete {count} selected records from Access Logs? Without a backup, tracing these events may become impossible. Disk space may not be released immediately.",
-            "confirmClean": "Permanently clear all online records in Access Logs across every organization and page, regardless of the current filters? Without a backup, tracing these events may become impossible. Disk space may not be released immediately."
-          },
           "sections": {
             "caller": "Caller",
             "response": "Response",
             "exception": "Exception",
             "node": "Node"
           }
+        },
+        "archive": {
+          "action": "Archive",
+          "title": "Archive {kind}",
+          "recordDate": "Record date",
+          "destination": "Storage",
+          "count": "Records to archive",
+          "busy": "An archive is already in progress for this period.",
+          "empty": "No unarchived logs in this period.",
+          "notConfigured": "Archive storage has not been configured.",
+          "unavailable": "The archive destination is disabled or unavailable.",
+          "reload": "Reload",
+          "queued": "Archive queued.",
+          "query": "View archives",
+          "detail": "Archive details",
+          "download": "Download archive",
+          "retry": "Retry archive",
+          "part": "Download part {part} ({size})",
+          "id": "Archive ID",
+          "kind": "Log type",
+          "mode": "Archive mode",
+          "state": "Status",
+          "range": "Archive period",
+          "rows": "Records",
+          "size": "File size",
+          "creator": "Created by",
+          "created": "Created at",
+          "finished": "Finished at",
+          "progress": "Archived / expected",
+          "volumes": "Available parts",
+          "reason": "Failure reason",
+          "QUEUED": "Queued",
+          "RUNNING": "Running",
+          "DONE": "Completed",
+          "FAILED": "Failed",
+          "AUTO": "Automatic",
+          "MANUAL": "Manual",
+          "system": "System",
+          "DISABLED": "The storage configuration is disabled or unavailable.",
+          "WRITE": "Archive incomplete. Check permissions and storage settings before retrying.",
+          "CORRUPT": "Integrity check failed. Check storage and retry the archive."
         }
       },
       "organization": {
@@ -2035,13 +2059,21 @@
     "settings": {
       "accessControl": {
         "title": "Access Control",
-        "description": "Manage password recovery by security email.",
+        "description": "Manage sign-in methods and password recovery. Changes do not sign out existing sessions.",
         "saveSuccess": "Saved successfully.",
         "loadFailed": "Failed to load access control config.",
         "sections": {
-          "forgotPassword": {
+          "forgotPasswordEnabled": {
             "title": "Forgot Password",
             "description": "When enabled and mail is available, users can reset their password with an activated security email. Turning this off invalidates outstanding reset codes."
+          },
+          "passwordLoginEnabled": {
+            "title": "Password sign-in",
+            "description": "When off, only the original super administrator can sign in with a password. Enabled second factors are still required."
+          },
+          "emailLoginEnabled": {
+            "title": "Email code sign-in",
+            "description": "Turning this off invalidates sign-in codes already sent. Email two-factor verification and password recovery are unaffected."
           }
         },
         "unsaved": "Save not confirmed. Try again.",
@@ -2088,6 +2120,28 @@
             "description": "After consecutive two-step (TOTP/email) failures reach the limit, reject within the recovery time; reset on success."
           }
         }
+      },
+      "logs": {
+        "title": "Log Settings",
+        "description": "Manage login, operation and access logs. Retention starts when a record is stored.",
+        "query": "View log settings",
+        "loadFailed": "Could not load log settings.",
+        "save": "Save",
+        "retention": "Online retention",
+        "retentionDesc": "Keep logs for at least 180 days. Increase the cleanup threshold first if you need a longer retention period.",
+        "retentionDays": "Retain for",
+        "days": "days",
+        "cleanup": "Automatic cleanup",
+        "cleanupSwitch": "Enable cleanup",
+        "cleanupDesc": "At {time} each day, remove online logs older than the threshold. The threshold must exceed the retention period.",
+        "cleanupDays": "Remove after",
+        "archive": "Archiving",
+        "archiveDesc": "Both manual and automatic archives use this destination. With pre-cleanup archiving enabled, only logs with a verified archive are removed.",
+        "archiveSwitch": "Archive before cleanup",
+        "destination": "Storage",
+        "unavailable": "Storage unavailable",
+        "required": "Select an enabled storage configuration.",
+        "invalid": "Retain logs for at least 180 days and set a longer cleanup threshold. Save the two settings separately."
       }
     }
   },

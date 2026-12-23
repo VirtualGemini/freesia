@@ -76,6 +76,8 @@
     </Transition>
 
     <ElDialog
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
       v-model="dialogVisible"
       :title="
         dialogMode !== 'edit'
@@ -85,7 +87,6 @@
       :width="dialogWidth"
       align-center
       class="mail-template-dialog"
-      :close-on-click-modal="false"
       :before-close="beforeDialogClose"
       @closed="handleDialogClosed"
     >

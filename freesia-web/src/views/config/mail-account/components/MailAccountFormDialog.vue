@@ -1,5 +1,7 @@
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="
       dialogMode === 'create'
@@ -9,7 +11,6 @@
     :width="dialogWidth"
     align-center
     class="mail-account-dialog"
-    :close-on-click-modal="false"
     :before-close="beforeClose"
     @close="clearPassword"
     @closed="handleDialogClosed"

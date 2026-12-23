@@ -1,5 +1,5 @@
 <template>
-  <div class="freesia-full-height verification-settings-page">
+  <div class="freesia-full-height policy-settings-page">
     <ElCard class="freesia-table-card">
       <div class="page-header">
         <h2 class="page-title">{{ t('title') }}</h2>
@@ -231,77 +231,4 @@
     }
   }
 </script>
-<style lang="scss" scoped>
-  .verification-settings-page {
-    // 该页为普通表单内容（非 FreesiaTable 自管滚动），需让卡片体在内容超高时滚动，
-    // 覆盖 .freesia-table-card .el-card__body 的 overflow:hidden（仅作用于本页）。
-    :deep(.el-card__body) {
-      overflow-y: auto;
-    }
-
-    .page-header {
-      margin-bottom: 20px;
-
-      .page-title {
-        margin: 0 0 8px;
-        font-size: 18px;
-        font-weight: 600;
-      }
-
-      .page-desc {
-        margin: 0;
-        font-size: 13px;
-        color: var(--el-text-color-secondary);
-      }
-    }
-
-    .vs-section {
-      padding: 18px 0;
-      border-bottom: 1px solid var(--el-border-color-lighter);
-
-      &:last-child {
-        border-bottom: none;
-      }
-
-      &__head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-      }
-
-      &__title {
-        font-size: 15px;
-        font-weight: 500;
-      }
-
-      &__desc {
-        margin: 6px 0 14px;
-        font-size: 13px;
-        color: var(--el-text-color-secondary);
-      }
-
-      &__fields {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 24px 36px;
-        align-items: center;
-      }
-    }
-
-    .vs-field {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-
-      &__label {
-        font-size: 13px;
-        color: var(--el-text-color-regular);
-      }
-
-      &__unit {
-        font-size: 13px;
-        color: var(--el-text-color-secondary);
-      }
-    }
-  }
-</style>
+<style scoped lang="scss" src="../policy-settings.scss"></style>

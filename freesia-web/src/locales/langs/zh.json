@@ -248,7 +248,8 @@
       "subTitle": "输入接收到的验证码完成登录",
       "sendBtn": "发送验证码",
       "sent": "验证码已发送，请查收。",
-      "emailInvalid": "邮箱格式不正确。"
+      "emailInvalid": "邮箱格式不正确。",
+      "disabled": "邮箱验证码登录已关闭。"
     },
     "mfaChallenge": {
       "title": "虚拟 MFA 设备验证",
@@ -267,7 +268,8 @@
       "message": "欢迎回来"
     },
     "sixDigits": "请输入 6 位数字验证码。",
-    "authenticatorDigits": "请输入验证器显示的 6 位数字。"
+    "authenticatorDigits": "请输入验证器显示的 6 位数字。",
+    "ownerOnly": "密码登录仅对初始超级管理员开放。"
   },
   "forgetPassword": {
     "title": "忘记密码？",
@@ -321,7 +323,8 @@
     "config": {
       "title": "配置管理",
       "accessControl": "访问控制",
-      "verification": "验证设置"
+      "verification": "验证设置",
+      "logSettings": "日志设置"
     },
     "storage": {
       "title": "存储管理",
@@ -354,7 +357,8 @@
       "title": "日志管理",
       "login": "登录日志",
       "operation": "操作日志",
-      "api": "访问日志"
+      "api": "访问日志",
+      "archive": "归档记录"
     },
     "result": {
       "title": "结果页面",
@@ -1272,14 +1276,10 @@
       "log": {
         "common": {
           "auth": {
-            "query": "查询",
-            "delete": "删除",
-            "clean": "清空"
+            "query": "查询"
           },
           "actions": {
-            "detail": "日志详情",
-            "clean": "清空",
-            "delete": "删除日志"
+            "detail": "日志详情"
           },
           "search": {
             "username": "账号",
@@ -1337,11 +1337,6 @@
             "result": "结果",
             "audit": "审计"
           },
-          "messages": {
-            "cleanTitle": "清空全部在线日志",
-            "deleteTitle": "确认删除日志",
-            "removed": "已删除 {count} 条日志。新日志仍会继续记录。"
-          },
           "unknown": "未知"
         },
         "login": {
@@ -1381,10 +1376,6 @@
             "password_email": "密码和邮箱验证码",
             "password_recover": "密码和恢复码",
             "password_mfa": "密码和多因素验证"
-          },
-          "messages": {
-            "confirmDelete": "确认永久删除选中的 {count} 条登录日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
-            "confirmClean": "确认永久清空全部在线登录日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
           },
           "sections": {
             "auth": "认证",
@@ -1427,10 +1418,6 @@
             "CLEAN": "清空",
             "FORCE": "强制"
           },
-          "messages": {
-            "confirmDelete": "确认永久删除选中的 {count} 条操作日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
-            "confirmClean": "确认永久清空全部在线操作日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
-          },
           "sections": {
             "operation": "操作",
             "change": "数据变更"
@@ -1461,16 +1448,53 @@
             "apiTime": "请求时间",
             "costTimeMs": "耗时"
           },
-          "messages": {
-            "confirmDelete": "确认永久删除选中的 {count} 条访问日志吗？未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。",
-            "confirmClean": "确认永久清空全部在线访问日志吗？这将删除所有组织、所有分页的记录，忽略当前筛选。未备份的记录删除后可能无法追查。删除不保证立即释放系统磁盘空间。"
-          },
           "sections": {
             "caller": "调用方",
             "response": "响应",
             "exception": "异常",
             "node": "节点"
           }
+        },
+        "archive": {
+          "action": "归档",
+          "title": "归档{kind}",
+          "recordDate": "记录日期",
+          "destination": "存储配置",
+          "count": "待归档条数",
+          "busy": "所选时段已有归档任务正在处理。",
+          "empty": "所选时段没有待归档的日志。",
+          "notConfigured": "尚未配置归档存储。",
+          "unavailable": "归档存储配置已停用或不存在。",
+          "reload": "重新加载",
+          "queued": "归档任务已提交。",
+          "query": "查询归档记录",
+          "detail": "归档详情",
+          "download": "下载归档",
+          "retry": "重新归档",
+          "part": "下载分卷 {part}（{size}）",
+          "id": "归档编号",
+          "kind": "日志类型",
+          "mode": "归档方式",
+          "state": "归档状态",
+          "range": "归档范围",
+          "rows": "归档条数",
+          "size": "文件大小",
+          "creator": "创建人",
+          "created": "创建时间",
+          "finished": "完成时间",
+          "progress": "已归档 / 预计条数",
+          "volumes": "可用分卷",
+          "reason": "失败原因",
+          "QUEUED": "等待中",
+          "RUNNING": "归档中",
+          "DONE": "已完成",
+          "FAILED": "已失败",
+          "AUTO": "自动归档",
+          "MANUAL": "手动归档",
+          "system": "系统",
+          "DISABLED": "存储配置已停用或不存在。",
+          "WRITE": "归档未完成，请检查权限和存储配置后重试。",
+          "CORRUPT": "归档文件校验失败，请检查存储后重新归档。"
         }
       },
       "organization": {
@@ -2035,13 +2059,21 @@
     "settings": {
       "accessControl": {
         "title": "访问控制",
-        "description": "管理用户通过安全邮箱找回密码的权限。",
+        "description": "管理登录方式与密码找回。更改登录方式不会影响已登录的设备。",
         "saveSuccess": "保存成功。",
         "loadFailed": "加载访问控制配置失败。",
         "sections": {
-          "forgotPassword": {
+          "forgotPasswordEnabled": {
             "title": "忘记密码",
             "description": "开启且邮件服务可用时，用户可以通过已激活的安全邮箱重置密码。关闭后，已发送的找回验证码立即失效。"
+          },
+          "passwordLoginEnabled": {
+            "title": "密码登录",
+            "description": "关闭后，仅初始超级管理员可使用密码登录，仍需完成已开启的二次验证。"
+          },
+          "emailLoginEnabled": {
+            "title": "邮箱验证码登录",
+            "description": "关闭后，已发送的登录验证码立即失效。邮箱二次验证和密码找回不受影响。"
           }
         },
         "unsaved": "尚未确认保存，请重试。",
@@ -2088,6 +2120,28 @@
             "description": "二次验证（TOTP/邮箱）连续失败达到上限后，在恢复时间内拒绝，验证成功即重置。"
           }
         }
+      },
+      "logs": {
+        "title": "日志设置",
+        "description": "统一管理登录日志、操作日志和访问日志。保留时间按日志入库时间计算。",
+        "query": "查询日志设置",
+        "loadFailed": "加载日志设置失败。",
+        "save": "保存",
+        "retention": "日志保留",
+        "retentionDesc": "日志至少保留 180 天。如需延长保留时间，请先将自动清理时间设为更大的值。",
+        "retentionDays": "保留时间",
+        "days": "天",
+        "cleanup": "自动清理",
+        "cleanupSwitch": "开启自动清理",
+        "cleanupDesc": "每天 {time} 清理超过指定天数的在线日志。清理时间必须大于保留时间。",
+        "cleanupDays": "清理时间",
+        "archive": "归档设置",
+        "archiveDesc": "手动归档和自动归档共用此存储配置。开启清理前归档后，只有归档并校验成功的日志才会被清理。",
+        "archiveSwitch": "清理前自动归档",
+        "destination": "存储配置",
+        "unavailable": "原存储配置不可用",
+        "required": "请选择已启用的存储配置。",
+        "invalid": "保留时间不能少于 180 天，清理时间必须大于已保存的保留时间。请分别保存两项设置。"
       }
     }
   },

@@ -55,6 +55,23 @@ export function formatDisplayTime(
   }).format(instant)
 }
 
+/** Calendar fields for pickers whose values represent account-local wall times, not instants. */
+export function displayCalendarDate(now = new Date()): string {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: displayTimeZone(),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(now)
+}
+
+export function previousDisplayMonth(now = new Date()): [string, string] {
+  const [year, month] = displayCalendarDate(now).split('-').map(Number)
+  // Only calendar arithmetic: do not apply the browser's offset to the selected dates.
+  const last = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10)
+  return [`${last.slice(0, 7)}-01T00:00:00`, `${last}T23:59:59`]
+}
+
 /** Date-picker epoch milliseconds to an API instant, without treating local wall time as UTC. */
 export function pickerInstant(value?: string | number): string | undefined {
   if (value == null || value === '') return undefined

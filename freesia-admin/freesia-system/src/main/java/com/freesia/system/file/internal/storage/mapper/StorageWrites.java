@@ -56,6 +56,12 @@ public interface StorageWrites {
     @Insert("INSERT INTO freesia.sys_file_object(id,revision_id,purpose,state) VALUES(#{id},#{revision},#{purpose},'WRITING')")
     int start(UUID id, UUID revision, String purpose);
 
+    @Update("""
+            UPDATE freesia.sys_file_object SET state='READY',size_bytes=#{size},content_type='application/zip',updated_at=now()
+            WHERE id=#{id} AND state='WRITING' AND purpose='ARCHIVE'
+            """)
+    int registerArchive(UUID id, long size);
+
     @Update("UPDATE freesia.sys_file_object SET state=#{state},updated_at=now() WHERE id=#{id} AND state=#{previous}")
     int transition(UUID id, String previous, String state);
 }
