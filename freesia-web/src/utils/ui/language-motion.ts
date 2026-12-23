@@ -53,7 +53,7 @@ function visibleLabels() {
         add(rect)
       return
     }
-    for (const child of el.childNodes) {
+    for (const child of Array.from(el.childNodes)) {
       if (child instanceof window.HTMLElement) visit(child, clip)
       else if (child instanceof Text && child.data.trim()) {
         range.selectNodeContents(child)

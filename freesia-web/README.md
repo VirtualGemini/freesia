@@ -51,7 +51,7 @@ The production client compares entry assets every minute while visible, when a t
 
 Display tags in table cells use the same 30 px height at every density. Tags outside tables and chips inside selection controls keep their own sizes.
 
-Switch languages on the sign-in page or from the header. A white highlight reveals visible text, including unchanged data, numbers and dates (except product names and icons) from left to right over 1.04 seconds, regardless of the theme color. Buttons lay out the new label once, without leftover text or transient wrapping when switching between long and short labels. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
+Switch languages on the sign-in page or from the header. A white highlight reveals visible text, including unchanged data, numbers and dates (except product names and icons) from left to right over 1.04 seconds, regardless of the theme color. Buttons and work tabs lay out the new label once, without leftover text or transient wrapping when switching between long and short labels. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
 
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
