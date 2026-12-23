@@ -287,7 +287,7 @@ export function setElementThemeColor(seed: string, dark: boolean): void {
   style.setProperty('--el-color-primary-rgb', hexToRgb(color).join(', '))
 
   const violet = presetKey(seed) === freesiaViolet
-  const foreground = luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
+  const foreground = dark && luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
   style.setProperty('--freesia-on-primary', violet && dark ? '#201932' : foreground)
   if (violet) {
     style.setProperty('--el-color-primary-light-3', dark ? '#C9B8FA' : '#8668DF')

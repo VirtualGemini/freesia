@@ -12,10 +12,30 @@ test('the lower-left and upper-right swatch colors match the two applied accents
   }
 })
 
-test('switching modes resolves the entire violet palette, including the old brand preset', (t) => {
+function captureThemeTokens(t) {
   const tokens = new Map()
   globalThis.document = { documentElement: { style: { setProperty: (k, v) => tokens.set(k, v) } } }
   t.after(() => delete globalThis.document)
+  return tokens
+}
+
+test('solid accents use white text in light mode across presets and custom colors', (t) => {
+  const tokens = captureThemeTokens(t)
+  for (const seed of [...Object.keys(themePresets), '#197392', '#FFFFFF', '#000000']) {
+    setElementThemeColor(seed, true)
+    assert.equal(
+      tokens.get('--freesia-on-primary'),
+      seed === '#7656D6' ? '#201932' : '#000000',
+      seed
+    )
+    setElementThemeColor(seed, false)
+    assert.equal(tokens.get('--freesia-on-primary'), '#FFFFFF', seed)
+    assert.equal(tokens.get('--el-color-primary'), themeAccent(seed, false), seed)
+  }
+})
+
+test('switching modes resolves the entire violet palette, including the old brand preset', (t) => {
+  const tokens = captureThemeTokens(t)
   const seed = Object.keys(themePresets)[0]
   assert.equal(seed, '#7656D6')
   for (const key of [seed, '#E1D9FC']) {
