@@ -54,6 +54,8 @@ docker compose --env-file docker.env logs -f freesia-admin
 
 Open http://127.0.0.1:18080. Nginx proxies `/api` on the same origin and supports direct Vue history-route refreshes. Backend, database and Valkey ports are not published, and Actuator is not exposed through the frontend. `up --wait` checks dependency/application readiness; it neither creates an administrator nor validates account credentials.
 
+When deploying behind another proxy or CDN, keep `index.html` revalidatable. The client checks its entry asset names to detect a new build. Confirming or closing the update prompt reloads the page and discards unsaved edits.
+
 Before handing off application changes, run `make check-test-docker` in addition to `make check`. This builds and starts the actual test Compose stack, requires all four services to be healthy, and checks backend readiness, the frontend entry, same-origin protected API and private Actuator. Temporary integration-test containers or a standalone Vite/JAR session do not replace this check. The command retains all volumes and does not initialize accounts. If V1 changed, a persistent test database with the old checksum fails validation; preserve it and use an explicitly reviewed data migration or an authorized disposable rebuild, never Flyway repair or disabled validation.
 
 The two environment files select the project name, backend profile, entry point, credentials, initialization language and proxy network. Compose uses `--env-file` for interpolation and maps only explicit values into the backend; it does not pass the whole file to the frontend build. Test passwords are examples only. Deployment environment variables override file values; do not commit real secrets.
