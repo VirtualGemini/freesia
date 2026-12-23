@@ -71,6 +71,7 @@
   import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
   import {
     changedTitles,
+    menuEditPatch,
     menuNodeType,
     menuErrorKey,
     nodeTag,
@@ -500,15 +501,7 @@
     dialogVisible.value = true
   }
 
-  /**
-   * 提交表单数据
-   * @param formData 表单数据
-   */
-  const handleSubmit = async (formData: MenuFormData): Promise<void> => {
-    const menuId = editData.value && resolveMenuId(editData.value)
-    if (editData.value && !menuId) return
-    const type = formData.menuType
-
+  function toMenuCommand(formData: MenuFormData): Api.SystemManage.MenuSaveCommand {
     const payload: Api.SystemManage.MenuSaveCommand =
       formData.menuType === 'button'
         ? {
@@ -543,16 +536,27 @@
             isFullPage: formData.isFullPage
           }
 
-    const original = editData.value?.meta.titleI18n
-    const changes = changedTitles(formData.titleI18n, original)
-    if (Object.keys(changes).length) payload.titleI18n = changes
+    return { ...payload, titleI18n: formData.titleI18n }
+  }
+
+  const handleSubmit = async (formData: MenuFormData, initial?: MenuFormData): Promise<void> => {
     if (saving.value) return
+    const menuId = editData.value && resolveMenuId(editData.value)
+    if (editData.value && (!menuId || !initial)) return
+    const type = formData.menuType
+    const payload = toMenuCommand(formData)
     saving.value = true
     try {
-      if (menuId) {
-        await fetchUpdateMenu(menuId, payload)
+      if (menuId && initial) {
+        const patch = menuEditPatch(payload, toMenuCommand(initial))
+        if (!Object.keys(patch).length) {
+          dialogVisible.value = false
+          return
+        }
+        await fetchUpdateMenu(menuId, patch)
         ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
       } else {
+        payload.titleI18n = changedTitles(formData.titleI18n)
         await fetchCreateMenu(payload)
         ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
       }

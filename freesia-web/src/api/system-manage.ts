@@ -314,7 +314,7 @@ export function fetchCreateMenu(data: Api.SystemManage.MenuSaveCommand) {
   })
 }
 
-export function fetchUpdateMenu(menuId: string, data: Api.SystemManage.MenuSaveCommand) {
+export function fetchUpdateMenu(menuId: string, data: Partial<Api.SystemManage.MenuSaveCommand>) {
   const normalizedMenuId = requireId(menuId, 'menu')
   return request.put<boolean>({
     showErrorMessage: false,

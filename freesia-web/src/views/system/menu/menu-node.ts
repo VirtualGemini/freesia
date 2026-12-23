@@ -40,3 +40,20 @@ export function changedTitles(
       .filter(([lang, title]) => title !== (original[lang] ?? ''))
   )
 }
+
+// A button's displayed parent and generated name are not its persisted identity.
+export function menuEditPatch(
+  draft: Api.SystemManage.MenuSaveCommand,
+  initial: Api.SystemManage.MenuSaveCommand
+): Partial<Api.SystemManage.MenuSaveCommand> {
+  const patch: Partial<Api.SystemManage.MenuSaveCommand> = {}
+  function compare<K extends keyof Api.SystemManage.MenuSaveCommand>(key: K) {
+    if (key === 'menuType' || key === 'titleI18n') return
+    if (draft.menuType === 'button' && (key === 'name' || key === 'parentId')) return
+    if (draft[key] !== initial[key]) patch[key] = draft[key]
+  }
+  for (const key of Object.keys(draft) as (keyof typeof draft)[]) compare(key)
+  const titles = changedTitles(draft.titleI18n ?? {}, initial.titleI18n)
+  if (Object.keys(titles).length) patch.titleI18n = titles
+  return patch
+}

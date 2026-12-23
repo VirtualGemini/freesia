@@ -138,7 +138,7 @@
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', data: MenuFormData): void
+    (e: 'submit', data: MenuFormData, initial?: MenuFormData): void
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -417,6 +417,7 @@
   /**
    * 加载表单数据（编辑模式）
    */
+  let initial: MenuFormData | undefined
   const loadFormData = (): void => {
     if (!props.editData) return
 
@@ -448,6 +449,7 @@
       form.authSort = row.meta.sort ?? 1
       form.isEnable = row.meta.isEnable ?? true
     }
+    initial = { ...form, titleI18n: { ...form.titleI18n } }
   }
 
   /**
@@ -471,7 +473,7 @@
       emit('submit', { ...form, component: '', link: '', isIframe: false })
       return
     }
-    emit('submit', { ...form })
+    emit('submit', { ...form }, initial)
   }
 
   /**
@@ -488,6 +490,7 @@
     () => props.visible,
     (newVal) => {
       if (newVal) {
+        initial = undefined
         form.menuType = props.editData
           ? menuNodeType(props.editData)
           : props.parentData
