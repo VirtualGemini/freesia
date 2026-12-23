@@ -161,7 +161,7 @@
         {
           prop: 'name',
           label: 'pages.config.mailAccount.columns.name',
-          minWidth: 160,
+          minWidth: 240,
           showOverflowTooltip: true
         },
         {
