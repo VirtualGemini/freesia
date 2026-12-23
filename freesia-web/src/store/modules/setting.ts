@@ -180,7 +180,7 @@ export const useSettingStore = defineStore(
     const setGlopTheme = (theme: SystemThemeEnum, themeMode: SystemThemeEnum) => {
       systemThemeType.value = theme
       systemThemeMode.value = themeMode
-      localStorage.setItem(StorageConfig.THEME_KEY, theme)
+      localStorage.setItem(StorageConfig.THEME_KEY, themeMode)
     }
 
     /**
@@ -196,7 +196,7 @@ export const useSettingStore = defineStore(
      * @param theme 主题颜色
      */
     const setElementTheme = (theme: string) => {
-      setElementThemeColor(theme)
+      setElementThemeColor(theme, isDark.value)
       systemThemeColor.value = theme
     }
 

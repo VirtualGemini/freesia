@@ -153,8 +153,8 @@
             <template #default>
               <p
                 >{{ $t('topBar.guide.title')
-                }}<span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.theme') }} </span
-                >、 <span :style="{ color: systemThemeColor }"> {{ $t('topBar.guide.menu') }} </span
+                }}<span class="text-theme"> {{ $t('topBar.guide.theme') }} </span>、
+                <span class="text-theme"> {{ $t('topBar.guide.menu') }} </span
                 >{{ $t('topBar.guide.description') }}
               </p>
             </template>
@@ -244,8 +244,7 @@
     shouldShowThemeToggle
   } = useHeaderBar()
 
-  const { menuOpen, systemThemeColor, showSettingGuide, menuType, isDark, tabStyle } =
-    storeToRefs(settingStore)
+  const { menuOpen, showSettingGuide, menuType, isDark, tabStyle } = storeToRefs(settingStore)
 
   const { language } = storeToRefs(userStore)
   const { menuList } = storeToRefs(menuStore)

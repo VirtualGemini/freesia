@@ -30,6 +30,7 @@ import { MenuThemeEnum, MenuTypeEnum, SystemThemeEnum } from '@/enums/appEnum'
 import { SystemConfig } from '@/types/config'
 import { configImages } from './assets/images'
 import { product } from './product'
+import { themePresets } from './modules/themeColors'
 import { headerBarConfig } from './modules/headerBar'
 
 const appConfig: SystemConfig = {
@@ -116,16 +117,7 @@ const appConfig: SystemConfig = {
     }
   ],
   // 系统主色
-  systemMainColor: [
-    '#5D87FF',
-    '#B48DF3',
-    '#E1D9FC',
-    '#1D84FF',
-    '#60C041',
-    '#38C0FC',
-    '#F9901F',
-    '#FF80C8'
-  ] as const,
+  systemMainColor: Object.keys(themePresets),
   // 顶部栏功能配置
   headerBar: headerBarConfig
 }

@@ -13,20 +13,22 @@
         <div
           class="color-dots absolute right-0 rounded-full flex-c gap-2 rounded-5 px-2.5 py-2 pr-9 pl-2.5 opacity-0"
         >
-          <div
+          <button
             v-for="(color, index) in mainColors"
+            type="button"
+            :aria-label="color"
+            :aria-pressed="color === presetKey(systemThemeColor)"
             :key="color"
             class="color-dot relative size-5 c-p flex-cc rounded-full opacity-0"
-            :class="{ active: color === systemThemeColor }"
-            :style="{ background: color, '--index': index }"
+            :style="{ background: themeSwatch(color), '--index': index }"
             @click="changeThemeColor(color)"
           >
             <FreesiaSvgIcon
-              v-if="color === systemThemeColor"
+              v-if="color === presetKey(systemThemeColor)"
               icon="ri:check-fill"
-              class="text-[var(--freesia-on-primary)]"
+              class="text-white drop-shadow-sm"
             />
-          </div>
+          </button>
         </div>
         <div class="btn palette-btn relative z-[2] h-8 w-8 c-p flex-cc tad-300">
           <FreesiaSvgIcon
@@ -76,6 +78,7 @@
 </template>
 
 <script setup lang="ts">
+  import { presetKey, themeSwatch } from '@/config/modules/themeColors'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { useI18n } from 'vue-i18n'
   import { useSettingStore } from '@/store/modules/setting'
@@ -97,7 +100,6 @@
   const { locale } = useI18n()
 
   const mainColors = AppConfig.systemMainColor
-  const color = systemThemeColor // css v-bind 使用
 
   const changeLanguage = (lang: LanguageEnum) => {
     if (locale.value === lang) return
@@ -108,7 +110,7 @@
   }
 
   const changeThemeColor = (color: string) => {
-    if (systemThemeColor.value === color) return
+    if (presetKey(systemThemeColor.value) === color) return
     applyThemeColor(color, 'selection')
   }
 </script>
@@ -136,13 +138,13 @@
     transform: translateX(0) scale(1.1);
   }
 
-  .color-picker-expandable:hover .color-dots {
+  .color-picker-expandable:is(:hover, :has(:focus-visible)) .color-dots {
     pointer-events: auto;
     opacity: 1;
     transform: translateX(0);
   }
 
-  .color-picker-expandable:hover .color-dot {
+  .color-picker-expandable:is(:hover, :has(:focus-visible)) .color-dot {
     opacity: 1;
     transform: translateX(0) scale(1);
   }
@@ -153,6 +155,6 @@
   }
 
   .color-picker-expandable:hover .palette-btn :deep(.freesia-svg-icon) {
-    color: v-bind(color);
+    color: var(--theme-color);
   }
 </style>

@@ -9,3 +9,9 @@
     transition: all 0.3s !important;
   }
 }
+
+html[data-theme-switching] *,
+html[data-theme-switching] *::before,
+html[data-theme-switching] *::after {
+  transition: none !important;
+}

@@ -40,7 +40,7 @@
  *
  * @module utils/ui/colors
  */
-import { useSettingStore } from '@/store/modules/setting'
+import { freesiaViolet, presetKey, themePresets } from '@/config/modules/themeColors'
 import { logger, logText } from '@/utils/sys/logger'
 
 /**
@@ -232,13 +232,28 @@ export function getDarkColor(color: string, level: number): string {
   return rgbToHex(darkRgb[0], darkRgb[1], darkRgb[2])
 }
 
-/** Choose readable text for solid accent surfaces, including custom pastel colors. */
-export function accentForeground(color: string) {
+function luminance(color: string) {
   const [r, g, b] = hexToRgb(color).map((channel) => {
     const c = channel / 255
     return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
   })
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#111111' : '#ffffff'
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Preserve custom HEX input; only adjust the rendered shade for the current surface. */
+export function themeAccent(seed: string, dark: boolean) {
+  const key = presetKey(seed)
+  const preset = themePresets[key]
+  if (preset) return dark ? preset.dark : preset.light
+
+  const target = dark ? '#FFFFFF' : '#000000'
+  let color = seed
+  for (let step = 1; step <= 10; step++) {
+    const value = luminance(color)
+    if (dark ? value >= 0.36 : value <= 0.18) break
+    color = colourBlend(seed, target, step / 10)
+  }
+  return color
 }
 
 /**
@@ -264,20 +279,23 @@ export function handleElementThemeColor(theme: string, isDark: boolean = false):
   }
 }
 
-/**
- * 设置 Element Plus 主题颜色
- * @param color 主题颜色
- */
-export function setElementThemeColor(color: string): void {
-  const mixColor = '#ffffff'
-  const elStyle = document.documentElement.style
+/** Resolve all accent tokens together, without writing the rendered shade back to the store. */
+export function setElementThemeColor(seed: string, dark: boolean): void {
+  const color = themeAccent(seed, dark)
+  const style = document.documentElement.style
+  handleElementThemeColor(color, dark)
+  style.setProperty('--el-color-primary-rgb', hexToRgb(color).join(', '))
 
-  handleElementThemeColor(color, useSettingStore().isDark)
-  elStyle.setProperty('--freesia-on-primary', accentForeground(color))
+  const violet = presetKey(seed) === freesiaViolet
+  const foreground = luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
+  style.setProperty('--freesia-on-primary', violet && dark ? '#201932' : foreground)
+  if (violet) {
+    style.setProperty('--el-color-primary-light-3', dark ? '#C9B8FA' : '#8668DF')
+    style.setProperty('--el-color-primary-dark-2', dark ? '#A38AE8' : '#6745C6')
+    style.setProperty('--el-color-primary-light-9', dark ? '#302942' : '#F5F2FF')
+  }
 
-  // 生成更淡一点的颜色
   for (let i = 1; i < 16; i++) {
-    const itemColor = colourBlend(color, mixColor, i / 16)
-    elStyle.setProperty(`--el-color-primary-custom-${i}`, itemColor)
+    style.setProperty(`--el-color-primary-custom-${i}`, colourBlend(color, '#ffffff', i / 16))
   }
 }

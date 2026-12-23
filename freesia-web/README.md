@@ -39,7 +39,7 @@ On initial load and when switching lists, pagination appears with the rows, not 
 
 For confirmations such as deletion, logout and discarding edits, clicking the backdrop or pressing Esc must do nothing. Check that explicit cancel and close actions still work.
 
-Settings → Theme Color offers presets including #E1D9FC and a custom color picker with HEX input. Confirm to apply without reloading the page; clear to restore the default. Check persistence after reopening Settings and reloading.
+Settings → Theme Color and the sign-in palette show the light shade at bottom left and the dark shade at top right. Freesia Violet (#7656D6 / #B9A5F5) is the default and replaces the former #E1D9FC swatch. Settings also accepts a custom HEX value. Switching modes adapts the displayed shade without replacing the saved value. Confirm to apply without reloading the page; clear to restore the default. Check persistence after reopening Settings and reloading.
 
 The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload. Confirm, Close and the close icon all reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
 

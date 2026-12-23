@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { themePresets, themeSwatch } from '../../../config/modules/themeColors.ts'
+import { setElementThemeColor, themeAccent } from '../colors.ts'
+
+test('the lower-left and upper-right swatch colors match the two applied accents', () => {
+  for (const key of Object.keys(themePresets)) {
+    const day = themeAccent(key, false)
+    const night = themeAccent(key, true)
+    assert.notEqual(day, night)
+    assert.equal(themeSwatch(key), `linear-gradient(to top right, ${day} 50%, ${night} 50%)`)
+  }
+})
+
+test('switching modes resolves the entire violet palette, including the old brand preset', (t) => {
+  const tokens = new Map()
+  globalThis.document = { documentElement: { style: { setProperty: (k, v) => tokens.set(k, v) } } }
+  t.after(() => delete globalThis.document)
+  const seed = Object.keys(themePresets)[0]
+  assert.equal(seed, '#7656D6')
+  for (const key of [seed, '#E1D9FC']) {
+    setElementThemeColor(key, true)
+    assert.equal(tokens.get('--el-color-primary'), '#B9A5F5')
+    assert.equal(tokens.get('--el-color-primary-light-9'), '#302942')
+    assert.equal(tokens.get('--freesia-on-primary'), '#201932')
+    setElementThemeColor(key, false)
+    assert.equal(tokens.get('--el-color-primary'), '#7656D6')
+    assert.equal(tokens.get('--el-color-primary-light-9'), '#F5F2FF')
+    assert.equal(tokens.get('--freesia-on-primary'), '#FFFFFF')
+  }
+  setElementThemeColor('#5D87FF', false)
+  assert.equal(tokens.get('--el-color-primary'), '#5D87FF')
+  assert.notEqual(tokens.get('--el-color-primary-light-9'), '#F5F2FF')
+})
+
+test('custom colors adapt only where needed, even at the extremes', () => {
+  assert.equal(themeAccent('#197392', false), '#197392')
+  assert.notEqual(themeAccent('#197392', true), '#197392')
+  assert.notEqual(themeAccent('#fff', false), '#fff')
+  assert.notEqual(themeAccent('#000', true), '#000')
+  assert.equal(themeAccent('#FFFFFF', true), '#FFFFFF')
+  assert.equal(themeAccent('#000000', false), '#000000')
+})

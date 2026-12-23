@@ -9,8 +9,8 @@ export function themeAnimation() {
 }
 
 export function switchThemeWithMotion(mode: SystemThemeEnum) {
-  const { switchThemeStyles, prefersDark } = useTheme()
-  const target = mode === SystemThemeEnum.AUTO ? (prefersDark.value ? DARK : LIGHT) : mode
+  const { switchThemeStyles, preferredTheme } = useTheme()
+  const target = mode === SystemThemeEnum.AUTO ? preferredTheme() : mode
   if (
     target === useSettingStore().systemThemeType ||
     !document.startViewTransition ||

@@ -7,16 +7,16 @@
         :key="color"
         type="button"
         :aria-label="color"
-        :aria-pressed="color === systemThemeColor"
-        :class="{ 'is-active': color === systemThemeColor }"
+        :aria-pressed="color === presetKey(systemThemeColor)"
+        :class="{ 'is-active': color === presetKey(systemThemeColor) }"
         class="flex-cc size-[23px] cursor-pointer rounded-full transition-opacity hover:opacity-85"
-        :style="{ background: color }"
+        :style="{ background: themeSwatch(color) }"
         @click="colorHandlers.selectColor(color)"
       >
         <FreesiaSvgIcon
-          v-if="color === systemThemeColor"
+          v-if="color === presetKey(systemThemeColor)"
           icon="ri:check-fill"
-          class="text-base text-[var(--freesia-on-primary)]"
+          class="text-base text-white drop-shadow-sm"
         />
       </button>
     </div>
@@ -37,6 +37,7 @@
 </template>
 
 <script setup lang="ts">
+  import { presetKey, themeSwatch } from '@/config/modules/themeColors'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import SectionTitle from './SectionTitle.vue'
   import { useSettingStore } from '@/store/modules/setting'
