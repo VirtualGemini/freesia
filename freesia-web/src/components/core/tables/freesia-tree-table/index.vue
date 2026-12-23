@@ -114,7 +114,9 @@
       if (!duration) return
       const easing = style.getPropertyValue('--freesia-expand-easing')
       const opening = keys.length > oldKeys.length
-      const plan = transitionRows(previous, next, opening)
+      const visibleEnd =
+        Math.ceil((top.value + height.value) / size.value) - windowRange.value.start + 1
+      const plan = transitionRows(previous, next, opening, visibleEnd)
       if (!plan) {
         // A scrolled branch may disappear entirely. The windows no longer
         // align, so settle the new viewport together instead of pairing unrelated rows.
