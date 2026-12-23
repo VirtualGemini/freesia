@@ -85,7 +85,7 @@ pnpm dev
 
 ## 文档
 
-[前端开发](./freesia-web/README.zh-CN.md) · [开发规范](./specs/DEVELOPMENT_SPEC.zh-CN.md) · [贡献指南](./CONTRIBUTING.zh-CN.md) · [提交规范](./specs/COMMIT_SPEC.zh-CN.md) · [PR 流程](./specs/PR_SPEC.zh-CN.md)
+[前端开发](./freesia-web/README.zh-CN.md) · [开发规范](./docs/specs/DEVELOPMENT_SPEC.zh-CN.md) · [贡献指南](./CONTRIBUTING.zh-CN.md) · [提交规范](./docs/specs/COMMIT_SPEC.zh-CN.md) · [PR 流程](./docs/specs/PR_SPEC.zh-CN.md)
 
 ## 许可证
 

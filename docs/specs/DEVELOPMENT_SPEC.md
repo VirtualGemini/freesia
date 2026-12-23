@@ -17,7 +17,7 @@
 
 ## Data and transactions
 
-- Use PostgreSQL 18+. Until the first release, update the [Chinese V1](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) and [English V1](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) together. Keep schemas, constraints and grants equivalent and comment tables and columns. After release, freeze applied migrations and append new versions only.
+- Use PostgreSQL 18+. Until the first release, update the [Chinese V1](../../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) and [English V1](../../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) together. Keep schemas, constraints and grants equivalent and comment tables and columns. After release, freeze applied migrations and append new versions only.
 - For a fresh database, select one baseline with `FREESIA_DB_LANGUAGE`. Use the same language for startup and `bootstrap-admin`. If validation fails, back up the data and plan a migration. Never drop databases automatically, disable validation or hide differences with `repair`.
 - Share a data source and Spring transactions between `JdbcClient` reads and MyBatis-Flex writes. Bind SQL parameters and allowlist sort keys and column names on the server. Use the primary for authorization, sensitive checks and reads after writes.
 - Commit successful management audits with the business transaction. Record failures separately after rollback. Send mail and transfer files outside transactions. Compensate for known failures and verify uncertain outcomes before retrying.
@@ -39,10 +39,10 @@
 
 ## Frontend
 
-- Reuse existing views and shared components. Keep business logic in the feature directory and branding in [product.ts](../freesia-web/src/config/product.ts). Use strict TypeScript and validate external data before use.
+- Reuse existing views and shared components. Keep business logic in the feature directory and branding in [product.ts](../../freesia-web/src/config/product.ts). Use strict TypeScript and validate external data before use.
 - Use `8px` gaps between buttons and wrapped rows. Disable backdrop and Escape dismissal for form dialogs, form drawers and confirmation dialogs. Allow backdrop dismissal for read-only details, previews and theme settings.
 - Use `ElScrollbar` in drawers and keep fixed actions outside the scroll area. Changes in scrollbar visibility must not resize content. Handle loading, error and empty states explicitly.
 
 ## Verification
 
-Follow the [PR workflow](./PR_SPEC.md). Focus on module boundaries, authorization, transaction rollback and affected UI interactions. Test SQL and transactions against real PostgreSQL. Run the [isolated storage tests](../freesia-admin/freesia-system/src/test/fixtures/storage/run.py) separately without live credentials.
+Follow the [PR workflow](./PR_SPEC.md). Focus on module boundaries, authorization, transaction rollback and affected UI interactions. Test SQL and transactions against real PostgreSQL. Run the [isolated storage tests](../../freesia-admin/freesia-system/src/test/fixtures/storage/run.py) separately without live credentials.

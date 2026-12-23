@@ -37,15 +37,15 @@ Husky checks the branch, staged code and commit message, then checks the full ra
 
 ## Request review
 
-- Target `main` with a Conventional Commits title. Use the [template](../.github/pull_request_template.md) to explain the issue, behavior, scope, executed checks and limitations. Use Draft for unfinished work.
+- Target `main` with a Conventional Commits title. Use the [template](../../.github/pull_request_template.md) to explain the issue, behavior, scope, executed checks and limitations. Use Draft for unfinished work.
 - Before introducing runtime dependencies, discuss purpose, license, alternatives and removal cost with a maintainer. Upgrade dependencies in separate PRs.
 - Get maintainer confirmation in an issue or PR before breaking published API, database, configuration or UI contracts. Link the decision and include migration and rollback steps.
 - Human reviewers check behavior, module boundaries, permissions, transactions, failure handling and tests. Resolve high or critical risks. Fix medium risks or record the maintainer’s acceptance. Authors and agents do not approve their own changes.
 
 ## Trusted checks and merge
 
-[CI](../.github/workflows/ci.yml) checks the backend, frontend and repository. [Trusted Policy](../.github/workflows/policy.yml) runs only the trusted base policy and reads PR code as Git data. Never execute untrusted code under `pull_request_target`.
+[CI](../../.github/workflows/ci.yml) checks the backend, frontend and repository. [Trusted Policy](../../.github/workflows/policy.yml) runs only the trusted base policy and reads PR code as Git data. Never execute untrusted code under `pull_request_target`.
 
-[CODEOWNERS](../.github/CODEOWNERS) protects the [policy files](../.policy-files). Changes require a human [maintainer](../.github/maintainers.txt) approval on the current head. A sole maintainer author is exempt only from this script check, not platform rules. Rerun Trusted Policy after approval and review again after new commits.
+[CODEOWNERS](../../.github/CODEOWNERS) protects the [policy files](../../.policy-files). Changes require a human [maintainer](../../.github/maintainers.txt) approval on the current head. A sole maintainer author is exempt only from this script check, not platform rules. Rerun Trusted Policy after approval and review again after new commits.
 
 Once required checks pass and discussions are resolved, a maintainer manually merges by merge commit, squash or rebase. Do not rewrite shared history. Verify `main` CI before cleaning up the branch.

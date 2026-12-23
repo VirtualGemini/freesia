@@ -85,7 +85,7 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to `localhost:
 
 ## Documentation
 
-[Frontend development](./freesia-web/README.md) · [Development guide](./specs/DEVELOPMENT_SPEC.md) · [Contributing](./CONTRIBUTING.md) · [Commits](./specs/COMMIT_SPEC.md) · [Pull requests](./specs/PR_SPEC.md)
+[Frontend development](./freesia-web/README.md) · [Development guide](./docs/specs/DEVELOPMENT_SPEC.md) · [Contributing](./CONTRIBUTING.md) · [Commits](./docs/specs/COMMIT_SPEC.md) · [Pull requests](./docs/specs/PR_SPEC.md)
 
 ## License
 
