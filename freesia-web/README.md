@@ -39,7 +39,7 @@ On initial load and when switching lists, pagination appears with the rows, not 
 
 For confirmations such as deletion, logout and discarding edits, clicking the backdrop or pressing Esc must do nothing. Check that explicit cancel and close actions still work.
 
-Change role permissions and close the drawer. It should discard the draft without prompting and show the saved permissions when reopened.
+Change role permissions and close the drawer. It should discard the draft without prompting and show the saved permissions when reopened. Check individual and bulk expansion in Organization and Menu Management, search filters and dropdown panels. Reduced motion skips the reveal.
 
 Settings → Theme Color and the sign-in palette show the light shade at bottom left and the dark shade at top right. Freesia Violet (#7656D6 / #B9A5F5) is the default and replaces the former #E1D9FC swatch. Settings also accepts a custom HEX value. Switching modes adapts the displayed shade without replacing the saved value. Confirm to apply without reloading the page; clear to restore the default. Check persistence after reopening Settings and reloading.
 

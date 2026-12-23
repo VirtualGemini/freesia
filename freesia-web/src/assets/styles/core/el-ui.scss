@@ -72,7 +72,7 @@ html.dark .el-card {
 // 优化菜单折叠展开动画（提升动画流畅度）
 .el-menu.el-menu--inline {
   transition:
-    max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    max-height var(--freesia-expand),
     opacity 0.14s ease !important;
 }
 
