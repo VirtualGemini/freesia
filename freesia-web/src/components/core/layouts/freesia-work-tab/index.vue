@@ -84,13 +84,12 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch, nextTick, onUnmounted } from 'vue'
+  import { computed, onMounted, ref, watch, onUnmounted } from 'vue'
   import { LocationQueryRaw, useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import { storeToRefs } from 'pinia'
 
   import { useWorktabStore } from '@/store/modules/worktab'
-  import { useUserStore } from '@/store/modules/user'
   import { formatMenuTitle } from '@/utils/router'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuItemType } from '../../others/freesia-menu-right/index.vue'
@@ -113,9 +112,8 @@
   type TabCloseType = 'current' | 'left' | 'right' | 'other' | 'all'
 
   // 基础设置
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const store = useWorktabStore()
-  const userStore = useUserStore()
   const route = useRoute()
   const router = useRouter()
   const { currentRoute } = router
@@ -254,7 +252,6 @@
         ulWidth,
         offsetLeft,
         clientWidth,
-        curTabRight,
         targetLeft
       }
     }
@@ -263,22 +260,11 @@
       const positions = calculateScrollPosition()
       if (!positions) return
 
-      const { scrollWidth, ulWidth, offsetLeft, curTabRight, targetLeft } = positions
-
-      if (
-        (offsetLeft > Math.abs(scrollState.value.translateX) && curTabRight <= scrollWidth) ||
-        (scrollState.value.translateX < targetLeft && targetLeft < 0)
-      ) {
-        return
-      }
-
-      requestAnimationFrame(() => {
-        if (curTabRight > scrollWidth) {
-          scrollState.value.translateX = Math.max(targetLeft - 6, scrollWidth - ulWidth)
-        } else if (offsetLeft < Math.abs(scrollState.value.translateX)) {
-          scrollState.value.translateX = -offsetLeft
-        }
-      })
+      const { scrollWidth, ulWidth, offsetLeft, targetLeft } = positions
+      const min = Math.min(0, scrollWidth - ulWidth)
+      const left = Math.max(min, -offsetLeft)
+      const right = Math.min(0, targetLeft - 6)
+      scrollState.value.translateX = Math.max(left, Math.min(scrollState.value.translateX, right))
     }
 
     const adjustPositionAfterClose = () => {
@@ -465,17 +451,18 @@
     () => {
       setTransition()
       autoPositionTab()
-    }
+    },
+    { flush: 'post' }
   )
 
+  // Position translated tabs before the language sweep measures the visible labels.
   watch(
-    () => userStore.language,
+    locale,
     () => {
-      scrollState.value.translateX = 0
-      nextTick(() => {
-        autoPositionTab()
-      })
-    }
+      scrollState.value.transition = ''
+      autoPositionTab()
+    },
+    { flush: 'post' }
   )
 </script>
 
