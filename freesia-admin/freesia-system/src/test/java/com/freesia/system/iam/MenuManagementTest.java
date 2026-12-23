@@ -141,6 +141,13 @@ class MenuManagementTest {
         assertThat(account.path("meta").has("updateTime")).isTrue();
         assertThat(account.path("meta").path("authList").toString()).contains("system:account:transfer");
         var navigation = data(call("GET", "/api/v3/system/menus/simple", token, null));
+        for (var tree : List.of(data(response), navigation)) {
+            var meta = named(tree, "Account").path("meta");
+            assertThat(meta.path("titleI18n").path("en").asString()).isEqualTo("Accounts");
+            assertThat(meta.path("authList").get(0).path("titleI18n").has("en")).isTrue();
+        }
+        var options = data(call("GET", "/api/role/permission-options", token, null));
+        assertThat(named(options, "AccountCreate").path("titleI18n").path("en").asString()).isEqualTo("Create accounts");
         assertThat(named(navigation, "Menus").path("meta").path("authList").toString())
                 .as("The existing v-auth directive consumes granted route buttons")
                 .contains("system:menu:create");

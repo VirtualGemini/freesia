@@ -171,7 +171,7 @@ class LocalizedInitializationTest {
         assertThat(titles).hasSize(100).contains("Account|账号管理|Accounts");
         snapshot.put("localizedTitles", titles);
         snapshot.put("menus", jdbc.sql("""
-                SELECT ((to_jsonb(m) - ARRAY['id','parent_id','title','created_at','updated_at'])
+                SELECT ((to_jsonb(m) - ARRAY['id','parent_id','title','title_i18n','created_at','updated_at'])
                     || jsonb_build_object('parent_name', p.name))::text
                 FROM freesia.sys_menu m LEFT JOIN freesia.sys_menu p ON p.id=m.parent_id ORDER BY m.name
                 """).query(String.class).list());
