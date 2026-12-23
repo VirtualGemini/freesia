@@ -971,7 +971,7 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.id IS 'Location UUIDv7 refere
 COMMENT ON COLUMN freesia.sys_file_config_revision.config_id IS 'Owning configuration.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.revision IS 'Increasing version within the configuration.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.base_path IS 'Local relative directory, remote directory, S3 prefix or empty for PostgreSQL.';
-COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS 'Credential endpoint, absent for local and database storage.';
+COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS 'Credential endpoint, absent for local, database and unconfigured remote examples.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.endpoint IS 'Host or S3 endpoint without credentials.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.port IS 'FTP or SFTP port.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.ftp_mode IS 'FTP data connection mode.';
@@ -979,6 +979,26 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.bucket IS 'Private S3 bucket.
 COMMENT ON COLUMN freesia.sys_file_config_revision.region IS 'S3 signing region.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.path_style IS 'Use S3 path-style addressing.';
 COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS 'Location initialization instant.';
+
+-- Use private local storage by default. Remote examples need credentials before activation.
+WITH configs AS (
+    INSERT INTO freesia.sys_file_config(name, storage, enabled, is_default, remark) VALUES
+        ('Database storage', 1, true, false, 'Store file content in PostgreSQL.'),
+        ('Local storage', 10, true, true, 'Use the uploads directory under the private storage root.'),
+        ('FTP storage', 11, false, false, 'Example: set the host, directory, username and password.'),
+        ('SFTP storage', 12, false, false, 'Example: set the host and directory, verify the host key and enter credentials.'),
+        ('S3-compatible storage', 20, false, false, 'Example: set the endpoint, bucket, region and access credentials.')
+    RETURNING id, storage, revision
+)
+INSERT INTO freesia.sys_file_config_revision(config_id, revision, base_path, endpoint, port, ftp_mode, bucket, region)
+SELECT c.id, c.revision, t.base_path, t.endpoint, t.port, t.ftp_mode, t.bucket, t.region
+FROM configs c JOIN (VALUES
+    (1,  '',         NULL,                       NULL, NULL,      NULL,              NULL),
+    (10, 'uploads',  NULL,                       NULL, NULL,      NULL,              NULL),
+    (11, '/uploads', 'ftp.example.invalid',      21,   'Passive', NULL,              NULL),
+    (12, '/uploads', 'sftp.example.invalid',     22,   NULL,      NULL,              NULL),
+    (20, 'uploads',  'https://s3.example.invalid', NULL, NULL,    'freesia-uploads', 'us-east-1')
+) AS t(storage, base_path, endpoint, port, ftp_mode, bucket, region) USING (storage);
 
 CREATE TABLE freesia.sys_file_object (
     id uuid PRIMARY KEY DEFAULT uuidv7(),

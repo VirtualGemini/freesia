@@ -971,7 +971,7 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.id IS '定位 UUIDv7，供对
 COMMENT ON COLUMN freesia.sys_file_config_revision.config_id IS '对应共享配置。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.revision IS '同一配置递增的版本号。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.base_path IS '本地相对目录、远端目录、S3 前缀；数据库使用空串。';
-COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS '凭据端点；本地及数据库为空。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.authority IS '凭据端点；本地、数据库及未配置凭据的远程示例为空。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.endpoint IS '主机或 S3 端点，不含凭据。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.port IS 'FTP 或 SFTP 端口。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.ftp_mode IS 'FTP 数据连接模式。';
@@ -979,6 +979,26 @@ COMMENT ON COLUMN freesia.sys_file_config_revision.bucket IS 'S3 私有桶。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.region IS 'S3 签名区域。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.path_style IS '是否使用 S3 路径寻址。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.created_at IS '此位置启用时间。';
+
+-- 默认写入私有本地目录。远程示例不含凭据，首次配置后才能启用。
+WITH configs AS (
+    INSERT INTO freesia.sys_file_config(name, storage, enabled, is_default, remark) VALUES
+        ('数据库存储', 1, true, false, '文件内容保存在 PostgreSQL 中。'),
+        ('本地存储', 10, true, true, '文件保存在私有存储根目录下的 uploads 子目录。'),
+        ('FTP 存储', 11, false, false, '示例：请修改主机、目录并填写账号和密码。'),
+        ('SFTP 存储', 12, false, false, '示例：请修改主机、目录，核对主机公钥并填写账号和密码。'),
+        ('S3 兼容存储', 20, false, false, '示例：请配置服务端点、存储桶、区域和访问密钥。')
+    RETURNING id, storage, revision
+)
+INSERT INTO freesia.sys_file_config_revision(config_id, revision, base_path, endpoint, port, ftp_mode, bucket, region)
+SELECT c.id, c.revision, t.base_path, t.endpoint, t.port, t.ftp_mode, t.bucket, t.region
+FROM configs c JOIN (VALUES
+    (1,  '',         NULL,                       NULL, NULL,      NULL,              NULL),
+    (10, 'uploads',  NULL,                       NULL, NULL,      NULL,              NULL),
+    (11, '/uploads', 'ftp.example.invalid',      21,   'Passive', NULL,              NULL),
+    (12, '/uploads', 'sftp.example.invalid',     22,   NULL,      NULL,              NULL),
+    (20, 'uploads',  'https://s3.example.invalid', NULL, NULL,    'freesia-uploads', 'us-east-1')
+) AS t(storage, base_path, endpoint, port, ftp_mode, bucket, region) USING (storage);
 
 CREATE TABLE freesia.sys_file_object (
     id uuid PRIMARY KEY DEFAULT uuidv7(),

@@ -127,6 +127,8 @@ S3 直传 `POST /api/file/direct` 只签发独占暂存键；`POST /api/file/dir
 
 **当前未正式发布的开发阶段每种语言只维护 `V1__create_product_schema.sql` 一份初始化迁移。** 中文版位于 `db/migration/zh/`，英文版位于 `db/migration/en/`，是同一基线的两个互斥选择，不是两个迁移步骤。表、索引、约束和种子每次更新同步修改这两份文件，禁止按开发步骤新增 V2／V3 等 migration SQL；任一语言均须能完整初始化空库。
 
+空库预置五种存储：默认写入私有本地目录，数据库存储可用。FTP、SFTP 和 S3 示例停用且不含凭据，首次填写凭据时追加可用的位置版本，未配置前不得启用、测试或设为默认。
+
 SQL 使用对应语言的分段说明，以及 PostgreSQL `COMMENT ON SCHEMA/TABLE/COLUMN` 为 schema、每张表、每个字段写入可查询的数据库注释；约束、索引及种子说明业务含义、单位、枚举、可空性和关键默认值，不只复述类型。英文版的注释、角色／菜单／按钮显示文案均为英文，中文版使用中文；账号资料默认语言分别为 `en`／`zh`。两版的结构、约束、权限映射与稳定业务编码保持一致，只允许注释、显示文案及默认资料语言不同，测试以真实 PostgreSQL 检查注释完整性和双版本一致性。
 
 `spring.flyway.locations=classpath:db/migration/${FREESIA_DB_LANGUAGE:zh}` 默认选择中文；初始化前设置 `FREESIA_DB_LANGUAGE=en` 选择英文，也可直接指定单个 `spring.flyway.locations`。不得扫描共同父目录或同时指定两版。保持 `fail-on-missing-locations=true`，语言／路径错误直接失败。启动和 `bootstrap-admin` 必须选择同一版本；已初始化数据库切换语言会校验失败，不能作为在线翻译或重写业务数据的方法。此选择与 `Accept-Language` 的运行时消息协商独立。

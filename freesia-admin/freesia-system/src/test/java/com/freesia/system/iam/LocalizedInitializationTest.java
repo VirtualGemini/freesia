@@ -170,6 +170,18 @@ class LocalizedInitializationTest {
         snapshot.put("indexes", jdbc.sql("""
                 SELECT indexdef FROM pg_indexes WHERE schemaname='freesia' ORDER BY indexname
                 """).query(String.class).list());
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_file_access").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("""
+                SELECT c.storage || ':' || c.enabled || ':' || c.is_default || ':' || r.base_path
+                FROM freesia.sys_file_config c JOIN freesia.sys_file_config_revision r
+                ON c.id=r.config_id AND c.revision=r.revision ORDER BY c.storage
+                """).query(String.class).list()).containsExactly("1:true:false:", "10:true:true:uploads",
+                        "11:false:false:/uploads", "12:false:false:/uploads", "20:false:false:uploads");
+        snapshot.put("storage", jdbc.sql("""
+                SELECT (to_jsonb(r) - ARRAY['id','config_id','created_at'])::text
+                FROM freesia.sys_file_config_revision r JOIN freesia.sys_file_config c ON r.config_id=c.id
+                ORDER BY c.storage
+                """).query(String.class).list());
         snapshot.put("roles", jdbc.sql("""
                 SELECT (to_jsonb(r) - ARRAY['id','role_name','created_at','updated_at'])::text
                 FROM freesia.sys_role r ORDER BY role_code

@@ -83,14 +83,14 @@ public final class StorageSettings {
         return settings.parse(id, objects.client(input.storage), input.config, old);
     }
 
-    private void saveLocation(Location location, Location old) {
+    private void saveLocation(Location location, Location old, boolean newRevision) {
         var id = location.configId();
         String authority = location.target().authority();
         if (location.access() != null && (old == null || !location.access().equals(old.access()))
                 && writes.access(id, authority, location.access()) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
-        if ((old == null || !old.target().equals(location.target())) && writes.revision(id, authority, location.target()) != 1) {
+        if (newRevision && writes.revision(id, authority, location.target()) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
@@ -101,7 +101,7 @@ public final class StorageSettings {
             if (writes.create(id, input.name.strip(), input.storage, input.remark) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
-            saveLocation(location, null);
+            saveLocation(location, null, true);
             return id;
         });
     }
@@ -129,18 +129,27 @@ public final class StorageSettings {
             actions.shared(actor, permission);
             if (!previous.equals(queries.location(input.id))) throw FileError.BUSY.error();
             if (!verified && queries.current().filter(previous::equals).isPresent()) throw FileError.SETTINGS_UNAVAILABLE.error();
-            boolean moved = !candidate.target().equals(previous.target());
+            // A template has no credential authority. Bind it even if the endpoint is unchanged.
+            boolean moved = !candidate.target().equals(previous.target())
+                    || previous.needsCredentials() && candidate.access() != null;
             if (writes.edit(input.id, input.name.strip(), input.hasRemark, input.remark, moved) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
-            saveLocation(candidate, previous);
+            saveLocation(candidate, previous, moved);
             return true;
         });
+    }
+
+    private Location configured(UUID id) {
+        var location = queries.location(id);
+        if (location.needsCredentials()) throw FileError.SECRET.error();
+        return location;
     }
 
     public boolean enabled(String token, UUID id, int enabled) {
         return change(token, "enable", id, () -> {
             if (enabled != 0 && enabled != 1) throw FileError.INVALID.error();
+            if (enabled == 1) configured(id);
             if (writes.enable(id, enabled == 1) != 1) throw FileError.SETTINGS_MISSING.error();
             return true;
         });
@@ -152,7 +161,7 @@ public final class StorageSettings {
         try {
             candidate = actions.inspect(() -> {
                 actions.shared(actor, permission);
-                return queries.location(id);
+                return configured(id);
             });
             if (!objects.writable(candidate)) throw FileError.SETTINGS_UNAVAILABLE.error();
         } catch (RuntimeException failure) {
@@ -187,7 +196,7 @@ public final class StorageSettings {
         try {
             object = actions.inspect(() -> {
                 actions.shared(actor, permission);
-                return objects.start(queries.location(id), "PROBE");
+                return objects.start(configured(id), "PROBE");
             });
             objects.probe(object);
         } catch (RuntimeException failure) {
