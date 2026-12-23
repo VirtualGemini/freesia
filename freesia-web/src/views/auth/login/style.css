@@ -33,6 +33,10 @@
   }
 }
 
+html:not(.dark) .auth-right-wrap .el-button--primary:not(.is-plain, .is-text, .is-link) {
+  --freesia-on-primary: #fff;
+}
+
 /* 滑入动画 */
 @keyframes slideInRight {
   from {
