@@ -1,7 +1,8 @@
 <script setup lang="ts">
   import { computed, reactive, ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { CopyDocument } from '@element-plus/icons-vue'
+  import RecoveryCodesDialog from './RecoveryCodesDialog.vue'
+  import { pendingRecovery } from '@/utils/http/pending-recovery'
   import { useI18n } from 'vue-i18n'
   import QrcodeVue from 'qrcode.vue'
   import {
@@ -34,61 +35,47 @@
   const sending = ref(false)
   const provision = ref<Api.SecurityV2.Provision | null>(null)
   const showSecret = ref(false)
-  const recoveryCodes = ref<string[]>([])
-  const requiresLogin = ref(false)
-  const activeStep = ref<'identity' | 'setup' | 'recovery'>('identity')
-  const dialogVisible = computed({
-    get: () => props.visible,
-    set: (v) => {
-      if (!v) close()
-      else emit('update:visible', v)
-    }
-  })
+  const recoveryCodes = ref<string[]>()
+  const activeStep = ref<'identity' | 'setup'>('identity')
   const title = computed(() =>
     t(props.mode === 'regenerate' ? 'security.regenerate' : 'security.enableTotp')
   )
   const formattedSecret = computed(() => provision.value?.secret.match(/.{1,4}/g)?.join(' ') ?? '')
-  const recoveryTip = computed(() => {
-    const tip = t('pages.system.accountCenter.security.mfa.totp.recoveryCodesTip')
-    return requiresLogin.value
-      ? t('pages.system.accountCenter.security.mfa.totp.recoveryCodesSignIn', {
-          tip,
-          confirm: t('pages.system.accountCenter.security.mfa.totp.recoveryCodesConfirm')
-        })
-      : tip
-  })
-  const formattedRecoveryCodes = computed(() => {
-    const rows: string[] = []
-    for (let i = 0; i < recoveryCodes.value.length; i += 4)
-      rows.push(recoveryCodes.value.slice(i, i + 4).join('  '))
-    return rows.join('\n')
-  })
   const expectedDigits = 6
   const attempted = ref(false)
+  const reset = () => {
+    attempted.value = false
+    form.code = ''
+    form.currentPassword = ''
+    form.previousCode = ''
+    provision.value = null
+    recoveryCodes.value = undefined
+    showSecret.value = false
+    activeStep.value = 'identity'
+    submitting.value = false
+    sending.value = false
+  }
   const lifetime = useSecurityDialog(
     () => props.visible,
+    // Keep the setup step mounted throughout the leave transition.
     () => {
-      attempted.value = false
-      form.code = ''
-      form.currentPassword = ''
-      form.previousCode = ''
-      provision.value = null
-      recoveryCodes.value = []
-      showSecret.value = false
-      requiresLogin.value = false
-      if (props.visible) activeStep.value = 'identity'
-      submitting.value = false
-      sending.value = false
+      if (props.visible) reset()
     },
     () => emit('update:visible', false)
   )
+  const showRecovery = (result: Api.SecurityV2.Recovery) => {
+    if (result.requiresLogin) {
+      pendingRecovery.value = result.recoveryCodes
+      void account.logOut({ remote: false })
+    } else {
+      recoveryCodes.value = result.recoveryCodes
+    }
+  }
   const close = () => {
     if (submitting.value) return
     const proof = provision.value?.proofTicket
-    const revoked = requiresLogin.value
     if (proof && activeStep.value === 'setup') void fetchCancelSecurityProof(proof).catch(() => {})
     emit('update:visible', false)
-    if (revoked) void account.logOut({ remote: false })
   }
   const sendCode = async () => {
     if (sending.value) return
@@ -118,9 +105,7 @@
           code: form.previousCode
         })
         if (!lifetime.current(owner)) return
-        recoveryCodes.value = result.recoveryCodes
-        requiresLogin.value = result.requiresLogin
-        activeStep.value = 'recovery'
+        showRecovery(result)
       } else {
         const result = await fetchProvisionMfaTotp({
           mode: props.mode,
@@ -158,11 +143,9 @@
         code: form.code
       })
       if (!lifetime.current(owner)) return
-      recoveryCodes.value = result.recoveryCodes
-      requiresLogin.value = result.requiresLogin
       provision.value = null
       form.code = ''
-      activeStep.value = 'recovery'
+      showRecovery(result)
     } catch (error) {
       if (lifetime.current(owner) && error instanceof HttpError && error.code === 10101) {
         provision.value = null
@@ -183,29 +166,28 @@
       ElMessage.warning(t('security.copyFailed'))
     }
   }
-  const copyRecoveryCodes = async () => {
-    try {
-      await navigator.clipboard.writeText(recoveryCodes.value.join('\n'))
-      ElMessage.success(t('security.copied'))
-    } catch {
-      ElMessage.warning(t('security.copyFailed'))
-    }
-  }
-  const finishEnable = () => {
-    const revoked = requiresLogin.value
+  const finishRegeneration = () => {
+    reset()
     emit('update:visible', false)
-    if (revoked) void account.logOut({ remote: false })
-    else emit('success')
+    emit('success')
   }
 </script>
 
 <template>
+  <RecoveryCodesDialog
+    v-if="recoveryCodes"
+    :codes="recoveryCodes"
+    :requires-login="false"
+    @saved="finishRegeneration"
+  />
   <ElDialog
+    v-else
     :close-on-press-escape="false"
     :close-on-click-modal="false"
-    v-model="dialogVisible"
+    :model-value="visible"
     :title="title"
-    :before-close="(done) => !submitting && done()"
+    :before-close="close"
+    @closed="!visible && reset()"
     width="520px"
     align-center
     :lock-scroll="false"
@@ -293,26 +275,6 @@
           />
         </ElFormItem>
       </ElForm>
-
-      <template v-else-if="activeStep === 'recovery'">
-        <div class="text-sm text-g-700">
-          {{ recoveryTip }}
-        </div>
-
-        <div class="rounded-lg bg-g-100 px-4 py-4">
-          <div class="mb-3 flex items-center justify-between">
-            <div class="text-sm font-medium text-g-800">
-              {{ t('pages.system.accountCenter.security.mfa.totp.recoveryCodesListTitle') }}
-            </div>
-            <ElButton link @click="copyRecoveryCodes">
-              <ElIcon class="text-base"><CopyDocument /></ElIcon>
-            </ElButton>
-          </div>
-          <pre class="overflow-x-auto font-mono text-sm leading-7 text-g-800"><code>{{
-            formattedRecoveryCodes
-          }}</code></pre>
-        </div>
-      </template>
     </div>
     <template #footer>
       <template v-if="activeStep === 'identity'">
@@ -334,11 +296,6 @@
           @click="submit"
         >
           {{ t('common.confirm') }}
-        </ElButton>
-      </template>
-      <template v-else-if="activeStep === 'recovery'">
-        <ElButton type="primary" @click="finishEnable">
-          {{ t('pages.system.accountCenter.security.mfa.totp.recoveryCodesConfirm') }}
         </ElButton>
       </template>
     </template>

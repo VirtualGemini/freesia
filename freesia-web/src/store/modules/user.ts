@@ -15,6 +15,7 @@ import { StorageConfig } from '@/utils/storage/storage-config'
 import { userPreferencesStorage } from '@/utils/storage/user-preferences'
 import { fetchGetUserInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
 import { applyDisplayPreferences } from '@/utils/time'
+import { pendingRecovery } from '@/utils/http/pending-recovery'
 import { HttpError, showError } from '@/utils/http/error'
 import {
   browserAccessToken,
@@ -231,7 +232,11 @@ export const useAccountStore = defineStore(
         const hadContext = isLogin.value || !!activeUserId.value || !!info.value.accountId
         clearLocalState()
         sessionStatus.value = 'anonymous'
-        if (hadContext && router.currentRoute.value.path !== RoutesAlias.Login) {
+        if (
+          hadContext &&
+          !pendingRecovery.value &&
+          router.currentRoute.value.path !== RoutesAlias.Login
+        ) {
           void router.push({
             name: 'Login',
             query: { redirect: router.currentRoute.value.fullPath }
