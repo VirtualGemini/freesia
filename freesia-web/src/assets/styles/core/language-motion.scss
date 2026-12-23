@@ -1,12 +1,14 @@
 // The first third is fully revealed, the middle third carries the soft edge,
 // and the last third hides the unrevealed text without changing its layout.
 [data-language-reveal] {
-  background-repeat: no-repeat;
-  background-origin: border-box;
+  // Component background shorthands must not erase the reveal while glyphs are transparent.
+  background-repeat: no-repeat !important;
+  background-origin: border-box !important;
   // The second layer keeps the native fill of pagination, badges and solid controls.
-  background-clip: text, padding-box;
-  background-image: linear-gradient(to right, currentcolor 34%, #fff 51%, transparent 65%), none;
-  -webkit-text-fill-color: transparent;
+  background-clip: text, padding-box !important;
+  background-image:
+    linear-gradient(to right, currentcolor 34%, #fff 51%, transparent 65%), none !important;
+  -webkit-text-fill-color: transparent !important;
 
   // Keep adjacent icons and sort controls independent of the label.
   > :not([data-language-reveal]) {
@@ -17,5 +19,9 @@
 input[data-language-reveal]::placeholder,
 textarea[data-language-reveal]::placeholder {
   color: var(--el-text-color-placeholder);
-  -webkit-text-fill-color: transparent;
+  -webkit-text-fill-color: transparent !important;
+}
+
+:is(input, textarea)[data-language-reveal]:placeholder-shown {
+  color: var(--el-text-color-placeholder) !important;
 }

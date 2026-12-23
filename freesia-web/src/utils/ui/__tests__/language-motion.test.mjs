@@ -24,6 +24,8 @@ test('sweep the final label in place without copying or splitting the previous t
     MutationObserver,
     AbortController,
     getComputedStyle: (el) => ({
+      display: el === filled ? 'flex' : 'block',
+      textAlign: el === filled || el === time ? 'center' : 'left',
       backgroundImage: 'none',
       overflowX: 'visible',
       overflowY: 'visible',
@@ -38,7 +40,9 @@ test('sweep the final label in place without copying or splitting the previous t
     return { top, bottom: top + 16, left, right: left + 50, width: 50, height: 16 }
   }
   window.Element.prototype.checkVisibility = () => true
-  document.elementFromPoint = () => document.body
+  // A fixed column obscures the midpoint, but not the entire label.
+  document.elementFromPoint = () => offscreen
+  time.getBoundingClientRect = () => ({ left: 0, width: 70 })
   window.HTMLElement.prototype.animate = function (frames) {
     const { promise: finished, resolve } = Promise.withResolvers()
     const animation = { el: this, frames, finished, cancel: resolve }
@@ -57,7 +61,11 @@ test('sweep the final label in place without copying or splitting the previous t
     filled.firstChild.data = '搜索'
   })
   assert.equal(animations.length, 113)
-  assert.ok(animations.some((a) => a.el === time))
+  assert.deepEqual(
+    animations.find((a) => a.el === time).frames.map((frame) => frame.backgroundPositionX),
+    ['calc(50% - 50px)', 'calc(50% + 50px)']
+  )
+  assert.equal(animations.find((a) => a.el === filled).frames[1].backgroundPositionX, '10px')
   assert.equal(animations.find((a) => a.el === filled).frames[0].backgroundSize, '360px 100%')
   assert.ok(!animations.some((a) => a.el.matches('i,b,input,p')))
   assert.equal(animations[0].el, label)

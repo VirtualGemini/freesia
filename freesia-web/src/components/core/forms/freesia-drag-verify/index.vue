@@ -390,6 +390,11 @@
       -webkit-text-fill-color: transparent;
       text-size-adjust: none;
 
+      &[data-language-reveal] {
+        color: var(--textColor) !important;
+        animation-play-state: paused !important;
+      }
+
       * {
         -webkit-text-fill-color: var(--textColor);
       }

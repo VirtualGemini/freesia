@@ -9,7 +9,7 @@ const skip =
 
 // Read the final layout once. Reject whole subtrees, including clipped rows, before measuring glyphs.
 function visibleLabels() {
-  const labels = new Map<HTMLElement, { left: number; width: number }>()
+  const labels = new Map<HTMLElement, { left: number; width: number; centerOffset?: number }>()
   const range = document.createRange()
   const bounds = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
   function intersect(a: typeof bounds, b: typeof bounds) {
@@ -33,24 +33,29 @@ function visibleLabels() {
     function add(box: DOMRect) {
       const visible = intersect(clip, box)
       if (!visible) return
-      const hit = document.elementFromPoint(
-        (visible.left + visible.right) / 2,
-        (visible.top + visible.bottom) / 2
-      )
-      if (!hit || !(el.contains(hit) || hit.contains(el))) return
-      // Direct text can straddle an inline icon or a highlighted word. Paint
-      // one sweep over the whole phrase rather than just its last text node.
+      // A midpoint hit test misses partially covered cells and transparent overlays.
+      // Merge direct text fragments around inline icons into a single sweep.
       const previous = labels.get(el)
-      const start = box.left - rect.left
+      const start = visible.left - rect.left
       const left = previous ? Math.min(previous.left, start) : start
-      const right = Math.max(start + box.width, previous ? previous.left + previous.width : start)
-      labels.set(el, { left, width: right - left })
+      const right = Math.max(
+        visible.right - rect.left,
+        previous ? previous.left + previous.width : start
+      )
+      const centered = style.display.includes('flex')
+        ? style.justifyContent === 'center'
+        : style.textAlign === 'center'
+      labels.set(el, {
+        left,
+        width: right - left,
+        centerOffset: centered ? (left + right - rect.width) / 2 : undefined
+      })
     }
     if (el.matches('input,textarea')) {
       // Native glyphs only: never inspect values, clone controls or expose secrets.
       if (
         el.matches(
-          'input:is([type=text],[type=email],[type=search],[type=number],:not([type])),textarea'
+          'input:is([type=text],[type=email],[type=search],[type=number],:not([type])),textarea,input[type=password]:placeholder-shown'
         ) &&
         !el.matches('[autocomplete=one-time-code]') &&
         style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
@@ -87,20 +92,27 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
   }
   apply()
   await nextTick()
+  // Table column measurements can queue another Vue patch in a post-flush hook.
+  await nextTick()
   if (current !== revision || document.hidden) return
   const labels = visibleLabels()
   if (!labels.size) return
 
   // Slide a continuous gradient across the real glyphs. No old text, overlay or per-frame DOM edits.
   const animations: Animation[] = []
-  for (const [el, { left, width }] of labels) {
+  for (const [el, { left, width, centerOffset }] of labels) {
     el.setAttribute(reveal, '')
     const size = `${3 * width}px 100%`
+    // Percentage positions track the remaining space (box minus background).
+    // Centered counts must follow their columns as Element Plus finishes sizing.
+    const start =
+      centerOffset === undefined ? `${left - 2 * width}px` : `calc(50% - ${width - centerOffset}px)`
+    const end = centerOffset === undefined ? `${left}px` : `calc(50% + ${width + centerOffset}px)`
     animations.push(
       el.animate(
         [
-          { backgroundSize: size, backgroundPositionX: `${left - 2 * width}px` },
-          { backgroundSize: size, backgroundPositionX: `${left}px` }
+          { backgroundSize: size, backgroundPositionX: start },
+          { backgroundSize: size, backgroundPositionX: end }
         ],
         { duration: 1040, easing: 'cubic-bezier(0.25, 0.3, 0.45, 1)', fill: 'both' }
       )

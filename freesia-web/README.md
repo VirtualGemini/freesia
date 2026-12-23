@@ -63,7 +63,7 @@ Menu edits send only changed fields. Editing a button label leaves its stored na
 
 Renaming a menu refreshes labels by ID from authorized navigation without registering new routes. Searching menu names works locally and reveals matching descendants.
 
-Mixed labels sweep across both sides of inline icons. Avatar initials animate independently of the avatar background.
+The reveal follows centered numbers as columns resize and includes partially visible cells, pagination and sign-in placeholders. Mixed labels sweep across both sides of inline icons. Avatar initials animate independently of the avatar background.
 
 On phones, large menu and organization trees scroll inside the table so the rendered row count stays bounded when all branches are open.
 
