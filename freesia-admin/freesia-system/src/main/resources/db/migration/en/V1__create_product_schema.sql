@@ -674,6 +674,8 @@ COMMENT ON COLUMN freesia.mail_group.created_at IS 'Creation instant, unchanged 
 COMMENT ON COLUMN freesia.mail_group.updated_at IS 'Instant of the latest committed configuration change.';
 COMMENT ON COLUMN freesia.mail_group.deleted IS 'Soft deletion removes eligibility without erasing history.';
 
+INSERT INTO freesia.mail_group(name, sort) VALUES ('Default group', 1);
+
 CREATE TABLE freesia.mail_account (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     group_id uuid NOT NULL REFERENCES freesia.mail_group(id),

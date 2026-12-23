@@ -674,6 +674,8 @@ COMMENT ON COLUMN freesia.mail_group.created_at IS '首次创建时间，不随�
 COMMENT ON COLUMN freesia.mail_group.updated_at IS '最近一次已提交变更的时间。';
 COMMENT ON COLUMN freesia.mail_group.deleted IS '逻辑删除后不再可选，不级联删除历史事实。';
 
+INSERT INTO freesia.mail_group(name, sort) VALUES ('默认分组', 1);
+
 CREATE TABLE freesia.mail_account (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     group_id uuid NOT NULL REFERENCES freesia.mail_group(id),

@@ -78,6 +78,9 @@ class LocalizedInitializationTest {
                     SELECT 1 FROM freesia.sys_role_menu_permission p JOIN freesia.sys_role r ON r.id=p.role_id
                     WHERE p.menu_id=m.id AND r.role_code='R_SUPER' AND r.built_in AND r.enabled AND r.data_scope='ALL')
                 """).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT name FROM freesia.mail_group WHERE enabled").query(String.class).list())
+                .containsExactly(language.equals("en") ? "Default group" : "默认分组");
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.mail_account").query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.mail_template").query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT role_name FROM freesia.sys_role ORDER BY role_code").query(String.class).list())
                 .containsExactlyElementsOf(language.equals("en")
