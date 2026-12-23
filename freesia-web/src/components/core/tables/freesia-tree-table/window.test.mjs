@@ -36,3 +36,12 @@ test('a fold reuses the mounted window when no siblings need to be added', () =>
   assert.equal(transitionRows(expanded, compact, false).rows, expanded)
   assert.equal(transitionRows(compact, expanded, true).rows, expanded)
 })
+
+test('short folds do not remount the table for siblings displaced only in overscan', () => {
+  const compact = Array.from({ length: 17 }, (_, i) => ({ id: String(i) }))
+  const children = ['x', 'y', 'z'].map((id) => ({ id }))
+  const expanded = [compact[0], ...children, ...compact.slice(1, 14)]
+  assert.equal(transitionRows(compact, expanded, true, 13).rows, expanded)
+  assert.equal(transitionRows(expanded, compact, false, 13).rows, expanded)
+  assert.deepEqual(transitionRows(expanded, compact, false, 15).rows, [...expanded, compact[14]])
+})
