@@ -131,12 +131,6 @@ export function fetchMailTemplateDeleteBatch(ids: string[]) {
   })
 }
 
-export function fetchMailTemplateUpdateEnabled(id: string, enabled: number) {
-  return request.put<boolean>({
-    url: `/api/mail-template/update-enabled?id=${encodeURIComponent(id)}&enabled=${enabled}`
-  })
-}
-
 export type MailTemplateExample = Pick<MailTemplate, 'sendType' | 'language' | 'subject'> & {
   content: string
 }

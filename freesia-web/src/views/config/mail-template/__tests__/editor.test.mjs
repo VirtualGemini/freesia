@@ -81,7 +81,8 @@ const external = {
         key === 'system:mail-template:create' ||
         (['editor-owner', 'metadata-owner'].includes(identity.account) &&
           key === 'system:mail-template:query') ||
-        (identity.account === 'metadata-owner' && key === 'system:mail-template:update') ||
+        (identity.account === 'metadata-owner' &&
+          ['system:mail-template:update', 'system:mail-template:enable'].includes(key)) ||
         (identity.account === 'editor-owner' && key === 'system:mail-template:editor')
     })
   },
@@ -260,6 +261,40 @@ test('create-only opens from the matching built-in with no list or direct-id req
     assert.equal(page.root.querySelector('div.mail-template-form') !== null, true)
   } finally {
     page.close()
+  }
+})
+
+test('status switches are read-only even with enable permission and built-ins stay on', async () => {
+  mockApi.fetchMailTemplateMetadata = async () => metadata
+  identity.account = 'metadata-owner'
+  let status
+  const page = mount(
+    Page,
+    {},
+    {
+      FreesiaTable: {
+        props: ['columns'],
+        setup(props) {
+          status = props.columns.find((col) => col.prop === 'enabled').formatter
+          return () => h('div')
+        }
+      }
+    }
+  )
+  try {
+    await flush()
+    for (const templateType of ['SYSTEM', 'CUSTOM']) {
+      for (const enabled of [0, 1]) {
+        const toggle = status({ templateType, enabled })
+        assert.equal(toggle.type, external['element-plus'].ElSwitch)
+        assert.equal(toggle.props.modelValue, templateType === 'SYSTEM' || enabled === 1)
+        assert.equal(toggle.props.disabled, true)
+        assert.equal(toggle.props['onUpdate:modelValue'], undefined)
+      }
+    }
+  } finally {
+    page.close()
+    identity.account = 'test'
   }
 })
 

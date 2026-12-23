@@ -2039,8 +2039,6 @@
           "enterContent": "Please enter the email body.",
           "createSuccess": "Added successfully.",
           "updateSuccess": "Updated successfully.",
-          "enabledSuccess": "Enabled.",
-          "disabledSuccess": "Disabled.",
           "previewEmpty": "The body is empty; please fill in the email body first.",
           "exitEditorTitle": "Exit Mail Editor",
           "confirmExitEditor": "Unsaved changes will be lost after exiting. Continue?",

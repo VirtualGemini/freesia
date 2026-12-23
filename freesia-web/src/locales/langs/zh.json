@@ -2039,8 +2039,6 @@
           "enterContent": "请输入邮件正文。",
           "createSuccess": "新增成功。",
           "updateSuccess": "更新成功。",
-          "enabledSuccess": "已启用。",
-          "disabledSuccess": "已禁用。",
           "previewEmpty": "正文为空，请先填写邮件正文。",
           "exitEditorTitle": "退出邮件编辑器",
           "confirmExitEditor": "退出后会丢失未保存的修改，确定退出吗？",

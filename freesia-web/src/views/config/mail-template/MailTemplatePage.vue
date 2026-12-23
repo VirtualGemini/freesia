@@ -260,8 +260,7 @@
     fetchMailTemplateGet,
     fetchMailTemplateMetadata,
     fetchMailTemplatePage,
-    fetchMailTemplateUpdate,
-    fetchMailTemplateUpdateEnabled
+    fetchMailTemplateUpdate
   } from '@/api/mailTemplate'
   import {
     createEmptyMailTemplateMetadata,
@@ -575,14 +574,11 @@
           label: 'pages.config.mailTemplate.columns.enabled',
           minWidth: 100,
           formatter: (row: MailTemplate) =>
-            row.templateType === 'SYSTEM'
-              ? t('common.status.builtin')
-              : h(ElSwitch, {
-                  modelValue: row.enabled === 1,
-                  disabled: pageLoading.value || !canAccess('system:mail-template:enable'),
-                  'onUpdate:modelValue': (val: string | number | boolean) =>
-                    handleEnabledChange(row, !!val)
-                })
+            h(ElSwitch, {
+              modelValue: row.templateType === 'SYSTEM' || row.enabled === 1,
+              disabled: true,
+              'aria-label': t('pages.config.mailTemplate.columns.enabled')
+            })
         },
         {
           prop: 'remark',
@@ -1086,32 +1082,6 @@
       updateTimeRange: undefined
     }
     await withPageLoading(() => resetTableSearchParams())
-  }
-
-  async function handleEnabledChange(row: MailTemplate, val: boolean) {
-    const templateId = resolveTemplateId(row)
-    if (!templateId || row.templateType !== 'CUSTOM' || !canAccess('system:mail-template:enable'))
-      return
-
-    await withPageLoading(async () => {
-      if (val) {
-        try {
-          validateTemplate(await fetchMailTemplateGet(templateId))
-        } catch (err) {
-          reportLocal(err)
-          return
-        }
-      }
-      await fetchMailTemplateUpdateEnabled(templateId, val ? 1 : 0)
-      row.enabled = val ? 1 : 0
-      ElMessage.success(
-        val
-          ? t('pages.config.mailTemplate.messages.enabledSuccess')
-          : t('pages.config.mailTemplate.messages.disabledSuccess')
-      )
-      // 启用互斥由后端保证（同一发件类型仅一条启用），刷新以同步同组其它行状态。
-      if (canQuery.value) await refreshTableData()
-    })
   }
 
   async function handleDelete(row: MailTemplate) {
