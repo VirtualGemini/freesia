@@ -1,6 +1,7 @@
 // 主题切换过渡优化，优化除视觉上的不适感
 .theme-change {
-  * {
+  // Keep the drawer actions and their ripple layer on the standard button transitions.
+  :not(:where(.setting-modal .el-button, .setting-modal .freesia-ripple-host > *)) {
     transition: 0s !important;
   }
 
