@@ -75,18 +75,18 @@
     margin-right: 0;
   }
 
-  :deep(.el-loading-mask) {
+  // The spinner fades out independently of the incoming table and pager.
+  > :deep(.el-loading-mask) {
     z-index: 100;
-    background-color: var(--default-box-color) !important;
+    background-color: transparent;
   }
 
-  // Loading 过渡动画 - 消失时淡出
-  .loading-fade-leave-active {
-    transition: opacity 0.3s ease-out;
+  .table-content {
+    height: 100%;
   }
 
-  .loading-fade-leave-to {
-    opacity: 0;
+  .is-awaiting-rows {
+    visibility: hidden;
   }
 
   // 空状态垂直居中

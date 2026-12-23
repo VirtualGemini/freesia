@@ -7,7 +7,7 @@
       </div>
       <div v-loading="loading" class="vs-list">
         <ElAlert v-if="failed" type="error" :closable="false" :title="label('loadFailed')" />
-        <template v-if="policy">
+        <div v-if="policy" class="freesia-data-enter">
           <div v-for="section in sections" :key="section" class="vs-section">
             <div class="vs-section__head">
               <div class="vs-section__title">{{ label(section) }}</div>
@@ -69,7 +69,7 @@
               </div>
             </div>
           </div>
-        </template>
+        </div>
       </div>
     </ElCard>
   </div>

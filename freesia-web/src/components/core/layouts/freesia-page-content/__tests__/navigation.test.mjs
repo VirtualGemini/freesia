@@ -391,6 +391,54 @@ test('theme snapshots and fallback switches keep the loaded page mounted', async
   assert.equal(requests.length, 0)
 })
 
+test('only the first result of an active page reveals the table and pager', async (t) => {
+  const { app, root, requests, router, settings } = mountLists(t)
+  const pending = () => !!root.querySelector('.freesia-table > .is-awaiting-rows')
+  const ready = () => !!root.querySelector('.freesia-table > .freesia-data-enter')
+  const reply = async (records) => {
+    const request = requests.shift()
+    request.resolve({
+      records,
+      total: records.length ? 41 : 0,
+      page: request.params.page,
+      size: 20
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await router.push('/mail/mail-group')
+  app.use(router).mount(root)
+  await settle()
+  assert.ok(pending())
+  assert.ok(!ready())
+  assert.ok(root.querySelector('.with-page-motion'))
+  await reply([{ id: 'first' }])
+  assert.ok(ready())
+  const pager = root.querySelector('.pagination')
+  root.querySelector('.page-2').click()
+  await settle()
+  assert.ok(ready())
+  await reply([{ id: 'next' }])
+  assert.equal(root.querySelector('.pagination'), pager)
+  await router.push('/other')
+  await settle(() => {
+    if (pager.isConnected) assert.ok(ready(), 'do not hide the departing rows')
+  })
+  await router.push('/mail/mail-group')
+  await settle()
+  assert.ok(pending())
+  await reply([])
+  assert.ok(ready())
+  assert.ok(root.querySelector('.el-empty'))
+  root.querySelector('.refresh').click()
+  await settle()
+  assert.ok(ready(), 'refreshing an empty result does not reset entry')
+  await reply([{ id: 'after-refresh' }])
+  assert.ok(ready())
+  settings.pageTransition.value = ''
+  await nextTick()
+  assert.equal(root.querySelector('.with-page-motion'), null)
+})
+
 test('group searches replace both date ranges and reset pagination and filters', async (t) => {
   const { app, root, requests, router } = mountLists(t)
   await router.push('/mail/mail-group')

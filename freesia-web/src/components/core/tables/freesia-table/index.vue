@@ -12,70 +12,73 @@
       'fit-content-columns': fitContentColumns
     }"
     :style="containerHeight"
+    v-loading="showLoading && isEmpty"
   >
-    <ElTable ref="elTableRef" v-loading="showLoading && isEmpty" v-bind="mergedTableProps">
-      <template v-for="col in columns" :key="col.prop || col.type">
-        <!-- 渲染全局序号列 -->
-        <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="resolveColumnProps(col)">
-          <template #default="{ $index }">
-            <span>{{ getGlobalIndex($index) }}</span>
-          </template>
-        </ElTableColumn>
+    <div class="table-content" :class="awaitingRows ? 'is-awaiting-rows' : 'freesia-data-enter'">
+      <ElTable ref="elTableRef" v-bind="mergedTableProps">
+        <template v-for="col in columns" :key="col.prop || col.type">
+          <!-- 渲染全局序号列 -->
+          <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="resolveColumnProps(col)">
+            <template #default="{ $index }">
+              <span>{{ getGlobalIndex($index) }}</span>
+            </template>
+          </ElTableColumn>
 
-        <!-- 渲染展开行 -->
-        <ElTableColumn v-else-if="col.type === 'expand'" v-bind="cleanColumnProps(col)">
-          <template #default="{ row }">
-            <component :is="col.formatter ? col.formatter(row) : null" />
-          </template>
-        </ElTableColumn>
+          <!-- 渲染展开行 -->
+          <ElTableColumn v-else-if="col.type === 'expand'" v-bind="cleanColumnProps(col)">
+            <template #default="{ row }">
+              <component :is="col.formatter ? col.formatter(row) : null" />
+            </template>
+          </ElTableColumn>
 
-        <!-- 渲染普通列 -->
-        <ElTableColumn v-else v-bind="cleanColumnProps(col)">
-          <template v-if="col.useHeaderSlot && col.prop" #header="headerScope">
-            <slot
-              :name="col.headerSlotName || `${col.prop}-header`"
-              v-bind="{ ...headerScope, prop: col.prop, label: resolveColumnLabel(col) }"
-            >
-              {{ resolveColumnLabel(col) }}
-            </slot>
-          </template>
-          <template v-if="col.useSlot && col.prop" #default="slotScope">
-            <slot
-              v-if="shouldRenderSlotScope(slotScope)"
-              :name="col.slotName || col.prop"
-              v-bind="{
-                ...slotScope,
-                prop: col.prop,
-                value: col.prop ? slotScope.row[col.prop] : undefined
-              }"
-            />
-          </template>
-        </ElTableColumn>
-      </template>
+          <!-- 渲染普通列 -->
+          <ElTableColumn v-else v-bind="cleanColumnProps(col)">
+            <template v-if="col.useHeaderSlot && col.prop" #header="headerScope">
+              <slot
+                :name="col.headerSlotName || `${col.prop}-header`"
+                v-bind="{ ...headerScope, prop: col.prop, label: resolveColumnLabel(col) }"
+              >
+                {{ resolveColumnLabel(col) }}
+              </slot>
+            </template>
+            <template v-if="col.useSlot && col.prop" #default="slotScope">
+              <slot
+                v-if="shouldRenderSlotScope(slotScope)"
+                :name="col.slotName || col.prop"
+                v-bind="{
+                  ...slotScope,
+                  prop: col.prop,
+                  value: col.prop ? slotScope.row[col.prop] : undefined
+                }"
+              />
+            </template>
+          </ElTableColumn>
+        </template>
 
-      <template v-if="$slots.default" #default><slot /></template>
+        <template v-if="$slots.default" #default><slot /></template>
 
-      <template #empty>
-        <div v-if="!active || loading"></div>
-        <ElEmpty v-else :description="resolvedEmptyText" :image-size="120" />
-      </template>
-    </ElTable>
+        <template #empty>
+          <div v-if="!active || loading"></div>
+          <ElEmpty v-else :description="resolvedEmptyText" :image-size="120" />
+        </template>
+      </ElTable>
 
-    <div
-      class="pagination custom-pagination"
-      v-if="showPagination"
-      :class="mergedPaginationOptions?.align"
-      :aria-busy="loading"
-      ref="paginationRef"
-    >
-      <ElPagination
-        v-bind="mergedPaginationOptions"
-        :total="pagination?.total"
-        :page-size="pagination?.size"
-        :current-page="pagination?.current"
-        @size-change="handleSizeChange"
-        @current-change="handleCurrentChange"
-      />
+      <div
+        class="pagination custom-pagination"
+        v-if="showPagination"
+        :class="mergedPaginationOptions?.align"
+        :aria-busy="loading"
+        ref="paginationRef"
+      >
+        <ElPagination
+          v-bind="mergedPaginationOptions"
+          :total="pagination?.total"
+          :page-size="pagination?.size"
+          :current-page="pagination?.current"
+          @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -262,6 +265,14 @@
     return props.data
   })
   const isEmpty = computed(() => displayedRows.value?.length === 0)
+
+  // The parent starts its query in mounted/activated. Resolve entry only once
+  // per visit, after the parent has passed down its first loading state.
+  // Keep the outgoing view intact while KeepAlive deactivates it.
+  const awaitingRows = ref(true)
+  watch([active, () => props.loading, isEmpty], ([current, loading, empty], [previous]) => {
+    if (current && (!previous || awaitingRows.value)) awaitingRows.value = !!loading && empty
+  })
 
   const paginationHeight = ref(0)
   const tableHeaderHeight = ref(0)

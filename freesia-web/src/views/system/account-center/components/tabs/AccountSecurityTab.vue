@@ -134,7 +134,7 @@
       :aria-busy="loading"
       :inert="(loading && !!status) || undefined"
     >
-      <template v-if="status">
+      <div v-if="status" class="freesia-data-enter">
         <section class="setting-section">
           <div class="setting-main">
             <h2 class="setting-title">
@@ -266,7 +266,7 @@
             </div>
           </div>
         </section>
-      </template>
+      </div>
     </div>
 
     <RebindEmailDialog

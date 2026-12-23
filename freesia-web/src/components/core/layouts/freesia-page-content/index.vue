@@ -1,6 +1,10 @@
 <!-- 布局内容 -->
 <template>
-  <div class="layout-content" :class="{ 'overflow-auto': isFullPage }" :style="containerStyle">
+  <div
+    class="layout-content"
+    :class="{ 'overflow-auto': isFullPage, 'with-page-motion': pageTransition }"
+    :style="containerStyle"
+  >
     <div id="app-content-header">
       <!-- 节日滚动 -->
       <FreesiaFestivalTextScroll v-if="!isFullPage" />

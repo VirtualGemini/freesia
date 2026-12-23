@@ -24,7 +24,6 @@
       <FreesiaTable
         v-if="canQuery"
         fit-content-columns
-        :class="{ 'is-awaiting-rows': loading && !data.length }"
         :loading="loading"
         :data="data"
         :columns="columns"
@@ -333,10 +332,3 @@
   onDeactivated(leave)
   onBeforeUnmount(leave)
 </script>
-
-<style lang="scss" scoped>
-  // Keep the loading overlay visible while the table sizes columns against the first rows.
-  .is-awaiting-rows :deep(.el-table__inner-wrapper) {
-    visibility: hidden;
-  }
-</style>
