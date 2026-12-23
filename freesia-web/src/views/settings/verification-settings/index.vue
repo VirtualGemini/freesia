@@ -6,6 +6,7 @@
         <p class="page-desc">{{ t('description') }}</p>
       </div>
       <div
+        v-loading="loading"
         class="vs-list"
         :class="{ 'freesia-data-enter': !!ip || loadFailed }"
         :aria-busy="loading || saving !== ''"
