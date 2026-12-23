@@ -71,6 +71,14 @@ class LocalizedInitializationTest {
                 SELECT column_default FROM information_schema.columns
                 WHERE table_schema='freesia' AND table_name='sys_profile' AND column_name='language'
                 """).query(String.class).single()).startsWith("'" + language + "'");
+        assertThat(jdbc.sql("SELECT name FROM freesia.sys_organization").query(String.class).list())
+                .containsExactly(language.equals("en") ? "System" : "系统");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM freesia.sys_menu m WHERE NOT EXISTS (
+                    SELECT 1 FROM freesia.sys_role_menu_permission p JOIN freesia.sys_role r ON r.id=p.role_id
+                    WHERE p.menu_id=m.id AND r.role_code='R_SUPER' AND r.built_in AND r.enabled AND r.data_scope='ALL')
+                """).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.mail_template").query(Integer.class).single()).isZero();
         assertThat(jdbc.sql("SELECT role_name FROM freesia.sys_role ORDER BY role_code").query(String.class).list())
                 .containsExactlyElementsOf(language.equals("en")
                         ? List.of("Super administrator")

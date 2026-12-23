@@ -5,7 +5,7 @@ CREATE SCHEMA IF NOT EXISTS freesia;
 COMMENT ON SCHEMA freesia IS 'Freesia 业务表所在 schema；Flyway 历史表固定保存在 public。';
 
 -- 身份与访问管理：账号、资料、角色、菜单及认证策略均由 IAM 拥有。
--- 账号与密码凭据；不预置管理员，首位超管由 bootstrap-admin 显式创建。
+-- 账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Super。
 -- 组织不设启停状态，仅承载树和数据范围。
 CREATE TABLE freesia.sys_organization (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
@@ -33,7 +33,7 @@ COMMENT ON COLUMN freesia.sys_organization.created_at IS '创建时间，带时�
 COMMENT ON COLUMN freesia.sys_organization.updated_at IS '最近更新时间，由写用例维护。';
 CREATE UNIQUE INDEX uk_organization_root ON freesia.sys_organization(is_root) WHERE is_root;
 COMMENT ON INDEX freesia.uk_organization_root IS '只允许一个专属根。';
-INSERT INTO freesia.sys_organization(code,name,is_root) VALUES ('ROOT','根组织',true);
+INSERT INTO freesia.sys_organization(code,name,is_root) VALUES ('ROOT','系统',true);
 
 CREATE TABLE freesia.sys_account (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
@@ -53,7 +53,7 @@ CREATE TABLE freesia.sys_account (
     CHECK (username = btrim(username) AND length(username) BETWEEN 3 AND 50),
     CHECK (password_hash LIKE '$argon2id$%')
 );
-COMMENT ON TABLE freesia.sys_account IS '账号与密码凭据；不预置管理员，首位超管由 bootstrap-admin 显式创建。';
+COMMENT ON TABLE freesia.sys_account IS '账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Super。';
 COMMENT ON COLUMN freesia.sys_account.id IS '账号主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_account.username IS '登录名，必须无首尾空白且为 3–50 字符；未删除账号内唯一。';
 COMMENT ON COLUMN freesia.sys_account.organization_id IS '可空单一所属组织，根仅供唯一超管。';
@@ -291,7 +291,6 @@ COMMENT ON TABLE freesia.sys_role_scope_organization IS '指定组织范围明�
 COMMENT ON COLUMN freesia.sys_role_scope_organization.role_id IS '角色主键。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确选中的组织主键。';
 
-
 -- 全局认证与会话策略；当前仅支持一条 global 配置。
 CREATE TABLE freesia.sys_access_control (
     id uuid DEFAULT uuidv7() PRIMARY KEY,
@@ -472,11 +471,6 @@ FROM freesia.sys_menu page JOIN (VALUES
     ('ApiLog','ApiLogQuery','查询访问日志','system:log:api:query',0),
     ('ApiLog','ApiLogArchive','归档访问日志','system:log:api:archive',1)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
-
-INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
-SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
-WHERE role.role_code='R_SUPER';
-
 
 -- 审计模块拥有独立快照；不建立跨模块外键，不保留任何登录凭据。
 -- 登录与退出审计快照；不关联账号外键，不保存密码或 Access/Refresh 凭据。
@@ -908,12 +902,9 @@ FROM freesia.sys_menu page JOIN (VALUES
     ('LogArchive','LogArchiveDownload','下载归档文件','system:log:archive:download',1),
     ('LogArchive','LogArchiveRetry','重新归档','system:log:archive:retry',2)
 ) AS action(page,name,title,auth_mark,sort) ON page.name=action.page;
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' ON CONFLICT DO NOTHING;
-
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountResetTotp','button','重置 TOTP','system:account:reset-totp',180 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountDisableEmailMfa','button','关闭邮箱二次验证','system:account:disable-email-mfa',181 FROM freesia.sys_menu WHERE name='Account';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,auth_mark,sort) SELECT id,'AccountManageSecurityEmail','button','管理安全邮箱','system:account:manage-security-email',182 FROM freesia.sys_menu WHERE name='Account';
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m WHERE r.role_code='R_SUPER' AND m.name IN ('AccountResetTotp','AccountDisableEmailMfa','AccountManageSecurityEmail') ON CONFLICT DO NOTHING;
 
 -- 共享存储：最多一个启用中的默认目标；位置变动追加版本，旧对象不搬迁。
 
@@ -1022,10 +1013,6 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('FileConfigTest','测试存储','system:file-config:test',6),
     ('FileConfigDelete','删除存储配置','system:file-config:delete',7)
 ) AS action(name,title,auth_mark,sort) WHERE page.name='FileConfig';
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileConfig' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileConfig'))
-ON CONFLICT DO NOTHING;
 
 CREATE TABLE freesia.sys_file (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
@@ -1078,10 +1065,6 @@ SELECT page.id,action.name,'button',action.title,action.auth_mark,action.sort FR
     ('FileDelete','删除文件','system:file:delete',3),
     ('FilePublish','管理文件公开状态','system:file:publish',4)
 ) AS action(name,title,auth_mark,sort) WHERE page.name='FileManage';
-INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-SELECT r.id,m.id FROM freesia.sys_role r CROSS JOIN freesia.sys_menu m
-WHERE r.role_code='R_SUPER' AND (m.name='FileManage' OR m.parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'))
-ON CONFLICT DO NOTHING;
 
 UPDATE freesia.sys_menu SET parent_id=(SELECT id FROM freesia.sys_menu WHERE name='FileManage'),sort=0 WHERE name='FileRead';
 
@@ -1297,3 +1280,8 @@ FROM (VALUES
     ('VerificationRead', 'Query verification settings'),
     ('VerificationUpdate', 'Update verification settings')
 ) AS localized(name, title) WHERE m.name = localized.name;
+
+-- 所有菜单和按钮就绪后，统一授予内置超级管理员角色。
+INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
+SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu
+WHERE role.role_code='R_SUPER';
