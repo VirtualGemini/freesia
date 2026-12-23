@@ -408,8 +408,7 @@
           "activeStatus": "Active Status",
           "createTime": "Created At",
           "updateTime": "Edited At",
-          "operation": "Operation",
-          "organization": "Organization"
+          "operation": "Operation"
         },
         "detailCard": {
           "title": "Account Details",

@@ -408,8 +408,7 @@
           "activeStatus": "活跃状态",
           "createTime": "创建时间",
           "updateTime": "编辑时间",
-          "operation": "操作",
-          "organization": "组织"
+          "operation": "操作"
         },
         "detailCard": {
           "title": "账号详情",
