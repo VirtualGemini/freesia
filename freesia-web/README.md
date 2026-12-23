@@ -53,7 +53,7 @@ Display tags in table cells use the same 30 px height at every density. Tags out
 
 Menu and organization trees retain expanded nodes by ID across sorting. Small trees animate row height; larger trees apply expansion in one batch without animating every cell.
 
-Large menu and organization tables mount just the visible rows and a small buffer. Scrolling and density changes use measured row heights. The fixed action column and sibling sort stay available.
+Large menu and organization tables mount just the visible rows and a small buffer. Scrolling and density changes use measured row heights. The fixed action column and sibling sort stay available. Check that navigating to an organization list shows no empty state while data is pending.
 
 Large role trees render visible groups of permissions and organizations. An unchecked or partially checked ancestor is not submitted. Switching languages keeps the draft and existing bindings intact.
 
