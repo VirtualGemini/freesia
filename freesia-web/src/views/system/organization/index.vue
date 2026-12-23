@@ -36,7 +36,7 @@
         :expanded-keys="expandedKeys"
         :on-branch="changeBranch"
         :loading="loading"
-        :columns="columns"
+        :columns="displayColumns"
         :data="sortedRows"
         @sort-change="handleSortChange"
       />
@@ -85,6 +85,7 @@
 </template>
 
 <script setup lang="ts">
+  import { fitTextColumn } from '@/utils/table/column-width'
   import { confirmAction } from '@/utils/ui/confirm'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { formatDisplayTime } from '@/utils/time'
@@ -207,6 +208,10 @@
       formatter: (row: Organization) => h(FreesiaButtonMore, { list: buildActionList(row) })
     }
   ])
+
+  const displayColumns = computed(() =>
+    fitTextColumn(columns.value, 'code', organizations.value, (row) => row.children)
+  )
 
   function within(value: string, range?: [string, string]) {
     if (!range) return true
