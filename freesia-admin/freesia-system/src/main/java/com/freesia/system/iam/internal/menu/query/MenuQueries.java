@@ -28,7 +28,7 @@ public class MenuQueries {
     public List<Route> directory(UUID actor) {
         requireGlobal(actor, "system:menu:query");
         var nodes = jdbc.sql("""
-                SELECT m.*, coalesce(m.parent_id, (
+                SELECT m.*,m.title_i18n->>'zh' title_zh,m.title_i18n->>'en' title_en, coalesce(m.parent_id, (
                     SELECT parent.id FROM freesia.sys_menu parent
                     WHERE m.menu_type='button' AND parent.menu_type='menu' AND NOT parent.deleted
                     AND lower(parent.name)=split_part(m.auth_mark,':',2)
@@ -36,6 +36,7 @@ public class MenuQueries {
                 )) tree_parent FROM freesia.sys_menu m WHERE NOT m.deleted ORDER BY m.sort,m.id
                 """).query((rs, n) -> {
             Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("titleI18n", MenuTitles.read(rs));
             meta.put("title", rs.getString("title"));
             meta.put("icon", rs.getString("icon"));
             meta.put("authMark", rs.getString("auth_mark"));

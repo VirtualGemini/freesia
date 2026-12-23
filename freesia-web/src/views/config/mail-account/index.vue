@@ -66,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -467,7 +468,7 @@
     const current = viewVersion
     deletePending = true
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         batch
           ? t('common.batchDeleteConfirm', { count: rows.length })
           : t('pages.config.mailAccount.messages.confirmDelete', { name: rows[0].name }),

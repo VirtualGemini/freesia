@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.role.query;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.menu.query.MenuTitles;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.role.dto.RoleDetail;
@@ -51,11 +52,13 @@ public class RoleManagementQueries {
                     WHERE action.menu_type='button' AND menu.menu_type='menu'
                     AND lower(menu.name)=split_part(action.auth_mark,':',2)
                     AND menu.enabled AND NOT menu.deleted ORDER BY menu.sort,menu.id LIMIT 1
-                )) parent_id,action.name,action.title,action.auth_mark,action.menu_type
+                )) parent_id,action.name,action.title,action.auth_mark,action.menu_type,
+                  action.title_i18n->>'zh' title_zh,action.title_i18n->>'en' title_en
                 FROM freesia.sys_menu action WHERE action.enabled AND NOT action.deleted ORDER BY action.sort,action.id
                 """)
                 .query((rs, row) -> new PermissionOption(rs.getObject("id", UUID.class), rs.getObject("parent_id", UUID.class),
-                        rs.getString("name"), rs.getString("title"), rs.getString("auth_mark"), rs.getString("menu_type")))
+                        rs.getString("name"), rs.getString("title"), MenuTitles.read(rs),
+                        rs.getString("auth_mark"), rs.getString("menu_type")))
                 .list();
     }
 }

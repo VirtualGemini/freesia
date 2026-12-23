@@ -1,12 +1,10 @@
-import { ref, computed, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useSettingStore } from '@/store/modules/setting'
 import { storeToRefs } from 'pinia'
 import { useBreakpoints } from '@vueuse/core'
-import AppConfig from '@/config'
-import { SystemThemeEnum, MenuTypeEnum } from '@/enums/appEnum'
+import { MenuTypeEnum } from '@/enums/appEnum'
 import { mittBus } from '@/utils/sys'
 import { StorageConfig } from '@/utils'
-import { applyThemeColor, useTheme } from '@/hooks/core/useTheme'
 import { useCeremony } from '@/hooks/core/useCeremony'
 import { useSettingsState } from './useSettingsState'
 import { useSettingsHandlers } from './useSettingsHandlers'
@@ -16,11 +14,10 @@ import { useSettingsHandlers } from './useSettingsHandlers'
  */
 export function useSettingsPanel() {
   const settingStore = useSettingStore()
-  const { systemThemeType, systemThemeMode, menuType } = storeToRefs(settingStore)
+  const { menuType } = storeToRefs(settingStore)
 
   // Composables
   const { openFestival, cleanup } = useCeremony()
-  const { setSystemTheme, setSystemAutoTheme } = useTheme()
   const { initColorWeak } = useSettingsState()
   const { domOperations } = useSettingsHandlers()
 
@@ -50,43 +47,6 @@ export function useSettingsPanel() {
   const storedDesktopMenuType = getStoredDesktopMenuType()
   const beforeMenuType = ref<MenuTypeEnum | undefined>(storedDesktopMenuType)
   const hasChangedMenu = ref(Boolean(storedDesktopMenuType))
-
-  // 计算属性
-  const systemThemeColor = computed(() => settingStore.systemThemeColor as string)
-
-  // 主题相关处理
-  const useThemeHandlers = () => {
-    // 初始化系统颜色
-    const initSystemColor = () => {
-      if (!AppConfig.systemMainColor.includes(systemThemeColor.value)) {
-        if (applyThemeColor(AppConfig.systemMainColor[0], 'saved')) settingStore.reload()
-      }
-    }
-
-    // 初始化系统主题
-    const initSystemTheme = () => {
-      if (systemThemeMode.value === SystemThemeEnum.AUTO) {
-        setSystemAutoTheme()
-      } else {
-        setSystemTheme(systemThemeType.value)
-      }
-    }
-
-    // 监听系统主题变化
-    const listenerSystemTheme = () => {
-      const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
-      mediaQuery.addEventListener('change', initSystemTheme)
-      return () => {
-        mediaQuery.removeEventListener('change', initSystemTheme)
-      }
-    }
-
-    return {
-      initSystemColor,
-      initSystemTheme,
-      listenerSystemTheme
-    }
-  }
 
   // 响应式布局处理
   const useResponsiveLayout = () => {
@@ -187,28 +147,22 @@ export function useSettingsPanel() {
 
   // 初始化设置
   const useSettingsInitializer = () => {
-    const themeHandlers = useThemeHandlers()
     const { openSetting } = useDrawerControl()
     const { stopWatch } = useResponsiveLayout()
-    let themeCleanup: (() => void) | null = null
 
     const initializeSettings = () => {
       mittBus.on('openSetting', openSetting)
-      themeHandlers.initSystemColor()
-      themeCleanup = themeHandlers.listenerSystemTheme()
       initColorWeak()
 
       // 设置盒子模式
       const boxMode = settingStore.boxBorderMode ? 'border-mode' : 'shadow-mode'
       domOperations.setRootAttribute('data-box-mode', boxMode)
 
-      themeHandlers.initSystemTheme()
       openFestival()
     }
 
     const cleanupSettings = () => {
       stopWatch()
-      themeCleanup?.()
       cleanup()
     }
 
@@ -223,7 +177,6 @@ export function useSettingsPanel() {
     showDrawer,
 
     // 方法组合
-    useThemeHandlers,
     useResponsiveLayout,
     useDrawerControl,
     usePropsWatcher,

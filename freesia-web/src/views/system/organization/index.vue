@@ -37,15 +37,13 @@
         </template>
       </FreesiaTableHeader>
 
-      <FreesiaTable
-        ref="tableRef"
-        rowKey="id"
+      <FreesiaTreeTable
+        :windowed="largeTree"
+        :expanded-keys="expandedKeys"
+        :on-branch="changeBranch"
         :loading="loading"
         :columns="columns"
         :data="sortedRows"
-        :stripe="false"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-        :default-expand-all="false"
         @sort-change="handleSortChange"
       />
     </ElCard>
@@ -88,15 +86,18 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { formatDisplayTime } from '@/utils/time'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
-  import { ElMessageBox, ElMessage } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
+  import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
@@ -112,11 +113,9 @@
   const { t } = useI18n()
   const { hasAuth } = useAuth()
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
-  const organizations = ref<Organization[]>([])
+  const organizations = shallowRef<Organization[]>([])
   const canQuery = computed(() => allowed('query'))
   const { width } = useWindowSize()
-  const tableRef = ref()
-  const isExpanded = ref(false)
   const showSearchBar = ref(false)
   interface Filters {
     name?: string
@@ -242,25 +241,8 @@
     appliedFilters.value = {}
     setExpanded(false)
   }
-  function toggleExpand() {
-    setExpanded(!isExpanded.value)
-  }
-  function setExpanded(expanded: boolean) {
-    isExpanded.value = expanded
-    nextTick(() => {
-      const table = tableRef.value?.elTableRef
-      if (!table) return
-      function processRows(rows: Organization[]) {
-        rows.forEach((row) => {
-          if (row.children?.length) {
-            table.toggleRowExpansion(row, expanded)
-            processRows(row.children)
-          }
-        })
-      }
-      processRows(sortedRows.value)
-    })
-  }
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
+    useTreeExpansion(sortedRows)
 
   const loading = ref(true)
   const saving = ref(false)
@@ -389,8 +371,9 @@
     try {
       const tree = await getOrganizations()
       if (request !== generation) return
+      const expandNewRows = isExpanded.value
       organizations.value = tree
-      if (isExpanded.value) setExpanded(true)
+      if (expandNewRows) setExpanded(true)
     } finally {
       if (request === generation) loading.value = false
     }
@@ -434,7 +417,7 @@
   }
   async function remove(row: Organization) {
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.system.organization.messages.confirmDelete', { name: row.name }),
         t('pages.system.organization.messages.deleteTitle'),
         {

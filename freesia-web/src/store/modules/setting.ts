@@ -38,6 +38,7 @@ import { setElementThemeColor } from '@/utils/ui'
 import { useCeremony } from '@/hooks/core/useCeremony'
 import { StorageConfig } from '@/utils'
 import { SETTING_DEFAULT_CONFIG } from '@/config/setting'
+import { presetKey } from '@/config/modules/themeColors'
 
 /**
  * 系统设置状态管理
@@ -76,6 +77,7 @@ export const useSettingStore = defineStore(
     /** 是否显示工作台标签 */
     const showWorkTab = ref(SETTING_DEFAULT_CONFIG.showWorkTab)
     /** 是否显示语言切换 */
+    const languageTransition = ref(SETTING_DEFAULT_CONFIG.languageTransition)
     const showLanguage = ref(SETTING_DEFAULT_CONFIG.showLanguage)
     /** 是否显示进度条 */
     const showNprogress = ref(SETTING_DEFAULT_CONFIG.showNprogress)
@@ -180,7 +182,7 @@ export const useSettingStore = defineStore(
     const setGlopTheme = (theme: SystemThemeEnum, themeMode: SystemThemeEnum) => {
       systemThemeType.value = theme
       systemThemeMode.value = themeMode
-      localStorage.setItem(StorageConfig.THEME_KEY, theme)
+      localStorage.setItem(StorageConfig.THEME_KEY, themeMode)
     }
 
     /**
@@ -196,8 +198,8 @@ export const useSettingStore = defineStore(
      * @param theme 主题颜色
      */
     const setElementTheme = (theme: string) => {
-      setElementThemeColor(theme)
-      systemThemeColor.value = theme
+      setElementThemeColor(theme, isDark.value)
+      systemThemeColor.value = presetKey(theme)
     }
 
     /**
@@ -380,6 +382,7 @@ export const useSettingStore = defineStore(
       autoClose,
       showWorkTab,
       showLanguage,
+      languageTransition,
       showNprogress,
       colorWeak,
       showSettingGuide,
@@ -432,7 +435,17 @@ export const useSettingStore = defineStore(
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      serializer: {
+        // Older snapshots saved 230 even when the user never adjusted the width.
+        serialize: (state) =>
+          JSON.stringify({ ...state, menuWidthDefault: SETTING_DEFAULT_CONFIG.menuOpenWidth }),
+        deserialize: (raw) => {
+          const { menuWidthDefault = 230, ...state }: Record<string, unknown> = JSON.parse(raw)
+          if (state.menuOpenWidth === menuWidthDefault) delete state.menuOpenWidth
+          return state
+        }
+      }
     }
   }
 )

@@ -3,6 +3,7 @@
     <iframe
       ref="iframeRef"
       :src="iframeUrl"
+      :class="{ 'freesia-data-enter': !isLoading }"
       frameborder="0"
       class="w-full h-full min-h-[calc(100vh-120px)] border-none"
       @load="handleIframeLoad"

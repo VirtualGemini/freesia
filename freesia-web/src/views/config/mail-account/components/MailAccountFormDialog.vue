@@ -291,9 +291,9 @@
 </style>
 
 <script setup lang="ts">
-  import { QuestionFilled } from '@element-plus/icons-vue'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import { useWindowSize } from '@vueuse/core'
-  import { ElIcon, ElMessage, ElTooltip, type FormInstance, type FormRules } from 'element-plus'
+  import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
@@ -332,21 +332,6 @@
     hasAuth(`system:mail-account:${props.dialogMode === 'create' ? 'create' : 'update'}`)
   )
   let generation = 0
-
-  const LabelTooltip = defineComponent({
-    props: { label: { type: String, required: true }, tooltip: { type: String, required: true } },
-    setup(props) {
-      return () =>
-        h('span', { class: 'flex items-center' }, [
-          h('span', props.label),
-          h(ElTooltip, { content: props.tooltip, placement: 'top' }, () =>
-            h(ElIcon, { class: 'ml-0.5 cursor-help text-[var(--el-text-color-secondary)]' }, () =>
-              h(QuestionFilled)
-            )
-          )
-        ])
-    }
-  })
 
   // Match SaveMailAccount: changing the sender's display details is not a login change.
   const loginChanged = computed(() => {

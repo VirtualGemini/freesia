@@ -2,108 +2,125 @@
 <!-- 支持常用表单组件、自定义组件、插槽、校验、隐藏表单项 -->
 <!-- 写法同 ElementPlus 官方文档组件，把属性写在 props 里面就可以了 -->
 <template>
-  <section class="freesia-search-bar freesia-card-xs" :class="{ 'is-expanded': isExpanded }">
-    <ElForm
-      ref="formRef"
-      :model="modelValue"
-      :label-position="labelPosition"
-      v-bind="{ ...$attrs }"
-    >
-      <ElRow :gutter="gutter">
-        <ElCol
-          v-for="item in visibleFormItems"
-          :key="item.key"
-          :xs="getColSpan(item.span, 'xs')"
-          :sm="getColSpan(item.span, 'sm')"
-          :md="getColSpan(item.span, 'md')"
-          :lg="getColSpan(item.span, 'lg')"
-          :xl="getColSpan(item.span, 'xl')"
+  <div class="freesia-search-region">
+    <div class="search-clip">
+      <section
+        ref="panel"
+        class="freesia-search-bar freesia-card-xs"
+        :class="{ 'is-expanded': isExpanded }"
+      >
+        <ElForm
+          ref="formRef"
+          :model="modelValue"
+          :label-position="labelPosition"
+          v-bind="{ ...$attrs }"
         >
-          <ElFormItem
-            :prop="item.key"
-            :label-width="item.label ? item.labelWidth || labelWidth : undefined"
-          >
-            <template #label v-if="item.label">
-              <component v-if="typeof item.label !== 'string'" :is="item.label" />
-              <span v-else>{{ resolveItemLabel(item) }}</span>
-            </template>
-            <slot :name="item.key" :item="item" :modelValue="modelValue">
-              <component
-                :is="getComponent(item)"
-                :model-value="getFieldValue(item.key)"
-                @update:model-value="setFieldValue(item.key, $event)"
-                v-bind="getProps(item)"
+          <ElRow :gutter="gutter">
+            <ElCol
+              v-for="item in visibleFormItems"
+              :key="item.key"
+              :xs="getColSpan(item.span, 'xs')"
+              :sm="getColSpan(item.span, 'sm')"
+              :md="getColSpan(item.span, 'md')"
+              :lg="getColSpan(item.span, 'lg')"
+              :xl="getColSpan(item.span, 'xl')"
+            >
+              <ElFormItem
+                :prop="item.key"
+                :label-width="item.label ? item.labelWidth || labelWidth : undefined"
               >
-                <!-- 下拉选择 -->
-                <template v-if="item.type === 'select' && getProps(item)?.options">
-                  <ElOption
-                    v-for="option in getProps(item).options"
-                    v-bind="option"
-                    :key="option.value"
-                  />
+                <template #label v-if="item.label">
+                  <component v-if="typeof item.label !== 'string'" :is="item.label" />
+                  <span v-else>{{ resolveItemLabel(item) }}</span>
                 </template>
+                <slot :name="item.key" :item="item" :modelValue="modelValue">
+                  <component
+                    :is="getComponent(item)"
+                    :model-value="getFieldValue(item.key)"
+                    @update:model-value="setFieldValue(item.key, $event)"
+                    v-bind="getProps(item)"
+                  >
+                    <!-- 下拉选择 -->
+                    <template v-if="item.type === 'select' && getProps(item)?.options">
+                      <ElOption
+                        v-for="option in getProps(item).options"
+                        v-bind="option"
+                        :key="option.value"
+                      />
+                    </template>
 
-                <!-- 复选框组 -->
-                <template v-if="item.type === 'checkboxgroup' && getProps(item)?.options">
-                  <ElCheckbox
-                    v-for="option in getProps(item).options"
-                    v-bind="option"
-                    :key="option.value"
-                  />
-                </template>
+                    <!-- 复选框组 -->
+                    <template v-if="item.type === 'checkboxgroup' && getProps(item)?.options">
+                      <ElCheckbox
+                        v-for="option in getProps(item).options"
+                        v-bind="option"
+                        :key="option.value"
+                      />
+                    </template>
 
-                <!-- 单选框组 -->
-                <template v-if="item.type === 'radiogroup' && getProps(item)?.options">
-                  <ElRadio
-                    v-for="option in getProps(item).options"
-                    v-bind="option"
-                    :key="option.value"
-                  />
-                </template>
+                    <!-- 单选框组 -->
+                    <template v-if="item.type === 'radiogroup' && getProps(item)?.options">
+                      <ElRadio
+                        v-for="option in getProps(item).options"
+                        v-bind="option"
+                        :key="option.value"
+                      />
+                    </template>
 
-                <!-- 动态插槽支持 -->
-                <template v-for="(slotFn, slotName) in getSlots(item)" :key="slotName" #[slotName]>
-                  <component :is="slotFn" />
-                </template>
-              </component>
-            </slot>
-          </ElFormItem>
-        </ElCol>
-        <ElCol :xs="24" :sm="24" :md="span" :lg="span" :xl="span" class="action-column">
-          <div class="action-buttons-wrapper" :style="actionButtonsStyle">
-            <div class="form-buttons freesia-button-row">
-              <ElButton v-if="showReset" class="reset-button" @click="handleReset" v-ripple>
-                {{ t('table.searchBar.reset') }}
-              </ElButton>
-              <ElButton
-                v-if="showSearch"
-                type="primary"
-                class="search-button"
-                @click="handleSearch"
-                v-ripple
-                :disabled="disabledSearch"
-              >
-                {{ t('table.searchBar.search') }}
-              </ElButton>
-            </div>
-            <div v-if="shouldShowExpandToggle" class="filter-toggle" @click="toggleExpand">
-              <span>{{ expandToggleText }}</span>
-              <div class="icon-wrapper">
-                <ElIcon>
-                  <ArrowUpBold v-if="isExpanded" />
-                  <ArrowDownBold v-else />
-                </ElIcon>
+                    <!-- 动态插槽支持 -->
+                    <template
+                      v-for="(slotFn, slotName) in getSlots(item)"
+                      :key="slotName"
+                      #[slotName]
+                    >
+                      <component :is="slotFn" />
+                    </template>
+                  </component>
+                </slot>
+              </ElFormItem>
+            </ElCol>
+            <ElCol :xs="24" :sm="24" :md="span" :lg="span" :xl="span" class="action-column">
+              <div class="action-buttons-wrapper" :style="actionButtonsStyle">
+                <div class="form-buttons freesia-button-row">
+                  <ElButton v-if="showReset" class="reset-button" @click="handleReset" v-ripple>
+                    {{ t('table.searchBar.reset') }}
+                  </ElButton>
+                  <ElButton
+                    v-if="showSearch"
+                    type="primary"
+                    class="search-button"
+                    @click="handleSearch"
+                    v-ripple
+                    :disabled="disabledSearch"
+                  >
+                    {{ t('table.searchBar.search') }}
+                  </ElButton>
+                </div>
+                <button
+                  v-if="shouldShowExpandToggle"
+                  type="button"
+                  :aria-expanded="isExpanded"
+                  class="filter-toggle"
+                  @click="toggleExpand"
+                >
+                  <span>{{ expandToggleText }}</span>
+                  <span class="icon-wrapper">
+                    <ElIcon>
+                      <ArrowDownBold />
+                    </ElIcon>
+                  </span>
+                </button>
               </div>
-            </div>
-          </div>
-        </ElCol>
-      </ElRow>
-    </ElForm>
-  </section>
+            </ElCol>
+          </ElRow>
+        </ElForm>
+      </section>
+    </div>
+  </div>
 </template>
 
 <script setup lang="ts">
-  import { ArrowUpBold, ArrowDownBold } from '@element-plus/icons-vue'
+  import { ArrowDownBold } from '@element-plus/icons-vue'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import { toRaw, type Component } from 'vue'
@@ -536,8 +553,27 @@
   /**
    * 切换展开/收起状态
    */
-  const toggleExpand = () => {
+  const panel = useTemplateRef<HTMLElement>('panel')
+  let resize: Animation | undefined
+  const toggleExpand = async () => {
+    const el = panel.value
+    const from = el?.getBoundingClientRect().height
     isExpanded.value = !isExpanded.value
+    if (!el || !from) return
+    const style = getComputedStyle(el)
+    const duration = Number(style.getPropertyValue('--freesia-expand-ms'))
+    if (!duration) return
+    await nextTick()
+    resize?.cancel()
+    const to = el.getBoundingClientRect().height
+    if (to === from) return
+    resize = el.animate(
+      [
+        { height: `${from}px`, overflow: 'clip' },
+        { height: `${to}px`, overflow: 'clip' }
+      ],
+      { duration, easing: style.getPropertyValue('--freesia-expand-easing') }
+    )
   }
 
   /**
@@ -578,8 +614,43 @@
 </script>
 
 <style lang="scss" scoped>
+  .freesia-search-region {
+    display: grid;
+    grid-template-rows: 1fr;
+
+    .search-clip {
+      min-height: 0;
+      overflow: clip;
+      overflow-clip-margin: 4px;
+    }
+  }
+
+  @supports (transition-behavior: allow-discrete) {
+    .freesia-search-region {
+      transition:
+        grid-template-rows var(--freesia-expand),
+        opacity var(--freesia-expand),
+        display var(--freesia-expand-duration) allow-discrete;
+
+      &[style*='display: none'] {
+        grid-template-rows: 0fr;
+        pointer-events: none;
+        opacity: 0;
+      }
+
+      @starting-style {
+        grid-template-rows: 0fr;
+        opacity: 0;
+      }
+    }
+  }
+
   .freesia-search-bar {
     padding: 15px 20px 0;
+
+    &.is-expanded .icon-wrapper {
+      transform: rotate(180deg);
+    }
 
     :deep(.el-form-item__label) {
       white-space: nowrap;
@@ -620,7 +691,7 @@
           align-items: center;
           margin-left: 4px;
           font-size: 14px;
-          transition: transform 0.2s ease;
+          transition: transform var(--freesia-expand);
         }
       }
     }
@@ -642,6 +713,7 @@
 
           .filter-toggle {
             justify-content: center;
+            width: 100%;
           }
         }
       }

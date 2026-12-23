@@ -20,6 +20,12 @@ public interface MenuWrites extends BaseMapper<MenuRow> {
             """)
     int changeDetails(@Param("menu") MenuRow menu);
 
+    @Update("""
+            UPDATE freesia.sys_menu SET title_i18n=jsonb_strip_nulls(title_i18n || CAST(#{patch} AS jsonb))
+            WHERE id=#{id} AND NOT deleted
+            """)
+    int mergeTitles(@Param("id") UUID id, @Param("patch") String patch);
+
     @Insert("""
             INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
             SELECT id,#{id} FROM freesia.sys_role WHERE role_code='R_SUPER' AND built_in AND NOT deleted

@@ -41,27 +41,35 @@ const external = {
   'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
   'element-plus': { ...element, ElMessage: { success: (s) => messages.push(s) } }
 }
-const url = new URL('../components/MailAccountFormDialog.vue', import.meta.url)
-// Match the existing build's Vue auto imports, without starting Vite or writing generated files.
-const source = readFileSync(url, 'utf8').replace(
-  '<script setup lang="ts">',
-  `<script setup lang="ts">\nimport { computed, ref, reactive, defineComponent, h, watch, onBeforeUnmount } from 'vue'\n`
+function loadComponent(path) {
+  const url = new URL(path, import.meta.url)
+  // Match the existing build's Vue auto imports, without starting Vite or writing generated files.
+  const source = readFileSync(url, 'utf8')
+  const auto = ['computed', 'ref', 'reactive', 'watch', 'onBeforeUnmount']
+  const descriptor = parse(source, { filename: url.pathname }).descriptor
+  const script = compileScript(descriptor, { id: url.pathname, inlineTemplate: true }).content
+  const output = ts.transpileModule(script, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true
+    }
+  }).outputText
+  const exports = {}
+  compileFunction(output, ['require', 'exports', ...auto], { filename: url.pathname })(
+    (key) => (key in external ? external[key] : createRequire(url)(key)),
+    exports,
+    ...auto.map((name) => vue[name])
+  )
+  return exports
+}
+const overflow = '@/components/core/base/freesia-overflow-tooltip/index.vue'
+const help = '@/components/core/forms/freesia-label-tooltip/index.vue'
+external[overflow] = loadComponent(
+  '../../../../components/core/base/freesia-overflow-tooltip/index.vue'
 )
-const descriptor = parse(source, { filename: url.pathname }).descriptor
-const script = compileScript(descriptor, { id: 'account-form', inlineTemplate: true }).content
-const output = ts.transpileModule(script, {
-  compilerOptions: {
-    target: ts.ScriptTarget.ES2022,
-    module: ts.ModuleKind.CommonJS,
-    esModuleInterop: true
-  }
-}).outputText
-const exports = {}
-compileFunction(output, ['require', 'exports'], { filename: url.pathname })(
-  (key) => (key in external ? external[key] : createRequire(url)(key)),
-  exports
-)
-const Form = exports.default
+external[help] = loadComponent('../../../../components/core/forms/freesia-label-tooltip/index.vue')
+const Form = loadComponent('../components/MailAccountFormDialog.vue').default
 const flush = async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()
@@ -83,20 +91,10 @@ const detail = {
   enabled: 1,
   remark: ''
 }
-async function mount(mode = 'edit') {
-  const state = reactive({
-    visible: false,
-    dialogMode: mode,
-    detail: mode === 'edit' ? detail : undefined,
-    groupOptions: [{ id: 'group-id', name: 'Group', active: 1 }],
-    providers: []
-  })
-  const root = document.createElement('div')
-  document.body.append(root)
-  const app = createApp({
-    setup: () => () => h(Form, { ...state, 'onUpdate:visible': (value) => (state.visible = value) })
-  })
+function registerFormComponents(app) {
   for (const name of [
+    'ElIcon',
+    'ElTooltip',
     'ElButton',
     'ElForm',
     'ElFormItem',
@@ -117,6 +115,22 @@ async function mount(mode = 'edit') {
         props.modelValue ? h('div', [slots.default?.(), slots.footer?.()]) : null
   })
   app.config.warnHandler = () => {}
+}
+
+async function mount(mode = 'edit') {
+  const state = reactive({
+    visible: false,
+    dialogMode: mode,
+    detail: mode === 'edit' ? detail : undefined,
+    groupOptions: [{ id: 'group-id', name: 'Group', active: 1 }],
+    providers: []
+  })
+  const root = document.createElement('div')
+  document.body.append(root)
+  const app = createApp({
+    setup: () => () => h(Form, { ...state, 'onUpdate:visible': (value) => (state.visible = value) })
+  })
+  registerFormComponents(app)
   app.mount(root)
   state.visible = true
   await flush()
@@ -143,6 +157,23 @@ function button(root, key) {
   node.click()
   return node
 }
+
+test('help icons use the overflow bubble even when the label fits', async () => {
+  const form = await mount()
+  try {
+    const icon = form.root.querySelector('.cursor-help')
+    assert.ok(icon)
+    icon.dispatchEvent(new win.MouseEvent('mouseenter'))
+    const { popperClass, showAfter } = external[overflow].overflowTooltipOptions
+    await new Promise((resolve) => setTimeout(resolve, showAfter + 80))
+    const bubble = document.querySelector(`.${popperClass}`)
+    assert.ok(bubble)
+    assert.equal(bubble.textContent, 'pages.config.mailAccount.form.tooltips.group')
+    assert.equal(bubble.querySelector('.el-popper__arrow'), null)
+  } finally {
+    form.close()
+  }
+})
 
 test('priority rejects out-of-range and fractional input without clipping it or sending a request', async () => {
   const calls = []
@@ -314,27 +345,7 @@ test('editing opens with the current detail when a real parent patches detail an
   const root = document.createElement('div')
   document.body.append(root)
   const app = createApp(compiled.default)
-  for (const name of [
-    'ElButton',
-    'ElForm',
-    'ElFormItem',
-    'ElRow',
-    'ElCol',
-    'ElSelect',
-    'ElOption',
-    'ElSwitch',
-    'ElInput',
-    'ElInputNumber'
-  ])
-    app.component(name, element[name])
-  app.component('ElDialog', {
-    props: ['modelValue'],
-    setup:
-      (props, { slots }) =>
-      () =>
-        props.modelValue ? h('div', [slots.default?.(), slots.footer?.()]) : null
-  })
-  app.config.warnHandler = () => {}
+  registerFormComponents(app)
   app.mount(root)
   try {
     assert.equal(root.querySelector('.mail-account-form'), null)

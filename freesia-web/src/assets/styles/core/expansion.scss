@@ -1,0 +1,124 @@
+:root {
+  --freesia-expand-ms: 260;
+  --freesia-expand-duration: calc(var(--freesia-expand-ms) * 1ms);
+  --freesia-expand-easing: cubic-bezier(0.4, 0, 0.2, 1);
+  --freesia-expand: var(--freesia-expand-duration) var(--freesia-expand-easing);
+}
+
+// Unlike clip-path, a mask keeps the full hover target during entry. This lets
+// the pointer cross straight into a submenu before it finishes opening.
+.el-popper:is(
+  .el-zoom-in-top-enter-active,
+  .el-zoom-in-top-leave-active,
+  .el-zoom-in-left-enter-active,
+  .el-zoom-in-left-leave-active
+),
+.el-popper.el-popover:is(.el-fade-in-linear-enter-active, .el-fade-in-linear-leave-active),
+.freesia-panel-enter-active,
+.freesia-panel-leave-active {
+  --panel-closed: calc(100% + 48px) 24px;
+
+  mask: linear-gradient(black, black) center -24px / calc(100% + 48px) calc(100% + 48px) no-repeat;
+  mask-clip: no-clip;
+  opacity: 1;
+  transform: none;
+  transition:
+    mask-size var(--freesia-expand),
+    opacity var(--freesia-expand);
+
+  &[data-popper-placement^='top'] {
+    mask-position: center calc(100% + 24px);
+  }
+
+  &[data-popper-placement^='right'],
+  &[data-popper-placement^='left'] {
+    --panel-closed: 24px calc(100% + 48px);
+    mask-position: -24px center;
+  }
+
+  &[data-popper-placement^='left'] {
+    mask-position: calc(100% + 24px) center;
+  }
+
+  &[class*='-enter-from'],
+  &[class*='-leave-to'] {
+    mask-size: var(--panel-closed);
+    opacity: 0;
+  }
+
+  &[class*='-leave-active'] {
+    pointer-events: none;
+  }
+}
+
+.freesia-search-region + .freesia-table-card:not([class*='mail-editor-slide-']) {
+  transition: margin-top var(--freesia-expand);
+}
+
+// Element Plus toggles display on mounted descendants. Drive the entire row
+// with one transition instead of starting several transitions per cell.
+@property --freesia-row-reveal {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+
+@supports (transition-behavior: allow-discrete) {
+  @media (prefers-reduced-motion: no-preference) {
+    // Match the three Element Plus table densities, including the divider.
+    .freesia-table .el-table--small {
+      --tree-cell-padding: 4px;
+    }
+    .freesia-table .el-table--large {
+      --tree-cell-padding: 12px;
+    }
+
+    .freesia-table .el-table__body tr[class*='el-table__row--level-']:not(.el-table__row--level-0) {
+      opacity: var(--freesia-row-reveal);
+      transition:
+        --freesia-row-reveal var(--freesia-expand),
+        display var(--freesia-expand-duration) allow-discrete;
+
+      > td.el-table__cell {
+        // Keeping a real border would leave a 1px jump per row on bulk collapse.
+        padding-top: calc(var(--tree-cell-padding, 8px) * var(--freesia-row-reveal));
+        padding-bottom: calc((var(--tree-cell-padding, 8px) + 1px) * var(--freesia-row-reveal));
+        border-bottom-width: 0;
+        box-shadow: inset 0 -1px var(--el-table-border-color);
+
+        > .cell {
+          height: calc-size(auto, size * var(--freesia-row-reveal));
+          @supports not (height: calc-size(auto, size)) {
+            // Single-line tree rows, including the 32px action button.
+            max-height: calc(2.5rem * var(--freesia-row-reveal));
+          }
+        }
+      }
+
+      &[style*='display: none'] {
+        --freesia-row-reveal: 0;
+        pointer-events: none;
+      }
+
+      @starting-style {
+        --freesia-row-reveal: 0;
+      }
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --freesia-expand-ms: 0;
+  }
+
+  .context-menu,
+  .context-menu .submenu-list,
+  .el-collapse-transition-enter-active,
+  .el-collapse-transition-leave-active,
+  .el-menu.el-menu--inline,
+  .el-table__expand-icon,
+  .el-tree-node__expand-icon {
+    transition: none !important;
+  }
+}

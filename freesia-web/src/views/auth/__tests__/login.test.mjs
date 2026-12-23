@@ -41,9 +41,10 @@ const store = {
   setLoginStatus() {},
   hydrateAccountInfo: async () => ({ userName: 'canonical-name' })
 }
+const locale = ref('zh')
 const modules = {
   vue,
-  'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
+  'vue-i18n': { useI18n: () => ({ t: (key) => key, locale }) },
   'element-plus': { ElNotification() {} },
   '@/store/modules/user': { useUserStore: () => store },
   '@/store/modules/setting': { useSettingStore: () => ({ isDark: ref(false) }) },
@@ -121,7 +122,7 @@ function mount(component) {
   } else {
     app.component('ElFormItem', slot)
     app.component('ElForm', {
-      methods: { validate: async () => true, validateField: async () => true },
+      methods: { validate: async () => true, validateField: async () => true, clearValidate() {} },
       render() {
         return h('div', this.$slots.default())
       }
@@ -173,6 +174,50 @@ const submit = async (root) => {
   await new Promise((resolve) => setImmediate(resolve))
 }
 
+test('the slider shares one fill edge when dragging, reversing and resetting', async (t) => {
+  const Slider = load('../../../components/core/forms/freesia-drag-verify/index.vue').default
+  const passed = ref(false)
+  const slider = ref()
+  const app = createApp(() =>
+    h(Slider, {
+      ref: slider,
+      value: passed.value,
+      'onUpdate:value': (value) => (passed.value = value),
+      width: 300
+    })
+  )
+  app.component('FreesiaSvgIcon', () => null)
+  const root = document.createElement('div')
+  app.mount(root)
+  t.after(() => app.unmount())
+  const track = root.querySelector('.drag_verify')
+  const handle = root.querySelector('.dv_handler')
+  const fill = () => track.style.getPropertyValue('--drag-fill')
+  const mouse = (type, clientX) =>
+    handle.dispatchEvent(new win.MouseEvent(type, { bubbles: true, clientX }))
+
+  mouse('mousedown', 20)
+  mouse('mousemove', 162)
+  assert.equal(fill(), '162px')
+  mouse('mousemove', 130)
+  assert.equal(fill(), '130px')
+  mouse('mouseup', 130)
+  assert.equal(fill(), '0px')
+  assert.equal(passed.value, false)
+
+  mouse('mousedown', 20)
+  mouse('mousemove', 290)
+  await nextTick()
+  assert.equal(fill(), '280px')
+  assert.equal(passed.value, true)
+  assert.equal(track.textContent.trim(), 'success')
+  slider.value.reset()
+  await nextTick()
+  assert.equal(fill(), '0px')
+  assert.equal(passed.value, false)
+  assert.equal(track.textContent.trim(), '按住滑块拖动')
+})
+
 test('recovery is always linked; password and email forms switch directly and preserve the destination', async () => {
   const page = mount(Login)
   assert.doesNotMatch(page.root.textContent, /验证器丢失|Lost your authenticator/)
@@ -209,6 +254,23 @@ test('recovery is always linked; password and email forms switch directly and pr
   locked.close()
   options.config.value = { forgotPasswordEnabled: true, loginMethods: ['password', 'email_code'] }
   code.close()
+})
+
+test('changing language preserves the mounted sign-in controls and their input', async () => {
+  const previous = options.config.value
+  options.config.value = { loginMethods: ['password', 'email_code'] }
+  for (const component of [Login, CodeLogin]) {
+    const page = mount(component)
+    const field = page.root.querySelector('input')
+    input(field, 'sample@example.test')
+    locale.value = 'en'
+    await nextTick()
+    assert.ok(field === page.root.querySelector('input'), 'the form must not remount')
+    assert.equal(field.value, 'sample@example.test')
+    page.close()
+    locale.value = 'zh'
+  }
+  options.config.value = previous
 })
 
 test('a failed recovery send retains the address and lets the user retry immediately', async () => {

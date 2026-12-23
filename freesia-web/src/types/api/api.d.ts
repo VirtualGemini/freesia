@@ -390,6 +390,7 @@ declare namespace Api {
       menuType: 'menu' | 'button'
       name: string
       title: string
+      titleI18n?: Record<string, string>
       path?: string
       component?: string | null
       redirect?: string

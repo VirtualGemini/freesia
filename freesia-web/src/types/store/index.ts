@@ -70,6 +70,7 @@ export interface SettingState {
   showWorkTab: boolean
   /** 是否显示语言切换 */
   showLanguage: boolean
+  languageTransition: boolean
   /** 是否显示进度条 */
   showNprogress: boolean
   /** 主题模式 */
@@ -80,6 +81,7 @@ export interface SettingState {
 export interface WorkTab {
   /** 标签标题 */
   title: string
+  titleI18n?: Record<string, string>
   /** 自定义标题 */
   customTitle?: string
   /** 路由路径 */

@@ -13,9 +13,9 @@
         @closed="formData.password = ''"
       >
         <div class="flex-c flex-col">
-          <ElAvatar :size="64" :src="userAvatar" :alt="userInfo.userName">{{
-            avatarInitial
-          }}</ElAvatar>
+          <ElAvatar :size="64" :src="userAvatar" :alt="userInfo.userName"
+            ><span>{{ avatarInitial }}</span></ElAvatar
+          >
           <div class="mt-7.5 mb-3.5 text-base font-medium">{{ userInfo.userName }}</div>
           <ElForm
             ref="formRef"
@@ -58,9 +58,9 @@
     <!-- 解锁界面 -->
     <div v-else class="unlock-content">
       <div class="flex-c flex-col w-80 max-w-full">
-        <ElAvatar class="mt-5" :size="64" :src="userAvatar" :alt="userInfo.userName">{{
-          avatarInitial
-        }}</ElAvatar>
+        <ElAvatar class="mt-5" :size="64" :src="userAvatar" :alt="userInfo.userName"
+          ><span>{{ avatarInitial }}</span></ElAvatar
+        >
         <div class="mt-3 mb-3.5 text-base font-medium">
           {{ userInfo.userName }}
         </div>

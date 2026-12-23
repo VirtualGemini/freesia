@@ -1,6 +1,10 @@
 <!-- 布局内容 -->
 <template>
-  <div class="layout-content" :class="{ 'overflow-auto': isFullPage }" :style="containerStyle">
+  <div
+    class="layout-content"
+    :class="{ 'overflow-auto': isFullPage, 'with-page-motion': pageTransition }"
+    :style="containerStyle"
+  >
     <div id="app-content-header">
       <!-- 节日滚动 -->
       <FreesiaFestivalTextScroll v-if="!isFullPage" />
@@ -20,7 +24,9 @@
         :name="showTransitionMask ? '' : actualTransition"
         mode="out-in"
         appear
-        @after-leave="scrollToTop"
+        @before-leave="leavingPage = $event"
+        @after-leave="finishLeave"
+        @leave-cancelled="leavingPage = undefined"
       >
         <KeepAlive :max="10" :exclude="keepAliveExclude">
           <component
@@ -46,7 +52,7 @@
   </div>
 </template>
 <script setup lang="ts">
-  import type { CSSProperties, FunctionalComponent } from 'vue'
+  import { provide, type CSSProperties, type FunctionalComponent } from 'vue'
   import { useRoute } from 'vue-router'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
@@ -63,6 +69,14 @@
   const { containerMinHeight } = useAutoLayoutHeight()
   const { pageTransition, containerWidth, refresh } = storeToRefs(useSettingStore())
   const { keepAliveExclude } = storeToRefs(useWorktabStore())
+
+  // KeepAlive deactivates the page before its last visible frame.
+  const leavingPage = shallowRef<Element>()
+  provide('freesia-leaving-page', leavingPage)
+  function finishLeave() {
+    leavingPage.value = undefined
+    scrollToTop()
+  }
 
   const isRefresh = shallowRef(true)
   const isOpenRouteInfo = import.meta.env.VITE_OPEN_ROUTE_INFO

@@ -109,6 +109,26 @@ class MenuManagementTest {
     }
 
     @Test
+    void titleOverridesAreValidatedAndMergedPerLanguage() throws Exception {
+        String menus = "/api/v3/system/menus";
+        String id = data(call("POST", menus, token, """
+                {"menuType":"menu","name":"Translated","title":"Default","path":"/translated",
+                 "component":"/system/menu","titleI18n":{"zh":"  测试  ","en":"Test"}}
+                """)).asString();
+        String url = menus + "/" + id;
+        for (String invalid : List.of("null", "{\"de\":\"Test\"}", "{\"en\":1}",
+                "{\"zh\":\"" + "a".repeat(121) + "\"}")) {
+            assertThat(call("PUT", url, token, "{\"titleI18n\":" + invalid + "}").statusCode()).isEqualTo(400);
+        }
+        assertThat(call("PUT", url, token, "{\"sort\":2}").statusCode()).isEqualTo(200);
+        assertThat(call("PUT", url, token, "{\"titleI18n\":{\"en\":\"  \"}}").statusCode()).isEqualTo(200);
+        var sql = jdbc.sql("SELECT title_i18n::text FROM freesia.sys_menu WHERE id=:id").param("id", UUID.fromString(id));
+        assertThat(json.readTree(sql.query(String.class).single())).isEqualTo(json.readTree("{\"zh\":\"测试\"}"));
+        assertThat(call("PUT", url, token, "{\"titleI18n\":{\"zh\":null}}").statusCode()).isEqualTo(200);
+        assertThat(sql.query(String.class).single()).isEqualTo("{}");
+    }
+
+    @Test
     void theGlobalMaintenanceDirectoryPreservesTheExistingTreeAndPresentationMetadata() throws Exception {
         var response = call("GET", "/api/v3/system/menus", token, null);
         assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
@@ -121,6 +141,13 @@ class MenuManagementTest {
         assertThat(account.path("meta").has("updateTime")).isTrue();
         assertThat(account.path("meta").path("authList").toString()).contains("system:account:transfer");
         var navigation = data(call("GET", "/api/v3/system/menus/simple", token, null));
+        for (var tree : List.of(data(response), navigation)) {
+            var meta = named(tree, "Account").path("meta");
+            assertThat(meta.path("titleI18n").path("en").asString()).isEqualTo("Accounts");
+            assertThat(meta.path("authList").get(0).path("titleI18n").has("en")).isTrue();
+        }
+        var options = data(call("GET", "/api/role/permission-options", token, null));
+        assertThat(named(options, "AccountCreate").path("titleI18n").path("en").asString()).isEqualTo("Create accounts");
         assertThat(named(navigation, "Menus").path("meta").path("authList").toString())
                 .as("The existing v-auth directive consumes granted route buttons")
                 .contains("system:menu:create");

@@ -11,16 +11,10 @@
     @touchend="dragFinish"
   >
     <!-- 进度条 -->
-    <div
-      class="dv_progress_bar"
-      :class="{ goFirst2: isOk }"
-      ref="progressBar"
-      :style="progressBarStyle"
-    >
-    </div>
+    <div class="dv_progress_bar" :style="progressBarStyle"></div>
 
     <!-- 提示文本 -->
-    <div class="dv_text" :style="textStyle" ref="messageRef">
+    <div class="dv_text" :class="{ 'is-passed': value }" :style="textStyle">
       <slot name="textBefore" v-if="$slots.textBefore"></slot>
       {{ message }}
       <slot name="textAfter" v-if="$slots.textAfter"></slot>
@@ -29,7 +23,6 @@
     <!-- 滑块处理器 -->
     <div
       class="dv_handler dv_handler_bg"
-      :class="{ goFirst: isOk }"
       @mousedown="dragStart"
       @touchstart="dragStart"
       ref="handler"
@@ -103,24 +96,17 @@
   interface StateType {
     isMoving: boolean // 是否正在拖拽
     x: number // 拖拽起始位置
-    isOk: boolean // 是否验证成功
   }
 
   // 响应式状态定义
   const state = reactive(<StateType>{
     isMoving: false,
-    x: 0,
-    isOk: false
+    x: 0
   })
-
-  // 解构响应式状态
-  const { isOk } = toRefs(state)
 
   // DOM 元素引用
   const dragVerify = ref()
-  const messageRef = ref()
   const handler = ref()
-  const progressBar = ref()
 
   // 触摸事件变量 - 用于禁止页面滑动
   let startX: number, startY: number, moveX: number, moveY: number
@@ -210,13 +196,13 @@
   }))
 
   // 进度条样式计算
-  const progressBarStyle = {
-    background: props.progressBarBg,
+  const progressBarStyle = computed(() => ({
+    background: props.value ? props.completedBg : props.progressBarBg,
     height: props.height + 'px',
     borderRadius: props.circle
       ? props.height / 2 + 'px 0 0 ' + props.height / 2 + 'px'
       : props.radius
-  }
+  }))
 
   // 文本样式计算
   const textStyle = computed(() => ({
@@ -227,6 +213,13 @@
   const message = computed(() => {
     return props.value ? props.successText : props.text
   })
+
+  // 进度条和文字遮罩共用滑块中心坐标，避免跨过字形时整字变色。
+  const setPosition = (left: number) => {
+    handler.value.style.left = `${left}px`
+    const fill = left > 0 ? left + props.height / 2 : 0
+    dragVerify.value.style.setProperty('--drag-fill', `${fill}px`)
+  }
 
   /**
    * 拖拽开始处理函数
@@ -254,13 +247,11 @@
       let _x = (e.pageX || e.touches[0].pageX) - state.x
 
       // 在有效范围内移动
-      if (_x > 0 && _x <= numericWidth - props.height) {
-        handler.value.style.left = _x + 'px'
-        progressBar.value.style.width = _x + props.height / 2 + 'px'
-      } else if (_x > numericWidth - props.height) {
+      if (_x <= numericWidth - props.height) {
+        setPosition(Math.max(0, _x))
+      } else {
         // 拖拽到末端，触发验证成功
-        handler.value.style.left = numericWidth - props.height + 'px'
-        progressBar.value.style.width = numericWidth - props.height / 2 + 'px'
+        setPosition(numericWidth - props.height)
         passVerify()
       }
     }
@@ -278,16 +269,12 @@
 
       if (_x < numericWidth - props.height) {
         // 未拖拽到末端，重置位置
-        state.isOk = true
-        handler.value.style.left = '0'
-        handler.value.style.transition = 'all 0.2s'
-        progressBar.value.style.width = '0'
-        state.isOk = false
+        handler.value.style.transition = 'left 0.2s'
+        setPosition(0)
       } else {
         // 拖拽到末端，保持验证成功状态
         handler.value.style.transition = 'none'
-        handler.value.style.left = numericWidth - props.height + 'px'
-        progressBar.value.style.width = numericWidth - props.height / 2 + 'px'
+        setPosition(numericWidth - props.height)
         passVerify()
       }
       state.isMoving = false
@@ -300,11 +287,6 @@
   const passVerify = () => {
     emit('update:value', true)
     state.isMoving = false
-    // 更新样式为成功状态
-    progressBar.value.style.background = props.completedBg
-    messageRef.value.style['-webkit-text-fill-color'] = 'unset'
-    messageRef.value.style.animation = 'slidetounlock2 2s cubic-bezier(0, 0.2, 1, 1) infinite'
-    messageRef.value.style.color = '#fff'
     emit('passCallback')
   }
 
@@ -312,17 +294,8 @@
    * 重置验证状态函数
    */
   const reset = () => {
-    // 重置滑块位置
-    handler.value.style.left = '0'
-    progressBar.value.style.width = '0'
-    progressBar.value.style.background = props.progressBarBg
-    // 重置文本样式
-    messageRef.value.style['-webkit-text-fill-color'] = 'transparent'
-    messageRef.value.style.animation = 'slidetounlock 2s cubic-bezier(0, 0.2, 1, 1) infinite'
-    messageRef.value.style.color = props.background
-    // 重置状态
+    setPosition(0)
     emit('update:value', false)
-    state.isOk = false
     state.isMoving = false
     state.x = 0
   }
@@ -335,6 +308,8 @@
 
 <style lang="scss" scoped>
   .drag_verify {
+    --drag-fill: 0px;
+
     position: relative;
     box-sizing: border-box;
     overflow: hidden;
@@ -364,7 +339,7 @@
 
     .dv_progress_bar {
       position: absolute;
-      width: 0;
+      width: var(--drag-fill);
       height: 34px;
     }
 
@@ -376,19 +351,26 @@
       justify-content: center;
       color: transparent;
       user-select: none;
-      background: linear-gradient(
-        to right,
-        var(--textColor) 0%,
-        var(--textColor) 40%,
-        #fff 50%,
-        var(--textColor) 60%,
-        var(--textColor) 100%
-      );
+      background-image:
+        linear-gradient(to right, #fff var(--drag-fill), transparent 0),
+        linear-gradient(to right, var(--textColor) 40%, #fff 50%, var(--textColor) 60%);
       -webkit-background-clip: text;
       background-clip: text;
       animation: slidetounlock 2s cubic-bezier(0, 0.2, 1, 1) infinite;
       -webkit-text-fill-color: transparent;
       text-size-adjust: none;
+
+      &.is-passed {
+        color: #fff;
+        background: none;
+        animation: none;
+        -webkit-text-fill-color: currentcolor;
+      }
+
+      &:not(.is-passed)[data-language-reveal] {
+        color: var(--textColor) !important;
+        animation-play-state: paused !important;
+      }
 
       * {
         -webkit-text-fill-color: var(--textColor);
@@ -396,35 +378,17 @@
     }
   }
 
-  .goFirst {
-    left: 0 !important;
-    transition: left 0.5s;
-  }
-
-  .goFirst2 {
-    width: 0 !important;
-    transition: width 0.5s;
-  }
-</style>
-
-<style lang="scss">
   @keyframes slidetounlock {
     0% {
-      background-position: var(--pwidth) 0;
+      background-position:
+        0 0,
+        var(--pwidth) 0;
     }
 
     100% {
-      background-position: var(--width) 0;
-    }
-  }
-
-  @keyframes slidetounlock2 {
-    0% {
-      background-position: var(--pwidth) 0;
-    }
-
-    100% {
-      background-position: var(--pwidth) 0;
+      background-position:
+        0 0,
+        var(--width) 0;
     }
   }
 </style>

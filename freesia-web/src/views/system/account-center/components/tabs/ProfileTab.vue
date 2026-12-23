@@ -146,7 +146,7 @@
 </script>
 
 <template>
-  <div class="github-profile-settings">
+  <div class="github-profile-settings freesia-data-enter">
     <header class="border-b border-g-300 pb-3">
       <h1 class="text-xl font-medium leading-8 text-g-900">
         {{ t('pages.system.accountCenter.basicSettings.title') }}

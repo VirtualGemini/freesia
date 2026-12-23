@@ -1,11 +1,12 @@
 package com.freesia.system.iam.internal.menu.dto;
 
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
 
 /** Velox 9dd4f30a command; setter presence distinguishes omission from explicit clearing. */
 public class MenuSaveCommand {
-    public enum Field { PARENT_ID, MENU_TYPE, NAME, TITLE, PATH, COMPONENT, REDIRECT, ICON, AUTH_MARK, IS_ENABLE, SORT, KEEP_ALIVE, IS_HIDE, IS_HIDE_TAB, LINK, IS_IFRAME, SHOW_BADGE, SHOW_TEXT_BADGE, FIXED_TAB, ACTIVE_PATH, IS_FULL_PAGE }
+    public enum Field { PARENT_ID, MENU_TYPE, NAME, TITLE, TITLE_I18N, PATH, COMPONENT, REDIRECT, ICON, AUTH_MARK, IS_ENABLE, SORT, KEEP_ALIVE, IS_HIDE, IS_HIDE_TAB, LINK, IS_IFRAME, SHOW_BADGE, SHOW_TEXT_BADGE, FIXED_TAB, ACTIVE_PATH, IS_FULL_PAGE }
 
     private final Set<Field> supplied = EnumSet.noneOf(Field.class);
     public boolean has(Field field) { return supplied.contains(field); }
@@ -17,6 +18,14 @@ public class MenuSaveCommand {
     private String name;
 
     private String title;
+    private Map<String, Object> titleI18n;
+
+    public Map<String, Object> getTitleI18n() { return titleI18n; }
+
+    public void setTitleI18n(Map<String, Object> titleI18n) {
+        supplied.add(Field.TITLE_I18N);
+        this.titleI18n = titleI18n;
+    }
 
     private String path;
 

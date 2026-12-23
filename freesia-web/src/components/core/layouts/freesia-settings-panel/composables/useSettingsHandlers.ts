@@ -79,6 +79,10 @@ export function useSettingsHandlers() {
     // 显示语言切换
     language: createToggleHandler(() => settingStore.setLanguage()),
 
+    languageTransition: createToggleHandler(() => {
+      settingStore.languageTransition = !settingStore.languageTransition
+    }),
+
     // 显示进度条
     nprogress: createToggleHandler(() => settingStore.setNprogress()),
 
@@ -139,7 +143,7 @@ export function useSettingsHandlers() {
   const colorHandlers = {
     // 选择主题色
     selectColor: (theme: string) => {
-      if (applyThemeColor(theme, 'selection')) settingStore.reload()
+      applyThemeColor(theme, 'selection')
     }
   }
 

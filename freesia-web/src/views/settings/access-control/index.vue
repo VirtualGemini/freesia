@@ -13,7 +13,7 @@
           :closable="false"
           :title="t('pages.settings.accessControl.loadFailed')"
         />
-        <template v-if="policy">
+        <div v-if="policy" class="freesia-data-enter">
           <div v-for="{ key, field } of sections" :key="key" class="ac-section">
             <div class="ac-section__head">
               <div class="ac-section__title">{{
@@ -42,7 +42,7 @@
               }}</ElButton>
             </ElAlert>
           </div>
-        </template>
+        </div>
       </ElForm>
     </ElCard>
   </div>

@@ -26,8 +26,12 @@
             return
           }
 
-          const themeType = localStorage.getItem('freesia-admin-theme')
-          if (themeType === 'dark') {
+          const mode = localStorage.getItem('freesia-admin-theme')
+          const auto = !mode || mode === 'auto'
+          if (
+            mode === 'dark' ||
+            (auto && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          ) {
             document.documentElement.classList.add('dark')
           }
         } catch (e) {
