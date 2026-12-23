@@ -20,7 +20,7 @@
         @refresh="handleRefresh"
       >
         <template #left>
-          <ElButton v-auth="'system:menu:create'" @click="handleAddMenu" v-ripple>
+          <ElButton v-if="hasAuth('system:menu:create')" @click="handleAddMenu" v-ripple>
             {{ t('pages.system.menu.actions.addMenu') }}
           </ElButton>
           <ElButton @click="toggleExpand" v-ripple>
@@ -66,6 +66,7 @@
   import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
+  import { useAuth } from '@/hooks/core/useAuth'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
@@ -92,6 +93,7 @@
 
   const { t } = useI18n()
   const router = useRouter()
+  const { hasAuth } = useAuth()
 
   // 状态管理
   const loading = ref(false)
@@ -102,6 +104,12 @@
   const saving = ref(false)
   const editData = ref<AppRouteRecord | null>(null)
   const parentData = ref<AppRouteRecord | null>(null)
+  watch(
+    () => hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create'),
+    (allowed) => {
+      if (!allowed) dialogVisible.value = false
+    }
+  )
 
   // 搜索相关
   const initialSearchState = {
@@ -210,6 +218,7 @@
    * 获取菜单列表数据
    */
   const getMenuList = async (titlesOnly = false): Promise<void> => {
+    if (!hasAuth('system:menu:query')) return
     loading.value = true
 
     try {
@@ -539,7 +548,8 @@
   }
 
   const handleSubmit = async (formData: MenuFormData, initial?: MenuFormData): Promise<void> => {
-    if (saving.value) return
+    if (saving.value || !hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create'))
+      return
     const menuId = editData.value && resolveMenuId(editData.value)
     if (editData.value && (!menuId || !initial)) return
     const type = formData.menuType

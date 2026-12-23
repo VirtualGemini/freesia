@@ -1,6 +1,6 @@
 package com.freesia.system.iam.internal.role.dto;
 
-import com.freesia.system.iam.internal.account.dto.VisibleRoleMembers.Member;
+import com.freesia.system.iam.internal.role.dto.RoleDeletionImpact.Member;
 import com.freesia.system.iam.internal.role.dto.RoleDeletionImpact.RoleImpact;
 
 import java.time.Instant;

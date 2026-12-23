@@ -369,6 +369,7 @@
                     />
                     <ElButton
                       type="primary"
+                      v-if="!isSuperAccount && hasAuth('system:account:reset-password')"
                       native-type="submit"
                       class="setting-row-btn"
                       :disabled="!canResetPassword || Boolean(pending)"
@@ -515,16 +516,10 @@
       </div>
     </ElScrollbar>
     <template #footer>
-      <div v-if="localDetail" class="account-edit-actions">
+      <div v-if="localDetail && canSaveAccount" class="account-edit-actions">
         <ElButton
           type="primary"
-          :disabled="
-            Boolean(pending) ||
-            (!hasAuth('system:account:update') &&
-              !hasAuth('system:account:assign-role') &&
-              !hasAuth('system:account:transfer') &&
-              !canChangeStatus)
-          "
+          :disabled="Boolean(pending)"
           :aria-busy="Boolean(pending)"
           @click="saveAccount"
         >
@@ -746,6 +741,13 @@
       (hasAuth('system:account:disable') || hasAuth('system:account:enable'))
     )
   })
+  const canSaveAccount = computed(
+    () =>
+      hasAuth('system:account:update') ||
+      hasAuth('system:account:assign-role') ||
+      (!isSuperAccount.value && hasAuth('system:account:transfer')) ||
+      canChangeStatus.value
+  )
   const canManageSecurityEmail = computed(
     () => !isSuperAccount.value && hasAuth('system:account:manage-security-email')
   )
@@ -941,7 +943,7 @@
   )
 
   const saveAccount = async () => {
-    if (pending.value || !localDetail.value) return
+    if (pending.value || !localDetail.value || !canSaveAccount.value) return
     pending.value = 'account'
     let savedOtherChanges = false
     try {
@@ -1228,7 +1230,11 @@
           failed: '暂时无法确认是否已关闭。请刷新页面，查看该账号的安全设置。'
         }
   )
+  const canRecover = (kind: 'totp' | 'email') =>
+    !isSuperAccount.value &&
+    hasAuth(kind === 'totp' ? 'system:account:reset-totp' : 'system:account:disable-email-mfa')
   function openRecovery(kind: 'totp' | 'email') {
+    if (!canRecover(kind)) return false
     recoveryKind.value = kind
     recoveryReason.value = ''
     identityVerified.value = false
@@ -1251,6 +1257,7 @@
   async function recoverFactor() {
     if (
       !recoveryKind.value ||
+      !canRecover(recoveryKind.value) ||
       pending.value ||
       !identityVerified.value ||
       !recoveryReason.value.trim()

@@ -161,13 +161,4 @@ public class AccountManagementQueries {
         activity.checkQueryBudget(asOf);
         return card;
     }
-    public VisibleRoleMembers members(UUID role) {
-        var members=jdbc.sql("""
-                SELECT a.id,a.username,p.nickname FROM freesia.sys_account a LEFT JOIN freesia.sys_profile p ON p.account_id=a.id JOIN freesia.sys_account_role ar ON ar.account_id=a.id
-                WHERE ar.role_id=:role AND NOT a.deleted
-                ORDER BY a.username,a.id
-                """).param("role", role)
-                .query((rs,n)->new VisibleRoleMembers.Member(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
-        return new VisibleRoleMembers(members,members.size());
-    }
 }

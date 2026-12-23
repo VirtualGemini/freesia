@@ -77,7 +77,7 @@
       <ElForm
         ref="formRef"
         :model="formModel"
-        :disabled="dialogMode === 'view'"
+        :disabled="!canSave"
         :inert="submitLoading || undefined"
         :aria-busy="submitLoading"
         :rules="formRules"
@@ -493,7 +493,7 @@
           t('common.cancel')
         }}</ElButton>
         <ElButton
-          v-if="dialogMode !== 'view'"
+          v-if="canSave"
           type="primary"
           :disabled="submitLoading"
           :aria-busy="submitLoading"
@@ -758,7 +758,9 @@
     ]
   })
 
+  const canBatch = computed(() => canAccess('system:file-config:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -787,7 +789,7 @@
         size: 'size'
       },
       columnsFactory: () => [
-        { type: 'selection', width: 52 },
+        ...(canBatch.value ? [{ type: 'selection' as const, width: 52 }] : []),
         {
           type: 'index',
           label: t('table.column.index'),
@@ -861,6 +863,10 @@
         }
       ]
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   function createDefaultForm(storage: StorageType = STORAGE_TYPES.LOCAL): FileConfigFormModel {
@@ -1174,7 +1180,7 @@
   }
 
   async function handleSubmit() {
-    if (!formRef.value || submitLoading.value || dialogMode.value === 'view') return
+    if (!formRef.value || submitLoading.value || !canSave.value) return
     const version = dialogVersion
 
     try {
@@ -1183,7 +1189,13 @@
       return
     }
 
-    if (version !== dialogVersion || submitLoading.value || !validateStorageConfig()) return
+    if (
+      version !== dialogVersion ||
+      !canSave.value ||
+      submitLoading.value ||
+      !validateStorageConfig()
+    )
+      return
 
     submitLoading.value = true
     try {
@@ -1231,6 +1243,11 @@
     void resetSearchParams()
   }
 
+  const canSave = computed(() =>
+    dialogMode.value === 'create'
+      ? canCreate.value
+      : dialogMode.value === 'edit' && canQuery.value && canAccess('system:file-config:update')
+  )
   const canCreate = computed(() => hasAuth('system:file-config:create'))
   watch(
     [owner, canQuery, canCreate],
@@ -1248,6 +1265,7 @@
   )
 
   async function handleEnabledChange(row: FileConfig, val: boolean) {
+    if (!canAccess('system:file-config:enable')) return
     const configId = resolveConfigId(row)
     if (!configId) return
 

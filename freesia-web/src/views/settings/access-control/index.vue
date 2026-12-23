@@ -37,9 +37,12 @@
               :closable="false"
               :title="t('pages.settings.accessControl.unsaved')"
             >
-              <ElButton :disabled="!!saving" @click="save(key, field)">{{
-                t('pages.settings.accessControl.retry')
-              }}</ElButton>
+              <ElButton
+                v-if="hasAuth(`settings:access-control:${key}`)"
+                :disabled="!!saving"
+                @click="save(key, field)"
+                >{{ t('pages.settings.accessControl.retry') }}</ElButton
+              >
             </ElAlert>
           </div>
         </div>
@@ -75,6 +78,7 @@
   const unsaved = reactive<Partial<Record<AccessSwitch, boolean>>>({})
 
   onMounted(async () => {
+    if (!hasAuth('settings:access-control:query')) return
     loading.value = true
     try {
       policy.value = await fetchGetAccessControl()

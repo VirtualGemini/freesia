@@ -36,11 +36,11 @@
           </button>
           <span v-else-if="!group.actions" class="leaf-space"></span>
           <ElCheckbox
-            :model-value="checked.has(row.id)"
+            :model-value="checked.has(row.id) && !partial.has(row.id)"
             :indeterminate="partial.has(row.id)"
             :aria-label="label(row)"
             @click.stop
-            @change="ids = checkBranch(row, Boolean($event), ids, index.parents)"
+            @change="ids = checkBranch(row, Boolean($event), ids, index.parents, partial)"
           />
           <span class="el-tree-node__label">{{ label(row) }}</span>
         </div>

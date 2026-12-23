@@ -6,6 +6,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.role.dto.RoleDetail;
 import com.freesia.system.iam.internal.role.dto.PermissionOption;
+import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -46,7 +47,7 @@ public class RoleManagementQueries {
     }
 
     public List<PermissionOption> options() {
-        return jdbc.sql("""
+        return jdbc.sql(PermissionQueries.ACTIVE_NODES + """
                 SELECT action.id,coalesce(action.parent_id,(
                     SELECT menu.id FROM freesia.sys_menu menu
                     WHERE action.menu_type='button' AND menu.menu_type='menu'
@@ -54,7 +55,7 @@ public class RoleManagementQueries {
                     AND menu.enabled AND NOT menu.deleted ORDER BY menu.sort,menu.id LIMIT 1
                 )) parent_id,action.name,action.title,action.auth_mark,action.menu_type,
                   action.title_i18n->>'zh' title_zh,action.title_i18n->>'en' title_en
-                FROM freesia.sys_menu action WHERE action.enabled AND NOT action.deleted ORDER BY action.sort,action.id
+                FROM freesia.sys_menu action JOIN active_nodes active ON active.id=action.id ORDER BY action.sort,action.id
                 """)
                 .query((rs, row) -> new PermissionOption(rs.getObject("id", UUID.class), rs.getObject("parent_id", UUID.class),
                         rs.getString("name"), rs.getString("title"), MenuTitles.read(rs),

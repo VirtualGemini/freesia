@@ -2,14 +2,12 @@ package com.freesia.system.iam.internal.role.controller;
 
 import com.freesia.common.result.R;
 import com.freesia.common.result.PageResult;
-import com.freesia.system.iam.internal.account.dto.VisibleRoleMembers;
 import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.framework.security.RequirePermission;
 import com.freesia.system.iam.internal.role.dto.*;
 import com.freesia.system.iam.internal.role.query.RoleManagementQueries;
 import com.freesia.system.iam.internal.role.service.SaveRole;
 import com.freesia.system.iam.internal.session.service.Sessions;
-import com.freesia.system.iam.internal.account.query.AccountManagementQueries;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
@@ -20,9 +18,8 @@ import java.util.*;
 @Tag(name = "iam.message.openapi.role-management.tag")
 class RoleManagementController {
     private final Sessions sessions; private final RoleManagementQueries roles; private final SaveRole save;
-    private final AccountManagementQueries accounts;
-    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save, AccountManagementQueries accounts) {
-        this.sessions = sessions; this.roles = roles; this.save = save; this.accounts=accounts;
+    RoleManagementController(Sessions sessions, RoleManagementQueries roles, SaveRole save) {
+        this.sessions = sessions; this.roles = roles; this.save = save;
     }
     @RequirePermission("system:role:query")
     @Operation(summary = "iam.message.openapi.role-management.list")
@@ -62,13 +59,6 @@ class RoleManagementController {
     @GetMapping("/api/role/permission-options")
     R<List<PermissionOption>> options() {
         return R.ok(roles.options());
-    }
-    @RequirePermission("system:role:members")
-    @Operation(summary = "iam.message.openapi.role-management.members")
-    @GetMapping("/api/role/{id}/members")
-    R<VisibleRoleMembers> members(@PathVariable UUID id) {
-        roles.detail(id);
-        return R.ok(accounts.members(id));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.permissions")

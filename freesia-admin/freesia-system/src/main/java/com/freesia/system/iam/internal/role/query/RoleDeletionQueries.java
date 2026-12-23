@@ -2,8 +2,7 @@ package com.freesia.system.iam.internal.role.query;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.dto.VisibleRoleMembers.Member;
-import com.freesia.system.iam.internal.account.query.AccountManagementQueries;
+import com.freesia.system.iam.internal.role.dto.RoleDeletionImpact.Member;
 import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import com.freesia.system.iam.internal.role.dto.RoleDeletionImpact.RoleImpact;
 import com.freesia.system.iam.internal.role.dto.RoleDeletionSnapshot;
@@ -22,14 +21,11 @@ import java.util.UUID;
 public class RoleDeletionQueries {
     private final JdbcClient jdbc;
     private final RoleManagementQueries roles;
-    private final AccountManagementQueries accounts;
     private final PermissionQueries authorization;
 
-    public RoleDeletionQueries(JdbcClient jdbc, RoleManagementQueries roles, AccountManagementQueries accounts,
-                               PermissionQueries authorization) {
+    public RoleDeletionQueries(JdbcClient jdbc, RoleManagementQueries roles, PermissionQueries authorization) {
         this.jdbc = jdbc;
         this.roles = roles;
-        this.accounts = accounts;
         this.authorization = authorization;
     }
 
@@ -38,8 +34,7 @@ public class RoleDeletionQueries {
         var definitions = new ArrayList<RoleDetail>();
         var impacts = new ArrayList<RoleImpact>();
         var visible = new LinkedHashMap<UUID, Member>();
-        var functions = authorization.permissionsOf(actor);
-        boolean complete = functions.contains("system:account:query") || functions.contains("system:role:members");
+        boolean complete = authorization.permissionsOf(actor).contains("system:account:query");
         for (UUID id : ids) {
             RoleDetail role = roles.detail(id);
             if (role.type() == 0) throw new ApiException(IamErrorCode.EXCLUSIVE_OWNER);
@@ -50,9 +45,15 @@ public class RoleDeletionQueries {
                 impacts.add(new RoleImpact(id, role.roleCode(), role.roleName(), List.of(), 0));
                 continue;
             }
-            var members = accounts.members(id);
-            impacts.add(new RoleImpact(id, role.roleCode(), role.roleName(), members.records(), members.visibleCount()));
-            members.records().forEach(member -> visible.put(member.accountId(), member));
+            var members = jdbc.sql("""
+                    SELECT a.id,a.username,p.nickname FROM freesia.sys_account_role ar
+                    JOIN freesia.sys_account a ON a.id=ar.account_id
+                    LEFT JOIN freesia.sys_profile p ON p.account_id=a.id
+                    WHERE ar.role_id=:role AND NOT a.deleted ORDER BY a.username,a.id
+                    """).param("role", id).query((rs, n) -> new Member(rs.getObject(1, UUID.class),
+                            rs.getString(2), rs.getString(3))).list();
+            impacts.add(new RoleImpact(id, role.roleCode(), role.roleName(), members, members.size()));
+            members.forEach(member -> visible.put(member.accountId(), member));
         }
         var bindings = jdbc.sql("""
                 SELECT ar.role_id,a.id,a.username,a.organization_id,a.enabled,a.deleted,a.updated_at

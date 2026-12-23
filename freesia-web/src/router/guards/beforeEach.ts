@@ -154,7 +154,7 @@ async function handleRouteGuard(
   }
 
   // Memory starts empty after every reload/new tab. Only a cookie refresh can restore.
-  if (!['Exception500', 'Exception403'].includes(String(to.name))) {
+  if (to.name !== 'Exception500') {
     try {
       await userStore.restoreSession()
     } catch (error) {
@@ -349,6 +349,13 @@ async function handleDynamicRoutes(
     // 4. 注册动态路由并同步导航状态
     registerDynamicNavigation(menuList, router)
 
+    // Re-evaluate a bookmarked denial after access has been restored.
+    if (to.name === 'Exception403' && menuList.length) {
+      routeInitInProgress = false
+      next({ path: useMenuStore().getHomePath(), replace: true })
+      return
+    }
+
     // 5. 静态路由不依赖菜单权限，初始化后直接恢复目标地址。
     if (isStaticRoute(to.path) || to.name === 'AccountCenter') {
       routeInitInProgress = false
@@ -459,7 +466,10 @@ export function resetRouterState(delay: number): void {
 /** Refresh this session's M-filtered navigation after menu maintenance, without reloading the app. */
 export async function refreshDynamicNavigation(router: Router, titlesOnly = false): Promise<void> {
   const session = captureSession()
-  const menuList = await menuProcessor.getMenuList()
+  const [menuList] = await Promise.all([
+    menuProcessor.getMenuList(),
+    useUserStore().hydrateAccountInfo({ force: true })
+  ])
   if (!session || !isSameSession(session)) throw new SessionChangedError()
 
   const menuStore = useMenuStore()

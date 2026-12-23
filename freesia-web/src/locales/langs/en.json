@@ -618,8 +618,7 @@
           "addRole": "Add Role",
           "permission": "Permission settings",
           "editRole": "Edit Role",
-          "deleteRole": "Delete Role",
-          "members": "Visible members"
+          "deleteRole": "Delete Role"
         },
         "search": {
           "roleName": "Role Name",
@@ -699,7 +698,7 @@
           "consequences": "Deleting this role removes all its bindings. Accounts will lose the permissions and data scope granted by this role. Delete this role? This cannot be undone.",
           "batchConsequences": "Deleting the following roles removes all their bindings. Accounts will lose the permissions and data scope granted by these roles. Delete the following roles? This cannot be undone.",
           "complete": "This list includes all affected accounts.",
-          "partial": "Viewing affected accounts requires account query or role member access.",
+          "partial": "You need permission to query accounts to see who is affected.",
           "recheck": "The server rechecks authority, roles and all bindings when you confirm. If anything changes or the five-minute preview expires, review a new preview before confirming.",
           "reload": "Review the list again",
           "previewFailed": "Could not load the roles to delete. Please try again.",
@@ -722,10 +721,6 @@
             "CUSTOM_ORGS": "Selected organizations",
             "ALL": "All data"
           }
-        },
-        "members": {
-          "title": "Role members",
-          "account": "Account"
         }
       },
       "menu": {

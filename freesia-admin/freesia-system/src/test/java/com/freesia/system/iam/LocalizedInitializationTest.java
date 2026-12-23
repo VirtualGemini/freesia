@@ -81,6 +81,8 @@ class LocalizedInitializationTest {
                 .isEqualTo(language.equals("en") ? "Test sending accounts" : "测试发件账号");
         assertThat(jdbc.sql("SELECT title FROM freesia.sys_menu WHERE name='MailTemplateEditor' AND auth_mark='system:mail-template:editor'")
                 .query(String.class).single()).isEqualTo(language.equals("en") ? "Mail editor" : "邮件编辑器");
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_menu WHERE auth_mark='system:role:members'")
+                .query(Integer.class).single()).isZero();
         var queries = jdbc.sql("""
                 SELECT q.title FROM freesia.sys_menu q JOIN freesia.sys_menu page ON page.id=q.parent_id
                 WHERE q.menu_type='button' AND q.auth_mark LIKE '%:query'
@@ -168,7 +170,7 @@ class LocalizedInitializationTest {
                 SELECT name || '|' || coalesce(title_i18n->>'zh', title) || '|' || coalesce(title_i18n->>'en', title)
                 FROM freesia.sys_menu WHERE jsonb_exists(title_i18n, :other) ORDER BY name
                 """).param("other", language.equals("en") ? "zh" : "en").query(String.class).list();
-        assertThat(titles).hasSize(100).contains("Account|账号管理|Accounts");
+        assertThat(titles).hasSize(99).contains("Account|账号管理|Accounts");
         snapshot.put("localizedTitles", titles);
         snapshot.put("menus", jdbc.sql("""
                 SELECT ((to_jsonb(m) - ARRAY['id','parent_id','title','title_i18n','created_at','updated_at'])

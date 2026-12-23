@@ -1,6 +1,6 @@
 <!-- 角色管理页面 -->
 <template>
-  <div class="freesia-full-height">
+  <div v-if="canQuery" class="freesia-full-height">
     <RoleSearch
       v-show="showSearchBar"
       v-model="searchForm"
@@ -63,7 +63,7 @@
       ref="permissionDrawerRef"
       v-model="permissionDrawer"
       :role-data="currentRoleData"
-      @success="refreshData"
+      @success="refreshAccess"
     />
     <RoleDeleteDialog
       v-if="deletionPreview"
@@ -72,28 +72,17 @@
       :batch="deletionBatch"
       @deleted="handleDeleted"
     />
-    <ElDialog
-      v-model="membersVisible"
-      :title="t('pages.system.role.members.title')"
-      width="min(600px, 94vw)"
-    >
-      <ElTable :data="visibleMembers">
-        <ElTableColumn
-          prop="username"
-          :label="t('pages.system.role.members.account')"
-          :min-width="headerWidth(t('pages.system.role.members.account'))"
-        />
-      </ElTable>
-    </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { headerWidth } from '@/utils/table/column-width'
+  import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
+  import { useRouter } from 'vue-router'
   import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime } from '@/utils/time'
   import {
+    fetchChangeRoleStatus,
     fetchCreateRole,
     fetchGetRoleList,
     fetchRoleBoundAccounts,
@@ -107,7 +96,6 @@
   import RolePermissionDrawer from './modules/role-permission-drawer.vue'
   import RoleDeleteDialog from './modules/role-delete-dialog.vue'
   import { ElTag } from 'element-plus'
-  import request from '@/utils/http'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
 
@@ -117,6 +105,8 @@
   type RoleSearchFormParams = Api.SystemManage.RoleSearchParams
 
   const { hasAuth } = useAuth()
+  const router = useRouter()
+  const canQuery = computed(() => hasAuth('system:role:query'))
   const { t } = useI18n()
 
   // 搜索表单
@@ -139,18 +129,17 @@
   const currentRoleData = ref<RoleListItem | undefined>(undefined)
   const freesiaTableRef = ref()
   const selectedRows = ref<RoleListItem[]>([])
-  const membersVisible = ref(false)
   const deleteVisible = ref(false)
   const deletionPreview = ref<RoleDeletionImpact>()
   const deletionBatch = ref(false)
   const preparingDeletion = ref(false)
-  const visibleMembers = ref<Array<{ accountId: string; username: string }>>([])
 
   const isSystemRole = (row?: RoleListItem) => row?.type === 0
-  const isSuperRole = (row?: RoleListItem) => row?.roleCode === 'R_SUPER'
   const getRoleTypeTagType = (type?: number) => (type === 0 ? 'danger' : 'info')
 
+  const canBatch = computed(() => hasAuth('system:role:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -166,13 +155,22 @@
   } = useTable({
     // 核心配置
     core: {
+      immediate: canQuery.value,
       apiFn: fetchGetRoleList,
       apiParams: {
         current: 1,
         size: 20
       },
       columnsFactory: () => [
-        { type: 'selection', width: 52, selectable: (row: RoleListItem) => !isSystemRole(row) },
+        ...(canBatch.value
+          ? [
+              {
+                type: 'selection' as const,
+                width: 52,
+                selectable: (row: RoleListItem) => !isSystemRole(row)
+              }
+            ]
+          : []),
         { type: 'index', label: t('table.column.index'), minWidth: 96 },
         {
           prop: 'roleName',
@@ -246,8 +244,23 @@
       }
     }
   })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
+  })
 
   const dialogType = ref<'add' | 'edit'>('add')
+
+  watch(
+    () => [
+      hasAuth('system:role:create'),
+      hasAuth('system:role:update'),
+      hasAuth('system:role:status')
+    ],
+    () => {
+      dialogVisible.value = false
+    }
+  )
 
   const resolveRoleId = (row?: RoleListItem) => {
     const roleId = row?.roleId?.trim()
@@ -262,7 +275,7 @@
     if (type === 'edit' && !resolveRoleId(row)) {
       return
     }
-    if (type === 'edit' && isSuperRole(row)) {
+    if (type === 'edit' && isSystemRole(row)) {
       ElMessage.warning(t('pages.system.role.messages.superRoleCannotEdit'))
       return
     }
@@ -271,21 +284,35 @@
     currentRoleData.value = row
   }
 
+  const refreshAccess = async () => {
+    await refreshDynamicNavigation(router)
+    if (canQuery.value) await refreshData()
+  }
+
   const handleRoleSubmit = async (payload: Api.SystemManage.RoleSaveCommand) => {
-    if (saving.value || !dialogVisible.value) return
+    if (!canQuery.value || saving.value || !dialogVisible.value) return
     saving.value = true
     try {
       if (dialogType.value === 'add') {
+        if (!hasAuth('system:role:create')) return
         await fetchCreateRole(payload)
         ElMessage.success(t('pages.system.role.messages.createSuccess'))
       } else {
         const roleId = resolveRoleId(currentRoleData.value)
-        if (!roleId) return
-        await fetchUpdateRole(roleId, payload)
+        const role = currentRoleData.value
+        if (!roleId || !role || isSystemRole(role)) return
+        if (payload.enabled !== role.enabled && !hasAuth('system:role:status')) return
+        if (hasAuth('system:role:update')) {
+          await fetchUpdateRole(roleId, payload)
+        } else {
+          if (!hasAuth('system:role:status') || payload.enabled === role.enabled) return
+          await fetchChangeRoleStatus(roleId, payload.enabled)
+        }
         ElMessage.success(t('pages.system.role.messages.updateSuccess'))
       }
       dialogVisible.value = false
-      refreshData()
+      if (dialogType.value === 'edit') await refreshAccess()
+      else await refreshData()
     } finally {
       saving.value = false
     }
@@ -311,9 +338,6 @@
       case 'delete':
         deleteRole(row)
         break
-      case 'members':
-        void showMembers(row.roleId)
-        break
     }
   }
 
@@ -329,14 +353,7 @@
 
   const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
-    items.push({
-      key: 'members',
-      label: 'pages.system.role.actions.members',
-      icon: 'ri:group-line',
-      auth: 'system:role:members'
-    })
-
-    if (!isSuperRole(row)) {
+    if (!isSystemRole(row)) {
       items.push({
         key: 'permission',
         label: 'pages.system.role.actions.permission',
@@ -348,7 +365,7 @@
         key: 'edit',
         label: 'pages.system.role.actions.editRole',
         icon: 'ri:edit-2-line',
-        auth: 'system:role:update'
+        auth: hasAuth('system:role:update') ? 'system:role:update' : 'system:role:status'
       })
       items.push({
         key: 'delete',
@@ -360,16 +377,6 @@
     }
 
     return items
-  }
-  async function showMembers(id: string) {
-    const result = await request.get<{
-      records: Array<{ accountId: string; username: string }>
-      visibleCount: number
-    }>({
-      url: `/api/role/${id}/members`
-    })
-    visibleMembers.value = result.records
-    membersVisible.value = true
   }
   const deleteRole = (row: RoleListItem) => {
     if (isSystemRole(row)) {
@@ -418,6 +425,7 @@
   const handleDeleted = async () => {
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
-    await refreshRemove()
+    await refreshDynamicNavigation(router)
+    if (canQuery.value) await refreshRemove()
   }
 </script>

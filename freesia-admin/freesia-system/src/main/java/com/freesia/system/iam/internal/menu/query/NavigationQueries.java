@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.menu.query;
 
 import com.freesia.system.iam.internal.menu.dto.Route;
+import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -14,14 +15,20 @@ public class NavigationQueries {
     private record Node(UUID id, UUID parent, String name, String path, String component, String redirect, Map<String,Object> meta) {}
 
     public List<Route> navigation(UUID account) {
-        var nodes = jdbc.sql("""
-                WITH RECURSIVE authorized AS (
-                SELECT DISTINCT m.id,m.parent_id FROM freesia.sys_menu m
-                JOIN freesia.sys_role_menu_permission rm ON rm.menu_id=m.id
-                JOIN freesia.sys_role r ON r.id=rm.role_id JOIN freesia.sys_account_role ar ON ar.role_id=r.id
-                JOIN freesia.sys_account a ON a.id=ar.account_id
-                WHERE a.id=:id AND a.enabled AND NOT a.deleted AND r.enabled AND NOT r.deleted
-                AND m.enabled AND NOT m.deleted AND m.menu_type='menu'
+        // Only a checked query action opens a query-backed page. A partially checked
+        // parent is a navigation container, not a persisted grant to it or its siblings.
+        var nodes = jdbc.sql(PermissionQueries.EFFECTIVE_GRANTS + """
+                , authorized(id,parent_id) AS (
+                SELECT page.id,page.parent_id FROM freesia.sys_menu page
+                JOIN active_nodes active ON active.id=page.id
+                WHERE page.menu_type='menu' AND CASE WHEN EXISTS (
+                    SELECT 1 FROM freesia.sys_menu q WHERE q.parent_id=page.id AND NOT q.deleted
+                    AND q.menu_type='button' AND q.auth_mark LIKE '%:query'
+                ) THEN EXISTS (
+                    SELECT 1 FROM effective_grants g WHERE g.parent_id=page.id
+                    AND g.menu_type='button' AND g.auth_mark LIKE '%:query'
+                ) ELSE EXISTS (SELECT 1 FROM effective_grants g WHERE g.id=page.id)
+                    AND page.component IS DISTINCT FROM '/index/index' END
                 UNION
                 SELECT parent.id,parent.parent_id FROM freesia.sys_menu parent JOIN authorized child ON parent.id=child.parent_id
                 WHERE parent.enabled AND NOT parent.deleted AND parent.menu_type='menu')
@@ -43,15 +50,10 @@ public class NavigationQueries {
             return new Node(rs.getObject("id", UUID.class), rs.getObject("parent_id", UUID.class),
                     rs.getString("name"), rs.getString("path"), rs.getString("component"), rs.getString("redirect"), meta);
         }).list();
-        // Retain the legacy route-button contract consumed by v-auth, using M only.
-        var buttons = jdbc.sql("""
+        var buttons = jdbc.sql(PermissionQueries.EFFECTIVE_GRANTS + """
                 SELECT DISTINCT m.id,m.parent_id,m.title,m.auth_mark,m.sort,
                     m.title_i18n->>'zh' title_zh,m.title_i18n->>'en' title_en FROM freesia.sys_menu m
-                JOIN freesia.sys_role_menu_permission p ON p.menu_id=m.id
-                JOIN freesia.sys_role r ON r.id=p.role_id JOIN freesia.sys_account_role ar ON ar.role_id=r.id
-                JOIN freesia.sys_account a ON a.id=ar.account_id
-                WHERE a.id=:id AND a.enabled AND NOT a.deleted AND r.enabled AND NOT r.deleted
-                AND m.enabled AND NOT m.deleted AND m.menu_type='button' ORDER BY m.sort,m.id
+                JOIN effective_grants g ON g.id=m.id WHERE m.menu_type='button' ORDER BY m.sort,m.id
                 """).param("id", account).query((rs, row) -> {
             Map<String,Object> button = new LinkedHashMap<>();
             button.put("id", rs.getObject("id", UUID.class));

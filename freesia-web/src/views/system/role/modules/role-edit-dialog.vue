@@ -33,36 +33,39 @@
       <ElFormItem :label="t('pages.system.role.dialog.fields.roleName')" prop="roleName">
         <ElInput
           v-model="form.roleName"
+          :disabled="!canEditDetails"
           :placeholder="t('pages.system.role.dialog.placeholders.roleName')"
         />
       </ElFormItem>
       <ElFormItem :label="t('pages.system.role.dialog.fields.roleCode')" prop="roleCode">
         <ElInput
           v-model="form.roleCode"
-          :disabled="isSystemRole"
+          :disabled="!canEditDetails"
           :placeholder="t('pages.system.role.dialog.placeholders.roleCode')"
         />
       </ElFormItem>
       <ElFormItem :label="t('pages.system.role.dialog.fields.description')" prop="description">
         <ElInput
           v-model="form.description"
+          :disabled="!canEditDetails"
           type="textarea"
           :rows="3"
           :placeholder="t('pages.system.role.dialog.placeholders.description')"
         />
       </ElFormItem>
       <ElFormItem :label="t('pages.system.role.dialog.fields.enabled')">
-        <ElSwitch
-          v-model="form.enabled"
-          :disabled="dialogType === 'edit' && !hasAuth('system:role:status')"
-        />
+        <ElSwitch v-model="form.enabled" :disabled="!canSetStatus" />
       </ElFormItem>
     </ElForm>
     <template #footer>
       <ElButton :disabled="saving" @click="handleClose">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :disabled="saving" :aria-busy="saving" @click="handleSubmit">{{
-        t('table.form.submit')
-      }}</ElButton>
+      <ElButton
+        type="primary"
+        :disabled="saving || !canSubmit"
+        :aria-busy="saving"
+        @click="handleSubmit"
+        >{{ t('table.form.submit') }}</ElButton
+      >
     </template>
   </ElDialog>
 </template>
@@ -97,6 +100,19 @@
   const { t } = useI18n()
   const { hasAuth } = useAuth()
 
+  const canEditDetails = computed(() =>
+    props.dialogType === 'add'
+      ? hasAuth('system:role:create')
+      : !isSystemRole.value && hasAuth('system:role:update')
+  )
+  const canSetStatus = computed(() =>
+    props.dialogType === 'add'
+      ? canEditDetails.value
+      : !isSystemRole.value && hasAuth('system:role:status')
+  )
+  const canSubmit = computed(
+    () => canEditDetails.value || (canSetStatus.value && form.enabled !== props.roleData?.enabled)
+  )
   const formRef = ref<FormInstance>()
   const isSystemRole = computed(() => props.dialogType === 'edit' && props.roleData?.type === 0)
 
@@ -210,10 +226,11 @@
    * 验证通过后调用接口保存数据
    */
   const handleSubmit = async () => {
-    if (!formRef.value) return
+    if (!formRef.value || !canSubmit.value) return
 
     try {
-      await formRef.value.validate()
+      if (canEditDetails.value) await formRef.value.validate()
+      if (!visible.value || !canSubmit.value) return
       emit('submit', {
         roleName: form.roleName.trim(),
         roleCode: form.roleCode.trim(),

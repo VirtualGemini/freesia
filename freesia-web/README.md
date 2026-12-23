@@ -121,7 +121,15 @@ Check that a backdrop click or Escape does not close a form or trigger a discard
 
 Create a role with basic details only, then configure its permissions from More. Check that query actions appear first and each log page has separate query and archive permissions. Sort the organization tree by creation and update time without moving nodes between parents. Check the 8px gap between actions in dialogs, drawers, both sides of list toolbars, the top bar and the mail editor. Check wrapped rows on small screens. Account details show two-factor status as text. Account security uses switches without duplicate status labels.
 
-In the role list, **Visible members** stays first under **More**. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
+Grant only the account query action. Reloading a previously denied page should open the first available page. A shared directory must not reopen another page after its query permission is revoked.
+
+Check lists with read-only access: no batch checkboxes or empty More buttons should appear. Revoking a write permission must also disable the corresponding open form or close it.
+
+Role status and metadata are separate permissions. With only query and status, **Edit Role** allows just the switch. A security-only account editor has no general Save button. After changing your own role bindings or editing a role, verify that the available actions and navigation reflect the current grants.
+
+In **Permission settings**, select the only child of an organization or select every sibling individually. Unselected ancestors stay indeterminate and must not be saved. Checking a parent selects its current subtree. For menus, selecting a query saves its navigation path without selecting sibling actions. Reopen the drawer to verify both trees.
+
+Role actions offer only permission settings, editing and deletion. Only account readers can see affected accounts in a deletion preview. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
 `FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip. Form help icons use the same bubble, but hovering the question mark always shows the explanation, even for a short label. In the email account form, hover the group help icon and check that the explanation has no arrow and disappears when the pointer leaves.
 

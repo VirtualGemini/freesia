@@ -92,6 +92,7 @@
     >
       <ElForm
         ref="formRef"
+        :disabled="!canWriteForm(dialogMode)"
         :aria-busy="submitLoading"
         :model="formModel"
         :rules="formRules"
@@ -207,6 +208,7 @@
           {{ t('common.cancel') }}
         </ElButton>
         <ElButton
+          v-if="canWriteForm(dialogMode)"
           type="primary"
           :aria-busy="submitLoading"
           :disabled="submitLoading"
@@ -426,6 +428,9 @@
 
   const dialogVisible = ref(false)
   const dialogMode = ref<DialogMode>('create')
+  const canWriteForm = (mode: DialogMode) =>
+    (mode === 'create' || canQuery.value) &&
+    canAccess(mode === 'edit' ? 'system:mail-template:update' : 'system:mail-template:create')
   const submitLoading = ref(false)
   const currentEditId = ref('')
   const formSort = ref(1)
@@ -489,7 +494,9 @@
   const pageLoadingCount = ref(0)
   const pageLoading = computed(() => pageLoadingCount.value > 0)
 
+  const canBatch = computed(() => canAccess('system:mail-template:delete'))
   const {
+    resetColumns,
     columns,
     columnChecks,
     data,
@@ -516,11 +523,15 @@
         size: 'size'
       },
       columnsFactory: () => [
-        {
-          type: 'selection',
-          width: 52,
-          selectable: (row: MailTemplate) => row.templateType === 'CUSTOM'
-        },
+        ...(canBatch.value
+          ? [
+              {
+                type: 'selection' as const,
+                width: 52,
+                selectable: (row: MailTemplate) => row.templateType === 'CUSTOM'
+              }
+            ]
+          : []),
         { type: 'index', label: t('table.column.index'), minWidth: 70 },
         {
           prop: 'name',
@@ -603,6 +614,10 @@
         }
       ]
     }
+  })
+  watch(canBatch, () => {
+    selectedRows.value = []
+    resetColumns?.()
   })
 
   watch(
@@ -775,7 +790,7 @@
     if (!(error instanceof HttpError)) ElMessage.error(t(editorIssue(error)))
   }
   async function openForm(mode: DialogMode, id = '') {
-    if (mode !== 'create' && !canQuery.value) return
+    if (!canWriteForm(mode)) return
     const version = ++formVersion
     await withPageLoading(async () => {
       try {
@@ -946,12 +961,14 @@
   }
 
   async function handleSubmit() {
-    if (!formRef.value || submitLoading.value || !drafts.live()) return
+    if (!formRef.value || submitLoading.value || !drafts.live() || !canWriteForm(dialogMode.value))
+      return
     submitLoading.value = true
     try {
       if (!(await formRef.value.validate().catch(() => false))) return
       if (dialogMode.value === 'create' && builtinKey !== categoryKey() && !(await loadBuiltin()))
         return
+      if (!canWriteForm(dialogMode.value)) return
       const payload = buildPayload(),
         submitted = formSnapshot(),
         mode = dialogMode.value,
