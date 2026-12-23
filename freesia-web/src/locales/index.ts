@@ -23,7 +23,6 @@
 import { createI18n } from 'vue-i18n'
 import type { I18n, I18nOptions } from 'vue-i18n'
 import { LanguageEnum } from '@/enums/appEnum'
-import { trackTranslation } from '@/utils/ui/language-motion'
 import { getSystemStorage } from '@/utils/storage'
 import { StorageKeyManager } from '@/utils/storage/storage-key-manager'
 
@@ -127,7 +126,6 @@ const i18nOptions: I18nOptions = {
   locale: getDefaultLanguage(),
   legacy: false,
   globalInjection: true,
-  postTranslation: trackTranslation,
   fallbackLocale: LanguageEnum.ZH,
   messages
 }

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { changeLanguageWithMotion, trackTranslation } from '../language-motion.ts'
+import { changeLanguageWithMotion } from '../language-motion.ts'
 
 const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 
 test('sweep the final label in place without copying or splitting the previous translation', async (t) => {
   const { window } = new JSDOM(
-    '<button><span>Add Group</span></button><time>12:00</time><p>Cancel</p><div>Search</div>',
+    '<button><span>Add Group</span></button><time>12:00</time><p>Cancel</p><div>Search</div><b data-language-static>Freesia</b><i class="el-icon">Icon</i><input type="password">',
     { pretendToBeVisual: true }
   )
   t.after(() => window.close())
@@ -25,6 +25,8 @@ test('sweep the final label in place without copying or splitting the previous t
     AbortController,
     getComputedStyle: (el) => ({
       backgroundImage: 'none',
+      overflowX: 'visible',
+      overflowY: 'visible',
       backgroundColor: el === filled ? 'red' : 'rgba(0, 0, 0, 0)'
     }),
     innerHeight: 200,
@@ -42,13 +44,21 @@ test('sweep the final label in place without copying or splitting the previous t
     animations.push(animation)
     return animation
   }
+  for (let i = 0; i < 110; i++) {
+    const el = document.createElement('span')
+    el.textContent = 'Freesia'
+    document.body.append(el)
+  }
   await changeLanguageWithMotion(() => {
-    label.textContent = trackTranslation('新增分组')
+    label.textContent = '新增分组'
     time.firstChild.data = '12:00 PM'
-    offscreen.firstChild.data = trackTranslation('取消')
-    filled.firstChild.data = trackTranslation('搜索')
+    offscreen.firstChild.data = '取消'
+    filled.firstChild.data = '搜索'
   })
-  assert.equal(animations.length, 1)
+  assert.equal(animations.length, 113)
+  assert.ok(animations.some((a) => a.el === time))
+  assert.ok(animations.some((a) => a.el === filled))
+  assert.ok(!animations.some((a) => a.el.matches('i,b,input,p')))
   assert.equal(animations[0].el, label)
   assert.deepEqual(
     animations[0].frames.map((frame) => frame.backgroundPositionX),
@@ -63,19 +73,19 @@ test('sweep the final label in place without copying or splitting the previous t
 
   const text = label.firstChild
   await changeLanguageWithMotion(() => {
-    text.data = trackTranslation('Add Group')
+    text.data = 'Add Group'
   })
   assert.equal(label.firstChild, text)
-  assert.equal(animations.length, 2)
-  animations[1].cancel()
+  assert.equal(animations.length, 226)
+  animations.forEach((a) => a.cancel())
   await new Promise(setImmediate)
   assert.equal(label.hasAttribute('data-language-reveal'), false)
   window.matchMedia = () => ({ matches: true })
   await changeLanguageWithMotion(() => {
-    label.textContent = trackTranslation('新增分组')
+    label.textContent = '新增分组'
   })
   assert.equal(button.textContent, '新增分组')
-  assert.equal(animations.length, 2)
+  assert.equal(animations.length, 226)
 })
 
 test('disabling language motion applies immediately without inspecting the document', async () => {

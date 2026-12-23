@@ -2,29 +2,72 @@ import { nextTick } from 'vue'
 
 const reveal = 'data-language-reveal'
 let cancelMotion: (() => void) | undefined
-let rendering: Set<string> | undefined
+let revision = 0
 
-// Restrict the effect to actual translations, not dates or data updated in the same tick.
-export function trackTranslation<T>(message: T): T {
-  if (rendering && typeof message === 'string') rendering.add(message.trim())
-  return message
-}
+const skip =
+  'script,style,svg,canvas,iframe,select,[contenteditable],[data-language-static],.freesia-svg-icon,.el-icon,.iconfont'
 
-// Vue patches interpolations in place, but replaces the child of a text-only label.
-function changedLabels(records: MutationRecord[]) {
-  const changed = new Set<Text>()
-  for (const record of records) {
-    const text = record.type === 'characterData' ? record.target : record.addedNodes[0]
-    const old = record.oldValue ?? record.removedNodes[0]?.nodeValue
-    if (text instanceof Text && old?.trim() && old !== text.data) {
-      changed.add(text)
+// Read the final layout once. Reject whole subtrees, including clipped rows, before measuring glyphs.
+function visibleLabels() {
+  const labels = new Map<HTMLElement, { left: number; width: number }>()
+  const range = document.createRange()
+  const bounds = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+  function intersect(a: typeof bounds, b: typeof bounds) {
+    const left = Math.max(a.left, b.left),
+      right = Math.min(a.right, b.right)
+    const top = Math.max(a.top, b.top),
+      bottom = Math.min(a.bottom, b.bottom)
+    return left < right && top < bottom ? { left, right, top, bottom } : null
+  }
+  function visit(el: HTMLElement, clip: typeof bounds) {
+    if (el.matches(skip)) return
+    const style = getComputedStyle(el)
+    if (style.display === 'none' || style.opacity === '0' || style.visibility === 'hidden') return
+    if (style.position === 'fixed') clip = bounds
+    const rect = el.getBoundingClientRect()
+    if (style.overflowX !== 'visible' || style.overflowY !== 'visible' || el.matches('tr')) {
+      const clipped = intersect(clip, rect)
+      if (!clipped) return
+      clip = clipped
+    }
+    function add(box: DOMRect) {
+      const visible = intersect(clip, box)
+      if (!visible) return
+      const hit = document.elementFromPoint(
+        (visible.left + visible.right) / 2,
+        (visible.top + visible.bottom) / 2
+      )
+      if (!hit || !(el.contains(hit) || hit.contains(el))) return
+      labels.set(el, { left: box.left - rect.left, width: box.width })
+    }
+    if (el.matches('input,textarea')) {
+      // Native glyphs only: never inspect values, clone controls or expose secrets.
+      if (
+        el.matches(
+          'input:is([type=text],[type=email],[type=search],[type=number],:not([type])),textarea'
+        ) &&
+        !el.matches('[autocomplete=one-time-code]') &&
+        style.backgroundColor === 'rgba(0, 0, 0, 0)' &&
+        style.backgroundImage === 'none'
+      )
+        add(rect)
+      return
+    }
+    for (const child of el.childNodes) {
+      if (child instanceof window.HTMLElement) visit(child, clip)
+      else if (child instanceof Text && child.data.trim()) {
+        range.selectNodeContents(child)
+        add(range.getBoundingClientRect())
+      }
     }
   }
-  return changed
+  visit(document.body, bounds)
+  return labels
 }
 
-/** Observe only the locale render. Never replace Vue nodes, split controls or copy form values. */
+/** Animate native glyphs only after Vue has committed the final language and layout. */
 export async function changeLanguageWithMotion(apply: () => void, enabled = true) {
+  const current = ++revision
   cancelMotion?.()
   if (
     !enabled ||
@@ -36,60 +79,10 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
     apply()
     return
   }
-  const changes: MutationRecord[] = []
-  const observer = new MutationObserver((records) => changes.push(...records))
-  observer.observe(document.body, {
-    subtree: true,
-    childList: true,
-    characterData: true,
-    characterDataOldValue: true
-  })
-  const translated = new Set<string>()
-  rendering = translated
-  try {
-    apply()
-    await nextTick()
-    changes.push(...observer.takeRecords())
-  } finally {
-    rendering = undefined
-    observer.disconnect()
-  }
-  // Measure the final translation, not its container: a short label can be centered in a wide cell.
-  const labels = new Map<HTMLElement, { left: number; width: number }>()
-  for (const text of changedLabels(changes)) {
-    const el = text.parentElement
-    const value = text.data.trim()
-    if (
-      !el?.isConnected ||
-      !value ||
-      (!translated.has(value) && !el.closest('.el-pagination')) ||
-      el.textContent?.trim() !== value ||
-      el.closest('input,textarea,script,style,svg,[contenteditable],[aria-hidden="true"]')
-    )
-      continue
-    const range = document.createRange()
-    range.selectNodeContents(text)
-    const box = range.getBoundingClientRect()
-    if (
-      !box.width ||
-      box.bottom <= 0 ||
-      box.top >= innerHeight ||
-      box.right <= 0 ||
-      box.left >= innerWidth
-    )
-      continue
-    if (!el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue
-    const hit = document.elementFromPoint(
-      Math.max(0, Math.min(innerWidth - 1, box.left + box.width / 2)),
-      Math.max(0, Math.min(innerHeight - 1, box.top + box.height / 2))
-    )
-    if (!hit || !(el.contains(hit) || hit.contains(el))) continue
-    // Never clip a control's own fill or override a custom text gradient.
-    const style = getComputedStyle(el)
-    if (style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)') continue
-    labels.set(el, { left: box.left - el.getBoundingClientRect().left, width: box.width })
-    if (labels.size === 100) break
-  }
+  apply()
+  await nextTick()
+  if (current !== revision || document.hidden) return
+  const labels = visibleLabels()
   if (!labels.size) return
 
   // Slide a continuous gradient across the real glyphs. No old text, overlay or per-frame DOM edits.
@@ -116,7 +109,7 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
     cancelMotion = undefined
   }
   cancelMotion = finish
-  for (const type of ['scroll', 'resize', 'pointerdown', 'keydown', 'visibilitychange']) {
+  for (const type of ['scroll', 'resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
     window.addEventListener(type, finish, { signal: events.signal, capture: true })
   }
   void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish)

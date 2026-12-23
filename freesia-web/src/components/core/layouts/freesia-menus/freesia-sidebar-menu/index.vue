@@ -84,6 +84,7 @@
             color: getMenuTheme.systemNameColor,
             opacity: !menuOpen ? 0 : 1
           }"
+          data-language-static
         >
           {{ AppConfig.systemInfo.name }}
         </p>

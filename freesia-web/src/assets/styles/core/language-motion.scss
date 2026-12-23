@@ -1,14 +1,21 @@
 // The first third is fully revealed, the middle third carries the soft edge,
 // and the last third hides the unrevealed text without changing its layout.
 [data-language-reveal] {
-  background-image: linear-gradient(to right, currentcolor 34%, #fff 51%, transparent 65%);
   background-repeat: no-repeat;
   background-origin: border-box;
-  background-clip: text;
+  // The second layer keeps the native fill of pagination, badges and solid controls.
+  background-clip: text, padding-box;
+  background-image: linear-gradient(to right, currentcolor 34%, #fff 51%, transparent 65%), none;
   -webkit-text-fill-color: transparent;
 
   // Keep adjacent icons and sort controls independent of the label.
-  > * {
+  > :not([data-language-reveal]) {
     -webkit-text-fill-color: currentcolor;
   }
+}
+
+input[data-language-reveal]::placeholder,
+textarea[data-language-reveal]::placeholder {
+  color: var(--el-text-color-placeholder);
+  -webkit-text-fill-color: transparent;
 }
