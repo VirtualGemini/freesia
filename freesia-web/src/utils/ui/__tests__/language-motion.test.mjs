@@ -42,6 +42,7 @@ test('sweep the final label in place without copying or splitting the previous t
   window.Element.prototype.checkVisibility = () => true
   // A fixed column obscures the midpoint, but not the entire label.
   document.elementFromPoint = () => offscreen
+  window.HTMLElement.prototype.getBoundingClientRect = () => ({ left: 0, width: 150 })
   time.getBoundingClientRect = () => ({ left: 0, width: 70 })
   window.HTMLElement.prototype.animate = function (frames) {
     const { promise: finished, resolve } = Promise.withResolvers()
@@ -83,10 +84,14 @@ test('sweep the final label in place without copying or splitting the previous t
   assert.equal(label.hasAttribute('data-language-reveal'), false)
 
   const text = label.firstChild
+  // A scrolling tab strip shows only the first 10px of the label at measurement time.
+  globalThis.innerWidth = 20
   await changeLanguageWithMotion(() => {
     text.data = 'Add Group'
   })
   assert.equal(label.firstChild, text)
+  assert.equal(animations[113].el, label)
+  assert.equal(animations[113].frames[0].backgroundSize, '150px 100%')
   assert.equal(animations.length, 226)
   animations.forEach((a) => a.cancel())
   await new Promise(setImmediate)
