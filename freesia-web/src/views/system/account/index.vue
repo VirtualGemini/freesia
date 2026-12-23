@@ -1,5 +1,5 @@
 <template>
-  <div class="user-page freesia-full-height">
+  <div v-if="canQuery" class="user-page freesia-full-height">
     <AccountSearch
       v-show="showSearchBar"
       v-model="searchForm"
@@ -76,13 +76,15 @@
       <AccountEditDrawer
         v-model:visible="editVisible"
         :detail="currentAccountDetail"
-        @saved="refreshData"
+        @saved="handleAccountSaved"
       />
     </ElCard>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
+  import { useRouter } from 'vue-router'
   import { getActiveStatusConfig } from './active-status'
   import FreesiaButtonMore, {
     type ButtonMoreItem
@@ -124,6 +126,8 @@
   type AccountListItem = Api.SystemManage.AccountListItem
 
   const { hasAuth } = useAuth()
+  const router = useRouter()
+  const canQuery = computed(() => hasAuth('system:account:query'))
   const account = useAccountStore()
   const canOpenEditor = (row: AccountListItem) => {
     if (row.protectedAccount) {
@@ -202,6 +206,7 @@
     clearData
   } = useTable({
     core: {
+      immediate: canQuery.value,
       apiFn: fetchGetAccountList,
       apiParams: {
         current: 1,
@@ -340,7 +345,7 @@
   onActivated(() => {
     if (!reentering) return
     reentering = false
-    void refreshData()
+    if (canQuery.value) void refreshData()
   })
 
   const handleSearch = (params: Api.SystemManage.AccountSearchParams) => {
@@ -424,8 +429,20 @@
     await refreshData()
   }
 
+  const handleAccountSaved = async () => {
+    if (currentAccountDetail.value?.account.accountId === account.activeUserId) {
+      await refreshDynamicNavigation(router)
+    }
+    if (canQuery.value) await refreshData()
+  }
+
   const handleDialogSubmit = async (payload: Api.SystemManage.AccountSaveCommand) => {
-    if (savingAccount.value) return
+    if (
+      savingAccount.value ||
+      !canQuery.value ||
+      !hasAuth(`system:account:${dialogType.value === 'add' ? 'create' : 'update'}`)
+    )
+      return
     savingAccount.value = true
     try {
       if (dialogType.value === 'add') {

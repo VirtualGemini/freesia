@@ -220,9 +220,16 @@ export function fetchCreateRole(data: Api.SystemManage.RoleSaveCommand) {
 
 export function fetchUpdateRole(roleId: string, data: Api.SystemManage.RoleSaveCommand) {
   const normalizedRoleId = requireId(roleId, 'role')
-  return request.put<boolean>({
+  return request.put<string>({
     url: `/api/role/${normalizedRoleId}`,
     data
+  })
+}
+
+export function fetchChangeRoleStatus(roleId: string, enabled: boolean) {
+  return request.put<boolean>({
+    url: `/api/role/${requireId(roleId, 'role')}/status`,
+    data: { enabled }
   })
 }
 

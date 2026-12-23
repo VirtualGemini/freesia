@@ -13,7 +13,13 @@
     :before-close="beforeClose"
     @closed="emit('closed')"
   >
-    <ElForm ref="formRef" :model="formData" :rules="rules" label-width="92px">
+    <ElForm
+      :disabled="!canSubmit"
+      ref="formRef"
+      :model="formData"
+      :rules="rules"
+      label-width="92px"
+    >
       <ElFormItem :label="t('pages.system.account.dialog.fields.username')" prop="username">
         <ElInput
           v-model="formData.username"
@@ -75,7 +81,7 @@
         }}</ElButton>
         <ElButton
           type="primary"
-          :disabled="validating || submitting"
+          :disabled="!canSubmit || validating || submitting"
           :aria-busy="validating || submitting"
           @click="handleSubmit"
           >{{ t('table.form.submit') }}</ElButton
@@ -113,6 +119,9 @@
   const english = computed(() => locale.value.startsWith('en'))
   const organizations = ref<Organization[]>([])
   const { hasAuth } = useAuth()
+  const canSubmit = computed(() =>
+    hasAuth(`system:account:${props.type === 'add' ? 'create' : 'update'}`)
+  )
   const canAssign = computed(() => hasAuth('system:account:assign-role'))
 
   const roleList = ref<Api.SystemManage.RoleOption[]>([])
@@ -190,7 +199,7 @@
   watch(
     () => [props.visible, props.type, props.accountData],
     ([visible]) => {
-      if (visible) {
+      if (visible && canSubmit.value) {
         loadRoleList()
         initFormData()
         nextTick(() => {
@@ -210,7 +219,7 @@
     validating.value = true
     try {
       const valid = await formRef.value.validate().catch(() => false)
-      if (!valid) return
+      if (!valid || !canSubmit.value) return
 
       emit('submit', {
         username: formData.username.trim(),

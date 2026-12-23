@@ -151,6 +151,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
         tableSize: ref('default')
       })
     },
+    '@/router/guards/beforeEach': { refreshDynamicNavigation: noop },
     '@/store/modules/user': { useAccountStore: () => ({ info: { accountId: 'test' } }) },
     '@/hooks/core/useCommon': { useCommon: () => ({ scrollToTop: noop }) },
     '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: (key) => key.endsWith(':query') }) },

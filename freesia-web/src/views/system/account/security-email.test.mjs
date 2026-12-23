@@ -40,7 +40,7 @@ function loadComponent(filename, imports) {
 
 async function mountDrawer(
   t,
-  { email = null, allowed = true, protectedAccount = false, conflict = false } = {}
+  { email = null, allowed = true, profile = true, protectedAccount = false, conflict = false } = {}
 ) {
   const calls = [],
     confirmations = [],
@@ -62,7 +62,7 @@ async function mountDrawer(
     roleCodes: protectedAccount ? ['R_SUPER'] : []
   }
   const detail = { account, header: { ...account }, security, profile: { tags: [] } }
-  const permissions = ['system:account:update']
+  const permissions = profile ? ['system:account:update'] : []
   if (allowed) permissions.push('system:account:manage-security-email')
   const imports = {
     vue,
@@ -444,4 +444,11 @@ test('recovery codes have their own row immediately after enabled TOTP, even whe
   }
   await refresh()
   assert.doesNotMatch(root.textContent, /security.recoveryCount|security.regenerate/)
+})
+
+test('security email alone does not grant password or account edits', async (t) => {
+  const { button } = await mountDrawer(t, { profile: false })
+  assert.equal(button('editDrawer.save'), undefined)
+  assert.equal(button('password.action'), undefined)
+  assert.ok(button('email.save'))
 })

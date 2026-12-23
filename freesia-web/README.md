@@ -87,6 +87,8 @@ Grant only the account query action. Reloading a previously denied page should o
 
 Check lists with read-only access: no batch checkboxes or empty More buttons should appear. Revoking a write permission must also disable the corresponding open form or close it.
 
+Role status and metadata are separate permissions. With only query and status, **Edit Role** allows just the switch. A security-only account editor has no general Save button. After changing your own role bindings or editing a role, verify that the available actions and navigation reflect the current grants.
+
 Role actions offer only permission settings, editing and deletion. Only account readers can see affected accounts in a deletion preview. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
 `FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip.

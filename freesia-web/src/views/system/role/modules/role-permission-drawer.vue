@@ -33,7 +33,7 @@
       <div class="permission-actions">
         <ElButton
           type="primary"
-          :disabled="saving || !optionsReady"
+          :disabled="saving || !optionsReady || !hasAuth('system:role:permission')"
           :aria-busy="saving"
           @click="save"
         >
@@ -179,7 +179,7 @@
     }
   }
   async function save() {
-    if (saving.value || !optionsReady.value) return
+    if (saving.value || !optionsReady.value || !hasAuth('system:role:permission')) return
     const role = props.roleData
     const { dataScope, menuIds, customOrganizationIds } = rights.value
     if (dataScope === 'CUSTOM_ORGS' && !customOrganizationIds.length) {
