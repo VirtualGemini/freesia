@@ -22,7 +22,7 @@
       :title="logoutTooltip || $t('login.loggedIn.logoutTooltip')"
       @click.stop="onLogout"
     >
-      <FreesiaSvgIcon icon="ri:logout-box-r-line" />
+      <FreesiaSvgIcon icon="ri:logout-circle-r-line" />
     </div>
   </div>
 </template>
