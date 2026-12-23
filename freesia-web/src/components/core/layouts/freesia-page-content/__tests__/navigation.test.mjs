@@ -334,7 +334,7 @@ test('theme snapshots and fallback switches keep the loaded page mounted', async
 
   const store = {
     systemThemeType: 'light',
-    systemThemeColor: '#7656D6',
+    systemThemeColor: '#9984E3',
     setGlopTheme: (mode) => (store.systemThemeType = mode),
     setElementTheme: () => {},
     reload: () => (settings.refresh.value = !settings.refresh.value)

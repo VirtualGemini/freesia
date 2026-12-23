@@ -1,5 +1,5 @@
 // Preset keys are saved preferences, not the currently rendered color.
-export const freesiaViolet = '#7656D6'
+export const freesiaViolet = '#9984E3'
 export const themePresets: Record<string, { light: string; dark: string }> = {
   [freesiaViolet]: { light: freesiaViolet, dark: '#B9A5F5' },
   '#5D87FF': { light: '#5D87FF', dark: '#9CB7FF' },
@@ -12,9 +12,9 @@ export const themePresets: Record<string, { light: string; dark: string }> = {
 }
 
 export function presetKey(seed: string) {
-  // The original pastel brand swatch now uses the accessible violet pair.
+  // Earlier releases persisted the default swatch as its light HEX value.
   const key = seed.toUpperCase()
-  return key === '#E1D9FC' ? freesiaViolet : key
+  return key === '#E1D9FC' || key === '#7656D6' ? freesiaViolet : key
 }
 
 export function themeSwatch(seed: string) {

@@ -38,6 +38,7 @@ import { setElementThemeColor } from '@/utils/ui'
 import { useCeremony } from '@/hooks/core/useCeremony'
 import { StorageConfig } from '@/utils'
 import { SETTING_DEFAULT_CONFIG } from '@/config/setting'
+import { presetKey } from '@/config/modules/themeColors'
 
 /**
  * 系统设置状态管理
@@ -198,7 +199,7 @@ export const useSettingStore = defineStore(
      */
     const setElementTheme = (theme: string) => {
       setElementThemeColor(theme, isDark.value)
-      systemThemeColor.value = theme
+      systemThemeColor.value = presetKey(theme)
     }
 
     /**

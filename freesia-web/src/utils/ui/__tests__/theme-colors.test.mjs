@@ -25,7 +25,7 @@ test('solid accents use white text in light mode across presets and custom color
     setElementThemeColor(seed, true)
     assert.equal(
       tokens.get('--freesia-on-primary'),
-      seed === '#7656D6' ? '#201932' : '#000000',
+      seed === '#9984E3' ? '#201932' : '#000000',
       seed
     )
     setElementThemeColor(seed, false)
@@ -34,23 +34,25 @@ test('solid accents use white text in light mode across presets and custom color
   }
 })
 
-test('switching modes resolves the entire violet palette, including the old brand preset', (t) => {
+test('switching modes resolves the entire violet palette, including both legacy brand presets', (t) => {
   const tokens = captureThemeTokens(t)
   const seed = Object.keys(themePresets)[0]
-  assert.equal(seed, '#7656D6')
-  for (const key of [seed, '#E1D9FC']) {
+  assert.equal(seed, '#9984E3')
+  for (const key of [seed, '#7656D6', '#e1d9fc']) {
     setElementThemeColor(key, true)
     assert.equal(tokens.get('--el-color-primary'), '#B9A5F5')
+    assert.equal(tokens.get('--el-color-primary-dark-2'), '#A38AE8')
     assert.equal(tokens.get('--el-color-primary-light-9'), '#302942')
     assert.equal(tokens.get('--freesia-on-primary'), '#201932')
     setElementThemeColor(key, false)
-    assert.equal(tokens.get('--el-color-primary'), '#7656D6')
-    assert.equal(tokens.get('--el-color-primary-light-9'), '#F5F2FF')
+    assert.equal(tokens.get('--el-color-primary'), '#9984E3')
+    assert.equal(tokens.get('--el-color-primary-dark-2'), '#816FBF')
+    assert.equal(tokens.get('--el-color-primary-light-9'), '#F7F5FE')
     assert.equal(tokens.get('--freesia-on-primary'), '#FFFFFF')
   }
   setElementThemeColor('#5D87FF', false)
   assert.equal(tokens.get('--el-color-primary'), '#5D87FF')
-  assert.notEqual(tokens.get('--el-color-primary-light-9'), '#F5F2FF')
+  assert.notEqual(tokens.get('--el-color-primary-light-9'), '#F7F5FE')
 })
 
 test('custom colors adapt only where needed, even at the extremes', () => {
