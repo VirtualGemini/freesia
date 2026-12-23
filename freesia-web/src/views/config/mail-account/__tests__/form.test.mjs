@@ -164,12 +164,20 @@ test('help icons use the overflow bubble even when the label fits', async () => 
     const icon = form.root.querySelector('.cursor-help')
     assert.ok(icon)
     icon.dispatchEvent(new win.MouseEvent('mouseenter'))
-    const { popperClass, showAfter } = external[overflow].overflowTooltipOptions
+    const { popperClass, showAfter, hideAfter } = external[overflow].overflowTooltipOptions
     await new Promise((resolve) => setTimeout(resolve, showAfter + 80))
     const bubble = document.querySelector(`.${popperClass}`)
     assert.ok(bubble)
     assert.equal(bubble.textContent, 'pages.config.mailAccount.form.tooltips.group')
     assert.equal(bubble.querySelector('.el-popper__arrow'), null)
+
+    // Allow time to cross the gap, then keep the bubble open while reading it.
+    icon.dispatchEvent(new win.MouseEvent('mouseleave'))
+    await new Promise((resolve) => setTimeout(resolve, 200))
+    assert.equal(bubble.getAttribute('aria-hidden'), 'false')
+    bubble.dispatchEvent(new win.MouseEvent('mouseenter'))
+    await new Promise((resolve) => setTimeout(resolve, hideAfter + 50))
+    assert.equal(bubble.getAttribute('aria-hidden'), 'false')
   } finally {
     form.close()
   }
