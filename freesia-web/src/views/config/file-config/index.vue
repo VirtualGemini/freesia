@@ -508,7 +508,7 @@
 
 <script setup lang="ts">
   import { confirmAction } from '@/utils/ui/confirm'
-  import { QuestionFilled } from '@element-plus/icons-vue'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import {
     ElButton,
     ElMessage,
@@ -517,7 +517,6 @@
     type FormInstance,
     type FormRules
   } from 'element-plus'
-  import { ElIcon, ElTooltip } from 'element-plus'
   import { logger } from '@/utils/sys/logger'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
@@ -717,36 +716,6 @@
   })
   onBeforeUnmount(() => {
     active.value = false
-  })
-
-  const LabelTooltip = defineComponent({
-    props: {
-      label: {
-        type: String,
-        required: true
-      },
-      tooltip: {
-        type: String,
-        required: true
-      }
-    },
-    setup(props) {
-      return () =>
-        h('span', { class: 'flex items-center' }, [
-          h('span', props.label),
-          h(
-            ElTooltip,
-            {
-              content: props.tooltip,
-              placement: 'top'
-            },
-            () =>
-              h(ElIcon, { class: 'ml-0.5 cursor-help text-[var(--el-text-color-secondary)]' }, () =>
-                h(QuestionFilled)
-              )
-          )
-        ])
-    }
   })
 
   const formRules = reactive<FormRules<FileConfigFormModel>>({

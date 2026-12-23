@@ -67,8 +67,7 @@
 
 <script setup lang="ts">
   import type { FormRules } from 'element-plus'
-  import { ElIcon, ElTooltip } from 'element-plus'
-  import { QuestionFilled } from '@element-plus/icons-vue'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import MenuTitleField from './menu-title-field.vue'
   import { menuNodeType, type MenuNodeType } from '../menu-node'
   import type { AppRouteRecord } from '@/types/router'
@@ -81,26 +80,8 @@
   const { width } = useWindowSize()
   const { t } = useI18n()
 
-  /**
-   * 创建带 tooltip 的表单标签
-   * @param label 标签文本
-   * @param tooltip 提示文本
-   * @returns 渲染函数
-   */
-  const createLabelTooltip = (label: string, tooltip: string) => {
-    return () =>
-      h('span', { class: 'flex items-center' }, [
-        h('span', label),
-        h(
-          ElTooltip,
-          {
-            content: tooltip,
-            placement: 'top'
-          },
-          () => h(ElIcon, { class: 'ml-0.5 cursor-help' }, () => h(QuestionFilled))
-        )
-      ])
-  }
+  const createLabelTooltip = (label: string, tooltip: string) => () =>
+    h(LabelTooltip, { label, tooltip })
 
   export interface MenuFormData {
     parentId: string

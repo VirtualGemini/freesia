@@ -123,7 +123,7 @@ pnpm build
 
 角色列表的「更多」菜单中，「可见成员」保持在首位。在菜单权限树中悬浮单个操作时，背景左右各延伸 8px，复选框和文字位置不变。邮件模版表单不再提供编辑器入口。拥有「邮件编辑器」权限后，通过「更多 → 查看模版」直接进入正文编辑器，内置模版只读。仅有查询权限时仍可使用「预览模版」。
 
-`FreesiaTable` 默认在悬浮截断的单元格时展示完整文本。复合单元格应设置列属性 `showOverflowTooltip: false`，再为各字段分别使用 `<FreesiaOverflowTooltip :text="value" />`。在账号管理中检查长账号和长邮箱的气泡是否只显示各自的完整内容，短文本、头像和占位符不应触发气泡。
+`FreesiaTable` 默认在悬浮截断的单元格时展示完整文本。复合单元格应设置列属性 `showOverflowTooltip: false`，再为各字段分别使用 `<FreesiaOverflowTooltip :text="value" />`。在账号管理中检查长账号和长邮箱的气泡是否只显示各自的完整内容，短文本、头像和占位符不应触发气泡。表单问号使用相同的气泡，悬浮问号始终显示帮助说明，不要求标签文字被截断。
 
 复用悬浮滑动背景时，用 `FreesiaSpringHighlight` 包裹列表，通过 `v-slot="{ bindItem }"` 获取绑定方法，在每个列表项上加 `v-bind="bindItem(item.id)"`。传入与 Vue 的 `key` 相同的稳定标识。每个实例可单独设置 `duration`（滑动时长，默认 320 毫秒）、`easing`（CSS 缓动曲线）、`colorDuration`（变色时长，默认 100 毫秒）和 `releaseThreshold`（剩余覆盖比例，取值 0–1，默认 0.5）。通过 `color`、`background` 和 `radius` 调整样式，拖拽时设置 `disabled`。
 
