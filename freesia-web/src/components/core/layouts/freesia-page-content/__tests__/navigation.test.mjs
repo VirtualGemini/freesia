@@ -291,9 +291,9 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   app.component('FreesiaTableHeader', ({ onRefresh }) =>
     h('button', { class: 'refresh', onClick: () => onRefresh() })
   )
-  app.component('ElPagination', ({ onCurrentChange }) =>
+  app.component('ElPagination', ({ disabled, onCurrentChange }) =>
     [2, 3].map((page) =>
-      h('button', { class: `page-${page}`, onClick: () => onCurrentChange(page) })
+      h('button', { class: `page-${page}`, disabled, onClick: () => onCurrentChange(page) })
     )
   )
   app.component('FreesiaSearchBar', ({ onSearch, onReset }) =>
@@ -540,9 +540,12 @@ test('rapid page changes fetch the last selection and ignore late results', asyn
   await respond(requests.shift(), 20)
   root.querySelector('.offline').click()
   await respond(requests.shift(), 20)
+  const nextPage = root.querySelector('.page-3')
   root.querySelector('.page-2').click()
   await nextTick()
-  root.querySelector('.page-3').click()
+  assert.equal(root.querySelector('.page-3'), nextPage)
+  assert.equal(nextPage.disabled, false, 'pending requests must not dim or lock other pages')
+  nextPage.click()
   assert.deepEqual(
     requests.map(({ params }) => [params.current, params.activeStatus]),
     [

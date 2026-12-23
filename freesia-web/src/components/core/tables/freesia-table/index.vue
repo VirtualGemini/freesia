@@ -65,12 +65,12 @@
       class="pagination custom-pagination"
       v-if="showPagination"
       :class="mergedPaginationOptions?.align"
+      :aria-busy="loading"
       ref="paginationRef"
     >
       <ElPagination
         v-bind="mergedPaginationOptions"
         :total="pagination?.total"
-        :disabled="loading"
         :page-size="pagination?.size"
         :current-page="pagination?.current"
         @size-change="handleSizeChange"
