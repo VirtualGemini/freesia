@@ -434,7 +434,17 @@ export const useSettingStore = defineStore(
   {
     persist: {
       key: 'setting',
-      storage: localStorage
+      storage: localStorage,
+      serializer: {
+        // Older snapshots saved 230 even when the user never adjusted the width.
+        serialize: (state) =>
+          JSON.stringify({ ...state, menuWidthDefault: SETTING_DEFAULT_CONFIG.menuOpenWidth }),
+        deserialize: (raw) => {
+          const { menuWidthDefault = 230, ...state }: Record<string, unknown> = JSON.parse(raw)
+          if (state.menuOpenWidth === menuWidthDefault) delete state.menuOpenWidth
+          return state
+        }
+      }
     }
   }
 )
