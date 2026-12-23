@@ -1,5 +1,7 @@
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="visible"
     :title="
       dialogType === 'add'

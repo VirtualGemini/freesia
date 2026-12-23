@@ -1,5 +1,6 @@
 package com.freesia.system;
 import com.freesia.system.file.internal.management.dto.FileError;
+import com.freesia.system.audit.internal.lifecycle.dto.ArchiveError;
 
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
@@ -81,6 +82,7 @@ class MessageCatalogTest {
             }
         }
         assertThat(owners.keySet()).containsAll(Arrays.stream(CommonErrorCode.values()).map(CommonErrorCode::i18nKey).toList());
+        assertThat(owners.keySet()).containsAll(Arrays.stream(ArchiveError.values()).map(ArchiveError::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(FileError.values()).map(FileError::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(MailErrorCode.values()).map(MailErrorCode::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(SecurityError.values()).map(SecurityError::i18nKey).toList());

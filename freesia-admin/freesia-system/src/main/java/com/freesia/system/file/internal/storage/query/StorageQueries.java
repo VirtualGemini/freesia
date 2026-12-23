@@ -12,6 +12,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Map;
+import java.util.List;
+import com.freesia.system.audit.api.ArchiveStorage.Destination;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,7 +69,7 @@ public class StorageQueries {
                 LEFT JOIN freesia.sys_file f ON f.object_id=o.id
                 %s
                 WHERE c.id=:config AND NOT c.enabled AND NOT c.deleted AND o.id>:after
-                  AND o.purpose IN ('FILE','AVATAR','PROBE') AND o.state<>'DELETED'
+                  AND o.purpose IN ('FILE','AVATAR','PROBE','ARCHIVE') AND o.state<>'DELETED'
                   AND ((o.state IN ('WRITING','CLEANUP') AND f.id IS NULL)
                     OR (o.state='DELETING' AND o.purpose IN ('FILE','AVATAR') AND f.id IS NOT NULL AND f.deleted_at IS NULL))
                 ORDER BY o.id LIMIT 1 FOR UPDATE OF o
@@ -88,6 +90,22 @@ public class StorageQueries {
                 ORDER BY d.expires_at,o.id LIMIT 1 FOR UPDATE OF o SKIP LOCKED
                 """.formatted(POSITION, ACCESS)).param("grace", graceSeconds)
                 .query((r, row) -> new StoredObject(r.getObject("id", UUID.class), location(r, row))).optional();
+    }
+    public List<Destination> archiveTargets(UUID id) {
+        String sql = "SELECT id,name FROM freesia.sys_file_config WHERE enabled AND NOT deleted";
+        var query = id == null ? jdbc.sql(sql + " ORDER BY name,id")
+                : jdbc.sql(sql + " AND id=:id FOR SHARE").param("id", id);
+        return query.query(Destination.class).list();
+    }
+    public StoredObject archive(UUID id, boolean writing) {
+        return jdbc.sql("""
+                SELECT c.storage,%s FROM freesia.sys_file_object o
+                JOIN freesia.sys_file_config_revision r ON r.id=o.revision_id
+                JOIN freesia.sys_file_config c ON c.id=r.config_id
+                %s WHERE o.id=:id AND o.purpose='ARCHIVE' AND NOT c.deleted
+                AND (o.state='WRITING' OR (NOT :writing AND o.state='READY'))
+                """.formatted(POSITION, ACCESS)).param("id", id).param("writing", writing)
+                .query((rs,n) -> new StoredObject(id, location(rs,n))).optional().orElseThrow(FileError.MISSING::error);
     }
     public Optional<Location> current() {
         return jdbc.sql(FIELDS + FROM + " AND c.is_default AND c.enabled").query(StorageQueries::location).optional();

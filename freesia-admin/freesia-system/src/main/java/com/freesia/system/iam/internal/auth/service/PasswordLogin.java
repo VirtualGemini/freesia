@@ -115,6 +115,8 @@ public class PasswordLogin {
                         current.state().emailMfa() ? MailAddressMask.format(current.state().securityEmail()) : null,6,SecurityProofs.TTL);
             });
         } catch (ApiException failed) {
+            if (failed.errorCode()==com.freesia.system.iam.internal.security.dto.SecurityError.LOGIN_DISABLED)
+                failure(verified.account().id(), verified.account().username(), origin, "LOGIN_DISABLED");
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
                 failure(verified.account().id(), verified.account().username(), origin, "INVALID_CREDENTIALS");
             throw failed;

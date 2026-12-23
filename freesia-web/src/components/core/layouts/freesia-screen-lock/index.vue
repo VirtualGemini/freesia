@@ -6,7 +6,9 @@
       <ElDialog
         v-model="visible"
         width="min(370px, 94vw)"
-        :show-close="false"
+        :close-on-click-modal="false"
+        :close-on-press-escape="false"
+        :before-close="(done) => !submitting && done()"
         @opened="lockInputRef?.focus()"
         @closed="formData.password = ''"
       >

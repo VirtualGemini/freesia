@@ -26,10 +26,10 @@ function load(path, mocks) {
 
 const backendMenu = structuredClone(logRoutes)
 backendMenu.meta.title = '日志管理'
-const titles = ['登录日志', '操作审计', 'Access Logs']
+const titles = ['登录日志', '操作审计', 'Access Logs', '归档记录']
 backendMenu.children.forEach((child, index) => (child.meta.title = titles[index]))
 backendMenu.children[0].meta.authList = [
-  { title: '删除登录日志', authMark: 'system:log:login:delete' }
+  { title: '归档登录日志', authMark: 'system:log:login:archive' }
 ]
 
 function processor(isFrontendMode) {
@@ -54,7 +54,7 @@ test('backend log titles and permissions survive path normalization verbatim', a
     menu.children.map((child) => child.meta.title),
     titles
   )
-  assert.equal(menu.children[0].meta.authList[0].title, '删除登录日志')
+  assert.equal(menu.children[0].meta.authList[0].title, '归档登录日志')
   assert.equal(menu.children[0].path, '/log/login')
   assert.equal(menu.redirect, '/log/login')
 })

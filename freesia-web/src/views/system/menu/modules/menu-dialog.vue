@@ -1,5 +1,8 @@
 <template>
   <ElDialog
+    :before-close="(done) => !saving && done()"
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     :title="dialogTitle"
     :model-value="visible"
     @update:model-value="handleCancel"
@@ -36,7 +39,7 @@
 
     <template #footer>
       <span class="dialog-footer">
-        <ElButton @click="handleCancel">{{ t('common.cancel') }}</ElButton>
+        <ElButton :disabled="saving" @click="handleCancel">{{ t('common.cancel') }}</ElButton>
         <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="handleSubmit">{{
           t('common.confirm')
         }}</ElButton>

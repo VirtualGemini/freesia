@@ -233,14 +233,14 @@
 
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="t('pages.system.accountCenter.security.passwordReset.title')"
     width="520px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
     :before-close="(done) => !submitting && done()"
-    :close-on-press-escape="!submitting"
   >
     <ElTabs v-if="hasMfa" v-model="activeTab" class="mb-4">
       <ElTabPane

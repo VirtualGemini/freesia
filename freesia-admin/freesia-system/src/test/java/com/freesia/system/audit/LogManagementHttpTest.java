@@ -5,6 +5,8 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.audit.api.ClientAgent;
+import com.freesia.system.audit.internal.lifecycle.dto.Archives.ArchivePeriod;
+import com.freesia.system.audit.internal.lifecycle.service.ArchiveWorker;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +46,7 @@ import java.util.concurrent.TimeUnit;
 
 import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -54,6 +58,7 @@ class LogManagementHttpTest {
     static { POSTGRES.start(); VALKEY.start(); }
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
+        registry.add("freesia.audit.worker-delay", () -> 600000);
         registry.add("freesia.audit.queue-capacity", () -> 4);
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
@@ -63,6 +68,8 @@ class LogManagementHttpTest {
         registry.add("spring.data.redis.password", () -> "");
     }
     @Autowired MeterRegistry metrics;
+    @Autowired ArchiveWorker worker;
+
     @Autowired JdbcClient jdbc;
     @LocalServerPort int port;
     @TempDir static Path temporary;
@@ -71,26 +78,11 @@ class LogManagementHttpTest {
     String token;
     @TestConfiguration
     static class AuditFault {
-        static volatile boolean failSuccess;
         static volatile boolean failCreation;
-        static volatile CountDownLatch entered;
-        static volatile CountDownLatch release;
         @EventListener
         void audit(OperationAudit event) {
             if (event.success() && failCreation && event.action().equals("system:organization:create")) {
                 throw new IllegalStateException("test-only-secret");
-            }
-            if (event.success() && failSuccess && event.action().equals("system:log:login:delete")) {
-                throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-            }
-            if (event.success() && event.action().equals("system:log:login:clean") && entered != null) {
-                entered.countDown();
-                try {
-                    if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Audit test timeout");
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    throw new IllegalStateException(interrupted);
-                }
             }
         }
     }
@@ -299,68 +291,119 @@ class LogManagementHttpTest {
     }
 
     @Test
-    void singleBatchAndAllArePhysicalAndRecordTheirOwnOutcome() throws Exception {
-        for (String kind : KINDS) {
-            for (int i = 0; i < 3; i++) {
-                var signed = ownerLogin();
-                data(signed);
-                record("api", signed);
-                record("login", signed);
-                data(call("POST", "/api/auth/logout", data(signed).path("token").asString(), null));
-            }
-            String path = "/api/log/" + kind;
-            var rows = list(token, kind, "size=3").path("records");
-            var a = rows.get(0).path("id").asString();
-            var b = rows.get(1).path("id").asString();
-            var c = rows.get(2).path("id").asString();
-            String remove = path + "/delete-batch?ids=";
-            assertThat(data(call("DELETE", remove + a, token, null)).asInt()).isOne();
-            var stale = call("DELETE", remove + a + "&ids=" + b, token, null);
-            assertThat(stale.statusCode()).isEqualTo(409);
-            assertThat(record("operation", stale).path("result").asInt()).isZero();
-            assertThat(data(call("DELETE", remove + b + "&ids=" + c, token, null)).asInt()).isEqualTo(2);
-            for (String id : List.of(a, b, c)) {
-                assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_" + kind + "_log WHERE id=?")
-                        .param(UUID.fromString(id)).query(Integer.class).single()).isZero();
-            }
-            assertThat(call("DELETE", path + "/clean", token, null).statusCode()).isEqualTo(400);
-            assertThat(call("DELETE", path + "/clean?confirm=true&result=0", token, null).statusCode()).isEqualTo(400);
-            list(token, kind, "username=missing");
-            var clean = call("DELETE", path + "/clean?confirm=true", token, null);
-            assertThat(data(clean).asLong()).isPositive();
-            assertThat(list(token, kind, "").path("total").asInt()).isEqualTo(kind.equals("operation") ? 1 : 0);
-            assertThat(record("operation", clean).path("actionName").asString()).isEqualTo("system:log:" + kind + ":clean");
-        }
+    void archivePeriodsUseLocalCalendarBoundariesAndIncludeTheLastSecond() {
+        var from = LocalDateTime.parse("2024-03-10T00:00:00");
+        var period = new ArchivePeriod(from, from.plusDays(1).minusSeconds(1), "America/New_York");
+        var spring = period.resolve(null);
+        assertThat(Duration.between(spring.start(), spring.end())).isEqualTo(Duration.ofHours(23));
+        assertThat(period.resolve("Asia/Kathmandu").start().toString()).isEqualTo("2024-03-09T18:15:00Z");
+        var repeated = LocalDateTime.parse("2024-11-03T01:30:00");
+        var fall = new ArchivePeriod(repeated, repeated, "America/New_York").resolve(null);
+        assertThat(Duration.between(fall.start(), fall.end())).isEqualTo(Duration.ofHours(1).plusSeconds(1));
+        assertThatThrownBy(() -> new ArchivePeriod(from.plusHours(2),
+                from.plusHours(3), "America/New_York").resolve(null)).isInstanceOf(ApiException.class);
     }
 
     @Test
-    void successAuditFailureRollsBackDeletionAndCleanDoesNotSwallowLaterEvents() throws Exception {
-        var logged = record("login", ownerLogin());
-        String id = logged.path("id").asString();
-        AuditFault.failSuccess = true;
-        try {
-            var failed = call("DELETE", "/api/log/login/delete-batch?ids=" + id, token, null);
-            assertThat(failed.statusCode()).isEqualTo(503);
-            assertThat(record("operation", failed).path("result").asInt()).isZero();
-            assertDetail(logged, call("GET", "/api/log/login/" + id, token, null), BROWSER);
-        } finally {
-            AuditFault.failSuccess = false;
+    void privateArchiveMustPassReadBackBeforeExpiredRowsCanBeRemoved() throws Exception {
+        String settings = "/api/settings/log";
+        String archives = "/api/log/archives";
+        assertThat(data(call("GET", settings, token, null)).path("policy").path("retentionDays").asInt()).isEqualTo(180);
+        assertThat(call("PUT", settings + "/retention", token, "{\"retentionDays\":179}").statusCode()).isNotEqualTo(200);
+        assertThat(call("PUT", settings + "/cleanup", token, "{\"cleanupDays\":180,\"cleanupEnabled\":true}").statusCode()).isNotEqualTo(200);
+        assertThat(call("PUT", settings + "/archive", token, "{\"autoArchive\":true}").statusCode()).isEqualTo(409);
+        var today = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
+        assertThat(data(call("GET", settings, token, null)).path("nextCleanupAt").asString()).endsWith("T03:00:00Z");
+        assertThat(call("GET", archives + "/preview?kind=login&deviceTimeZone=UTC&from=" + today + "T00:00:00&to="
+                + today + "T01:00:00", token, null).statusCode()).isEqualTo(400);
+        String config = data(call("POST", "/api/file-config/create", token,
+                json.writeValueAsString(Map.of("name", "archives", "storage", 1, "config", "{}")))).asString();
+        data(call("PUT", settings + "/archive", token, json.writeValueAsString(Map.of("configId", config, "autoArchive", true))));
+        var day = today.minusDays(1);
+        var old = day.minusDays(190);
+        var id = UUID.fromString(record("login", ownerLogin()).path("id").asString());
+        var safe = UUID.fromString(record("login", ownerLogin()).path("id").asString());
+        String move = "UPDATE freesia.sys_login_log SET created_at=? WHERE id=?";
+        jdbc.sql(move).param(old.atStartOfDay().atOffset(java.time.ZoneOffset.UTC)).param(id).update();
+        jdbc.sql(move).param(day.minusDays(181).atTime(3, 0).atOffset(java.time.ZoneOffset.UTC)).param(safe).update();
+        String local = old + "T08:00:00";
+        String query = archives + "/preview?kind=login&from=" + local + "&to=" + local + "&deviceTimeZone=UTC";
+        assertThat(data(call("GET", query, token, null)).path("count").asInt()).isZero();
+        assertThat(data(call("GET", query.replace("UTC", "Asia/Shanghai"), token, null)).path("count").asInt()).isOne();
+        assertThat(call("GET", query.replace("UTC", "Bad/Zone"), token, null).statusCode()).isEqualTo(400);
+        data(call("PUT", "/api/account/time-zone", token, "{\"timeZone\":\"Asia/Shanghai\"}"));
+        assertThat(data(call("GET", query, token, null)).path("count").asInt()).isOne();
+        String body = json.writeValueAsString(Map.of("kind", "login", "from", local, "to", local,
+                "deviceTimeZone", "UTC", "configId", config));
+        String job = archives + "/" + data(call("POST", archives, token, body)).asString();
+        var submitted = data(call("GET", job, token, null)).path("job");
+        assertThat(submitted.path("startAt").asString()).isEqualTo(old + "T00:00:00Z");
+        assertThat(submitted.path("endAt").asString()).isEqualTo(old + "T00:00:01Z");
+        assertThat(data(call("GET", query, token, null)).path("busy").asBoolean()).isTrue();
+        assertThat(call("POST", archives, token, body).statusCode()).isEqualTo(409);
+        worker.runNext();
+        var detail = data(call("GET", job, token, null));
+        assertThat(detail.path("job").path("state").asString()).as(detail.toString()).isEqualTo("DONE");
+        assertThat(data(call("GET", archives + "?current=1&size=10&mode=MANUAL", token, null)).path("total").asInt()).isOne();
+        assertThat(data(call("GET", query, token, null)).path("count").asInt()).isZero();
+        assertThat(call("POST", archives, token, body).statusCode()).isNotEqualTo(200);
+        data(call("PUT", "/api/account/time-zone", token, "{\"timeZone\":null}"));
+        String root = data(call("GET", "/api/organization/tree", token, null)).get(0).path("id").asString();
+        String role = createRole("ARCHIVE_READER", "SELF", List.of("system:log:archive:query", "system:log:archive:download"));
+        member("archive-reader", createOrganization(root, "ARCHIVE", "Archive"), role);
+        String reader = data(login("archive-reader", "member-only")).path("token").asString();
+        assertThat(data(call("GET", archives, reader, null)).path("total").asInt()).isZero();
+        assertThat(call("GET", job, reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", job + "/download?part=1", reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", query, reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", settings, reader, null).statusCode()).isEqualTo(403);
+        var object = UUID.fromString(detail.path("volumes").get(0).path("objectId").asString());
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_file WHERE object_id=?").param(object).query(Integer.class).single()).isZero();
+        var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + job + "/download?part=1"))
+                .header("Authorization", token).GET().build();
+        var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).isEqualTo(200);
+        try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
+            assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
+            assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token);
+            assertThat(zip.getNextEntry().getName()).isEqualTo("manifest.json");
+            assertThat(json.readTree(zip.readAllBytes()).path("records").asInt()).isOne();
         }
-        AuditFault.entered = new CountDownLatch(1);
-        AuditFault.release = new CountDownLatch(1);
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var clear = executor.submit(() -> call("DELETE", "/api/log/login/clean?confirm=true", token, null));
-            HttpResponse<String> later;
-            try {
-                assertThat(AuditFault.entered.await(5, TimeUnit.SECONDS)).isTrue();
-                later = ownerLogin();
-                data(later);
-            } finally {
-                AuditFault.release.countDown();
-                AuditFault.entered = null;
+        jdbc.sql("UPDATE freesia.sys_file_content SET content=set_byte(content,0,0) WHERE object_id=?").param(object).update();
+        worker.scheduled(day);
+        String exists = "SELECT count(*) FROM freesia.sys_login_log WHERE id=?";
+        assertThat(jdbc.sql(exists).param(id).query(Integer.class).single()).isOne();
+        assertThat(data(call("GET", job, token, null)).path("job").path("state").asString()).isEqualTo("FAILED");
+        data(call("POST", job + "/retry", token, null));
+        worker.runNext();
+        worker.scheduled(day);
+        assertThat(jdbc.sql(exists).param(id).query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql(exists).param(safe).query(Integer.class).single()).isOne();
+        // A late arrival with the same ingestion date is not covered by the previous ZIP.
+        jdbc.sql(move).param(old.atStartOfDay().atOffset(java.time.ZoneOffset.UTC)).param(safe).update();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_login_log(event_type,result,outcome_code,client_ip,event_time,created_at)
+                SELECT 'LOGIN',1,'LATE','127.0.0.1',now(),? FROM generate_series(1,1000)
+                """).param(old.atStartOfDay().atOffset(java.time.ZoneOffset.UTC)).update();
+        worker.scheduled(day);
+        assertThat(jdbc.sql(exists).param(safe).query(Integer.class).single()).isOne();
+        assertThat(data(call("GET", archives + "?mode=AUTO&state=QUEUED", token, null)).path("total").asInt()).isOne();
+        worker.runNext();
+        worker.scheduled(day);
+        assertThat(jdbc.sql(exists).param(safe).query(Integer.class).single()).isZero();
+        var automatic = data(call("GET", archives + "?mode=AUTO&state=DONE", token, null)).path("records").get(0);
+        assertThat(automatic.path("processed").asInt()).isEqualTo(1001);
+        var parts = data(call("GET", archives + "/" + automatic.path("id").asString(), token, null)).path("volumes");
+        assertThat(parts.size()).isEqualTo(2);
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log WHERE outcome_code='LATE'").query(Integer.class).single()).isZero();
+    }
+
+    @Test
+    void evenTheAdministratorCannotEraseAuditHistory() throws Exception {
+        for (var kind : KINDS) {
+            for (var suffix : List.of("clean?confirm=true", "delete-batch?ids=" + java.util.UUID.randomUUID())) {
+                assertThat(call("DELETE", "/api/log/" + kind + "/" + suffix, token, null).statusCode()).isIn(404, 405);
             }
-            assertThat(data(clear.get()).asInt()).isPositive();
-            assertThat(record("login", later).path("username").asString()).isEqualTo("audit-owner");
         }
     }
 
@@ -374,7 +417,7 @@ class LogManagementHttpTest {
         String root = data(call("GET", "/api/organization/tree", token, null)).get(0).path("id").asString();
         String local = createOrganization(root, "AUDIT", "Audit");
         String other = createOrganization(root, "OTHER", "Other");
-        var permissions = KINDS.stream().flatMap(kind -> java.util.stream.Stream.of("query", "delete", "clean")
+        var permissions = KINDS.stream().flatMap(kind -> java.util.stream.Stream.of("query", "archive")
                 .map(action -> "system:log:" + kind + ":" + action)).toList();
         String orgRole = createRole("AUDIT_ORG", "ORG", permissions);
         String selfRole = createRole("AUDIT_SELF", "SELF", permissions);
@@ -417,9 +460,6 @@ class LogManagementHttpTest {
             assertThat(list(there, kind, query).path("total").asInt()).isOne();
             assertThat(call("GET", path + rowId, there, null).statusCode()).isEqualTo(200);
             assertThat(call("GET", path + "list", unrelated, null).statusCode()).isEqualTo(403);
-            assertThat(call("DELETE", path + "clean?confirm=true", unrelated, null).statusCode()).isEqualTo(403);
-            assertThat(call("DELETE", path + "delete-batch?ids=" + rowId + "&ids=" + java.util.UUID.randomUUID(), there, null)
-                    .statusCode()).isEqualTo(409);
             assertDetail(row, call("GET", path + rowId, here, null), BROWSER);
         }
         data(call("PUT", "/api/account/" + id + "/organization", token, "{\"organizationId\":\"" + other + "\"}"));
@@ -432,9 +472,6 @@ class LogManagementHttpTest {
             assertThat(old.path("organizationId").asString()).isEqualTo(local);
             assertThat(old.path("username").asString()).isEqualTo("operator");
             assertThat(list(there, kind, "sessionId=" + sid).path("total").asInt()).isPositive();
-            assertThat(data(call("DELETE", "/api/log/" + kind + "/delete-batch?ids=" + old.path("id").asString(),
-                    there, null)).asInt()).isOne();
-            data(call("DELETE", "/api/log/" + kind + "/clean?confirm=true", here, null));
         }
     }
 

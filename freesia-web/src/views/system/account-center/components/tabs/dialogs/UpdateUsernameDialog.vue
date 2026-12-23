@@ -72,11 +72,13 @@
 
 <template>
   <ElDialog
+    :before-close="(done) => !submitting && done()"
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="t('pages.system.accountCenter.account.username.dialogTitle')"
     width="520px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
   >
     <div class="rename-dialog">
@@ -93,7 +95,9 @@
     </div>
 
     <template #footer>
-      <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
+      <ElButton :disabled="submitting" @click="dialogVisible = false">{{
+        t('common.cancel')
+      }}</ElButton>
       <ElButton type="primary" :disabled="submitting" :aria-busy="submitting" @click="submit">
         {{ t('common.confirm') }}
       </ElButton>

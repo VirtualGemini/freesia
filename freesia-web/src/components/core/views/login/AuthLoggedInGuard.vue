@@ -65,6 +65,8 @@
           t('login.loggedIn.pendingDeletionConfirmDesc', { username }),
           t('login.loggedIn.pendingDeletionConfirmTitle'),
           {
+            closeOnClickModal: false,
+            closeOnPressEscape: false,
             confirmButtonText: t('common.confirm'),
             cancelButtonText: t('common.cancel'),
             inputValue: '',

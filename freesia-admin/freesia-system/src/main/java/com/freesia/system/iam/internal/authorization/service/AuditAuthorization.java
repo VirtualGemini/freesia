@@ -6,6 +6,7 @@ import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import org.springframework.stereotype.Component;
 
+import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -21,6 +22,10 @@ final class AuditAuthorization implements AuditAuthority {
     @Override public DataRange require(UUID actor, String permission) {
         rights.require(actor, permission);
         return DataRange.global(actor);
+    }
+
+    @Override public Optional<String> timeZone(UUID accountId) {
+        return accounts.timeZone(accountId);
     }
 
     @Override public Subject snapshot(UUID accountId) {

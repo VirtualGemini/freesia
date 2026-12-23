@@ -428,6 +428,8 @@
         t('pages.config.mailAccount.messages.testPromptPlaceholder'),
         t('pages.config.mailAccount.messages.testPromptTitle'),
         {
+          closeOnClickModal: false,
+          closeOnPressEscape: false,
           confirmButtonText: t('common.confirm'),
           cancelButtonText: t('common.cancel'),
           inputValue: row.fromAddress,

@@ -18,42 +18,17 @@
         @refresh="refresh"
       >
         <template #left>
-          <ElSpace wrap>
-            <ElButton
-              v-if="canQuery && canDelete"
-              class="freesia-batch-delete"
-              type="danger"
-              plain
-              :disabled="loading || busy || !selectedRows.length"
-              @click="remove(selectedRows)"
-              v-ripple
-            >
-              {{ t('common.batchDelete') }}
-            </ElButton>
-            <ElButton
-              v-if="canClean"
-              class="freesia-batch-clean"
-              type="warning"
-              plain
-              :disabled="loading || busy"
-              @click="remove()"
-              v-ripple
-            >
-              {{ t('pages.system.log.common.actions.clean') }}
-            </ElButton>
-          </ElSpace>
+          <ArchiveDialog v-if="canQuery && hasAuth(`system:log:${kind}:archive`)" :kind="kind" />
         </template>
       </FreesiaTableHeader>
       <FreesiaTable
         v-if="canQuery"
-        ref="freesiaTableRef"
         fit-content-columns
         :class="{ 'is-awaiting-rows': loading && !data.length }"
         :loading="loading"
         :data="data"
         :columns="columns"
         :pagination="pagination"
-        @selection-change="handleSelectionChange"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       />
@@ -76,10 +51,10 @@
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
-  import { viewAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
-  import { ElMessage, ElMessageBox, ElTag } from 'element-plus'
+  import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import {
@@ -91,6 +66,7 @@
   } from '@/api/log'
   import type { Component } from 'vue'
   import LogDetailDrawer, { type DetailField } from './LogDetailDrawer.vue'
+  import ArchiveDialog from './ArchiveDialog.vue'
   import AccountCell from './AccountCell.vue'
   import LocationCell from './LocationCell.vue'
   import {
@@ -109,8 +85,6 @@
     searchComponent: Component
     list: (query: BaseLogQuery) => Promise<LogPage<LogRecord>>
     detail: (id: string) => Promise<LogDetail>
-    deleteLogs: (ids: string[]) => Promise<number>
-    clean: () => Promise<number>
     eventColumns: ColumnOption<LogRecord>[]
     eventFields: string[]
     timeField: string
@@ -122,16 +96,11 @@
   const route = useRoute()
   const router = useRouter()
   const canQuery = computed(() => hasAuth(`system:log:${kind}:query`))
-  const canDelete = computed(() => hasAuth(`system:log:${kind}:delete`))
-  const canClean = computed(() => hasAuth(`system:log:${kind}:clean`))
-  const freesiaTableRef = ref()
   const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
   const showSearchBar = ref(false)
-  const selectedRows = ref<LogRecord[]>([])
   const detailVisible = ref(false)
   const currentRecord = ref<LogDetail>()
-  const busy = ref(false)
   let detailRequest = 0
   const {
     columns,
@@ -152,7 +121,6 @@
       apiParams: { current: 1, size: 20 },
       immediate: false,
       columnsFactory: () => [
-        { type: 'selection', width: 52 },
         { type: 'index', label: 'table.column.index', width: 72 },
         {
           prop: 'username',
@@ -225,21 +193,13 @@
     }
   })
   function buildActionList(row: LogRecord): ButtonMoreItem[] {
-    const items: ButtonMoreItem[] = [
+    return [
       {
         ...viewAction,
         label: 'pages.system.log.common.actions.detail',
         onSelect: () => showDetail(row)
       }
     ]
-    if (canDelete.value) {
-      items.push({
-        ...deleteAction,
-        label: 'pages.system.log.common.actions.delete',
-        onSelect: () => remove([row])
-      })
-    }
-    return items
   }
 
   const detailTabs = ['overview', 'identity', 'environment', 'audit'].map((name) => ({
@@ -296,16 +256,6 @@
     ]),
     ...fields('audit', ['id', 'traceId', 'createTime'])
   ]
-  function handleSelectionChange(selection: LogRecord[]) {
-    selectedRows.value = selection
-  }
-  function clearSelection() {
-    freesiaTableRef.value?.elTableRef?.clearSelection()
-    selectedRows.value = []
-  }
-  watch(loading, (pending) => {
-    if (pending) clearSelection()
-  })
   function handleSearch(params: BaseLogQuery) {
     replaceSearchParams(params)
     return getData(undefined, { operationLogQuery: true })
@@ -334,43 +284,6 @@
     const last = Math.max(1, Math.ceil(result.total / pagination.size))
     if (pagination.current > last) await handleCurrentChange(last)
   }
-  async function remove(rows?: LogRecord[]) {
-    if (busy.value || loading.value) return
-    const ids = rows?.map((row) => row.id)
-    if (ids ? !canDelete.value || !ids.length : !canClean.value) return
-    busy.value = true
-    try {
-      const confirmed = await ElMessageBox.confirm(
-        t(`pages.system.log.${kind}.messages.${ids ? 'confirmDelete' : 'confirmClean'}`, {
-          count: ids?.length ?? 0
-        }),
-        t(
-          ids
-            ? 'pages.system.log.common.messages.deleteTitle'
-            : 'pages.system.log.common.messages.cleanTitle'
-        ),
-        {
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning'
-        }
-      ).then(
-        () => true,
-        () => false
-      )
-      if (!confirmed) return
-      try {
-        const count = await (ids ? props.deleteLogs(ids) : props.clean())
-        ElMessage.success(t('pages.system.log.common.messages.removed', { count }))
-      } catch {
-        // The HTTP client already presents the localized error. Reconcile stale selections below.
-      }
-      clearSelection()
-      await refresh()
-    } finally {
-      busy.value = false
-    }
-  }
   let previousLink = ''
   let inactive = false
   function enter() {
@@ -392,7 +305,6 @@
     }
     cancelRequest()
     clearData()
-    clearSelection()
     previousLink = ''
     showSearchBar.value = false
     detailRequest++
@@ -417,7 +329,6 @@
     detailRequest++
     detailVisible.value = false
     currentRecord.value = undefined
-    clearSelection()
   }
   onDeactivated(leave)
   onBeforeUnmount(leave)

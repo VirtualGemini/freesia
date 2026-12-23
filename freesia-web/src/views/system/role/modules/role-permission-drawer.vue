@@ -1,13 +1,13 @@
 <template>
   <ElDrawer
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="visible"
     :title="t('pages.system.role.actions.permission')"
     :size="drawerSize"
     append-to-body
     modal-class="account-drawer-modal"
     class="role-permission-drawer"
-    :close-on-click-modal="!saving"
-    :close-on-press-escape="!saving"
     :before-close="beforeClose"
     destroy-on-close
     @opened="tabTransitionReady = true"

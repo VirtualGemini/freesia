@@ -63,7 +63,7 @@ public class EmailCodes {
     }
     /** Called within the short account-locked transaction; SMTP only starts in deliver after it commits. */
     Pending prepare(SecurityRecord account, String email, String purpose, MailPurpose mailPurpose) {
-        return prepare(account, email, purpose, mailPurpose, generation(account));
+        return prepare(account, email, purpose, mailPurpose, generation(account, purpose));
     }
     Pending prepareRecovery(SecurityRecord account, String email, long policyVersion) {
         return prepare(account, email, RECOVERY, MailPurpose.PASSWORD_RESET_CODE, recoveryGeneration(account, policyVersion));
@@ -123,7 +123,7 @@ public class EmailCodes {
         return result;
     }
     public void verify(SecurityRecord account, String email, String purpose, String code) {
-        verify(account, email, purpose, code, generation(account));
+        verify(account, email, purpose, code, generation(account, purpose));
     }
     void verifyRecovery(SecurityRecord account, String email, String code, long policyVersion) {
         verify(account, email, RECOVERY, code, recoveryGeneration(account, policyVersion));
@@ -171,6 +171,13 @@ public class EmailCodes {
                     purpose, outcome, failure instanceof ApiException api ? api.errorCode().i18nKey() : failure.getClass().getSimpleName()));
             return outcome;
         }
+    }
+    private String generation(SecurityRecord account, String purpose) {
+        return switch (purpose) {
+            case "DIRECT_LOGIN", "LOGIN" -> generation(account) + ":" +
+                    policies.lockLogin(account.accountId(), "DIRECT_LOGIN".equals(purpose));
+            default -> generation(account);
+        };
     }
     private static String recoveryGeneration(SecurityRecord account, long policyVersion) {
         return generation(account) + ":" + policyVersion;

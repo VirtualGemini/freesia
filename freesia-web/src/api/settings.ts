@@ -2,6 +2,8 @@ import request from '@/utils/http'
 
 /** 访问控制全局配置 */
 export interface AccessControlConfig {
+  passwordLoginEnabled: boolean
+  emailLoginEnabled: boolean
   forgotPasswordEnabled: boolean
 }
 
@@ -12,10 +14,10 @@ export function fetchGetAccessControl() {
   })
 }
 
-/** 更新忘记密码开关 */
-export function fetchUpdateForgotPassword(enabled: boolean) {
+export type AccessSwitch = 'password-login' | 'email-login' | 'forgot-password'
+export function fetchUpdateAccessControl(key: AccessSwitch, enabled: boolean) {
   return request.put<boolean>({
-    url: '/api/settings/access-control/forgot-password',
+    url: `/api/settings/access-control/${key}`,
     data: { enabled }
   })
 }

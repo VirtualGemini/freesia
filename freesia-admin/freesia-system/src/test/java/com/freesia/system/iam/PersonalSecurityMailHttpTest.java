@@ -1102,6 +1102,13 @@ class PersonalSecurityMailHttpTest {
                 peer.await();
                 assertThat(peer.connections.get()).isEqualTo(2);
                 assertThat(peer.submissions).isEqualTo(2);
+                String staleCode = code(peer.message());
+                String emailSwitch = "/api/settings/access-control/email-login";
+                data(call("PUT", emailSwitch, owner, Map.of("enabled", false)));
+                assertThat(call("POST", "/api/auth/login-code/send", null, Map.of("email", "neutral@example.test")).statusCode()).isNotEqualTo(200);
+                data(call("PUT", emailSwitch, owner, Map.of("enabled", true)));
+                assertThat(call("POST", "/api/auth/login-code/login", null,
+                        Map.of("email", "neutral@example.test", "code", staleCode)).statusCode()).isNotEqualTo(200);
                 var repeated = call("POST", "/api/auth/login-code/send", null, Map.of("email", "neutral@example.test"));
                 assertThat(json.readTree(repeated.body())).isEqualTo(json.readTree(sent.body()));
                 assertThat(peer.connections.get()).isEqualTo(2);
@@ -1132,6 +1139,12 @@ class PersonalSecurityMailHttpTest {
                 assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(401);
                 var pending = data(call("POST", "/api/auth/login", null, Map.of("userName", "mail-factors", "password", "password")));
                 assertThat(pending.path("token").isMissingNode()).isTrue();
+                String loginSwitch = "/api/settings/access-control/password-login";
+                data(call("PUT", loginSwitch, owner, Map.of("enabled", false)));
+                data(call("PUT", loginSwitch, owner, Map.of("enabled", true)));
+                assertThat(call("POST", "/api/auth/mfa/challenge/send-code", null,
+                        Map.of("challenge", pending.path("mfaChallenge").asString())).statusCode()).isNotEqualTo(200);
+                pending = data(call("POST", "/api/auth/login", null, Map.of("userName", "mail-factors", "password", "password")));
                 assertThat(pending.path("mfaEmailMasked").asString()).isEqualTo("f*****s@example.test");
                 assertThat(pending.toString()).doesNotContain("factors@example.test");
                 String challenge = pending.path("mfaChallenge").asString();

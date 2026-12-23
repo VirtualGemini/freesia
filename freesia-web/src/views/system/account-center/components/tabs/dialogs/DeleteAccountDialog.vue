@@ -173,11 +173,13 @@
 
 <template>
   <ElDialog
+    :before-close="(done) => !submitting && done()"
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="t('pages.system.accountCenter.account.deletion.dialogTitle')"
     width="560px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
   >
     <div class="mb-4 text-xs text-g-500">
@@ -270,7 +272,9 @@
       <ElButton v-if="step === 'confirm'" @click="step = 'verify'">{{
         t('common.previous')
       }}</ElButton>
-      <ElButton v-else @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
+      <ElButton v-else :disabled="submitting" @click="dialogVisible = false">{{
+        t('common.cancel')
+      }}</ElButton>
       <ElButton v-if="step === 'verify'" type="primary" :disabled="mfaBlocking" @click="nextStep">
         {{ t('common.next') }}
       </ElButton>

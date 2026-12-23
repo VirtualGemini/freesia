@@ -9,7 +9,7 @@ import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
-import com.freesia.system.iam.internal.verification.service.RecoveryPolicy;
+import com.freesia.system.iam.internal.verification.service.AccessPolicy;
 import com.freesia.system.notification.api.MailAvailability;
 import com.freesia.system.notification.api.MailSource;
 import org.springframework.dao.DataAccessException;
@@ -18,7 +18,7 @@ import org.springframework.transaction.TransactionException;
 
 @Component
 public class PasswordRecovery {
-    private final RecoveryPolicy policy;
+    private final AccessPolicy policy;
     private final MailAvailability mail;
     private final ValkeyAvailability valkey;
     private final SecurityQueries queries;
@@ -26,7 +26,7 @@ public class PasswordRecovery {
     private final EmailCodes codes;
     private final PersonalSecurity security;
 
-    public PasswordRecovery(RecoveryPolicy policy, MailAvailability mail, ValkeyAvailability valkey, SecurityQueries queries,
+    public PasswordRecovery(AccessPolicy policy, MailAvailability mail, ValkeyAvailability valkey, SecurityQueries queries,
                             SecurityActions actions, EmailCodes codes, PersonalSecurity security) {
         this.policy = policy;
         this.mail = mail;

@@ -439,6 +439,8 @@
     </ElCard>
 
     <ElDialog
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
       v-model="formVisible"
       :title="
         formMode === 'create'
@@ -450,7 +452,6 @@
       :before-close="beforeFormClose"
       align-center
       append-to-body
-      :close-on-click-modal="false"
       @closed="handleFormClosed"
     >
       <ElForm

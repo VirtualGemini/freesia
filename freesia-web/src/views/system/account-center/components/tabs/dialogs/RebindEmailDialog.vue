@@ -316,14 +316,14 @@
 
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="dialogTitle"
     width="480px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
     :before-close="(done) => !submitting && !verifyingIdentity && done()"
-    :close-on-press-escape="!submitting && !verifyingIdentity"
   >
     <div class="mb-4 text-xs text-g-500">
       {{

@@ -79,14 +79,14 @@
 </script>
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="t(enable ? 'security.enableEmail' : 'security.disableEmail')"
     width="480px"
     align-center
-    :close-on-click-modal="false"
     :lock-scroll="false"
     :before-close="(done) => !submitting && done()"
-    :close-on-press-escape="!submitting"
   >
     <ElForm label-position="top">
       <ElFormItem

@@ -57,7 +57,8 @@ com.freesia.system/
 │       ├── config/
 │       ├── access/{controller,dto,filter,mapper,service}
 │       ├── login/{mapper,service}
-│       ├── management/{controller,dto,mapper,query,service}
+│       ├── lifecycle/{controller,dto,mapper,query,service}
+│       ├── management/{controller,dto,query,service}
 │       └── operation/{dto,mapper,query,service}
 ├── dashboard/
 │   ├── api/
@@ -66,7 +67,7 @@ com.freesia.system/
 └── notification/{api,internal/{config,management,account,group,credential,delivery,transport,template,record}}
 ```
 
-审计按登录、操作、API 采集与日志管理查询／删除分别分包。HTTP 管理路由归 `management/controller`；访问采集过滤器归 `access/filter`；跨模块只经 `audit/api`，登录与成功管理审计同步写入并遵守所属事务，API 访问日志才使用有界异步队列。
+审计按登录、操作、API 采集与日志查询、归档和保留策略分别分包。HTTP 查询与生命周期路由分别归 `management/controller` 和 `lifecycle/controller`；访问采集过滤器归 `access/filter`；跨模块只经 `audit/api`，登录与成功管理审计同步写入并遵守所属事务，API 访问日志才使用有界异步队列。
 
 | 职责包 | 放置内容 |
 | --- | --- |
@@ -151,6 +152,8 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 - 账号编辑从 `GET /api/account/{id}/detail-card` 读取实际资料、安全邮箱验证状态和 MFA 状态。`PUT /api/account/{id}` 仅允许用户名、备注和个人资料白名单，按 `system:account:update` 功能权限校验。只发送改动项；省略保留，`null` 清空可选值，空白资料文本及空标签列表明确清除，未知字段拒绝。管理端与本人共用资料写入逻辑，先比较原值，再规范化改动过的文本和标签。两端分别校验昵称、邮箱与电话；联系资料不授予登录资格。组织、角色、状态及安全恢复必须单独授权，后续失败保留草稿，不重发已确认的改动。
 - `PUT /api/account/{id}/security/email` 只用邮箱行内按钮提交，单独校验 `system:account:manage-security-email` 功能权限，保护唯一超管。`email` 必填，仅显式 `null` 可清除；规范化后地址未变不产生副作用。管理端保存、本人请求激活码及确认激活必须携带读取到的 `securityVersion`。版本缺失、为 `null` 或负数时返回 `400`，版本过期返回 `409`（`10104`）。冲突时重新读取安全状态，不自动重放，不重置其他草稿。新邮箱在保存或发码前校验：总长最多 254 字符，`@` 前最多 64 字符，域名每段最多 63 字符；点分隔的各段不可为空，域名各段不能以连字符开头或结尾。
 - 安全邮箱仅有未绑定、待激活、已激活三态。管理端设置地址后待激活，不代发激活码；清除后未绑定。两者清除两项验证时间、关闭邮箱 MFA、使旧证明及验证码失效，仅原先启用了邮箱 MFA 时撤销全部会话。保留 TOTP 和恢复码，仅向已激活的旧地址发变更通知。本人通过 `POST /api/account/security/email/qualification/send-code` 和 `PUT /api/account/security/email/qualification` 激活当前邮箱；该验证和本人绑换新邮箱均同时写入归属与登录资格时间，不自动开启 MFA。仅激活地址可用于邮箱验证码登录、邮箱 MFA 和密码找回。
+- 密码登录和邮箱验证码登录分别由 `PUT /api/settings/access-control/password-login`、`PUT /api/settings/access-control/email-login` 与对应的 `settings:access-control:*` 权限控制。`loginMethods` 仅枚举普通账号开放方式；关闭时递增对应代际，签发、校验以及会话激活时核验。初始超级管理员保留密码入口，不豁免二次验证。不改变已有会话、找回或其他因素。
+- `settings:log:{query,retention,cleanup,archive}` 分权管理全局策略。入库时间按 UTC 计算，保留至少 180 天，清理阈值严格更大。只允许计划任务清理，禁止提供删除接口。设置页按账号时区展示 `nextCleanupAt`。归档预览与提交传入不带偏移量的本地起止时间（含结束秒）和设备时区；后端优先读取账号时区，仅自动检测时使用设备时区，将范围转换为左闭右开的 UTC 区间。`system:log:{login,operation,api}:archive` 与相应查询权限同时校验；归档列表、下载和重试按 `system:log:archive:{query,download,retry}` 及来源日志权限检查。只使用指定的启用存储；每卷最多 1000 条，按授权详情投影写出 ZIP，回读一致后事务登记逐条覆盖。启用清理前归档时，必须复核分卷摘要、任务状态、策略与过期 ID，不可用时保留原文。
 - `GET /api/settings/access-control` 和 `PUT /api/settings/access-control/forgot-password` 分别要求 `settings:access-control:query`、`settings:access-control:forgot-password` 功能权限。仅写找回开关（默认开）及关闭时代际；管理成功审计同事务。`GET /api/auth/access-config` 返回找回开关，不探测发件账号。登录页始终显示找回入口，直达表单不受配置加载影响。找回关闭时发码和重置返回 `403/10112`。发码时在查找邮箱前检查发件账号、组、健康状态和密钥；不可用时统一返回 `503/10115`，不启动倒计时。发件故障不影响已发出且仍有效的验证码。
 - `POST /api/auth/forgot-password/code` 和 `POST /api/auth/forgot-password/reset` 要求同源请求头，与登录使用同一保护。仅匹配已激活安全邮箱，不另查邮箱登录资格。发码中性响应。匿名找回审计只将账号记为目标，不作为操作者。倒计时只作提示，服务端强制执行发送间隔，明确拒收时释放间隔，受理不明时保留。账号锁内复核邮箱和开关，找回码绑定账号、安全与会话版本及开关代际，沿用同用途 60 秒间隔、5 分钟有效期和邮箱码错误上限。关闭后重开不恢复旧码。
 - 找回时先原子消费验证码，再检查新旧密码是否相同。相同则返回 `400/10114`，要求重新获取验证码。否则按原文计算非空白密码的 Argon2id 摘要，撤销全部会话，并在同一数据库事务更新密码、会话及安全版本与成功审计。失败不恢复已用验证码或已撤销会话；结果不明返回 `503/10113`，不自动重放。保留 MFA 和恢复码；提交后同步发安全通知，单独返回通知结果。升级保留数据的基线时在旁路库保留历史邮件记录，单独归档已废弃的注册模板及开关，补充访问控制菜单和超管权限。
@@ -186,6 +189,8 @@ Flyway 历史表通过 `spring.flyway.default-schema=public` 固定位置，业�
 业务页面涵盖认证、账号、角色、菜单、文件、邮件、设置、审计和工作台。通用主题、布局、图表、表单、媒体组件、hooks、指令和工具放入相应公共目录。各能力内同步前后端契约。构建、Lint、格式和提交工具位于前端包内，不纳入个人配置与失效脚本。设置面板复制的是默认配置代码，维护者可在 `freesia-web/src/config/setting.ts` 中核对 `SETTING_DEFAULT_CONFIG`；复制操作不会写入源码。
 
 同组按钮（包括图标按钮）间距与列表左上角工具栏一致，水平和换行间距均为 8px，避免叠加组件默认外边距。
+
+弹窗和抽屉承载表单时禁用遮罩与 Esc 关闭，不触发放弃确认；保留显式取消、关闭和成功提交。只读详情、预览及主题设置允许遮罩关闭。
 
 抽屉的纵向滚动区统一使用 `ElScrollbar`，不与同一内容区的原生滚动条叠加；固定操作区放在滚动区外。树节点展开、收起时，滚动条显隐不得改变内容可用宽度。
 

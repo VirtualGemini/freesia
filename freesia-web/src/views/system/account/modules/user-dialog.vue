@@ -1,5 +1,7 @@
 <template>
   <ElDialog
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="dialogVisible"
     :title="
       dialogType === 'add'
@@ -68,7 +70,9 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton @click="dialogVisible = false">{{ t('common.cancel') }}</ElButton>
+        <ElButton :disabled="submitting || validating" @click="dialogVisible = false">{{
+          t('common.cancel')
+        }}</ElButton>
         <ElButton
           type="primary"
           :disabled="validating || submitting"

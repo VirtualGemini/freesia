@@ -4,6 +4,8 @@ import {
   applyDisplayPreferences,
   deviceTimeZone,
   displayTimeZone,
+  displayCalendarDate,
+  previousDisplayMonth,
   formatDisplayTime
 } from '../time.ts'
 import { timeZoneGroups, zoneLabel, zoneOffset } from '../time-zones.ts'
@@ -61,4 +63,27 @@ test('offsets and displayed times follow local daylight saving and non-hour offs
   assert.equal(formatDisplayTime(winter, options), '07:00')
   assert.equal(formatDisplayTime(summer, options), '08:00')
   applyDisplayPreferences(null, 'zh')
+})
+
+test('archive defaults and cleanup clocks follow the account rather than the browser calendar', () => {
+  const midnight = new Date('2024-02-29T18:30:00Z')
+  const run = '2024-03-01T03:00:00Z'
+  const clock = { timeStyle: 'short', hourCycle: 'h23' }
+  try {
+    applyDisplayPreferences('Asia/Kathmandu', 'zh')
+    assert.equal(displayCalendarDate(midnight), '2024-03-01')
+    assert.deepEqual(previousDisplayMonth(midnight), ['2024-02-01T00:00:00', '2024-02-29T23:59:59'])
+    assert.equal(formatDisplayTime(run, clock), '08:45')
+    applyDisplayPreferences('America/New_York', 'en')
+    assert.equal(displayCalendarDate(midnight), '2024-02-29')
+    assert.deepEqual(previousDisplayMonth(midnight), ['2024-01-01T00:00:00', '2024-01-31T23:59:59'])
+    assert.equal(formatDisplayTime(run, clock), '22:00')
+    assert.equal(formatDisplayTime('2024-07-01T03:00:00Z', clock), '23:00')
+    assert.deepEqual(previousDisplayMonth(new Date('2025-01-10T00:00:00Z')), [
+      '2024-12-01T00:00:00',
+      '2024-12-31T23:59:59'
+    ])
+  } finally {
+    applyDisplayPreferences(null, 'zh')
+  }
 })

@@ -1,13 +1,13 @@
 <template>
   <ElDrawer
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="drawerVisible"
     :title="t('pages.system.account.editDrawer.title')"
     :size="drawerSize"
     append-to-body
     modal-class="account-drawer-modal"
     class="account-edit-drawer"
-    :close-on-click-modal="!pending"
-    :close-on-press-escape="!pending"
     :before-close="beforeClose"
     @opened="tabTransitionReady = true"
     @closed="handleClosed"
@@ -533,12 +533,13 @@
       </div>
     </template>
     <ElDialog
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
+      :before-close="(done) => !pending && done()"
       :model-value="recoveryKind !== null"
       :title="recoveryText.title"
       width="min(520px, 94vw)"
       append-to-body
-      :close-on-click-modal="false"
-      :close-on-press-escape="!pending"
       @update:model-value="
         (value) => {
           if (!value && !pending) recoveryKind = null
