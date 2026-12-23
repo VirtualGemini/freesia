@@ -1,7 +1,14 @@
 <template>
   <ElTabs v-model="tab" class="edit-tabs" :class="{ 'tabs-no-anim': !ready }">
     <ElTabPane name="menu" :label="t('pages.system.role.permissions.use')">
+      <WindowedRights
+        v-if="permissions.length > 160"
+        ref="largeMenu"
+        v-model="value.menuIds"
+        :data="permissionTree"
+      />
       <ElTree
+        v-else
         v-spring="'.el-tree-node__content'"
         ref="menuTree"
         class="role-rights-tree"
@@ -24,7 +31,14 @@
       </ElSelect>
       <ElCollapseTransition>
         <div v-if="value.dataScope === 'CUSTOM_ORGS'" class="pt-4">
+          <WindowedRights
+            v-if="largeOrganizations"
+            v-model="value.customOrganizationIds"
+            :data="organizations"
+            default-expand-all
+          />
           <ElTree
+            v-else
             v-spring="'.el-tree-node__content'"
             ref="organizationTree"
             :data="organizations"
@@ -41,6 +55,8 @@
 </template>
 
 <script setup lang="ts">
+  import WindowedRights from './windowed-rights.vue'
+  import { indexRights } from './rights-tree'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { formatMenuTitle } from '@/utils/router'
   import { useI18n } from 'vue-i18n'
@@ -69,6 +85,8 @@
   const { t } = useI18n()
   const scopes = ['SELF', 'SUB_ORG', 'ORG', 'ORG_AND_SUB', 'CUSTOM_ORGS', 'ALL']
   const tab = ref('menu')
+  const largeMenu = ref<InstanceType<typeof WindowedRights>>()
+  const largeOrganizations = computed(() => indexRights(props.organizations).nodes.length > 160)
   const menuTree = ref<TreeInstance>()
   const organizationTree = ref<TreeInstance>()
   const menuProps: TreeOptionProps = {
@@ -125,17 +143,26 @@
     Object.values(menuTree.value?.store.nodesMap ?? {}).filter((node) => !node.isLeaf)
   )
   const expanded = computed(
-    () => branches.value.length > 0 && branches.value.every((node) => node.expanded)
+    () =>
+      largeMenu.value?.allOpen ??
+      (branches.value.length > 0 && branches.value.every((node) => node.expanded))
   )
   const selectedAll = computed(() => {
     const selected = new Set(value.value.menuIds)
     return props.permissions.length > 0 && props.permissions.every((node) => selected.has(node.id))
   })
   function toggleExpansion() {
+    if (largeMenu.value) return largeMenu.value.toggleExpansion()
     const open = !expanded.value
     for (const node of branches.value) node.expanded = open
   }
   function toggleSelection() {
+    if (largeMenu.value) {
+      const known = new Set(props.permissions.map((node) => node.id))
+      const hidden = value.value.menuIds.filter((id) => !known.has(id))
+      value.value.menuIds = selectedAll.value ? hidden : [...hidden, ...known]
+      return
+    }
     menuTree.value?.setCheckedKeys(
       selectedAll.value ? [] : permissionTree.value.map((node) => node.id)
     )

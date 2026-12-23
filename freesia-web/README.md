@@ -55,6 +55,8 @@ Menu and organization trees retain expanded nodes by ID across sorting. Small tr
 
 Large menu and organization tables mount just the visible rows and a small buffer. Scrolling and density changes use measured row heights. The fixed action column and sibling sort stay available.
 
+Large role trees render visible groups of permissions and organizations. An unchecked or partially checked ancestor is not submitted. Switching languages keeps the draft and existing bindings intact.
+
 Switch languages on the sign-in page or from the header. A white highlight reveals visible text, including unchanged data, numbers and dates (except product names and icons) from left to right over 1.04 seconds, regardless of the theme color. Buttons and work tabs lay out the new label once, without leftover text or transient wrapping when switching between long and short labels. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
 
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.

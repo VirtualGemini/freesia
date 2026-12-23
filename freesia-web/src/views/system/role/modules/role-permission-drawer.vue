@@ -112,17 +112,14 @@
   function beforeClose(done: () => void) {
     if (!saving.value) done()
   }
-  watch(
-    [() => account.info.accountId, () => account.info.buttons?.join(), () => account.language],
-    () => {
-      visible.value = false
-      optionsGeneration++
-      optionsReady.value = false
-      optionsFlight = undefined
-      permissions.value = []
-      organizations.value = []
-    }
-  )
+  watch([() => account.info.accountId, () => account.info.buttons?.join()], () => {
+    visible.value = false
+    optionsGeneration++
+    optionsReady.value = false
+    optionsFlight = undefined
+    permissions.value = []
+    organizations.value = []
+  })
   async function prepare(force = false) {
     const permission = 'system:role:permission'
     if (!hasAuth(permission)) return false
