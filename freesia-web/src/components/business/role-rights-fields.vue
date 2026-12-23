@@ -22,18 +22,20 @@
           :label="t(`pages.system.role.permissions.scopes.${scope}`)"
         />
       </ElSelect>
-      <ElTree
-        v-spring="'.el-tree-node__content'"
-        v-if="value.dataScope === 'CUSTOM_ORGS'"
-        ref="organizationTree"
-        class="mt-4"
-        :data="organizations"
-        node-key="id"
-        :props="{ label: 'name' }"
-        show-checkbox
-        default-expand-all
-        @check="readOrganizations"
-      />
+      <ElCollapseTransition>
+        <div v-if="value.dataScope === 'CUSTOM_ORGS'" class="pt-4">
+          <ElTree
+            v-spring="'.el-tree-node__content'"
+            ref="organizationTree"
+            :data="organizations"
+            node-key="id"
+            :props="{ label: 'name' }"
+            show-checkbox
+            default-expand-all
+            @check="readOrganizations"
+          />
+        </div>
+      </ElCollapseTransition>
     </ElTabPane>
   </ElTabs>
 </template>

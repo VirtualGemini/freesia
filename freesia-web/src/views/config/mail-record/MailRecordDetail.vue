@@ -35,8 +35,10 @@
           :key="index"
           :type="resultTone(attempt.result)"
         >
-          <details :open="index === record.attempts.length - 1 || isFailure(attempt.result)">
-            <summary>
+          <FreesiaDisclosure
+            :initial-open="index === record.attempts.length - 1 || isFailure(attempt.result)"
+          >
+            <template #summary>
               <span class="attempt-heading">
                 <strong>{{ t('mail.record.attempt', { number: index + 1 }) }}</strong>
                 <MailResultTag :result="attempt.result" />
@@ -48,8 +50,7 @@
                 class="attempt-reason"
                 >{{ label('reason', attempt.safeReason) }}</span
               >
-              <FreesiaSvgIcon class="toggle" icon="ri:arrow-right-s-line" />
-            </summary>
+            </template>
             <FreesiaDetailFields
               class="attempt-fields"
               :fields="[
@@ -57,14 +58,13 @@
                 { label: t('mail.record.finishedAt'), value: time(attempt.finishedAt) }
               ]"
             />
-            <details class="attempt-targets">
-              <summary>
+            <FreesiaDisclosure class="attempt-targets">
+              <template #summary>
                 {{ t('mail.record.targets') }} ({{ attempt.targets.length }})
-                <FreesiaSvgIcon class="toggle" icon="ri:arrow-right-s-line" />
-              </summary>
+              </template>
               <MailTargetList :targets="attempt.targets" />
-            </details>
-          </details>
+            </FreesiaDisclosure>
+          </FreesiaDisclosure>
         </ElTimelineItem>
       </ElTimeline>
     </ElTabPane>
@@ -74,6 +74,7 @@
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import type { MailExecutionResult, MailRecordDetail } from '@/api/mailRecord'
+  import FreesiaDisclosure from '@/components/core/base/freesia-disclosure/index.vue'
   import FreesiaDetailDrawer from '@/components/core/layouts/freesia-detail-drawer/index.vue'
   import FreesiaDetailFields from '@/components/core/layouts/freesia-detail-drawer/FreesiaDetailFields.vue'
   import MailResultTag from './MailResultTag.vue'
@@ -134,31 +135,6 @@
   .attempts {
     padding: 22px 0 0 6px;
     overflow-wrap: anywhere;
-  }
-
-  summary {
-    position: relative;
-    padding-right: 24px;
-    line-height: 22px;
-    color: var(--freesia-text-color);
-    list-style: none;
-    cursor: pointer;
-  }
-
-  summary::-webkit-details-marker {
-    display: none;
-  }
-
-  .toggle {
-    position: absolute;
-    top: 3px;
-    right: 0;
-    font-size: 18px;
-    color: var(--el-text-color-secondary);
-  }
-
-  details[open] > summary .toggle {
-    transform: rotate(90deg);
   }
 
   .attempt-heading {
