@@ -74,7 +74,18 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
             assertThat(ids.add(id)).isTrue();
             assertThat(data(get("/get?id=" + id))).isEqualTo(builtin);
             assertThat(builtin.path("subject").asString()).isNotBlank();
-            assertThat(builtin.path("content").asString()).isNotBlank();
+            String content = builtin.path("content").asString();
+            assertThat(content).startsWith("<div style=\"font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.6;\"><p style=\"margin:0;\">")
+                    .contains("{{username}}").endsWith("</p></div>");
+            String[] paragraphs = content.split("<br /><br />");
+            if (purpose.endsWith("_CODE")) {
+                assertThat(paragraphs).hasSize(5);
+                assertThat(paragraphs[2]).contains("{{code}}");
+                assertThat(paragraphs[3]).contains("{{validityMinutes}}");
+            } else {
+                assertThat(paragraphs).hasSize(3);
+                assertThat(content).doesNotContain("{{code}}", "{{validityMinutes}}");
+            }
         }
         for (var row : page.path("records")) assertThat(row.has("content")).isFalse();
         assertThat(get("/builtin?sendType=LOGIN_CODE&language=en-US").statusCode()).isEqualTo(400);
