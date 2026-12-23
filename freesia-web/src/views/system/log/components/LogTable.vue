@@ -339,15 +339,4 @@
   .is-awaiting-rows :deep(.el-table__inner-wrapper) {
     visibility: hidden;
   }
-
-  :deep(.el-tag.log-action-tag) {
-    align-items: center;
-    justify-content: center;
-    min-height: 30px;
-    line-height: 20px;
-
-    .el-tag__content {
-      line-height: inherit;
-    }
-  }
 </style>

@@ -571,6 +571,18 @@ html.dark .el-drawer.rtl {
     -16px 0 36px -12px rgb(0 0 0 / 38%);
 }
 
+// Display tags share the operation log height. Form chips keep their control sizing.
+.el-table__body td .el-tag:not(:is(.el-select, .el-input-tag, .el-cascader, .el-tree-select) *) {
+  align-items: center;
+  justify-content: center;
+  height: 30px !important;
+  line-height: 20px;
+
+  .el-tag__content {
+    line-height: inherit;
+  }
+}
+
 // 修改el-tag样式
 .el-tag {
   font-weight: 500;
