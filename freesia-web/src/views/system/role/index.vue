@@ -40,7 +40,7 @@
         ref="freesiaTableRef"
         :loading="loading"
         :data="data"
-        :columns="columns"
+        :columns="displayColumns"
         :pagination="pagination"
         @selection-change="handleSelectionChange"
         @pagination:size-change="handleSizeChange"
@@ -76,6 +76,7 @@
 </template>
 
 <script setup lang="ts">
+  import { fitTextColumn } from '@/utils/table/column-width'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
   import { useRouter } from 'vue-router'
   import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
@@ -244,6 +245,8 @@
       }
     }
   })
+  const displayColumns = computed(() => fitTextColumn(columns.value, 'roleCode', data.value))
+
   watch(canBatch, () => {
     selectedRows.value = []
     resetColumns?.()
