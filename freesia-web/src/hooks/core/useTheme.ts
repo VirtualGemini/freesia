@@ -58,6 +58,8 @@ export function applyThemeColor(color: string, source: 'saved' | 'selection'): b
   }
 }
 
+let switchVersion = 0
+
 // Read the preference on demand. Only the app root subscribes to OS changes.
 export function useTheme() {
   const settingStore = useSettingStore()
@@ -66,16 +68,19 @@ export function useTheme() {
       ? SystemThemeEnum.DARK
       : SystemThemeEnum.LIGHT
 
-  const switchThemeStyles = (mode: SystemThemeEnum) => {
+  const switchThemeStyles = (mode: SystemThemeEnum, finished?: Promise<unknown>) => {
     const theme = mode === SystemThemeEnum.AUTO ? preferredTheme() : mode
     const root = document.documentElement
     if (root.classList.contains('dark') !== (theme === SystemThemeEnum.DARK)) {
-      // Settle component transitions before the new snapshot, including the fallback path.
+      // Restoring transitions restyles the entire page. Keep it out of the moving frames.
+      const version = ++switchVersion
+      const restore = () => {
+        if (version === switchVersion) root.removeAttribute('data-theme-switching')
+      }
       root.setAttribute('data-theme-switching', '')
       root.className = AppConfig.systemThemeStyles[theme].className
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => root.removeAttribute('data-theme-switching'))
-      })
+      if (finished) void finished.then(restore, restore)
+      else requestAnimationFrame(() => requestAnimationFrame(restore))
     }
     settingStore.setGlopTheme(theme, mode)
     applyThemeColor(settingStore.systemThemeColor, 'saved')

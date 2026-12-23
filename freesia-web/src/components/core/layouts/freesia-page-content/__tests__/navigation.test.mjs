@@ -334,33 +334,56 @@ test('theme snapshots and fallback switches keep the loaded page mounted', async
 
   const store = {
     systemThemeType: 'light',
+    systemThemeColor: '#7656D6',
+    setGlopTheme: (mode) => (store.systemThemeType = mode),
+    setElementTheme: () => {},
     reload: () => (settings.refresh.value = !settings.refresh.value)
   }
   mocks['@/store/modules/setting'] = { useSettingStore: () => store }
   mocks['@/store/modules/menu'] = { useMenuStore: () => ({}) }
   mocks['@/hooks/core/useCommon'] = load('hooks/core/useCommon.ts')
-  mocks['@/hooks/core/useTheme'] = {
-    useTheme: () => ({ switchThemeStyles: (mode) => (store.systemThemeType = mode) })
-  }
   mocks['@/enums/appEnum'] = load('enums/appEnum.ts')
+  mocks['@/config'] = {
+    systemThemeStyles: { light: { className: '' }, dark: { className: 'dark' } }
+  }
+  mocks['@/utils/ui'] = { isValidHexColor: () => true }
+  mocks['@/utils/sys/logger'] = {}
+  mocks['@/locales'] = {}
+  mocks['@/hooks/core/useTheme'] = load('hooks/core/useTheme.ts')
   const { themeAnimation } = load('utils/ui/animation.ts')
-  let update
-  document.startViewTransition = (change) => (update = change())
+  const wipes = []
+  document.startViewTransition = (change) => {
+    const { promise, resolve } = Promise.withResolvers()
+    wipes.push({ update: Promise.resolve().then(change), finish: resolve })
+    return { finished: promise }
+  }
   t.after(() => {
     delete document.startViewTransition
   })
   themeAnimation()
-  await update
+  await wipes[0].update
   assert.equal(store.systemThemeType, 'dark')
   assert.ok(row.isConnected, 'the new snapshot must include the loaded row')
   await settle()
+  const switching = () => document.documentElement.hasAttribute('data-theme-switching')
+  assert.ok(switching(), 'do not restore transitions during the wipe')
+  themeAnimation()
+  await wipes[1].update
+  wipes[0].finish()
+  await settle()
+  assert.ok(switching(), 'a superseded wipe must not release the current one')
+  wipes[1].finish()
+  await settle()
+  assert.equal(switching(), false)
+  assert.equal(store.systemThemeType, 'light')
   window.matchMedia = () => ({ matches: true })
   document.startViewTransition = () => assert.fail('reduced motion must not capture the page')
   themeAnimation()
-  assert.equal(store.systemThemeType, 'light')
+  assert.equal(store.systemThemeType, 'dark')
+  await settle()
+  assert.equal(switching(), false)
   delete window.matchMedia
   delete document.startViewTransition
-  store.systemThemeType = 'dark'
   themeAnimation()
   await settle()
   assert.equal(store.systemThemeType, 'light')

@@ -20,8 +20,8 @@ export function switchThemeWithMotion(mode: SystemThemeEnum) {
     return
   }
   // Capture the new colors only after Vue updates the existing page, without remounting it.
-  document.startViewTransition(() => {
-    switchThemeStyles(mode)
+  const transition = document.startViewTransition(() => {
+    switchThemeStyles(mode, transition.finished)
     return nextTick()
   })
 }

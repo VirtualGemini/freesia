@@ -1,4 +1,4 @@
-$wipe: 480ms cubic-bezier(0.32, 0.1, 0.32, 1) both;
+$wipe: 500ms cubic-bezier(0.32, 0.15, 0.68, 0.85) both;
 
 html {
   // Keep the light page stationary and slide the dark layer over or off it.
@@ -16,10 +16,15 @@ html {
     }
   }
 
-  // Move a fixed diagonal clip instead of rasterizing a different polygon every frame.
+  // Only move vertically: the sloped bottom edge sweeps between opposite corners.
+  &::view-transition-group(freesia-dark),
+  &::view-transition-image-pair(freesia-dark) {
+    will-change: transform;
+  }
+
   &::view-transition-group(freesia-dark) {
     z-index: 1;
-    clip-path: polygon(-50% -50%, 150% -50%, 150% 150%);
+    clip-path: polygon(0 -100%, 100% -100%, 100% 100%, 0 0);
     animation: theme-wipe $wipe;
   }
 
@@ -28,31 +33,30 @@ html {
     animation: theme-hold $wipe;
   }
 
-  // Reverse both transforms together, keeping the same ease-out on the return trip.
+  // The symmetric timing curve works in both directions.
   &:not(.dark)::view-transition-group(freesia-dark),
   &:not(.dark)::view-transition-image-pair(freesia-dark) {
     animation-direction: reverse;
-    animation-timing-function: cubic-bezier(0.68, 0, 0.68, 0.9);
   }
 }
 
 @keyframes theme-wipe {
   from {
-    transform: translate3d(50%, -50%, 0);
+    transform: translate3d(0, -100%, 0);
   }
 
   to {
-    transform: translate3d(-50%, 50%, 0);
+    transform: translate3d(0, 100%, 0);
   }
 }
 
 @keyframes theme-hold {
   from {
-    transform: translate3d(-50%, 50%, 0);
+    transform: translate3d(0, 100%, 0);
   }
 
   to {
-    transform: translate3d(50%, -50%, 0);
+    transform: translate3d(0, -100%, 0);
   }
 }
 
