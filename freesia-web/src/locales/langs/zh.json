@@ -982,8 +982,6 @@
             "dialog": {
               "title": "更换邮箱",
               "bindTitle": "绑定邮箱",
-              "verifyStep": "验证当前身份",
-              "bindStep": "绑定新邮箱",
               "current": "当前邮箱",
               "currentMasked": "当前邮箱：{email}",
               "proofTypeLabel": "验证方式",
@@ -991,7 +989,6 @@
               "sendToCurrentEmail": "向 {email} 发送验证码",
               "proofTotp": "TOTP 动态口令",
               "proofPassword": "当前密码",
-              "proofTip": "完成当前身份验证后，才能继续绑定新邮箱。",
               "currentEmailCode": "当前邮箱验证码",
               "currentEmailCodePlaceholder": "请输入当前邮箱收到的 6 位验证码",
               "totpCode": "TOTP 动态口令",

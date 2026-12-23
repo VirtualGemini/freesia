@@ -982,8 +982,6 @@
             "dialog": {
               "title": "Change Email",
               "bindTitle": "Bind Email",
-              "verifyStep": "Verify Current Identity",
-              "bindStep": "Bind New Email",
               "current": "Current Email",
               "currentMasked": "Current email: {email}",
               "proofTypeLabel": "Verification Method",
@@ -991,7 +989,6 @@
               "sendToCurrentEmail": "Send a code to {email}",
               "proofTotp": "TOTP Code",
               "proofPassword": "Current Password",
-              "proofTip": "Finish current identity verification before binding a new email.",
               "currentEmailCode": "Current Email Code",
               "currentEmailCodePlaceholder": "Enter the 6-digit code sent to your current email",
               "totpCode": "TOTP Code",
