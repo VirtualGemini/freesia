@@ -536,7 +536,7 @@
         {
           prop: 'name',
           label: 'pages.config.mailTemplate.columns.name',
-          minWidth: 180,
+          minWidth: 260,
           showOverflowTooltip: true
         },
         {
