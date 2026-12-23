@@ -31,6 +31,7 @@
         node-key="id"
         :props="{ label: 'name' }"
         show-checkbox
+        check-strictly
         default-expand-all
         @check="readOrganizations"
       />
@@ -54,6 +55,7 @@
     parentId: string | null
     title: string
     menuType: 'menu' | 'button'
+    authMark?: string | null
     children?: PermissionNode[]
   }
   const value = defineModel<RoleRights>({ required: true })
@@ -84,38 +86,68 @@
     return roots
   })
 
-  // 回显只还原已授权的节点，不能因父节点已勾选而自动授予后来新增的子节点。
-  function restoreSelection(tree: TreeInstance | undefined, ids: string[]) {
+  type TreeNode = ReturnType<TreeInstance['getNode']>
+  function hasSelection(node: TreeNode) {
+    return node.checked || node.indeterminate
+  }
+
+  // 回显不能通过父节点向下推断授权，子节点可能是上次保存后才新增的。
+  function restoreSelection(
+    tree: TreeInstance | undefined,
+    ids: string[],
+    kind: 'menu' | 'organization'
+  ) {
     if (!tree) return
     const selected = new Set(ids)
-    function restore(node: ReturnType<TreeInstance['getNode']>) {
+    function restore(node: TreeNode) {
       node.childNodes.forEach(restore)
-      node.checked = selected.has(node.data.id)
-      node.indeterminate =
-        !node.checked && node.childNodes.some((child) => child.checked || child.indeterminate)
+      const granted = selected.has(node.data.id)
+      node.checked =
+        granted && (kind === 'organization' || node.childNodes.every((child) => child.checked))
+      node.indeterminate = !node.checked && (granted || node.childNodes.some(hasSelection))
     }
     tree.root.childNodes.forEach(restore)
   }
-  watch([menuTree, permissionTree], () => restoreSelection(menuTree.value, value.value.menuIds), {
-    flush: 'post'
-  })
+  watch(
+    [menuTree, permissionTree],
+    () => restoreSelection(menuTree.value, value.value.menuIds, 'menu'),
+    {
+      flush: 'post'
+    }
+  )
   watch(
     [organizationTree, () => props.organizations],
-    () => restoreSelection(organizationTree.value, value.value.customOrganizationIds),
+    () =>
+      restoreSelection(organizationTree.value, value.value.customOrganizationIds, 'organization'),
     { flush: 'post' }
   )
 
   function readPermissions() {
     const tree = menuTree.value
     if (!tree) return
-    // Preserve bindings to temporarily disabled nodes omitted by the options endpoint.
+    // 保留暂时停用的绑定。半选菜单补齐路径，但不能借此新增父级独立的功能权限。
+    const previous = new Set(value.value.menuIds)
     const hidden = value.value.menuIds.filter((id) => !tree.getNode(id))
-    value.value.menuIds = [...hidden, ...tree.getCheckedKeys().map(String)]
+    const visible = tree
+      .getCheckedNodes(false, true)
+      .filter((node) => !node.authMark || tree.getNode(node.id).checked || previous.has(node.id))
+      .map((node) => node.id)
+    value.value.menuIds = [...hidden, ...visible]
   }
-  function readOrganizations() {
-    if (organizationTree.value) {
-      value.value.customOrganizationIds = organizationTree.value.getCheckedKeys().map(String)
+  function readOrganizations(data: Organization) {
+    const tree = organizationTree.value
+    if (!tree) return
+    const target = tree.getNode(data.id)
+    // 手动勾选只向下联动。即使所有子组织都选中，也不能向上扩大数据范围。
+    target.eachNode((node) => {
+      node.checked = target.checked
+      node.indeterminate = false
+    })
+    for (let parent = target.parent; parent?.level; parent = parent.parent) {
+      if (!target.checked) parent.checked = false
+      parent.indeterminate = !parent.checked && parent.childNodes.some(hasSelection)
     }
+    value.value.customOrganizationIds = tree.getCheckedKeys().map(String)
   }
   const branches = computed(() =>
     Object.values(menuTree.value?.store.nodesMap ?? {}).filter((node) => !node.isLeaf)
