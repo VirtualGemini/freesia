@@ -1,45 +1,21 @@
-## Summary
+## Summary · 改动概述
 
-Describe the concrete problem, final behavior and affected frontend/backend modules.
+<!-- Describe the problem, final behavior and affected modules. Link an issue if relevant.
+说明问题、最终行为和影响范围。如有相关 issue，请附上链接。 -->
 
-## Related Issue (optional)
+## Validation · 验证结果
 
-Link a GitHub issue when there is a separate discussion or requirement record.
+<!-- List the flows and commands actually checked, results and remaining limits.
+列出实际验证的流程、命令、结果及未验证项。 -->
 
-## Validation
+- [ ] `make check`
+- [ ] `make check-commits BASE_REF=origin/main HEAD_REF=HEAD`
+- [ ] `make check-test-docker` (application changes · 应用改动)
 
-Describe how the final behavior was checked, including applicable UI/API/schema evidence.
-Describe the user flows verified and any API integration still pending.
+## Impact · 影响范围
 
-List executed commands, results and applicable CI run links; do not list unexecuted checks as passing.
+<!-- Mention API, schema, configuration, licenses and external mail/storage calls if affected.
+涉及接口、数据库、配置、许可或外部邮件与存储调用时，请说明影响。 -->
 
-```text
-make check
-make check-commits BASE_REF=origin/main HEAD_REF=HEAD
-# Application changes: actual test Compose build, health and same-origin HTTP checks
-make check-test-docker
-```
-
-- External email/object-storage operation performed: yes / no
-- API, database migration, configuration or license effects:
-
-## Documentation Impact
-
-- `Docs-Impact`: updated / none
-- Updated documents:
-- Reason and named approver when none:
-- [ ] Any exemption has the required actual approval under the PR spec.
-
-## Breaking Change
-
-- Breaking change: yes / no
-- Maintainer confirmation link when yes:
-- Migration and rollback:
-
-## Checklist
-
-- [ ] The change follows the development spec and has evidence for its expected behavior.
-- [ ] Title and all commits follow Conventional Commits, DCO and documentation/breaking metadata.
-- [ ] Required documentation is updated; artifacts and ignored local files are excluded.
-- [ ] Required checks, human reviews and conversations are complete for the current head.
-- [ ] Only the maintainer performs the final merge; no agent or bot auto-merge.
+<!-- For breaking changes, link maintainer confirmation and describe migration and rollback.
+破坏性变更请附维护者确认链接、迁移与回退方案。 -->

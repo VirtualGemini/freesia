@@ -17,7 +17,6 @@
 /.gitignore @VirtualGemini
 /scripts/** @VirtualGemini
 /tests/repository_policy/** @VirtualGemini
-/.docs-impact.yml @VirtualGemini
 /.policy-files @VirtualGemini
 /Makefile @VirtualGemini
 /AGENTS.md @VirtualGemini
