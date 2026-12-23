@@ -19,7 +19,6 @@
       <FreesiaTable
         v-if="canQuery"
         row-key="id"
-        :class="{ 'is-awaiting-rows': loading && !data.length }"
         fit-content-columns
         :loading="loading"
         :data="data"
@@ -332,8 +331,3 @@
     inactive = false
   })
 </script>
-<style lang="scss" scoped>
-  .is-awaiting-rows :deep(.el-table__inner-wrapper) {
-    visibility: hidden;
-  }
-</style>

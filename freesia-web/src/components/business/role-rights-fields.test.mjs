@@ -30,6 +30,8 @@ const { outputText } = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
 })
 const mocks = {
+  './windowed-rights.vue': { default: () => null },
+  '@/utils/router': { formatMenuTitle: (title) => title },
   '@/components/core/base/freesia-spring-highlight/directive': { vSpring: {} },
   'vue-i18n': { useI18n: () => ({ t: (key) => key }) }
 }
@@ -64,7 +66,7 @@ async function mount(t, saved = {}, organizations = [], options = permissions) {
     permissions: options,
     ready: true
   })
-  for (const name of ['ElTabs', 'ElTabPane'])
+  for (const name of ['ElTabs', 'ElTabPane', 'ElCollapseTransition'])
     app.component(name, (_, { slots }) => h('div', slots.default()))
   app.component('ElOption', () => null)
   app.component('ElSelect', () => null)

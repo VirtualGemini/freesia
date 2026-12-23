@@ -50,6 +50,7 @@ function processor(isFrontendMode) {
 test('backend log titles and permissions survive path normalization verbatim', async () => {
   const [menu] = await processor(false).getMenuList()
   assert.equal(menu.meta.title, '日志管理')
+  assert.deepEqual(menu.meta.titleI18n, {})
   assert.deepEqual(
     menu.children.map((child) => child.meta.title),
     titles
@@ -130,4 +131,55 @@ test('only confirmed log routes publish a work tab and title, even after a slow 
   assert.equal(pageTitles.at(-1), titles[1])
   await router.push('/log/operation?traceId=example')
   assert.equal(scrolls, 1)
+})
+
+test('resolve literal names reactively, with regional fallback and multilingual search', () => {
+  const locale = { value: 'en-US' }
+  const { formatMenuTitle, matchesMenuTitle } = load('../../utils/router.ts', {
+    '@/locales': { default: { global: { locale, te: () => true } }, $t: () => 'Static' },
+    '@/config': {},
+    nprogress: {},
+    'nprogress/nprogress.css': {}
+  })
+  const meta = { title: 'menus.original', titleI18n: { en: 'Account', zh: '  ' } }
+  assert.equal(formatMenuTitle(meta.title), 'Static')
+  assert.equal(formatMenuTitle(meta.title, meta.titleI18n), 'Account')
+  locale.value = 'zh-CN'
+  assert.equal(formatMenuTitle(meta.title, meta.titleI18n), meta.title)
+  assert.ok(matchesMenuTitle(meta, 'ACCOUNT'))
+  assert.ok(matchesMenuTitle(meta, 'original'))
+})
+
+test('title refresh retains route references and cannot add or change grants', () => {
+  const current = [
+    {
+      id: '1',
+      path: '/old',
+      meta: { title: 'Before', authList: [{ id: 'a', title: 'Edit', authMark: 'edit' }] }
+    }
+  ]
+  const { meta } = current[0]
+  processor(false).refreshTitles(current, [
+    { id: '2', meta: { title: 'Different' } },
+    {
+      id: '1',
+      path: '/other',
+      meta: {
+        title: 'After',
+        titleI18n: { zh: '名称' },
+        authList: [
+          { id: 'a', title: 'Update', titleI18n: {}, authMark: 'other' },
+          { id: 'b', title: 'New grant' }
+        ]
+      }
+    }
+  ])
+  assert.equal(current.length, 1)
+  assert.equal(current[0].path, '/old')
+  assert.equal(current[0].meta, meta)
+  assert.deepEqual(meta, {
+    title: 'After',
+    titleI18n: { zh: '名称' },
+    authList: [{ id: 'a', title: 'Update', titleI18n: {}, authMark: 'edit' }]
+  })
 })

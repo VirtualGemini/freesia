@@ -1,33 +1,47 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <style>
+    @media (prefers-color-scheme: dark) {
+      #fb-left stop:first-child { stop-color: #FDF2F8; }
+      #fb-left stop:last-child { stop-color: #EDE9FE; }
+      #fb-right stop:first-child { stop-color: #EEF2FF; }
+      #fb-right stop:last-child, #fb-main stop:last-child { stop-color: #C7D2FE; }
+      #fb-main stop:first-child { stop-color: #FBCFE8; }
+      #fb-main stop:nth-child(2) { stop-color: #DDD6FE; }
+      .left { stroke: #E9D5FF; opacity: 0.86; }
+      .right { stroke: #C7D2FE; opacity: 0.80; }
+      .main { stroke: #D8B4FE; }
+      .bud { opacity: 0.84; }
+    }
+  </style>
   <defs>
     <linearGradient id="fb-left" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FDF2F8" />
-      <stop offset="100%" stop-color="#EDE9FE" />
+      <stop offset="0%" stop-color="#FAD8ED" />
+      <stop offset="100%" stop-color="#E1D3FB" />
     </linearGradient>
     <linearGradient id="fb-right" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#EEF2FF" />
-      <stop offset="100%" stop-color="#C7D2FE" />
+      <stop offset="0%" stop-color="#E4E5FF" />
+      <stop offset="100%" stop-color="#B4C2FA" />
     </linearGradient>
     <linearGradient id="fb-main" x1="15%" y1="100%" x2="85%" y2="0%">
-      <stop offset="0%" stop-color="#FBCFE8" />
-      <stop offset="55%" stop-color="#DDD6FE" />
-      <stop offset="100%" stop-color="#C7D2FE" />
+      <stop offset="0%" stop-color="#F8C5E5" />
+      <stop offset="55%" stop-color="#9984E3" />
+      <stop offset="100%" stop-color="#B4C2FA" />
     </linearGradient>
   </defs>
 
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(-26) scale(0.92)"
-    fill="url(#fb-left)" stroke="#E9D5FF" stroke-opacity="0.45" stroke-width="0.7" opacity="0.86" />
+    class="left" fill="url(#fb-left)" stroke="#EBD6FC" stroke-opacity="0.45" stroke-width="0.7" opacity="0.90" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(38) scale(0.90)"
-    fill="url(#fb-right)" stroke="#C7D2FE" stroke-opacity="0.45" stroke-width="0.7" opacity="0.80" />
+    class="right" fill="url(#fb-right)" stroke="#B4C2FA" stroke-opacity="0.45" stroke-width="0.7" opacity="0.62" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
-    fill="url(#fb-main)" stroke="#D8B4FE" stroke-opacity="0.35" stroke-width="0.7" opacity="0.86" />
+    class="main" fill="url(#fb-main)" stroke="#D5B9F9" stroke-opacity="0.35" stroke-width="0.7" opacity="0.86" />
   <!-- 极细贴边白高光 -->
   <path d="M 0 -0.28 C 23.7 -14.1, 17.7 -55.7, 0 -55.7 C -17.7 -55.7, -23.7 -14.1, 0 -0.28 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
     stroke="#FFFFFF" stroke-opacity="0.60" stroke-width="0.55" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
-    transform="translate(96 34) rotate(52) scale(0.28)" fill="url(#fb-main)" opacity="0.84" />
+    transform="translate(96 34) rotate(52) scale(0.28)" class="bud" fill="url(#fb-main)" opacity="0.72" />
 </svg>

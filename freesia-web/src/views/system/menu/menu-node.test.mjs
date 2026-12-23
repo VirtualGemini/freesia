@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { menuErrorKey, menuNodeType } from './menu-node.ts'
+import { changedTitles, menuEditPatch, menuErrorKey, menuNodeType } from './menu-node.ts'
 
 const button = { meta: { title: 'Edit', isAuthButton: true } }
 const page = { meta: { title: 'Accounts' }, path: 'account', component: '/system/account' }
@@ -41,4 +41,32 @@ test('only replace known menu errors, keeping ambiguous or uncertain write messa
   for (const code of [10015, 10016, 408, 403, 503]) {
     assert.equal(menuErrorKey(code, 'directory'), undefined)
   }
+})
+
+test('only edited languages are sent, including explicit removal', () => {
+  assert.deepEqual(changedTitles({ zh: '名称', en: '  ' }, { zh: '名称', en: 'Name' }), { en: '' })
+  assert.deepEqual(changedTitles({ en: ' Name ' }), { en: 'Name' })
+  assert.deepEqual(changedTitles({}, { zh: '名称' }), {})
+})
+
+test('title edits omit inferred button identity and unrelated menu defaults', () => {
+  const button = {
+    menuType: 'button',
+    name: 'demo_1',
+    parentId: '1',
+    authMark: 'demo',
+    title: '查看',
+    titleI18n: { en: 'View' }
+  }
+  assert.deepEqual(menuEditPatch({ ...button, titleI18n: { en: 'Show' } }, button), {
+    titleI18n: { en: 'Show' }
+  })
+  assert.deepEqual(
+    menuEditPatch({ ...button, name: 'read_2', parentId: '2', authMark: 'read' }, button),
+    { authMark: 'read' }
+  )
+  const menu = { menuType: 'menu', name: 'Sample', title: '默认', sort: 3, icon: 'ri:home-line' }
+  assert.deepEqual(menuEditPatch({ ...menu, sort: 2, icon: null }, menu), { sort: 2, icon: null })
+  assert.deepEqual(menuEditPatch({ ...menu, title: '新名称' }, menu), { title: '新名称' })
+  assert.deepEqual(menuEditPatch(menu, menu), {})
 })

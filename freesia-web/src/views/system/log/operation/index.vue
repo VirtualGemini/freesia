@@ -44,8 +44,7 @@
           ElTag,
           {
             effect: 'plain',
-            type: actionTagType(row.actionName),
-            class: 'log-action-tag'
+            type: actionTagType(row.actionName)
           },
           () => formatFallback(row.actionName)
         )

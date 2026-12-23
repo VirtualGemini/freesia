@@ -228,18 +228,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, defineComponent, h, onMounted, reactive, ref, watch } from 'vue'
-  import { QuestionFilled } from '@element-plus/icons-vue'
-  import {
-    ElIcon,
-    ElMessage,
-    ElMessageBox,
-    ElSwitch,
-    ElTag,
-    ElTooltip,
-    type FormInstance,
-    type FormRules
-  } from 'element-plus'
+  import { confirmAction } from '@/utils/ui/confirm'
+  import { computed, h, onMounted, reactive, ref, watch } from 'vue'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
+  import { ElMessage, ElSwitch, ElTag, type FormInstance, type FormRules } from 'element-plus'
   import { useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
@@ -466,24 +458,6 @@
   const hasSelectedSystemTemplate = computed(() =>
     selectedRows.value.some((row) => row.templateType === 'SYSTEM')
   )
-
-  const LabelTooltip = defineComponent({
-    props: {
-      label: { type: String, required: true },
-      tooltip: { type: String, required: true }
-    },
-    setup(props) {
-      return () =>
-        h('span', { class: 'flex items-center' }, [
-          h('span', props.label),
-          h(ElTooltip, { content: props.tooltip, placement: 'top' }, () =>
-            h(ElIcon, { class: 'ml-0.5 cursor-help text-[var(--el-text-color-secondary)]' }, () =>
-              h(QuestionFilled)
-            )
-          )
-        ])
-    }
-  })
 
   const formRules = reactive<FormRules<MailTemplateFormModel>>({
     name: [
@@ -1029,7 +1003,7 @@
   async function confirmExitEditor() {
     if (!mailEditorRef.value?.hasUnsavedChanges()) return true
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.config.mailTemplate.messages.confirmExitEditor'),
         t('pages.config.mailTemplate.messages.exitEditorTitle'),
         {
@@ -1144,7 +1118,7 @@
     const templateId = resolveTemplateId(row)
     if (!templateId) return
 
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.mailTemplate.messages.confirmDelete', { name: row.name }),
       t('pages.config.mailTemplate.messages.deleteTitle'),
       {
@@ -1174,7 +1148,7 @@
       ElMessage.warning(t('pages.config.mailTemplate.messages.systemTemplateDeleteForbidden'))
       return
     }
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('common.batchDeleteConfirm', { count: selectedRows.value.length }),
       t('common.batchDeleteTitle'),
       {

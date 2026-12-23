@@ -17,11 +17,15 @@ pnpm dev
 
 Open http://localhost:3000. Development requests to `/api` are forwarded to `http://localhost:8080`; set `VITE_API_PROXY_URL` to use a different backend. Initialize the first administrator as described in the root README. Login, sessions, organizations, accounts, roles, menus, verification settings and log queries use the real backend. Dashboard metrics and tasks, notifications and chat are demos. Shortcut placeholders remain, and the holiday configuration is empty by default. Freesia does not offer self-registration. Access control independently manages password sign-in, email code sign-in and password recovery. When enabled, Sign in with email code opens the form directly. The password link at the bottom left returns to password sign-in. Both preserve the redirect destination. Remember account is opt-in. Only the username or security email is saved after successful sign-in, never the password. Unchecking clears it immediately. Forgot password always opens the form, including on direct visits. Requesting a code when recovery is disabled or mail is unavailable shows the corresponding error without starting a countdown or clearing input. Check neutral send feedback, a 60-second reminder that permits manual retry, and input retention on failure. If sign-in options fail to load, retry without leaving the page. Password sign-in remains available.
 
-The login slider is local interaction, not server-side protection; no captcha ticket or password is persisted. Access stays in memory, never browser storage. Refresh is a persistent HttpOnly cookie, not response JSON or a JavaScript-readable credential. A reload/reopen restores only a server-validated session and reloads account/menu permissions.
+The login slider turns only the covered part of the prompt white as you drag. It is local interaction, not server-side protection; no captcha ticket or password is persisted. Access stays in memory, never browser storage. Refresh is a persistent HttpOnly cookie, not response JSON or a JavaScript-readable credential. A reload/reopen restores only a server-validated session and reloads account/menu permissions.
 
 Only explicit Access expiry permits one refresh and one continuation of the unexecuted request. Concurrent requests share refresh work; network/503 failures and uncertain refresh responses retain the page/session without automatically replaying business operations. Logout synchronizes across tabs. Same-account login can restore work tabs after permission checks; account changes clear them. Existing dashboard content remains a demo.
 
-In backend mode, switching the UI language leaves menu, breadcrumb, work tab and role permission names as returned by the server. Page controls still follow the UI language.
+Navigation, breadcrumbs, work tabs and permission trees use the server title for the active language, falling back to the default name. Custom tab names win. Search also matches other translations.
+
+The expanded sidebar defaults to 260 px to fit the built-in Chinese and English menu titles, including icons and arrows. Older settings at the previous default of 230 px follow the new default; other saved widths are preserved.
+
+Expand **Languages** next to a directory, menu or button name to enter optional titles. Clearing a translation restores the default name without changing the other language.
 
 Menu maintenance refreshes the current account's usable navigation without reloading the app. Clearing a cached iframe menu's external link switches back to its internal page without leaving an empty iframe above it. Tabs whose paths are no longer registered are removed, including fixed tabs; the 404 fallback does not make a stale tab valid. Hidden but usable pages remain valid.
 
@@ -34,6 +38,40 @@ A successful user unlock shares the same cooldown; failed unlocks do not report.
 Manual lock covers only the current tab. Unlock it with the password you chose when locking. It does not sign you out or block context menus, shortcuts or reloads. The cover survives reloads in the same session. Tab storage (`freesia-admin:screen-lock:v1`) holds the session identifier and a salted lock verifier, never the password. Unlocking, signing out or switching sessions clears it. Sign out before leaving the device unattended.
 
 Compare the header avatar with the lock dialog and the locked screen, then reload while locked. All three should show the current account’s avatar. If it is unavailable, they should show the first character of the nickname or username instead.
+
+When opening a page, the first result fades in as a single block, including empty states, settings and personal account data. Turning off page animations or requesting reduced motion skips this fade. List headers, rows and pagination appear together; paging, sorting and refreshing do not replay the effect. It stays with the rows during refresh and until the outgoing page has faded away. When paging, only the selected page and boundary arrows should change state. Other page numbers stay enabled, and a late response must not replace the last page chosen. Returning to a cleared list never shows the previous result while waiting for new data.
+
+For confirmations such as deletion, logout and discarding edits, clicking the backdrop or pressing Esc must do nothing. Check that explicit cancel and close actions still work.
+
+Change role permissions and close the drawer. It should discard the draft without prompting and show the saved permissions when reopened. Check individual and bulk expansion in Organization and Menu Management, nested attempts and recipients in mail records, search filters and dropdown panels. Reduced motion skips the reveal.
+
+In the theme drawer, press **Copy Config** and **Reset Config**. Both should show the same press and ripple feedback as list buttons.
+
+Settings → Theme Color and the sign-in palette show the light shade at bottom left and the dark shade at top right. The default Freesia Violet pairs lilac (#9984E3) with #B9A5F5 at night. The light logo shares the lilac accent in its center petal. It follows light and dark mode, not custom accent choices. Saved defaults #7656D6 and #E1D9FC resolve to the new pair. In light mode, solid primary buttons on pages and in dialogs, as well as the active page number, use white text for every accent. Other buttons keep their own colors. Settings also accepts a custom HEX value. Switching modes adapts the displayed shade without replacing the saved value. Confirm to apply without reloading the page; clear to restore the default. Check persistence after reopening Settings and reloading.
+
+The production client compares entry assets every minute while visible, when a tab returns, on reconnection and on lazy-load errors. Only a verified change prompts a reload; development entries are ignored. Further deployments do not stack prompts: the same prompt stays open until the page reloads. The browser can fetch changed entry scripts and styles while the prompt is open. Reload never waits for prefetching. The prompt has a single line of text and only one footer button. Both Confirm and the close icon reload the page and discard unsaved changes. Esc and backdrop clicks do nothing.
+
+**Language transition** in theme settings is on by default. It is saved locally, copied and reset separately from the language selector. Turning it off skips text measurement and animation on both the sign-in page and the header.
+
+Display tags in table cells use the same 30 px height at every density. Tags outside tables and chips inside selection controls keep their own sizes.
+
+Menu and organization trees retain expanded nodes by ID across sorting. Small trees animate row height; larger trees slide the visible siblings and fold the changed children without resizing individual cells. Scrolling interrupts the transition.
+
+Large menu and organization tables mount just the visible rows and a small buffer. Scrolling and density changes use measured row heights. The fixed action column and sibling sort stay available. Check that navigating to an organization list shows no empty state while data is pending.
+
+Large role trees render visible groups of permissions and organizations. An unchecked or partially checked ancestor is not submitted. Switching languages keeps the draft and existing bindings intact.
+
+Menu edits send only changed fields. Editing a button label leaves its stored name and parent untouched, including for buttons grouped under a menu for display only.
+
+Renaming a menu refreshes labels by ID from authorized navigation without registering new routes. Searching menu names works locally and reveals matching descendants.
+
+The reveal follows centered numbers as columns resize and includes partially visible cells, pagination and sign-in placeholders. Mixed labels sweep across both sides of inline icons. Avatar initials animate independently of the avatar background.
+
+On phones, large menu and organization trees scroll inside the table so the rendered row count stays bounded when all branches are open.
+
+The language picker keeps its labels and check mark still while closing. Reopening it shows the applied language.
+
+Switch languages on the sign-in page or from the header. A white highlight reveals visible text, including unchanged data, numbers and dates (except product names and icons) from left to right over 1.04 seconds, regardless of the theme color. Buttons and work tabs lay out the new label once, without leftover text or transient wrapping when switching between long and short labels. Scrolling or interacting ends the animation immediately. Reduced motion skips it. Sign-in forms stay mounted during the switch so entered values are preserved and stale validation messages are cleared.
 
 Before opening Settings for the first time, enter table fullscreen, exit with Esc, then lock and unlock the tab. The settings tip should stay behind both overlays, return with the header and disappear when you open Settings.
 
@@ -93,7 +131,7 @@ In **Permission settings**, select the only child of an organization or select e
 
 Role actions offer only permission settings, editing and deletion. Only account readers can see affected accounts in a deletion preview. In the menu permission tree, hover over an individual action and check that the highlight extends 8px on both sides without moving the checkbox or label. Mail template forms do not open the editor. Under **More**, **View Template** requires the Mail editor permission and opens the body editor directly. Built-ins are read-only. **Preview Template** remains available with query permission alone.
 
-`FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip.
+`FreesiaTable` shows the full text of truncated cells on hover. For composite cells, set `showOverflowTooltip: false` on the column and use `<FreesiaOverflowTooltip :text="value" />` for each field. In Accounts, check that a long username and email each show only their own text. Short values, avatars and placeholders should not open a tooltip. Form help icons use the same bubble, but hovering the question mark always shows the explanation, even for a short label. In the email account form, hover the group help icon and check that the explanation has no arrow and disappears when the pointer leaves.
 
 For a sliding hover background, wrap the list in `FreesiaSpringHighlight` with `v-slot="{ bindItem }"` and add `v-bind="bindItem(item.id)"` to each item. Use the same stable ID as the Vue key. Set `duration` (320 ms), `easing` (CSS timing function), `colorDuration` (100 ms) and `releaseThreshold` (remaining coverage, 0–1, default 0.5) per instance. Use `color`, `background` and `radius` for styling. Set `disabled` while dragging.
 
@@ -101,7 +139,7 @@ For existing menus and lists, use `v-spring` for hover and `v-spring.sortable` t
 
 Move the pointer quickly between components and between layers in the mail editor, then between icons in the menu icon picker. Only the background should slide. The new item takes the theme color immediately, and the previous item starts fading when half or less of it remains covered. With reduced motion enabled, the highlight should switch without sliding.
 
-Filter a list and scroll down, then switch between light and dark mode in the header. In a visible browser window, check that the list stays populated throughout the circular transition and the previous theme never flashes back at the end. Check that the filters and scroll position stay in place and no new list request is sent.
+Filter a list and scroll down, then switch between light and dark mode in the header. In a visible browser window, check that the list stays populated throughout the diagonal wipe from top right to bottom left into dark mode and back from bottom left to top right into light mode (instant with reduced motion) and the previous theme never flashes back at the end. Try reversing the sweep before it finishes. Check that button transitions resume after the last wipe, the filters and scroll position stay in place and no new list request is sent.
 
 On the first visit to each log page, headers should appear at their final widths with the first rows. Check the stage tag colors in Login logs.
 

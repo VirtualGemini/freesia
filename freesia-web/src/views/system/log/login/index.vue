@@ -45,7 +45,7 @@
       label: 'pages.system.log.login.detail.stage',
       minWidth: 130,
       formatter: (row) =>
-        h(ElTag, { effect: 'plain', type: stageTagType(row.stage), class: 'log-action-tag' }, () =>
+        h(ElTag, { effect: 'plain', type: stageTagType(row.stage) }, () =>
           formatFallback(row.stage)
         )
     },

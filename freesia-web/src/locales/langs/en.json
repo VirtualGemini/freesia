@@ -107,6 +107,9 @@
       "builtin": "Built-in",
       "custom": "Custom"
     },
+    "newBuildTitle": "Update available",
+    "newBuildMessage": "Update ready. Click Confirm to reload.",
+    "close": "Close",
     "updated": "Updated to version {version}.",
     "updateTitle": "System update",
     "colorInvalid": "Choose a valid color.",
@@ -132,7 +135,8 @@
       "title": "Menu Style"
     },
     "color": {
-      "title": "Theme Color"
+      "title": "Theme Color",
+      "custom": "Custom color"
     },
     "box": {
       "title": "Box Style",
@@ -150,6 +154,7 @@
         "collapseSidebar": "Show sidebar button",
         "reloadPage": "Show reload page button",
         "breadcrumb": "Show crumb navigation",
+        "languageTransition": "Language transition",
         "language": "Show multilingual selection",
         "progressBar": "Show top progress bar",
         "weakMode": "Color Weakness Mode",
@@ -703,7 +708,6 @@
           "data": "Data permissions",
           "use": "Menu permissions",
           "required": "Select at least one organization.",
-          "discard": "Discard unsaved permission changes?",
           "expand": "Expand all",
           "collapse": "Collapse all",
           "selectAll": "Select all",
@@ -762,6 +766,7 @@
             "fixedTab": "Fixed Tab",
             "isHideTab": "Hide Tab",
             "isFullPage": "Full Page",
+            "translations": "Languages",
             "authName": "Button Name",
             "authLabel": "Permission Mark",
             "authSort": "Button Order",
@@ -791,7 +796,7 @@
           },
           "validation": {
             "nameRequired": "Enter the {type} name.",
-            "nameLength": "The {type} name must be 2 to 20 characters long.",
+            "nameLength": "The {type} name must be 2 to 120 characters long.",
             "pathRequired": "Enter the {type} route path.",
             "labelRequired": "Enter the route name.",
             "authNameRequired": "Enter the button name.",

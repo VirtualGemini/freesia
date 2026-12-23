@@ -129,7 +129,7 @@ class LocalizedInitializationTest {
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
         assertThat(tableComments).hasSize(38).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(353).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(354).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
@@ -166,8 +166,14 @@ class LocalizedInitializationTest {
                 SELECT (to_jsonb(r) - ARRAY['id','role_name','created_at','updated_at'])::text
                 FROM freesia.sys_role r ORDER BY role_code
                 """).query(String.class).list());
+        var titles = jdbc.sql("""
+                SELECT name || '|' || coalesce(title_i18n->>'zh', title) || '|' || coalesce(title_i18n->>'en', title)
+                FROM freesia.sys_menu WHERE jsonb_exists(title_i18n, :other) ORDER BY name
+                """).param("other", language.equals("en") ? "zh" : "en").query(String.class).list();
+        assertThat(titles).hasSize(99).contains("Account|账号管理|Accounts");
+        snapshot.put("localizedTitles", titles);
         snapshot.put("menus", jdbc.sql("""
-                SELECT ((to_jsonb(m) - ARRAY['id','parent_id','title','created_at','updated_at'])
+                SELECT ((to_jsonb(m) - ARRAY['id','parent_id','title','title_i18n','created_at','updated_at'])
                     || jsonb_build_object('parent_name', p.name))::text
                 FROM freesia.sys_menu m LEFT JOIN freesia.sys_menu p ON p.id=m.parent_id ORDER BY m.name
                 """).query(String.class).list());

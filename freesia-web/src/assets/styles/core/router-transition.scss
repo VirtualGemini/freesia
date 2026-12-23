@@ -102,3 +102,17 @@ $fade-easing: transition-config('fade-easing');
 .slide-bottom {
   @include slide-transition('bottom');
 }
+
+// The route can finish entering before its first response. Fade the resolved
+// content as one layer, without moving sticky columns or animating each row.
+@media (prefers-reduced-motion: no-preference) {
+  .with-page-motion .freesia-data-enter {
+    animation: freesia-data-enter $duration cubic-bezier(0.22, 0.61, 0.36, 1);
+  }
+}
+
+@keyframes freesia-data-enter {
+  from {
+    opacity: 0;
+  }
+}

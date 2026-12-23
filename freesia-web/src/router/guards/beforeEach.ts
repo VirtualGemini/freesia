@@ -464,7 +464,7 @@ export function resetRouterState(delay: number): void {
 }
 
 /** Refresh this session's M-filtered navigation after menu maintenance, without reloading the app. */
-export async function refreshDynamicNavigation(router: Router): Promise<void> {
+export async function refreshDynamicNavigation(router: Router, titlesOnly = false): Promise<void> {
   const session = captureSession()
   const [menuList] = await Promise.all([
     menuProcessor.getMenuList(),
@@ -472,11 +472,18 @@ export async function refreshDynamicNavigation(router: Router): Promise<void> {
   ])
   if (!session || !isSameSession(session)) throw new SessionChangedError()
 
-  routeRegistry?.unregister()
   const menuStore = useMenuStore()
-  menuStore.removeAllDynamicRoutes()
-  IframeRouteManager.getInstance().clear()
-  registerDynamicNavigation(menuList, router)
+  if (titlesOnly) {
+    menuProcessor.refreshTitles(menuStore.menuList, menuList)
+    menuStore.setMenuList([...menuStore.menuList])
+    IframeRouteManager.getInstance().save()
+    useWorktabStore().validateWorktabs(router)
+  } else {
+    routeRegistry?.unregister()
+    menuStore.removeAllDynamicRoutes()
+    IframeRouteManager.getInstance().clear()
+    registerDynamicNavigation(menuList, router)
+  }
 
   const current = router.currentRoute.value
   const path =

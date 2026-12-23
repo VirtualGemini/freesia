@@ -5,7 +5,9 @@
     :class="selected ? 'is-selected' : 'is-default'"
     @click="onSelect"
   >
-    <ElAvatar class="mr-2.5 shrink-0" :size="36" :src="userAvatar">{{ avatarInitial }}</ElAvatar>
+    <ElAvatar class="mr-2.5 shrink-0" :size="36" :src="userAvatar"
+      ><span>{{ avatarInitial }}</span></ElAvatar
+    >
 
     <div class="flex-1 min-w-0">
       <p class="m-0 text-sm font-medium text-g-800 truncate leading-tight">{{ displayName }}</p>

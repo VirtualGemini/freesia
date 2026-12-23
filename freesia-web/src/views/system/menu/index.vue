@@ -33,15 +33,13 @@
         </template>
       </FreesiaTableHeader>
 
-      <FreesiaTable
-        ref="tableRef"
-        rowKey="id"
+      <FreesiaTreeTable
+        :windowed="largeTree"
+        :expanded-keys="expandedKeys"
+        :on-branch="changeBranch"
         :loading="loading"
         :columns="columns"
         :data="filteredTableData"
-        :stripe="false"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-        :default-expand-all="false"
         @sort-change="handleSortChange"
       />
 
@@ -58,18 +56,28 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { formatDisplayTime } from '@/utils/time'
-  import { formatMenuTitle } from '@/utils/router'
+  import { formatMenuTitle, matchesMenuTitle } from '@/utils/router'
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
+  import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
   import MenuDialog, { type MenuFormData } from './modules/menu-dialog.vue'
-  import { menuNodeType, menuErrorKey, nodeTag, type MenuNodeType } from './menu-node'
+  import {
+    changedTitles,
+    menuEditPatch,
+    menuNodeType,
+    menuErrorKey,
+    nodeTag,
+    type MenuNodeType
+  } from './menu-node'
   import {
     fetchCreateMenu,
     fetchDeleteMenu,
@@ -77,7 +85,7 @@
     fetchUpdateMenu
   } from '@/api/system-manage'
   import { HttpError } from '@/utils/http/error'
-  import { ElTag, ElMessageBox } from 'element-plus'
+  import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
 
@@ -89,8 +97,6 @@
 
   // 状态管理
   const loading = ref(false)
-  const isExpanded = ref(false)
-  const tableRef = ref()
   const showSearchBar = ref(false)
 
   // 弹窗相关
@@ -211,14 +217,14 @@
   /**
    * 获取菜单列表数据
    */
-  const getMenuList = async (): Promise<void> => {
+  const getMenuList = async (titlesOnly = false): Promise<void> => {
     if (!hasAuth('system:menu:query')) return
     loading.value = true
 
     try {
       const list = await fetchGetManagedMenus()
       tableData.value = list
-      await refreshDynamicNavigation(router)
+      await refreshDynamicNavigation(router, titlesOnly)
     } catch {
       // The shared HTTP boundary displays the server error; retain the previous tree.
     } finally {
@@ -226,23 +232,17 @@
     }
   }
 
-  /**
-   * 递归统计某节点子树内的权限标识（按钮）数量。
-   * 计数规则：父级展示其所有分组 + 直接权限的权限标识总数；分组展示自身分组下的数量；
-   * 仅含直接权限的页面展示其直接权限数量。容器 / 分组节点自身不计为权限标识。
-   * 注：行数据已由 convertAuthListToChildren 将 meta.authList 展开为 isAuthButton 子节点，
-   * 故此处只需统计子树内的 isAuthButton 叶子，避免与 authList 重复计数。
-   * @param row 菜单行数据
-   * @returns 该节点子树内的权限标识数量
-   */
-  const countPermissionMarks = (row: AppRouteRecord): number => {
-    const children = row.children
-    if (!children || children.length === 0) return 0
-    return children.reduce(
-      (total, child) => total + (child.meta?.isAuthButton ? 1 : countPermissionMarks(child)),
-      0
-    )
-  }
+  const permissionCounts = computed(() => {
+    const counts = new Map<string, number>()
+    function count(row: AppRouteRecord): number {
+      if (row.meta.isAuthButton) return 1
+      const total = row.children?.reduce((sum, child) => sum + count(child), 0) ?? 0
+      if (row.id) counts.set(row.id, total)
+      return total
+    }
+    filteredTableData.value.forEach(count)
+    return counts
+  })
 
   // 表格列配置
   const { columnChecks, columns } = useTableColumns(() => [
@@ -250,7 +250,7 @@
       prop: 'meta.title',
       label: 'pages.system.menu.columns.title',
       minWidth: 240,
-      formatter: (row: AppRouteRecord) => formatMenuTitle(row.meta?.title)
+      formatter: (row: AppRouteRecord) => formatMenuTitle(row.meta.title, row.meta.titleI18n ?? {})
     },
     {
       prop: 'type',
@@ -282,7 +282,7 @@
           return row.meta?.authMark || ''
         }
         // 目录 / 分组 / 页面：展示其子树内的权限标识总数（无则留空）
-        const count = countPermissionMarks(row)
+        const count = permissionCounts.value.get(row.id ?? '') ?? 0
         return count > 0 ? t('pages.system.menu.messages.authCount', { count }) : ''
       }
     },
@@ -350,7 +350,7 @@
   }
 
   // 数据相关
-  const tableData = ref<AppRouteRecord[]>([])
+  const tableData = shallowRef<AppRouteRecord[]>([])
 
   /**
    * 重置搜索条件
@@ -358,7 +358,6 @@
   const handleReset = (): void => {
     Object.assign(formFilters, { ...initialSearchState })
     Object.assign(appliedFilters, { ...initialSearchState })
-    getMenuList()
   }
 
   /**
@@ -366,7 +365,7 @@
    */
   const handleSearch = (): void => {
     Object.assign(appliedFilters, { ...formFilters })
-    getMenuList()
+    if (appliedFilters.name?.trim()) setExpanded(true)
   }
 
   /**
@@ -374,25 +373,6 @@
    */
   const handleRefresh = (): void => {
     getMenuList()
-  }
-
-  /**
-   * 深度克隆对象
-   * @param obj 要克隆的对象
-   * @returns 克隆后的对象
-   */
-  const deepClone = <T,>(obj: T): T => {
-    if (obj === null || typeof obj !== 'object') return obj
-    if (obj instanceof Date) return new Date(obj) as T
-    if (Array.isArray(obj)) return obj.map((item) => deepClone(item)) as T
-
-    const cloned = {} as T
-    for (const key in obj) {
-      if (Object.prototype.hasOwnProperty.call(obj, key)) {
-        cloned[key] = deepClone(obj[key])
-      }
-    }
-    return cloned
   }
 
   const parseDateTime = (value?: string | null) => {
@@ -417,7 +397,7 @@
    */
   const convertAuthListToChildren = (items: AppRouteRecord[]): AppRouteRecord[] => {
     return items.map((item) => {
-      const clonedItem = deepClone(item)
+      const clonedItem = { ...item }
 
       if (clonedItem.children?.length) {
         clonedItem.children = convertAuthListToChildren(clonedItem.children)
@@ -431,6 +411,7 @@
           parentId: item.id,
           meta: {
             title: auth.title,
+            titleI18n: auth.titleI18n ?? {},
             authMark: auth.authMark,
             sort: auth.sort,
             isEnable: auth.isEnable,
@@ -466,9 +447,8 @@
       const searchName = appliedFilters.name?.toLowerCase().trim() || ''
       const searchRoute = appliedFilters.route?.toLowerCase().trim() || ''
       const searchStatus = appliedFilters.status
-      const menuTitle = formatMenuTitle(item.meta?.title || '').toLowerCase()
       const menuPath = (item.path || '').toLowerCase()
-      const nameMatch = !searchName || menuTitle.includes(searchName)
+      const nameMatch = !searchName || matchesMenuTitle(item.meta, searchName)
       const routeMatch = !searchRoute || menuPath.includes(searchRoute)
       const statusMatch =
         searchStatus === undefined || (item.meta?.isEnable !== false) === searchStatus
@@ -486,7 +466,7 @@
       if (item.children?.length) {
         const matchedChildren = searchMenu(item.children)
         if (matchedChildren.length > 0) {
-          const clonedItem = deepClone(item)
+          const clonedItem = { ...item }
           clonedItem.children = matchedChildren
           results.push(clonedItem)
           continue
@@ -494,15 +474,16 @@
       }
 
       if (nameMatch && routeMatch && statusMatch && createTimeMatch && updateTimeMatch) {
-        results.push(deepClone(item))
+        results.push(item)
       }
     }
 
     return results
   }
 
+  const menuRows = computed(() => convertAuthListToChildren(tableData.value))
   const { sortedRows: filteredTableData, handleSortChange } = useTreeSort(
-    () => convertAuthListToChildren(searchMenu(tableData.value)),
+    () => searchMenu(menuRows.value),
     (row, prop) =>
       parseDateTime(prop === 'meta.createTime' ? row.meta.createTime : row.meta.updateTime) ??
       Number.MIN_SAFE_INTEGER
@@ -528,16 +509,7 @@
     dialogVisible.value = true
   }
 
-  /**
-   * 提交表单数据
-   * @param formData 表单数据
-   */
-  const handleSubmit = async (formData: MenuFormData): Promise<void> => {
-    if (!hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create')) return
-    const menuId = editData.value && resolveMenuId(editData.value)
-    if (editData.value && !menuId) return
-    const type = formData.menuType
-
+  function toMenuCommand(formData: MenuFormData): Api.SystemManage.MenuSaveCommand {
     const payload: Api.SystemManage.MenuSaveCommand =
       formData.menuType === 'button'
         ? {
@@ -572,20 +544,42 @@
             isFullPage: formData.isFullPage
           }
 
-    if (saving.value) return
+    return { ...payload, titleI18n: formData.titleI18n }
+  }
+
+  const handleSubmit = async (formData: MenuFormData, initial?: MenuFormData): Promise<void> => {
+    if (saving.value || !hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create'))
+      return
+    const menuId = editData.value && resolveMenuId(editData.value)
+    if (editData.value && (!menuId || !initial)) return
+    const type = formData.menuType
+    const payload = toMenuCommand(formData)
+    let titlesOnly = false
     saving.value = true
     try {
-      if (menuId) {
-        await fetchUpdateMenu(menuId, payload)
+      if (menuId && initial) {
+        const patch = menuEditPatch(payload, toMenuCommand(initial))
+        if (!Object.keys(patch).length) {
+          dialogVisible.value = false
+          return
+        }
+        titlesOnly = Object.keys(patch).every((key) => key === 'title' || key === 'titleI18n')
+        await fetchUpdateMenu(menuId, patch)
         ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
       } else {
+        payload.titleI18n = changedTitles(formData.titleI18n)
         await fetchCreateMenu(payload)
         ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
       }
       dialogVisible.value = false
-      await getMenuList()
+      await getMenuList(titlesOnly)
     } catch (error) {
-      showMutationError(error, menuId ? 'edit' : 'create', type, payload.title)
+      showMutationError(
+        error,
+        menuId ? 'edit' : 'create',
+        type,
+        formatMenuTitle(payload.title, formData.titleI18n)
+      )
     } finally {
       saving.value = false
     }
@@ -595,9 +589,9 @@
     const id = resolveMenuId(row)
     if (!id) return
     const type = menuNodeType(row)
-    const name = formatMenuTitle(row.meta.title)
+    const name = formatMenuTitle(row.meta.title, row.meta.titleI18n ?? {})
     try {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.system.menu.messages.confirmDelete', { type: typeName(type), name }),
         t(`pages.system.menu.actions.delete.${type}`),
         {
@@ -615,23 +609,6 @@
     }
   }
 
-  /**
-   * 切换展开/收起所有菜单
-   */
-  const toggleExpand = (): void => {
-    isExpanded.value = !isExpanded.value
-    nextTick(() => {
-      if (tableRef.value?.elTableRef && filteredTableData.value) {
-        const processRows = (rows: AppRouteRecord[]) => {
-          rows.forEach((row) => {
-            if (row.children?.length) {
-              tableRef.value.elTableRef.toggleRowExpansion(row, isExpanded.value)
-              processRows(row.children)
-            }
-          })
-        }
-        processRows(filteredTableData.value)
-      }
-    })
-  }
+  const { expandedKeys, isExpanded, toggleExpand, setExpanded, changeBranch, largeTree } =
+    useTreeExpansion(filteredTableData)
 </script>

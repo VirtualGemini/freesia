@@ -1,7 +1,7 @@
 <!-- 右键菜单 -->
 <template>
   <div class="menu-right">
-    <Transition name="context-menu" @before-enter="onBeforeEnter" @after-leave="onAfterLeave">
+    <Transition name="freesia-panel" @after-leave="onAfterLeave">
       <div
         v-show="visible"
         :style="menuStyle"
@@ -47,12 +47,12 @@
                 >
                 <FreesiaSvgIcon
                   icon="ri:arrow-right-s-line"
-                  class="ubmenu-arrow ml-auto mr-0 text-base text-g-500 transition-transform duration-150"
+                  class="submenu-arrow ml-auto mr-0 text-base text-g-500 transition-transform duration-150"
                 />
               </div>
               <ul
                 v-spring="'.menu-item'"
-                class="submenu-list freesia-card-xs absolute left-full top-0 z-[2001] hidden w-max min-w-max list-none !shadow-xl"
+                class="submenu-list freesia-card-xs absolute left-full top-0 z-[2001] w-max min-w-max list-none !shadow-xl"
                 :style="submenuListStyle"
               >
                 <li
@@ -131,8 +131,7 @@
     boundaryDistance: 10,
     menuPadding: 5,
     itemPaddingX: 6,
-    borderRadius: 6,
-    animationDuration: 100
+    borderRadius: 6
   })
 
   const emit = defineEmits<{
@@ -151,6 +150,10 @@
   // 计算菜单样式
   const menuStyle = computed(
     (): CSSProperties => ({
+      '--freesia-expand':
+        props.animationDuration == null
+          ? undefined
+          : `${props.animationDuration}ms var(--freesia-expand-easing)`,
       position: 'fixed' as const,
       left: `${position.value.x}px`,
       top: `${position.value.y}px`,
@@ -321,11 +324,6 @@
   }
 
   // 动画钩子函数
-  const onBeforeEnter = (el: Element) => {
-    const element = el as HTMLElement
-    element.style.transformOrigin = 'top left'
-  }
-
   const onAfterLeave = () => {
     // 确保清理所有资源
     removeEventListeners()
@@ -395,29 +393,24 @@
     color: var(--el-text-color-disabled) !important;
   }
 
+  .submenu-list {
+    visibility: hidden;
+    opacity: 0;
+    mask: linear-gradient(black, black) -24px center / 24px calc(100% + 48px) no-repeat;
+    mask-clip: no-clip;
+    transition:
+      visibility var(--freesia-expand),
+      mask-size var(--freesia-expand),
+      opacity var(--freesia-expand);
+  }
+
   .menu-item.submenu:not(.is-disabled):hover .submenu-list {
-    display: block;
+    visibility: visible;
+    opacity: 1;
+    mask-size: calc(100% + 48px) calc(100% + 48px);
   }
 
   .menu-item.submenu:hover .submenu-title .submenu-arrow {
     transform: rotate(90deg);
-  }
-
-  /* 动画样式 */
-  .context-menu-enter-active,
-  .context-menu-leave-active {
-    transition: all v-bind('props.animationDuration + "ms"') ease-out;
-  }
-
-  .context-menu-enter-from,
-  .context-menu-leave-to {
-    opacity: 0;
-    transform: scale(0.9);
-  }
-
-  .context-menu-enter-to,
-  .context-menu-leave-from {
-    opacity: 1;
-    transform: scale(1);
   }
 </style>

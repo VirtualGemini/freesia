@@ -147,6 +147,13 @@ export function useSettingsConfig() {
         headerBarKey: 'language' as const
       },
       {
+        key: 'languageTransition',
+        label: t('setting.basics.list.languageTransition'),
+        type: 'switch' as const,
+        handler: 'languageTransition',
+        headerBarKey: null
+      },
+      {
         key: 'showNprogress',
         label: t('setting.basics.list.progressBar'),
         type: 'switch' as const,

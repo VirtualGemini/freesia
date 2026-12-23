@@ -31,6 +31,23 @@
         </ElRadioGroup>
       </template>
 
+      <template #name>
+        <MenuTitleField
+          :key="String(visible)"
+          v-model="form.name"
+          v-model:translations="form.titleI18n"
+          :placeholder="t('pages.system.menu.dialog.placeholders.name', { type: typeName })"
+        />
+      </template>
+      <template #authName>
+        <MenuTitleField
+          :key="String(visible)"
+          v-model="form.authName"
+          v-model:translations="form.titleI18n"
+          :placeholder="t('pages.system.menu.dialog.placeholders.authName')"
+        />
+      </template>
+
       <!-- 图标选择器 -->
       <template #icon>
         <FreesiaIconPicker v-model="form.icon" />
@@ -50,9 +67,8 @@
 
 <script setup lang="ts">
   import type { FormRules } from 'element-plus'
-  import { ElIcon, ElTooltip } from 'element-plus'
-  import { QuestionFilled } from '@element-plus/icons-vue'
-  import { formatMenuTitle } from '@/utils/router'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
+  import MenuTitleField from './menu-title-field.vue'
   import { menuNodeType, type MenuNodeType } from '../menu-node'
   import type { AppRouteRecord } from '@/types/router'
   import type { FormItem } from '@/components/core/forms/freesia-form/index.vue'
@@ -64,31 +80,14 @@
   const { width } = useWindowSize()
   const { t } = useI18n()
 
-  /**
-   * 创建带 tooltip 的表单标签
-   * @param label 标签文本
-   * @param tooltip 提示文本
-   * @returns 渲染函数
-   */
-  const createLabelTooltip = (label: string, tooltip: string) => {
-    return () =>
-      h('span', { class: 'flex items-center' }, [
-        h('span', label),
-        h(
-          ElTooltip,
-          {
-            content: tooltip,
-            placement: 'top'
-          },
-          () => h(ElIcon, { class: 'ml-0.5 cursor-help' }, () => h(QuestionFilled))
-        )
-      ])
-  }
+  const createLabelTooltip = (label: string, tooltip: string) => () =>
+    h(LabelTooltip, { label, tooltip })
 
   export interface MenuFormData {
     parentId: string
     menuType: MenuNodeType
     name: string
+    titleI18n: Record<string, string>
     path: string
     label: string
     menuAuthMark: string
@@ -120,7 +119,7 @@
 
   interface Emits {
     (e: 'update:visible', value: boolean): void
-    (e: 'submit', data: MenuFormData): void
+    (e: 'submit', data: MenuFormData, initial?: MenuFormData): void
   }
 
   const props = withDefaults(defineProps<Props>(), {
@@ -140,6 +139,7 @@
     parentId: '',
     menuType: 'menu',
     name: '',
+    titleI18n: {},
     path: '',
     label: '',
     menuAuthMark: '',
@@ -172,7 +172,7 @@
       },
       {
         min: 2,
-        max: 20,
+        max: 120,
         message: t('pages.system.menu.dialog.validation.nameLength', { type: typeName.value }),
         trigger: 'blur'
       }
@@ -224,11 +224,7 @@
         ...baseItems,
         {
           label: t('pages.system.menu.dialog.fields.name', { type: typeName.value }),
-          key: 'name',
-          type: 'input',
-          props: {
-            placeholder: t('pages.system.menu.dialog.placeholders.name', { type: typeName.value })
-          }
+          key: 'name'
         },
         {
           label: createLabelTooltip(
@@ -365,9 +361,7 @@
         ...baseItems,
         {
           label: t('pages.system.menu.dialog.fields.authName'),
-          key: 'authName',
-          type: 'input',
-          props: { placeholder: t('pages.system.menu.dialog.placeholders.authName') }
+          key: 'authName'
         },
         {
           label: t('pages.system.menu.dialog.fields.authLabel'),
@@ -396,6 +390,7 @@
    */
   const resetForm = (): void => {
     formRef.value?.reset()
+    form.titleI18n = {}
     form.parentId = ''
     form.menuType = 'menu'
   }
@@ -403,13 +398,15 @@
   /**
    * 加载表单数据（编辑模式）
    */
+  let initial: MenuFormData | undefined
   const loadFormData = (): void => {
     if (!props.editData) return
 
     const row = props.editData
+    form.titleI18n = { ...row.meta.titleI18n }
     form.parentId = row.parentId || ''
     if (form.menuType !== 'button') {
-      form.name = formatMenuTitle(row.meta?.title || '')
+      form.name = row.meta.title || ''
       form.path = row.path || ''
       form.label = String(row.name ?? '')
       form.menuAuthMark = row.meta?.authMark || ''
@@ -433,6 +430,7 @@
       form.authSort = row.meta.sort ?? 1
       form.isEnable = row.meta.isEnable ?? true
     }
+    initial = { ...form, titleI18n: { ...form.titleI18n } }
   }
 
   /**
@@ -456,7 +454,7 @@
       emit('submit', { ...form, component: '', link: '', isIframe: false })
       return
     }
-    emit('submit', { ...form })
+    emit('submit', { ...form }, initial)
   }
 
   /**
@@ -473,6 +471,7 @@
     () => props.visible,
     (newVal) => {
       if (newVal) {
+        initial = undefined
         form.menuType = props.editData
           ? menuNodeType(props.editData)
           : props.parentData

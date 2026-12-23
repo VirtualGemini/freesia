@@ -565,6 +565,7 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { isAvatarPath } from '@/api/profile'
   import { validSecurityEmail } from '@/views/system/security-email'
   import { profileLengthRule } from '../../profile-fields'
@@ -574,7 +575,7 @@
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { ElMessage } from 'element-plus'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
@@ -1107,7 +1108,7 @@
       if (!email) {
         const message = t('pages.system.account.editDrawer.security.email.clearConfirm')
         const warning = t('pages.system.account.editDrawer.security.email.mfaWarning')
-        const confirmed = await ElMessageBox.confirm(
+        const confirmed = await confirmAction(
           security.emailMfaEnabled ? `${message} ${warning}` : message,
           t('pages.system.account.editDrawer.security.email.clearConfirmTitle'),
           { type: 'warning' }

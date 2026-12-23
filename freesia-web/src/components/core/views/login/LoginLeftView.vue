@@ -3,7 +3,7 @@
   <div class="login-left-view">
     <div class="logo">
       <FreesiaLogo class="icon" size="46" />
-      <h1 class="title">{{ AppConfig.systemInfo.name }}</h1>
+      <h1 class="title" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
     </div>
 
     <div class="left-img">

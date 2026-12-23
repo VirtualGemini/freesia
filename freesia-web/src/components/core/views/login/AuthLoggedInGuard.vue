@@ -30,6 +30,7 @@
 </template>
 
 <script setup lang="ts">
+  import { confirmAction } from '@/utils/ui/confirm'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { useAccountStore } from '@/store/modules/user'
@@ -100,7 +101,7 @@
       accountSelected.value = false
       return
     }
-    ElMessageBox.confirm(t('common.logOutTips'), t('common.tips'), {
+    confirmAction(t('common.logOutTips'), t('common.tips'), {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       customClass: 'login-out-dialog'

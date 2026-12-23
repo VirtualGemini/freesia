@@ -59,10 +59,10 @@
 </template>
 <script setup lang="ts">
   import { useWindowSize } from '@vueuse/core'
-  import { ElMessageBox } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
+  import { useMenuStore } from '@/store/modules/menu'
   import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
   import RoleRightsFields, {
@@ -101,11 +101,6 @@
   const saving = ref(false)
   let saved = false
   const rights = ref<RoleRights>({ dataScope: 'SELF', customOrganizationIds: [], menuIds: [] })
-  let initial = ''
-  function snapshot() {
-    const { dataScope, customOrganizationIds, menuIds } = rights.value
-    return JSON.stringify([dataScope, [...customOrganizationIds].sort(), [...menuIds].sort()])
-  }
   watch(visible, (open) => {
     const source = props.roleData
     if (!open || !source) return
@@ -114,36 +109,28 @@
       customOrganizationIds: [...source.customOrganizationIds],
       menuIds: [...source.menuIds]
     }
-    initial = snapshot()
   })
-  async function beforeClose(done: () => void) {
-    if (saving.value) return
-    if (initial !== snapshot()) {
-      const discard = await ElMessageBox.confirm(
-        t('pages.system.role.permissions.discard'),
-        t('common.tips'),
-        {
-          type: 'warning',
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel')
-        }
-      ).then(
-        () => true,
-        () => false
-      )
-      if (!discard) return
-    }
-    done()
+  function beforeClose(done: () => void) {
+    if (!saving.value) done()
   }
+  watch([() => account.info.accountId, () => account.info.buttons?.join()], () => {
+    visible.value = false
+    optionsGeneration++
+    optionsReady.value = false
+    optionsFlight = undefined
+    permissions.value = []
+    organizations.value = []
+  })
+  // Keep the active draft intact. The next opening must use fresh role options
+  // after menu maintenance, not after an ordinary locale switch.
+  const menus = useMenuStore()
   watch(
-    [() => account.info.accountId, () => account.info.buttons?.join(), () => account.language],
+    () => menus.menuList,
     () => {
-      visible.value = false
+      if (visible.value) return
       optionsGeneration++
       optionsReady.value = false
       optionsFlight = undefined
-      permissions.value = []
-      organizations.value = []
     }
   )
   async function prepare(force = false) {

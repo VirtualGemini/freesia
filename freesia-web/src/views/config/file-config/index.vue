@@ -507,17 +507,16 @@
 </template>
 
 <script setup lang="ts">
-  import { QuestionFilled } from '@element-plus/icons-vue'
+  import { confirmAction } from '@/utils/ui/confirm'
+  import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import {
     ElButton,
     ElMessage,
-    ElMessageBox,
     ElSwitch,
     ElTag,
     type FormInstance,
     type FormRules
   } from 'element-plus'
-  import { ElIcon, ElTooltip } from 'element-plus'
   import { logger } from '@/utils/sys/logger'
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
@@ -717,36 +716,6 @@
   })
   onBeforeUnmount(() => {
     active.value = false
-  })
-
-  const LabelTooltip = defineComponent({
-    props: {
-      label: {
-        type: String,
-        required: true
-      },
-      tooltip: {
-        type: String,
-        required: true
-      }
-    },
-    setup(props) {
-      return () =>
-        h('span', { class: 'flex items-center' }, [
-          h('span', props.label),
-          h(
-            ElTooltip,
-            {
-              content: props.tooltip,
-              placement: 'top'
-            },
-            () =>
-              h(ElIcon, { class: 'ml-0.5 cursor-help text-[var(--el-text-color-secondary)]' }, () =>
-                h(QuestionFilled)
-              )
-          )
-        ])
-    }
   })
 
   const formRules = reactive<FormRules<FileConfigFormModel>>({
@@ -1302,7 +1271,7 @@
 
     const version = viewVersion
     if (!val && row.master) {
-      await ElMessageBox.confirm(
+      await confirmAction(
         t('pages.config.fileConfig.messages.confirmDisableMaster'),
         t('pages.config.fileConfig.messages.disableMasterTitle'),
         {
@@ -1332,7 +1301,7 @@
     if (row.enabled !== 1) return
 
     const version = viewVersion
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.fileConfig.messages.confirmSetMaster', { name: row.name }),
       t('pages.config.fileConfig.messages.setMasterTitle'),
       {
@@ -1364,7 +1333,7 @@
     if (!configId) return
 
     const version = viewVersion
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.config.fileConfig.messages.confirmDelete', { name: row.name }),
       t('pages.config.fileConfig.messages.deleteTitle'),
       {
@@ -1391,7 +1360,7 @@
       ElMessage.warning(t('common.batchDeleteEmpty'))
       return
     }
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('common.batchDeleteConfirm', { count: rows.length }),
       t('common.batchDeleteTitle'),
       {

@@ -72,7 +72,7 @@ html.dark .el-card {
 // 优化菜单折叠展开动画（提升动画流畅度）
 .el-menu.el-menu--inline {
   transition:
-    max-height 0.26s cubic-bezier(0.4, 0, 0.2, 1),
+    max-height var(--freesia-expand),
     opacity 0.14s ease !important;
 }
 
@@ -439,6 +439,12 @@ html.dark .el-card {
   }
 }
 
+.el-button--primary:not(.is-plain, .is-text, .is-link) {
+  --el-button-text-color: var(--freesia-on-primary);
+  --el-button-hover-text-color: var(--freesia-on-primary);
+  --el-button-active-text-color: var(--freesia-on-primary);
+}
+
 // 保存锁仍阻止重复提交，但短请求不应让按钮在正常色和禁用色之间闪动。
 :is(.el-dialog, .el-drawer, .el-form, .vs-section, .mail-editor)
   .el-button.is-disabled[aria-busy='true'],
@@ -565,6 +571,18 @@ html.dark .el-drawer.rtl {
     -16px 0 36px -12px rgb(0 0 0 / 38%);
 }
 
+// Display tags share the operation log height. Form chips keep their control sizing.
+.el-table__body td .el-tag:not(:is(.el-select, .el-input-tag, .el-cascader, .el-tree-select) *) {
+  align-items: center;
+  justify-content: center;
+  height: 30px !important;
+  line-height: 20px;
+
+  .el-tag__content {
+    line-height: inherit;
+  }
+}
+
 // 修改el-tag样式
 .el-tag {
   font-weight: 500;
@@ -660,6 +678,17 @@ html.dark .el-drawer.rtl {
 
 .el-message-box {
   padding: 25px 20px !important;
+}
+
+.el-message-box.freesia-update-prompt {
+  .el-message-box__message {
+    font-size: min(14px, 4vw);
+    white-space: nowrap;
+  }
+
+  @media (width <= 640px) {
+    width: 100% !important;
+  }
 }
 
 .el-message-box.freesia-table-confirmation {

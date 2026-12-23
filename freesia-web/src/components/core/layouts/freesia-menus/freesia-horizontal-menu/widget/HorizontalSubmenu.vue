@@ -7,7 +7,7 @@
         :color="theme?.iconColor"
         class="mr-1 text-lg"
       />
-      <span class="text-md">{{ formatMenuTitle(item.meta.title) }}</span>
+      <span class="text-md">{{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}</span>
       <div v-if="item.meta.showBadge" class="freesia-badge freesia-badge-horizontal" />
       <div v-if="item.meta.showTextBadge" class="freesia-text-badge">
         {{ item.meta.showTextBadge }}
@@ -39,7 +39,7 @@
       class="mr-1 text-lg"
       :style="{ color: theme.iconColor }"
     />
-    <span class="text-md">{{ formatMenuTitle(item.meta.title) }}</span>
+    <span class="text-md">{{ formatMenuTitle(item.meta.title, item.meta.titleI18n) }}</span>
     <div
       v-if="item.meta.showBadge"
       class="freesia-badge"

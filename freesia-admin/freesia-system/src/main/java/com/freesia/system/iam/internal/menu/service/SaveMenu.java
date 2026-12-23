@@ -10,7 +10,10 @@ import com.freesia.system.iam.internal.menu.mapper.MenuWrites;
 import com.freesia.system.iam.internal.menu.query.MenuQueries;
 import org.springframework.stereotype.Component;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.net.URI;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -21,11 +24,13 @@ import static com.freesia.system.iam.internal.menu.dto.MenuSaveCommand.Field.*;
 /** Velox MenuServiceImpl command application/validation adapted to current transactions and persistence. */
 @Component
 public class SaveMenu {
+    private final JsonMapper json;
     private final MenuWrites writes;
     private final MenuQueries menus;
     private final ManagementActions actions;
 
-    public SaveMenu(MenuWrites writes, MenuQueries menus, ManagementActions actions) {
+    public SaveMenu(MenuWrites writes, MenuQueries menus, ManagementActions actions, JsonMapper json) {
+        this.json = json;
         this.writes = writes;
         this.menus = menus;
         this.actions = actions;
@@ -40,6 +45,7 @@ public class SaveMenu {
             String oldPermission = menu.getAuthMark();
             boolean directory = id != null && menu.getLink() == null && menu.getRedirect() == null
                     && (menu.getComponent() == null || "/index/index".equals(menu.getComponent()));
+            String overrides = titleOverrides(input);
             applyCommand(menu, input);
             if (id != null && !Objects.equals(oldType, menu.getMenuType())) {
                 throw new ApiException(IamErrorCode.MENU_TYPE_FIXED);
@@ -58,6 +64,7 @@ public class SaveMenu {
             } else {
                 writes.changeDetails(menu);
             }
+            if (overrides != null) writes.mergeTitles(menu.getId(), overrides);
             if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_DESTINATION_INVALID);
             return menu.getId();
         });
@@ -73,6 +80,23 @@ public class SaveMenu {
             if (!menus.validRedirects()) throw new ApiException(IamErrorCode.MENU_DESTINATION_INVALID);
             return true;
         });
+    }
+
+    private String titleOverrides(MenuSaveCommand input) {
+        if (!input.has(TITLE_I18N)) return null;
+        var titles = input.getTitleI18n();
+        if (titles == null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        var patch = new HashMap<String, String>();
+        titles.forEach((language, value) -> {
+            if (!Set.of("zh", "en").contains(language) || value != null && !(value instanceof String)) {
+                throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            }
+            String title = value == null ? "" : ((String) value).strip();
+            limit(title, 120);
+            if (title.indexOf(0) >= 0) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+            patch.put(language, title.isEmpty() ? null : title);
+        });
+        return patch.isEmpty() ? null : json.writeValueAsString(patch);
     }
 
     private static MenuRow defaults() {

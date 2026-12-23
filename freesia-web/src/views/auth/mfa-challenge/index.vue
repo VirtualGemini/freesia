@@ -19,7 +19,6 @@
               :model="formData"
               :rules="rules"
               :validate-on-rule-change="false"
-              :key="formKey"
               @submit.prevent
               @keyup.enter="handleSubmit"
               style="margin-top: 25px"
@@ -98,7 +97,7 @@
 
   const challengePanel = ref<HTMLElement>()
   const formRef = ref<FormInstance>()
-  const formKey = ref(0)
+  watch(locale, () => formRef.value?.clearValidate())
   const loading = ref(false)
   const sendingCode = ref(false)
   const countdown = ref(0)
@@ -148,10 +147,6 @@
 
   watch(factor, () => {
     formData.code = ''
-  })
-
-  watch(locale, () => {
-    formKey.value++
   })
 
   const rules = computed<FormRules>(() => ({

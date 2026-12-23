@@ -33,7 +33,7 @@ export const configureNProgress = () => {
 export const setPageTitle = (to: RouteLocationNormalized): void => {
   const { title } = to.meta
   if (title) {
-    document.title = `${formatMenuTitle(String(title))} - ${AppConfig.systemInfo.name}`
+    document.title = `${formatMenuTitle(String(title), to.meta.titleI18n)} - ${AppConfig.systemInfo.name}`
   }
 }
 
@@ -42,7 +42,15 @@ export const setPageTitle = (to: RouteLocationNormalized): void => {
  * @param title 菜单标题，可以是 i18n 的 key，也可以是字符串
  * @returns 格式化后的菜单标题
  */
-export const formatMenuTitle = (title: string): string => {
+export const formatMenuTitle = (title: string, overrides?: unknown): string => {
+  // Even an empty map marks a literal backend name, never a frontend message key.
+  if (overrides && typeof overrides === 'object') {
+    const locale = i18n.global.locale
+    const language = (typeof locale === 'string' ? locale : locale.value)
+      .split('-')[0]
+      .toLowerCase()
+    return (overrides as Record<string, string>)[language]?.trim() || title
+  }
   if (title) {
     if (title.startsWith('menus.')) {
       // 使用 te() 方法检查翻译键值是否存在，避免控制台警告
@@ -56,4 +64,15 @@ export const formatMenuTitle = (title: string): string => {
     return title
   }
   return ''
+}
+
+export function matchesMenuTitle(
+  meta: { title: string; titleI18n?: Record<string, string> },
+  query: string
+) {
+  return [
+    meta.title,
+    formatMenuTitle(meta.title, meta.titleI18n),
+    ...Object.values(meta.titleI18n ?? {})
+  ].some((title) => title.toLowerCase().includes(query.toLowerCase()))
 }

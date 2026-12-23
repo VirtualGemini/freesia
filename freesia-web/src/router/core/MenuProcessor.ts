@@ -36,6 +36,29 @@ export class MenuProcessor {
     return this.normalizeMenuPaths(menuList)
   }
 
+  // Registered routes share these metadata objects. Never copy a path, grant or
+  // new node into the session for a label-only edit.
+  refreshTitles(current: AppRouteRecord[], authorized: AppRouteRecord[]) {
+    type Title = Pick<AppRouteRecord['meta'], 'title' | 'titleI18n'>
+    const titles = new Map<string, Title>()
+    function visit(rows: AppRouteRecord[], apply: (id: string, item: Title) => void) {
+      for (const row of rows) {
+        if (row.id) apply(row.id, row.meta)
+        for (const button of row.meta.authList ?? []) {
+          if (button.id) apply(button.id, button)
+        }
+        if (row.children) visit(row.children, apply)
+      }
+    }
+    visit(authorized, (id, item) => titles.set(id, item))
+    visit(current, (id, item) => {
+      const source = titles.get(id)
+      if (!source) return
+      item.title = source.title
+      item.titleI18n = source.titleI18n
+    })
+  }
+
   /**
    * 处理前端控制模式的菜单
    */
@@ -58,6 +81,13 @@ export class MenuProcessor {
    */
   private async processBackendMenu(): Promise<AppRouteRecord[]> {
     const list = await fetchGetMenuList()
+    const markBackendTitles = (nodes: AppRouteRecord[]) => {
+      for (const node of nodes) {
+        node.meta.titleI18n ??= {}
+        if (node.children) markBackendTitles(node.children)
+      }
+    }
+    markBackendTitles(list)
     return this.filterEmptyMenus(list)
   }
 
@@ -242,7 +272,7 @@ export class MenuProcessor {
     const suggestedPath = path.split('/').pop() || path.slice(1)
 
     logger.error('routeNested', {
-      title: formatMenuTitle(menuTitle),
+      title: formatMenuTitle(menuTitle, route.meta?.titleI18n),
       parentName,
       routeName,
       level: level + 1,

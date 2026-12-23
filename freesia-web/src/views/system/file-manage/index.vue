@@ -198,7 +198,8 @@
 </template>
 
 <script setup lang="ts">
-  import { ElButton, ElMessage, ElMessageBox, ElTag, ElUpload, ElIcon } from 'element-plus'
+  import { confirmAction } from '@/utils/ui/confirm'
+  import { ElButton, ElMessage, ElTag, ElUpload, ElIcon } from 'element-plus'
   import { Upload } from '@element-plus/icons-vue'
   import { useMediaQuery } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
@@ -544,7 +545,7 @@
 
   async function handleDelete(row: FileRecord) {
     const version = viewVersion
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('pages.system.fileManage.messages.confirmDelete', { name: row.name }),
       t('pages.system.fileManage.messages.deleteTitle'),
       {
@@ -579,7 +580,7 @@
       ElMessage.warning(t('common.batchDeleteEmpty'))
       return
     }
-    await ElMessageBox.confirm(
+    await confirmAction(
       t('common.batchDeleteConfirm', { count: rows.length }),
       t('common.batchDeleteTitle'),
       {

@@ -107,6 +107,9 @@
       "builtin": "内置",
       "custom": "自定义"
     },
+    "newBuildTitle": "发现新版本",
+    "newBuildMessage": "页面已有更新，点击「确认」刷新页面。",
+    "close": "关闭",
     "updated": "已更新至 {version}。",
     "updateTitle": "系统升级公告",
     "colorInvalid": "请选择有效的颜色。",
@@ -132,7 +135,8 @@
       "title": "菜单风格"
     },
     "color": {
-      "title": "系统主题色"
+      "title": "系统主题色",
+      "custom": "自定义颜色"
     },
     "box": {
       "title": "盒子样式",
@@ -150,6 +154,7 @@
         "collapseSidebar": "显示折叠侧边栏按钮",
         "reloadPage": "显示重载页面按钮",
         "breadcrumb": "显示全局面包屑导航",
+        "languageTransition": "多语言切换动画",
         "language": "显示多语言选择",
         "progressBar": "显示顶部进度条",
         "weakMode": "色弱模式",
@@ -703,7 +708,6 @@
           "data": "数据权限",
           "use": "菜单权限",
           "required": "请至少选择一个组织。",
-          "discard": "关闭后将丢失未保存的权限修改，确定关闭吗？",
           "expand": "全部展开",
           "collapse": "全部收起",
           "selectAll": "全部选择",
@@ -763,6 +767,7 @@
             "fixedTab": "固定标签",
             "isHideTab": "标签隐藏",
             "isFullPage": "全屏页面",
+            "translations": "多语言",
             "authName": "按钮名称",
             "authLabel": "权限标识",
             "authSort": "按钮排序"
@@ -791,7 +796,7 @@
           },
           "validation": {
             "nameRequired": "请输入{type}名称。",
-            "nameLength": "{type}名称长度应为 2 到 20 个字符。",
+            "nameLength": "{type}名称长度应为 2 到 120 个字符。",
             "pathRequired": "请输入{type}的路由地址。",
             "labelRequired": "请输入路由名称。",
             "authNameRequired": "请输入按钮名称。",

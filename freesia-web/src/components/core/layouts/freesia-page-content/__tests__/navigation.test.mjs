@@ -199,6 +199,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   }
   const auto = [
     'ref',
+    'shallowRef',
     'computed',
     'watch',
     'reactive',
@@ -242,6 +243,10 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     'components/core/base/freesia-overflow-tooltip/index.vue'
   )
   const Table = load('components/core/tables/freesia-table/index.vue').default
+  mocks['../freesia-table/index.vue'] = Table
+  mocks['@/components/core/tables/freesia-tree-table/index.vue'] = load(
+    'components/core/tables/freesia-tree-table/index.vue'
+  ).default
   mocks['./MailTemplatePage.vue'] = load('views/config/mail-template/MailTemplatePage.vue').default
   const modules = [
     load('router/modules/mail.ts').mailRoutes,
@@ -287,9 +292,9 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   app.component('FreesiaTableHeader', ({ onRefresh }) =>
     h('button', { class: 'refresh', onClick: () => onRefresh() })
   )
-  app.component('ElPagination', ({ onCurrentChange }) =>
+  app.component('ElPagination', ({ disabled, onCurrentChange }) =>
     [2, 3].map((page) =>
-      h('button', { class: `page-${page}`, onClick: () => onCurrentChange(page) })
+      h('button', { class: `page-${page}`, disabled, onClick: () => onCurrentChange(page) })
     )
   )
   app.component('FreesiaSearchBar', ({ onSearch, onReset }) =>
@@ -330,33 +335,109 @@ test('theme snapshots and fallback switches keep the loaded page mounted', async
 
   const store = {
     systemThemeType: 'light',
+    systemThemeColor: '#9984E3',
+    setGlopTheme: (mode) => (store.systemThemeType = mode),
+    setElementTheme: () => {},
     reload: () => (settings.refresh.value = !settings.refresh.value)
   }
   mocks['@/store/modules/setting'] = { useSettingStore: () => store }
   mocks['@/store/modules/menu'] = { useMenuStore: () => ({}) }
   mocks['@/hooks/core/useCommon'] = load('hooks/core/useCommon.ts')
-  mocks['@/hooks/core/useTheme'] = {
-    useTheme: () => ({ switchThemeStyles: (mode) => (store.systemThemeType = mode) })
-  }
   mocks['@/enums/appEnum'] = load('enums/appEnum.ts')
+  mocks['@/config'] = {
+    systemThemeStyles: { light: { className: '' }, dark: { className: 'dark' } }
+  }
+  mocks['@/utils/ui'] = { isValidHexColor: () => true }
+  mocks['@/utils/sys/logger'] = {}
+  mocks['@/locales'] = {}
+  mocks['@/hooks/core/useTheme'] = load('hooks/core/useTheme.ts')
   const { themeAnimation } = load('utils/ui/animation.ts')
-  const click = new window.MouseEvent('click', { clientX: 100, clientY: 30 })
-  let update
-  document.startViewTransition = (change) => (update = change())
+  const wipes = []
+  document.startViewTransition = (change) => {
+    const { promise, resolve } = Promise.withResolvers()
+    wipes.push({ update: Promise.resolve().then(change), finish: resolve })
+    return { finished: promise }
+  }
   t.after(() => {
     delete document.startViewTransition
   })
-  themeAnimation(click)
-  await update
+  themeAnimation()
+  await wipes[0].update
   assert.equal(store.systemThemeType, 'dark')
   assert.ok(row.isConnected, 'the new snapshot must include the loaded row')
   await settle()
+  const switching = () => document.documentElement.hasAttribute('data-theme-switching')
+  assert.ok(switching(), 'do not restore transitions during the wipe')
+  themeAnimation()
+  await wipes[1].update
+  wipes[0].finish()
+  await settle()
+  assert.ok(switching(), 'a superseded wipe must not release the current one')
+  wipes[1].finish()
+  await settle()
+  assert.equal(switching(), false)
+  assert.equal(store.systemThemeType, 'light')
+  window.matchMedia = () => ({ matches: true })
+  document.startViewTransition = () => assert.fail('reduced motion must not capture the page')
+  themeAnimation()
+  assert.equal(store.systemThemeType, 'dark')
+  await settle()
+  assert.equal(switching(), false)
+  delete window.matchMedia
   delete document.startViewTransition
-  themeAnimation(click)
+  themeAnimation()
   await settle()
   assert.equal(store.systemThemeType, 'light')
   assert.ok(row.isConnected)
   assert.equal(requests.length, 0)
+})
+
+test('only the first result of an active page reveals the table and pager', async (t) => {
+  const { app, root, requests, router, settings } = mountLists(t)
+  const pending = () => !!root.querySelector('.freesia-table > .is-awaiting-rows')
+  const ready = () => !!root.querySelector('.freesia-table > .freesia-data-enter')
+  const reply = async (records) => {
+    const request = requests.shift()
+    request.resolve({
+      records,
+      total: records.length ? 41 : 0,
+      page: request.params.page,
+      size: 20
+    })
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+  await router.push('/mail/mail-group')
+  app.use(router).mount(root)
+  await settle()
+  assert.ok(pending())
+  assert.ok(!ready())
+  assert.ok(root.querySelector('.with-page-motion'))
+  await reply([{ id: 'first' }])
+  assert.ok(ready())
+  const pager = root.querySelector('.pagination')
+  root.querySelector('.page-2').click()
+  await settle()
+  assert.ok(ready())
+  await reply([{ id: 'next' }])
+  assert.equal(root.querySelector('.pagination'), pager)
+  await router.push('/other')
+  await settle(() => {
+    if (pager.isConnected) assert.ok(ready(), 'do not hide the departing rows')
+  })
+  await router.push('/mail/mail-group')
+  await settle()
+  assert.ok(pending())
+  await reply([])
+  assert.ok(ready())
+  assert.ok(root.querySelector('.el-empty'))
+  root.querySelector('.refresh').click()
+  await settle()
+  assert.ok(ready(), 'refreshing an empty result does not reset entry')
+  await reply([{ id: 'after-refresh' }])
+  assert.ok(ready())
+  settings.pageTransition.value = ''
+  await nextTick()
+  assert.equal(root.querySelector('.with-page-motion'), null)
 })
 
 test('group searches replace both date ranges and reset pagination and filters', async (t) => {
@@ -404,13 +485,24 @@ test('switching between configuration lists or leaving them does not flash an em
   app.use(router).mount(root)
   noEmptyMessage('initial render')
   await settle(() => noEmptyMessage('first query pending'))
+  assert.equal(root.querySelector('.pagination'), null, 'no zero-total pager during initial load')
   await finish('mail-record')
+  assert.ok(root.querySelector('.pagination'))
   async function visit(path) {
     const previous = router.currentRoute.value.path
+    const page = root.querySelector('.freesia-page-view')
+    const pager = page?.querySelector('.pagination')
+    const row = page?.querySelector('.el-table__row')
     await router.push(path)
     await nextTick()
     assert.ok(root.querySelector(`.${settings.pageTransition.value}-leave-active`), previous)
-    await settle(() => noEmptyMessage(`${previous} → ${path}`))
+    await settle(() => {
+      noEmptyMessage(`${previous} → ${path}`)
+      if (pager && page.isConnected) {
+        assert.equal(page.querySelector('.pagination'), pager, `pager left early: ${previous}`)
+        assert.equal(page.querySelector('.el-table__row'), row, `row left early: ${previous}`)
+      }
+    })
   }
   async function showList(path) {
     if (router.currentRoute.value.path === path) return
@@ -461,7 +553,9 @@ test('switching between configuration lists or leaving them does not flash an em
   assert.ok(root.querySelector('.el-table__row'))
   await visit('/other')
   await visit('/mail/mail-record')
+  assert.equal(root.querySelector('.pagination'), null, 'no stale pager on re-entry')
   await finish('mail-record', [])
+  assert.equal(root.querySelector('.pagination'), null)
   assert.equal(root.querySelector('.el-empty__description')?.textContent, '暂无数据')
   assert.equal(requests.length, 0)
 })
@@ -518,9 +612,12 @@ test('rapid page changes fetch the last selection and ignore late results', asyn
   await respond(requests.shift(), 20)
   root.querySelector('.offline').click()
   await respond(requests.shift(), 20)
+  const nextPage = root.querySelector('.page-3')
   root.querySelector('.page-2').click()
   await nextTick()
-  root.querySelector('.page-3').click()
+  assert.equal(root.querySelector('.page-3'), nextPage)
+  assert.equal(nextPage.disabled, false, 'pending requests must not dim or lock other pages')
+  nextPage.click()
   assert.deepEqual(
     requests.map(({ params }) => [params.current, params.activeStatus]),
     [
