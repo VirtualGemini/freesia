@@ -43,13 +43,9 @@ public class AuthorizationQueries implements DataScope {
     }
 
     private Map<String, DataRange> ranges(UUID actor, String permission) {
-        var rows = jdbc.sql("""
-                SELECT r.id,r.data_scope,m.auth_mark,a.organization_id FROM freesia.sys_account a
-                JOIN freesia.sys_account_role ar ON ar.account_id=a.id JOIN freesia.sys_role r ON r.id=ar.role_id
-                JOIN freesia.sys_role_menu_permission p ON p.role_id=r.id
-                JOIN freesia.sys_menu m ON m.id=p.menu_id
-                WHERE a.id=:id AND a.enabled AND NOT a.deleted AND r.enabled AND NOT r.deleted
-                AND m.enabled AND NOT m.deleted AND m.auth_mark IS NOT NULL
+        var rows = jdbc.sql(PermissionQueries.EFFECTIVE_GRANTS + """
+                SELECT m.role_id,m.data_scope,m.auth_mark,m.organization_id
+                FROM effective_grants m WHERE m.auth_mark IS NOT NULL
                 """ + (permission == null ? "" : " AND m.auth_mark=:permission"));
         rows.param("id", actor);
         if (permission != null) rows.param("permission", permission);

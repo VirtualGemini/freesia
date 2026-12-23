@@ -157,7 +157,72 @@ class MenuManagementTest {
     }
 
     @Test
-    void menuMaintenanceDoesNotExpandNavigation() throws Exception {
+    void partialSelectionsOpenBothPagesWithoutGrantingParentOrSiblingActions() throws Exception {
+        String query = option("authMark", "system:account:query");
+        String assign = option("authMark", "system:account:assign-role");
+        String roleQuery = option("authMark", "system:role:query");
+        String status = option("authMark", "system:role:status");
+        String readers = role("PARTIAL_READERS", "SELF", List.of(query, roleQuery));
+        String operators = role("PARTIAL_OPERATORS", "ALL", List.of(assign, status, option("name", "Role")));
+        String id = account("partial-operator", List.of(readers, operators));
+        String access = access("partial-operator");
+        String path = "/api/v3/system/menus/simple";
+        var menus = data(call("GET", path, access, null));
+        assertThat(named(menus, "System").path("children").size()).isEqualTo(2);
+        assertThat(named(menus, "Account").path("meta").path("authList").toString())
+                .contains("system:account:query", "system:account:assign-role").doesNotContain("system:account:update");
+        assertThat(named(menus, "Role").path("meta").path("authList").size()).isEqualTo(2);
+        assertThat(data(call("GET", "/api/role/" + readers, access, null)).path("menuIds").size()).isEqualTo(2);
+        assertThat(call("GET", "/api/account/list", access, null).statusCode()).isEqualTo(200);
+        assertThat(call("GET", "/api/role/permission-options", access, null).statusCode()).isEqualTo(403);
+        assertThat(call("PUT", "/api/account/" + id + "/roles", token,
+                json.writeValueAsString(Map.of("addRoleIds", List.of(), "removeRoleIds", List.of(readers)))).statusCode()).isEqualTo(200);
+        assertThat(data(call("GET", path, access, null)).size()).isZero();
+        assertThat(call("GET", "/api/account/list", access, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", "/api/role/list", access, null).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void allSeededQueryActionsWorkWithoutMenuIdsAndNoOtherGrants() throws Exception {
+        var reads = jdbc.sql("""
+                SELECT id FROM freesia.sys_menu WHERE menu_type='button' AND NOT deleted
+                AND auth_mark LIKE '%:query' AND (auth_mark LIKE 'system:%' OR auth_mark LIKE 'settings:%')
+                """).query(UUID.class).list().stream().map(UUID::toString).toList();
+        assertThat(reads).hasSize(17);
+        account("read-all-pages", List.of(role("READ_ALL_PAGES", "SELF", reads)));
+        String access = access("read-all-pages");
+        var tree = data(call("GET", "/api/v3/system/menus/simple", access, null));
+        for (String name : List.of("Account", "Role", "Menus", "Organization", "MailGroup", "MailAccount",
+                "EmailTemplate", "MailRecord", "FileManage", "FileConfig", "AccessControl", "Verification",
+                "LogSettings", "LoginLog", "OperationLog", "ApiLog", "LogArchive")) {
+            var page = named(tree, name);
+            assertThat(page).as(name).isNotNull();
+            assertThat(page.path("meta").path("authList").size()).as(name).isOne();
+        }
+        assertThat(named(tree, "Dashboard")).isNull();
+        assertThat(data(call("GET", "/api/iam/permissions", access, null)).size()).isEqualTo(17);
+    }
+
+    @Test
+    void disablingAnAncestorSuspendsDescendantRightsUntilReenabled() throws Exception {
+        String menu = createMenu("ToggleParent", null);
+        String button = data(call("POST", "/api/v3/system/menus", token, json.writeValueAsString(Map.of(
+                "menuType", "button", "name", "ToggleAction", "title", "Read", "parentId", menu,
+                "authMark", "test:toggle:query", "sort", 1, "isEnable", true)))).asString();
+        account("toggle-reader", List.of(role("TOGGLE_READER", "SELF", List.of(button))));
+        String access = access("toggle-reader");
+        for (boolean enabled : List.of(false, true)) {
+            assertThat(call("PUT", "/api/v3/system/menus/" + menu, token,
+                    json.writeValueAsString(Map.of("isEnable", enabled))).statusCode()).isEqualTo(200);
+            assertThat(data(call("GET", "/api/iam/permission-profile", access, null)).path("use").has("test:toggle:query")).isEqualTo(enabled);
+            assertThat(data(call("GET", "/api/account/info", access, null)).path("buttons").toString().contains("test:toggle:query")).isEqualTo(enabled);
+            assertThat(data(call("GET", "/api/role/permission-options", token, null)).toString().contains(button)).isEqualTo(enabled);
+            assertThat(data(call("GET", "/api/v3/system/menus/simple", access, null)).size()).isEqualTo(enabled ? 1 : 0);
+        }
+    }
+
+    @Test
+    void menuQueryOnlyOpensItsOwnPage() throws Exception {
         String console = option("name", "Console");
         String query = option("authMark", "system:menu:query");
         String viewRole = role("CONSOLE_ONLY", "SELF", List.of(console));
@@ -169,8 +234,8 @@ class MenuManagementTest {
         assertThat(named(navigation, "Console")).isNotNull();
         assertThat(named(navigation, "Dashboard")).as("Only necessary ancestors accompany authorized children").isNotNull();
         assertThat(named(navigation, "Account")).isNull();
-        assertThat(named(navigation, "Menus")).isNull();
-        assertThat(named(navigation, "System")).isNull();
+        assertThat(named(navigation, "Menus")).isNotNull();
+        assertThat(named(navigation, "System").path("children").size()).isOne();
         assertThat(call("POST", "/api/v3/system/menus", access,
                 "{\"menuType\":\"menu\",\"name\":\"NoCreate\",\"title\":\"No create\",\"path\":\"/no-create\",\"component\":\"/system/menu\"}")
                 .statusCode()).isEqualTo(403);
@@ -182,7 +247,9 @@ class MenuManagementTest {
         assertThat(data(call("GET", "/api/v3/system/menus/simple", grantAccess, null)).size()).isZero();
         assertThat(call("PUT", "/api/account/" + account + "/roles", token,
                 json.writeValueAsString(Map.of("addRoleIds", List.of(), "removeRoleIds", List.of(viewRole)))).statusCode()).isEqualTo(200);
-        assertThat(data(call("GET", "/api/v3/system/menus/simple", access, null)).size()).isZero();
+        var remaining = data(call("GET", "/api/v3/system/menus/simple", access, null));
+        assertThat(named(remaining, "Dashboard")).isNull();
+        assertThat(named(remaining, "Menus")).isNotNull();
     }
 
     @Test
@@ -214,7 +281,8 @@ class MenuManagementTest {
         String reader = access("mail-group-reader");
         JsonNode navigation = data(call("GET", "/api/v3/system/menus/simple", reader, null));
         JsonNode mail = named(navigation, "MailManagement");
-        assertThat(mail.path("children").size()).isEqualTo(1);
+        assertThat(mail.path("children").size()).isEqualTo(2);
+        assertThat(named(mail.path("children"), "MailRecord")).isNotNull();
         JsonNode groups = named(mail.path("children"), "MailGroup");
         assertThat(groups.path("component").asString()).isEqualTo("/config/mail-group");
         assertThat(groups.path("meta").path("authList").size()).isEqualTo(1);
