@@ -704,7 +704,6 @@
           "data": "Data permissions",
           "use": "Menu permissions",
           "required": "Select at least one organization.",
-          "discard": "Discard unsaved permission changes?",
           "expand": "Expand all",
           "collapse": "Collapse all",
           "selectAll": "Select all",

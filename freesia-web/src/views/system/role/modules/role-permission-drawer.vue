@@ -1,13 +1,13 @@
 <template>
   <ElDrawer
+    :close-on-press-escape="false"
+    :close-on-click-modal="false"
     v-model="visible"
     :title="t('pages.system.role.actions.permission')"
     :size="drawerSize"
     append-to-body
     modal-class="account-drawer-modal"
     class="role-permission-drawer"
-    :close-on-click-modal="!saving"
-    :close-on-press-escape="!saving"
     :before-close="beforeClose"
     destroy-on-close
     @opened="tabTransitionReady = true"
@@ -58,7 +58,6 @@
   </ElDrawer>
 </template>
 <script setup lang="ts">
-  import { confirmAction } from '@/utils/ui/confirm'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
@@ -101,11 +100,6 @@
   const saving = ref(false)
   let saved = false
   const rights = ref<RoleRights>({ dataScope: 'SELF', customOrganizationIds: [], menuIds: [] })
-  let initial = ''
-  function snapshot() {
-    const { dataScope, customOrganizationIds, menuIds } = rights.value
-    return JSON.stringify([dataScope, [...customOrganizationIds].sort(), [...menuIds].sort()])
-  }
   watch(visible, (open) => {
     const source = props.roleData
     if (!open || !source) return
@@ -114,26 +108,9 @@
       customOrganizationIds: [...source.customOrganizationIds],
       menuIds: [...source.menuIds]
     }
-    initial = snapshot()
   })
-  async function beforeClose(done: () => void) {
-    if (saving.value) return
-    if (initial !== snapshot()) {
-      const discard = await confirmAction(
-        t('pages.system.role.permissions.discard'),
-        t('common.tips'),
-        {
-          type: 'warning',
-          confirmButtonText: t('common.confirm'),
-          cancelButtonText: t('common.cancel')
-        }
-      ).then(
-        () => true,
-        () => false
-      )
-      if (!discard) return
-    }
-    done()
+  function beforeClose(done: () => void) {
+    if (!saving.value) done()
   }
   watch(
     [() => account.info.accountId, () => account.info.buttons?.join(), () => account.language],
