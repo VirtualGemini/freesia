@@ -77,6 +77,7 @@
     { comment: '是否显示面包屑', key: 'showCrumbs' },
     { comment: '是否显示工作台标签', key: 'showWorkTab' },
     { comment: '是否显示语言切换', key: 'showLanguage' },
+    { comment: '是否启用多语言切换动画', key: 'languageTransition' },
     { comment: '是否显示进度条', key: 'showNprogress' },
     { comment: '是否显示设置引导', key: 'showSettingGuide' },
     { comment: '是否显示节日文本', key: 'showFestivalText' },
@@ -201,6 +202,7 @@
       )
 
       // 界面显示（直接设置类方法）
+      settingStore.languageTransition = config.languageTransition
       accountStore.showTimeZone = true
       settingStore.setWorkTab(config.showWorkTab)
       settingStore.setShowFestivalText(config.showFestivalText)

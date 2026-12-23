@@ -154,6 +154,7 @@
         "collapseSidebar": "显示折叠侧边栏按钮",
         "reloadPage": "显示重载页面按钮",
         "breadcrumb": "显示全局面包屑导航",
+        "languageTransition": "多语言切换动画",
         "language": "显示多语言选择",
         "progressBar": "显示顶部进度条",
         "weakMode": "色弱模式",

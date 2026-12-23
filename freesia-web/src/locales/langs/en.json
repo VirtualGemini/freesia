@@ -154,6 +154,7 @@
         "collapseSidebar": "Show sidebar button",
         "reloadPage": "Show reload page button",
         "breadcrumb": "Show crumb navigation",
+        "languageTransition": "Language transition",
         "language": "Show multilingual selection",
         "progressBar": "Show top progress bar",
         "weakMode": "Color Weakness Mode",

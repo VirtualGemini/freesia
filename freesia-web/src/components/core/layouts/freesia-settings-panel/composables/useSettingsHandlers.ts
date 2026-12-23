@@ -79,6 +79,10 @@ export function useSettingsHandlers() {
     // 显示语言切换
     language: createToggleHandler(() => settingStore.setLanguage()),
 
+    languageTransition: createToggleHandler(() => {
+      settingStore.languageTransition = !settingStore.languageTransition
+    }),
+
     // 显示进度条
     nprogress: createToggleHandler(() => settingStore.setNprogress()),
 

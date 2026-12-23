@@ -24,9 +24,10 @@ function changedLabels(records: MutationRecord[]) {
 }
 
 /** Observe only the locale render. Never replace Vue nodes, split controls or copy form values. */
-export async function changeLanguageWithMotion(apply: () => void) {
+export async function changeLanguageWithMotion(apply: () => void, enabled = true) {
   cancelMotion?.()
   if (
+    !enabled ||
     document.hidden ||
     !window.HTMLElement.prototype.animate ||
     !window.CSS?.supports('background-clip', 'text') ||

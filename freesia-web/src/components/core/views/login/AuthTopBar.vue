@@ -106,7 +106,7 @@
     void changeLanguageWithMotion(() => {
       locale.value = lang
       userStore.setLanguage(lang)
-    })
+    }, settingStore.languageTransition)
   }
 
   const changeThemeColor = (color: string) => {

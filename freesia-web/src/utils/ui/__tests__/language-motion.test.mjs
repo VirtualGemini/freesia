@@ -77,3 +77,11 @@ test('sweep the final label in place without copying or splitting the previous t
   assert.equal(button.textContent, '新增分组')
   assert.equal(animations.length, 2)
 })
+
+test('disabling language motion applies immediately without inspecting the document', async () => {
+  let applied = 0
+  await changeLanguageWithMotion(() => {
+    applied++
+  }, false)
+  assert.equal(applied, 1)
+})

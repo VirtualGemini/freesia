@@ -76,6 +76,7 @@ export const useSettingStore = defineStore(
     /** 是否显示工作台标签 */
     const showWorkTab = ref(SETTING_DEFAULT_CONFIG.showWorkTab)
     /** 是否显示语言切换 */
+    const languageTransition = ref(SETTING_DEFAULT_CONFIG.languageTransition)
     const showLanguage = ref(SETTING_DEFAULT_CONFIG.showLanguage)
     /** 是否显示进度条 */
     const showNprogress = ref(SETTING_DEFAULT_CONFIG.showNprogress)
@@ -380,6 +381,7 @@ export const useSettingStore = defineStore(
       autoClose,
       showWorkTab,
       showLanguage,
+      languageTransition,
       showNprogress,
       colorWeak,
       showSettingGuide,

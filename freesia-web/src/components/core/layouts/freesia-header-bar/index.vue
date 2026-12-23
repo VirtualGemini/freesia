@@ -396,7 +396,7 @@
       await changeLanguageWithMotion(() => {
         locale.value = lang
         userStore.setLanguage(lang)
-      })
+      }, settingStore.languageTransition)
     } finally {
       if (request === languageRequest) savingLanguage.value = false
     }
