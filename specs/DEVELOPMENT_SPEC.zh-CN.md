@@ -104,6 +104,7 @@ S3 直传 `POST /api/file/direct` 只签发独占暂存键；`POST /api/file/dir
 
 ### 3.1 后端国际化
 
+- `sys_menu.title_i18n` 是可编辑的 IAM 元数据，不是消息翻译中心。两份 V1 的 `title` 保持安装语言，仅译名种子例外，显式补齐另一种语言。
 - 使用 Spring `MessageSource` 与 UTF-8 `.properties` 资源，不另建翻译框架、数据库翻译中心或后台翻译管理。固定系统文案随代码审核和发布；账号昵称、自定义角色名、备注等业务数据保持原文，不自动翻译。
 - 仅启用的 OpenAPI 文档使用 Swagger 语言选择器（默认英文 `lang=en`，简体中文 `lang=zh`）；关闭后的路径沿用下述错误语言协商。
 - 对外支持 `zh`（简体中文）和 `en`。HTTP 按 `Accept-Language` 的偏好顺序及权重协商；`zh-CN`、`zh-TW` 等中文标签统一选择现有简体资源，`en-US` 等选择英文资源，不暗示支持繁体等额外译本。缺失或没有支持语言时默认 `zh`，不以 URL `lang`、Cookie、服务器区域或 IP 推断语言。
