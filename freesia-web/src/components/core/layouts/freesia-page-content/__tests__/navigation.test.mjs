@@ -312,7 +312,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     ])
   )
   app.component('ElCard', (_, { slots }) => h('div', slots.default?.()))
-  app.directive('loading', {})
+  app.directive('stable-loading', {})
   app.directive('ripple', {})
   app.component('FreesiaTable', Table)
   const { ElTable, ElEmpty, localeContextKey } = require('element-plus')

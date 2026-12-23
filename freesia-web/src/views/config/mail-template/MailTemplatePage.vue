@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="draftOwnerLive"
-    v-loading="pageLoading"
+    v-stable-loading="pageLoading"
     class="mail-template-page freesia-full-height"
     :element-loading-text="t('common.loading')"
   >

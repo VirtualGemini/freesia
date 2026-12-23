@@ -182,7 +182,7 @@ const mount = (component, props, components = {}) => {
   ])
     app.component(name, components[name] || (name === 'ElButton' ? button : box))
   app.directive('ripple', {})
-  app.directive('loading', {})
+  app.directive('stable-loading', {})
   app.mount(root)
   return {
     root,

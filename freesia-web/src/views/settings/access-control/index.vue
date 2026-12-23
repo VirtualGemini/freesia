@@ -6,7 +6,7 @@
         <p class="page-desc">{{ t('pages.settings.accessControl.description') }}</p>
       </div>
 
-      <ElForm v-loading="loading" label-position="top" class="vs-list" :aria-busy="loading">
+      <ElForm v-stable-loading="loading" label-position="top" class="vs-list" :aria-busy="loading">
         <ElAlert
           v-if="loadFailed"
           type="error"

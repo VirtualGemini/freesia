@@ -5,7 +5,7 @@
         <h2 class="page-title">{{ label('title') }}</h2>
         <p class="page-desc">{{ label('description') }}</p>
       </div>
-      <div v-loading="loading" class="vs-list" :aria-busy="loading">
+      <div v-stable-loading="loading" class="vs-list" :aria-busy="loading">
         <ElAlert v-if="failed" type="error" :closable="false" :title="label('loadFailed')" />
         <div v-if="policy" class="freesia-data-enter">
           <div v-for="section in sections" :key="section" class="vs-section">

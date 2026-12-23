@@ -3,8 +3,10 @@ import { setupAuthDirective, type AuthDirective } from './core/auth'
 import { setupHighlightDirective, type HighlightDirective } from './business/highlight'
 import { setupRippleDirective, type RippleDirective } from './business/ripple'
 import { setupRolesDirective, type RolesDirective } from './core/roles'
+import { stableLoading } from './core/stable-loading'
 
 export function setupGlobDirectives(app: App) {
+  app.directive('stable-loading', stableLoading)
   setupAuthDirective(app) // 权限指令
   setupRolesDirective(app) // 角色权限指令
   setupHighlightDirective(app) // 高亮指令
