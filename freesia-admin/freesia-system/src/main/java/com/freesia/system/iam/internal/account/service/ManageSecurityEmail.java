@@ -1,4 +1,4 @@
-package com.freesia.system.iam.internal.security.service;
+package com.freesia.system.iam.internal.account.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
@@ -8,6 +8,8 @@ import com.freesia.system.iam.internal.security.dto.ManagedEmailResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
+import com.freesia.system.iam.internal.security.service.SecurityEmails;
+import com.freesia.system.iam.internal.security.service.SecurityNotices;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailSource;
@@ -26,16 +28,16 @@ public class ManageSecurityEmail {
     private final SecurityQueries queries;
     private final SecurityWrites writes;
     private final Sessions sessions;
-    private final EmailCodes codes;
+    private final SecurityNotices notices;
 
     public ManageSecurityEmail(ManagementActions actions, AccountLifecycleQueries accounts, SecurityQueries queries,
-                               SecurityWrites writes, Sessions sessions, EmailCodes codes) {
+                               SecurityWrites writes, Sessions sessions, SecurityNotices notices) {
         this.actions = actions;
         this.accounts = accounts;
         this.queries = queries;
         this.writes = writes;
         this.sessions = sessions;
-        this.codes = codes;
+        this.notices = notices;
     }
 
     private record Outcome(boolean changed, String username, ManagedEmail previous) {}
@@ -64,7 +66,7 @@ public class ManageSecurityEmail {
         // Never send notices to an unverified address, or hold management locks during SMTP.
         var previous = result.previous();
         String notification = result.changed() && previous.verified()
-                ? codes.notify(result.username(), previous.language(), previous.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source)
+                ? notices.notify(result.username(), previous.language(), previous.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source)
                 : "NOT_REQUIRED";
         return new ManagedEmailResult(result.changed(), previous.version() + (result.changed() ? 1 : 0), notification);
     }

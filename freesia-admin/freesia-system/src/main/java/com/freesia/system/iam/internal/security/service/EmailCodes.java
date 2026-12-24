@@ -134,22 +134,6 @@ public class EmailCodes {
         if (Long.valueOf(0).equals(result) || Long.valueOf(3).equals(result)) throw new ApiException(SecurityError.CODE_EXHAUSTED);
         throw new ApiException(SecurityError.VERIFICATION_FAILED);
     }
-    String notify(SecurityRecord account, String email, MailPurpose purpose, MailSource source) {
-        return notify(account.username(), account.language(), email, purpose, source);
-    }
-    String notify(String username, String language, String email, MailPurpose purpose, MailSource source) {
-        if (email == null) return "NOT_REQUIRED";
-        var delivery = mail.deliver(new MailRequest(purpose, language, List.of(email), List.of(), List.of(),
-                null, null, null, Map.of("username", username, "appName", SecurityDefaults.APPLICATION), List.of(), source));
-        if (delivery.receipt() != null) return delivery.receipt().result().name();
-        String outcome = switch (delivery.failure()) {
-            case REJECTED, ADMISSION_UNCONFIRMED -> "NOT_ATTEMPTED";
-            case UNKNOWN -> "UNCONFIRMED";
-        };
-        org.slf4j.LoggerFactory.getLogger(EmailCodes.class).warn(logs.resolve("iam.message.log.notice-failed",
-                purpose, outcome, delivery.failure()));
-        return outcome;
-    }
     private String generation(SecurityRecord account, String purpose) {
         return switch (purpose) {
             case "DIRECT_LOGIN", "LOGIN" -> generation(account) + ":" +

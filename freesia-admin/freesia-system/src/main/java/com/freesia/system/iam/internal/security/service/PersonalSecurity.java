@@ -33,10 +33,12 @@ public class PersonalSecurity {
     private final TotpSecrets secrets;
     private final SecurityProofs proofs;
     private final EmailCodes codes;
+    private final SecurityNotices notices;
 
     public PersonalSecurity(SecurityActions actions, SecurityQueries queries, SecurityWrites writes,
                             PasswordWrites accounts, Passwords passwords, Sessions sessions, Factors factors,
-                            Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes) {
+                            Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes, SecurityNotices notices) {
+        this.notices = notices;
         this.actions = actions; this.queries = queries; this.writes = writes; this.accounts = accounts;
         this.passwords = passwords; this.sessions = sessions; this.factors = factors; this.totp = totp;
         this.secrets = secrets; this.proofs = proofs; this.codes = codes;
@@ -145,7 +147,7 @@ public class PersonalSecurity {
             if (revoked) revoke(owner);
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
         });
-        return new SecurityChange(true, notice.requiresLogin(), codes.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
+        return new SecurityChange(true, notice.requiresLogin(), notices.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
     }
     private static void requirePendingEmail(SecurityState state, long version) {
         if (version != state.securityVersion()) throw changed();
@@ -210,7 +212,7 @@ public class PersonalSecurity {
 
     SecurityChange passwordChanged(SecurityRecord account, MailSource source) {
         var email = account.state().emailVerifiedAt() == null ? null : account.state().securityEmail();
-        return new SecurityChange(true, true, codes.notify(account, email, MailPurpose.PASSWORD_CHANGED_NOTICE, source));
+        return new SecurityChange(true, true, notices.notify(account, email, MailPurpose.PASSWORD_CHANGED_NOTICE, source));
     }
 
     void replaceRecoveredPassword(SecurityRecord current, String password) {

@@ -1,4 +1,4 @@
-package com.freesia.system.iam.internal.security.service;
+package com.freesia.system.iam.internal.account.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
