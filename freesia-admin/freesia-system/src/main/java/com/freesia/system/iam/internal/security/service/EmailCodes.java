@@ -5,7 +5,7 @@ import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.system.notification.api.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -75,7 +75,7 @@ public class EmailCodes {
         String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         byte[] nonce = new byte[32]; RANDOM.nextBytes(nonce);
         String salt = Base64.getUrlEncoder().withoutPadding().encodeToString(nonce);
-        String digest = salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
+        String digest = salt + ":" + TokenDigests.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
         String key = key(email, purpose);
         final Long reserved;
         try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version,
@@ -126,7 +126,7 @@ public class EmailCodes {
         String salt = stored.substring(0, stored.indexOf(':'));
         // A malformed attempt is still an attempt, including null/empty/overlong input.
         String candidate = code != null && code.matches("[0-9]{6}")
-                ? salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
+                ? salt + ":" + TokenDigests.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
                 : "invalid-format";
         Long result = policies.withPolicy("email-code", snapshot -> valkey.execute(
                 VERIFY, List.of(key), candidate, version, "" + snapshot.policy().maxAttempts()));
@@ -170,5 +170,5 @@ public class EmailCodes {
                     logs.resolve("iam.message.log.unsent-code-cleanup"));
         }
     }
-    private static String key(String email, String purpose) { return PREFIX + Sessions.digest(purpose + "\0" + email); }
+    private static String key(String email, String purpose) { return PREFIX + TokenDigests.digest(purpose + "\0" + email); }
 }

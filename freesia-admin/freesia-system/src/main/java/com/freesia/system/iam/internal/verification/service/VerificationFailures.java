@@ -3,7 +3,7 @@ package com.freesia.system.iam.internal.verification.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -82,7 +82,7 @@ public class VerificationFailures {
     public void succeeded(String scene, String account, String ip) { transition(scene, account, ip, "success"); }
     private void transition(String scene, String account, String ip, String action) {
         String key = "freesia:iam:" + ("password".equals(scene) ? "password-failures:" : "verification-failures:" + scene + ":")
-                + Sessions.digest(account + "\0" + ip) + ":events";
+                + TokenDigests.digest(account + "\0" + ip) + ":events";
         Long result=policies.withPolicy(scene, snapshot -> {
             var policy=snapshot.policy();
             return valkey.execute(TRANSITION, List.of(key,key+":rule"), action,

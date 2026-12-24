@@ -9,6 +9,7 @@ import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.notification.api.*;
 import org.springframework.stereotype.Component;
 
@@ -269,7 +270,7 @@ public class PersonalSecurity {
             unique.add(code.toString());
         }
         writes.clearRecovery(owner);
-        for (String code : unique) writes.addRecovery(owner, binding, Sessions.digest(code), creator);
+        for (String code : unique) writes.addRecovery(owner, binding, TokenDigests.digest(code), creator);
         return List.copyOf(unique);
     }
     public void signOut(UUID owner, String access, String sessionId, String trace) {

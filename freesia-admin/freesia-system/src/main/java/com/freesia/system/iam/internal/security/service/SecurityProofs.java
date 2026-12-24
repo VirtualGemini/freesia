@@ -1,11 +1,11 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
-import com.freesia.system.iam.internal.session.service.Sessions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -103,7 +103,7 @@ public class SecurityProofs {
     private static void validateToken(String token) {
         if (token == null || !token.matches("[A-Za-z0-9_-]{43}")) throw invalid();
     }
-    private static String key(String token) { return PREFIX + Sessions.digest(token); }
+    private static String key(String token) { return PREFIX + TokenDigests.digest(token); }
     private static String slot(Proof proof) { return PREFIX + "slot:" + proof.account() + ":" + proof.purpose(); }
     private void discard(String token, Proof proof) {
         try { valkey.execute(CONSUME, List.of(key(token), slot(proof)), json.writeValueAsString(proof)); }
