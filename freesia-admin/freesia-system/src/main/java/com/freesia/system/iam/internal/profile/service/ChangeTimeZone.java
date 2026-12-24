@@ -3,7 +3,7 @@ package com.freesia.system.iam.internal.profile.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.profile.dto.TimeZoneUpdate;
 import com.freesia.system.iam.internal.profile.mapper.ProfileWrites;
 import com.freesia.system.iam.internal.session.service.Sessions;
@@ -17,10 +17,10 @@ import java.util.Set;
 public class ChangeTimeZone {
     private static final Set<String> REGIONS = ZoneId.getAvailableZoneIds();
     private final Sessions sessions;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final ProfileWrites writes;
 
-    public ChangeTimeZone(Sessions sessions, AccountQueries accounts, ProfileWrites writes) {
+    public ChangeTimeZone(Sessions sessions, IdentityQueries accounts, ProfileWrites writes) {
         this.sessions = sessions;
         this.accounts = accounts;
         this.writes = writes;

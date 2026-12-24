@@ -7,9 +7,11 @@ import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
 import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
-import com.freesia.system.iam.internal.security.service.PersonalSecurity;
+import com.freesia.system.iam.internal.security.service.EmailSettings;
+import com.freesia.system.iam.internal.security.service.IdentityProofs;
+import com.freesia.system.iam.internal.security.service.PasswordChanges;
+import com.freesia.system.iam.internal.security.service.TotpSettings;
 import com.freesia.system.iam.internal.session.service.Sessions;
-import com.freesia.system.iam.internal.session.service.RecentDevices;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailSource;
@@ -20,7 +22,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -29,17 +30,27 @@ import java.util.function.Supplier;
 @RequestMapping("/api/account/security")
 class PersonalSecurityController {
     private final Sessions sessions;
-    private final RecentDevices devices;
     private final SecurityQueries queries;
-    private final PersonalSecurity security;
+    private final IdentityProofs proofs;
+    private final TotpSettings totp;
+    private final EmailSettings emails;
+    private final PasswordChanges passwords;
     private final ClientOrigins origins;
     private final VerificationFailures failures;
-    PersonalSecurityController(Sessions sessions, SecurityQueries queries, PersonalSecurity security,
-                               ClientOrigins origins, VerificationFailures failures, RecentDevices devices) {
-        this.devices = devices;
-        this.sessions = sessions; this.queries = queries; this.security = security;
-        this.origins = origins; this.failures = failures;
+
+    PersonalSecurityController(Sessions sessions, SecurityQueries queries, IdentityProofs proofs, TotpSettings totp,
+                               EmailSettings emails, PasswordChanges passwords, ClientOrigins origins,
+                               VerificationFailures failures) {
+        this.sessions = sessions;
+        this.queries = queries;
+        this.proofs = proofs;
+        this.totp = totp;
+        this.emails = emails;
+        this.passwords = passwords;
+        this.origins = origins;
+        this.failures = failures;
     }
+
     @ModelAttribute void protectResponse(HttpServletResponse response) { response.setHeader("Cache-Control", "no-store"); }
     record Mfa(boolean email, boolean totp) {}
     record Status(String email, String emailMasked, Instant emailVerifiedAt, Instant lastPasswordChangeAt,
@@ -56,46 +67,20 @@ class PersonalSecurityController {
     }
 
     @RequireAuthenticated
-    @Operation(summary = "iam.message.openapi.personal-security.devices")
-    @GetMapping("/devices")
-    R<List<RecentDevices.Device>> devices(@RequestHeader("Authorization") String token) {
-        return R.ok(devices.list(sessions.current(token)));
-    }
-
-    record Selection(String sessionId) {}
-
-    @RequireAuthenticated
-    @Operation(summary = "iam.message.openapi.personal-security.sign-out")
-    @PostMapping("/devices/sign-out")
-    R<Void> signOut(@RequestHeader("Authorization") String token, @RequestBody Selection input,
-                    HttpServletRequest request) {
-        security.signOut(sessions.authenticate(token), token, input.sessionId(), origins.from(request).traceId());
-        return R.ok();
-    }
-
-    @RequireAuthenticated
-    @Operation(summary = "iam.message.openapi.personal-security.sign-out-all")
-    @PostMapping("/devices/sign-out-all")
-    R<Void> signOutAll(@RequestHeader("Authorization") String token, HttpServletRequest request) {
-        security.signOutAll(sessions.authenticate(token), token, origins.from(request).traceId());
-        return R.ok();
-    }
-
-    @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.provision")
     @PostMapping("/mfa/totp/provision")
-    R<PersonalSecurity.ProvisionResult> provision(@RequestHeader("Authorization") String token,
+    R<TotpSettings.ProvisionResult> provision(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Provision input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.provision(owner, token, input, source.traceId())));
+        return R.ok(verify(owner, source, () -> totp.provision(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.enable")
     @PutMapping("/mfa/totp/enable")
-    R<PersonalSecurity.RecoveryResult> enable(@RequestHeader("Authorization") String token,
+    R<TotpSettings.RecoveryResult> enable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Confirm input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.confirmTotp(owner, token, input, source.traceId())));
+        return R.ok(verify(owner, source, () -> totp.confirmTotp(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.disable")
@@ -103,15 +88,15 @@ class PersonalSecurityController {
     R<SecurityChange> disable(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.disableTotp(owner, token, input, source.traceId())));
+        return R.ok(verify(owner, source, () -> totp.disableTotp(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.regenerate")
     @PostMapping("/mfa/totp/recovery-codes")
-    R<PersonalSecurity.RecoveryResult> regenerate(@RequestHeader("Authorization") String token,
+    R<TotpSettings.RecoveryResult> regenerate(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.regenerate(owner, token, input, source.traceId())));
+        return R.ok(verify(owner, source, () -> totp.regenerate(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.cancel")
@@ -119,26 +104,26 @@ class PersonalSecurityController {
     R<Boolean> cancel(@RequestHeader("Authorization") String token, @RequestBody SecurityInputs.Confirm input,
                       HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        security.cancel(owner, token, input.proofTicket(), origins.from(request).traceId());
+        proofs.cancel(owner, token, input.proofTicket(), origins.from(request).traceId());
         return R.ok(true);
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.proof")
     @PostMapping("/email/rebind/proof/verify")
-    R<PersonalSecurity.ProofResult> proof(@RequestHeader("Authorization") String token,
+    R<IdentityProofs.ProofResult> proof(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         var scoped = new SecurityInputs.Proof(input.currentPassword(), input.factor(), input.code(), "EMAIL_BIND");
-        return R.ok(verify(owner, source, () -> security.verifyIdentity(owner, token, scoped, source.traceId())));
+        return R.ok(verify(owner, source, () -> proofs.verifyIdentity(owner, token, scoped, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.password-proof")
     @PostMapping("/password/proof")
-    R<PersonalSecurity.ProofResult> passwordProof(@RequestHeader("Authorization") String token,
+    R<IdentityProofs.ProofResult> passwordProof(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.Proof input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
         var scoped = new SecurityInputs.Proof(input.currentPassword(), input.factor(), input.code(), "PASSWORD_CHANGE");
-        return R.ok(verify(owner, source, () -> security.verifyIdentity(owner, token, scoped, source.traceId())));
+        return R.ok(verify(owner, source, () -> proofs.verifyIdentity(owner, token, scoped, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.send-email")
@@ -146,7 +131,7 @@ class PersonalSecurityController {
     R<EmailCodeResult> sendEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        return R.ok(security.sendBindCode(owner, token, input, mailSource(owner, request)));
+        return R.ok(emails.sendBindCode(owner, token, input, mailSource(owner, request)));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.bind-email")
@@ -154,7 +139,7 @@ class PersonalSecurityController {
     R<SecurityChange> bindEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.BindEmail input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.bindEmail(owner, token, input, mailSource(owner, source))));
+        return R.ok(verify(owner, source, () -> emails.bindEmail(owner, token, input, mailSource(owner, source))));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.qualification-code")
@@ -162,7 +147,7 @@ class PersonalSecurityController {
     R<EmailCodeResult> qualificationCode(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        return R.ok(security.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
+        return R.ok(emails.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.qualify")
@@ -170,7 +155,7 @@ class PersonalSecurityController {
     R<SecurityChange> qualify(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.qualifyEmail(owner, token, input.code(),
+        return R.ok(verify(owner, source, () -> emails.qualifyEmail(owner, token, input.code(),
                 input.securityVersion(), source.traceId())));
     }
     @RequireAuthenticated
@@ -179,7 +164,7 @@ class PersonalSecurityController {
     R<EmailCodeResult> sendFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
-        return R.ok(security.sendFactorCode(owner, token, input.purpose(), mailSource(owner, request)));
+        return R.ok(proofs.sendFactorCode(owner, token, input.purpose(), mailSource(owner, request)));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.email-factor")
@@ -187,7 +172,7 @@ class PersonalSecurityController {
     R<SecurityChange> emailFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailFactor input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.emailFactor(owner, token, input, source.traceId())));
+        return R.ok(verify(owner, source, () -> emails.emailFactor(owner, token, input, source.traceId())));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.password")
@@ -195,7 +180,7 @@ class PersonalSecurityController {
     R<SecurityChange> password(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.ChangePassword input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.changePassword(owner, token, input, mailSource(owner, source))));
+        return R.ok(verify(owner, source, () -> passwords.changePassword(owner, token, input, mailSource(owner, source))));
     }
     private <T> T verify(UUID owner, ClientOrigin source, Supplier<T> operation) {
         failures.check("login-mfa", owner.toString(), source.clientIp());

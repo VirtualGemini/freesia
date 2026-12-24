@@ -3,6 +3,8 @@ package com.freesia.system.iam.internal.auth.service;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.security.service.SecurityEmails;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -11,7 +13,7 @@ import com.freesia.system.iam.internal.availability.service.ValkeyAvailability;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.security.service.Factors;
-import com.freesia.system.iam.internal.security.service.PersonalSecurity;
+import com.freesia.system.iam.internal.security.service.LoginCodes;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailSource;
@@ -31,17 +33,17 @@ public class FactorLogin {
     private final SecurityProofs proofs;
     private final SecurityQueries queries;
     private final Factors factors;
-    private final PersonalSecurity security;
+    private final LoginCodes loginCodes;
     private final VerificationFailures failures;
     private final ApplicationEventPublisher events;
     private final ValkeyAvailability availability;
     public FactorLogin(LoginCompletion completion, SecurityProofs proofs, SecurityQueries queries, Factors factors,
-                       PersonalSecurity security, VerificationFailures failures, ApplicationEventPublisher events,
+                       LoginCodes loginCodes, VerificationFailures failures, ApplicationEventPublisher events,
                        ValkeyAvailability availability, RuntimeLogMessages logs, VerificationPolicies policies) {
         this.policies = policies;
         this.logs = logs;
         this.completion=completion; this.proofs=proofs; this.queries=queries; this.factors=factors;
-        this.security=security; this.failures=failures; this.events=events;
+        this.loginCodes=loginCodes; this.failures=failures; this.events=events;
         this.availability=availability;
     }
     public LoginResult verify(String challenge, String factor, String code, ClientOrigin origin) {
@@ -55,7 +57,7 @@ public class FactorLogin {
             failures.check("login-mfa",account,origin.clientIp());
             var result=completion.complete(owner,origin,method,"mfa",current -> {
                 var currentProof=proofs.require(challenge,current,"LOGIN");
-                factors.verify(current.accountId(),factor,code,"LOGIN");
+                factors.verify(current, factor, code, "LOGIN");
                 proofs.consume(challenge,currentProof);
                 failures.succeeded("login-mfa",account,origin.clientIp());
                 return null;
@@ -67,30 +69,30 @@ public class FactorLogin {
         }
     }
     public void sendDirect(String email, ClientOrigin origin) {
-        if (!policies.access().emailLoginEnabled()) throw new ApiException(SecurityError.LOGIN_DISABLED);
-        String normalized=PersonalSecurity.normalizeEmail(email);
+        if (!policies.access().emailLoginEnabled()) throw new ApiException(AccessPolicyError.LOGIN_DISABLED);
+        String normalized=SecurityEmails.normalizeEmail(email);
         // Probe the shared dependency before looking up identity, including unknown/ineligible mailboxes.
         availability.requireAvailable();
         try {
             var account=queries.emailLoginAccount(normalized);
             if (account.isEmpty()) return;
-            security.sendDirectLogin(account.get(),new MailSource(null,origin.clientIp(),origin.traceId()));
+            loginCodes.sendDirectLogin(account.get(),new MailSource(null,origin.clientIp(),origin.traceId()));
         } catch (ApiException unavailable) {
             // Provider outcomes and resend intervals remain neutral; infrastructure outages are 503.
-            if (unavailable.errorCode()==CommonErrorCode.SERVICE_UNAVAILABLE || unavailable.errorCode()==SecurityError.LOGIN_DISABLED) throw unavailable;
+            if (unavailable.errorCode()==CommonErrorCode.SERVICE_UNAVAILABLE || unavailable.errorCode()==AccessPolicyError.LOGIN_DISABLED) throw unavailable;
         } catch (DataAccessException | TransactionException unavailable) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
     public LoginResult direct(String email, String code, ClientOrigin origin) {
-        String normalized=PersonalSecurity.normalizeEmail(email);
+        String normalized=SecurityEmails.normalizeEmail(email);
         UUID owner=null;
         try {
-            if (!policies.access().emailLoginEnabled()) throw new ApiException(SecurityError.LOGIN_DISABLED);
+            if (!policies.access().emailLoginEnabled()) throw new ApiException(AccessPolicyError.LOGIN_DISABLED);
             owner=queries.emailLoginAccount(normalized).orElseThrow(() -> new ApiException(SecurityError.VERIFICATION_FAILED));
             failures.check("login-mfa",owner.toString(),origin.clientIp());
             var result=completion.complete(owner,origin,"email_code","email_code",current -> {
-                security.verifyDirectLogin(current.accountId(),normalized,code);
+                loginCodes.verifyDirectLogin(current, normalized, code);
                 failures.succeeded("login-mfa",current.accountId().toString(),origin.clientIp());
                 return null;
             });

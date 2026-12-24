@@ -8,18 +8,15 @@ import com.freesia.system.iam.internal.role.dto.RoleDeletionImpact;
 import com.freesia.system.iam.internal.role.dto.RoleDeletionSnapshot;
 import com.freesia.system.iam.internal.role.mapper.RoleWrites;
 import com.freesia.system.iam.internal.role.query.RoleDeletionQueries;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -53,7 +50,7 @@ public class DeleteRoles {
             RANDOM.nextBytes(random);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
             Instant expiresAt = Instant.now().plus(VALIDITY);
-            valkey.opsForValue().set(PREFIX + digest(token), snapshotDigest(actor, snapshot), VALIDITY);
+            valkey.opsForValue().set(PREFIX + TokenDigests.digest(token), snapshotDigest(actor, snapshot), VALIDITY);
             return new RoleDeletionImpact(token, expiresAt, snapshot.impacts(), snapshot.records(),
                     snapshot.records().size(), snapshot.accountsComplete());
         });
@@ -64,7 +61,7 @@ public class DeleteRoles {
         return actions.runBatch(actor, PERMISSION, "role", ids.stream().map(UUID::toString).toList(), trace, () -> {
             var snapshot = queries.snapshot(actor, ids);
             if (token == null || !token.matches("[A-Za-z0-9_-]{43}")
-                    || !snapshotDigest(actor, snapshot).equals(valkey.opsForValue().get(PREFIX + digest(token)))) {
+                    || !snapshotDigest(actor, snapshot).equals(valkey.opsForValue().get(PREFIX + TokenDigests.digest(token)))) {
                 throw new ApiException(IamErrorCode.ROLE_DELETION_CHANGED);
             }
             for (UUID id : ids) {
@@ -78,7 +75,7 @@ public class DeleteRoles {
     }
 
     private String snapshotDigest(UUID actor, RoleDeletionSnapshot snapshot) {
-        return digest(actor + ":" + json.writeValueAsString(snapshot));
+        return TokenDigests.digest(actor + ":" + json.writeValueAsString(snapshot));
     }
 
     static List<UUID> normalize(List<UUID> requested) {
@@ -86,13 +83,5 @@ public class DeleteRoles {
             throw new ApiException(CommonErrorCode.BAD_REQUEST);
         }
         return requested.stream().distinct().sorted().toList();
-    }
-
-    private static String digest(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 }

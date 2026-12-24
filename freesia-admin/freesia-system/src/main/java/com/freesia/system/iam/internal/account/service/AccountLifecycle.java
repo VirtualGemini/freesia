@@ -10,6 +10,7 @@ import com.freesia.system.iam.internal.account.dto.AccountStatusPreview;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,7 +76,7 @@ public class AccountLifecycle {
             byte[] random = new byte[32];
             RANDOM.nextBytes(random);
             String token = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-            valkey.opsForValue().set(PREFIX + Sessions.digest(token), digest(actor, targets), VALIDITY);
+            valkey.opsForValue().set(PREFIX + TokenDigests.digest(token), digest(actor, targets), VALIDITY);
             return new AccountDeletionPreview(token, Instant.now().plus(VALIDITY), targets.stream()
                     .map(target -> new AccountDeletionPreview.Target(target.accountId(), target.username())).toList(), List.of());
         });
@@ -87,7 +88,7 @@ public class AccountLifecycle {
             var targets = queries.lock(actor, DELETE, ids);
             requireDisabled(targets);
             if (confirmation == null || !confirmation.matches("[A-Za-z0-9_-]{43}")
-                    || !digest(actor, targets).equals(valkey.opsForValue().get(PREFIX + Sessions.digest(confirmation)))) {
+                    || !digest(actor, targets).equals(valkey.opsForValue().get(PREFIX + TokenDigests.digest(confirmation)))) {
                 throw new ApiException(IamErrorCode.ACCOUNT_DELETION_CHANGED);
             }
             for (UUID id : ids) {
@@ -106,7 +107,7 @@ public class AccountLifecycle {
     }
 
     private String digest(UUID actor, List<AccountLifecycleTarget> targets) {
-        return Sessions.digest(actor + ":" + json.writeValueAsString(targets));
+        return TokenDigests.digest(actor + ":" + json.writeValueAsString(targets));
     }
 
     static List<UUID> normalize(List<UUID> requested) {

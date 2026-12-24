@@ -2,9 +2,9 @@ package com.freesia.system.iam.internal.account.controller;
 
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
-import com.freesia.system.iam.internal.account.dto.AccountInfo;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.profile.dto.AccountInfo;
 import com.freesia.system.iam.internal.account.service.ChangeAccountLanguage;
+import com.freesia.system.iam.internal.profile.query.CurrentAccountQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -17,11 +17,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Tag(name = "iam.message.openapi.account.tag")
 class AccountController {
-    private final AccountQueries accounts;
+    private final CurrentAccountQueries accounts;
     private final Sessions sessions;
     private final ChangeAccountLanguage language;
 
-    AccountController(AccountQueries accounts, Sessions sessions, ChangeAccountLanguage language) {
+    AccountController(CurrentAccountQueries accounts, Sessions sessions, ChangeAccountLanguage language) {
         this.accounts = accounts;
         this.sessions = sessions;
         this.language = language;

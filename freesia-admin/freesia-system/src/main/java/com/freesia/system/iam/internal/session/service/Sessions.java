@@ -10,23 +10,20 @@ import com.freesia.system.audit.api.AuditRequest;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.framework.security.AuthenticatedSessionSource;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import com.freesia.system.iam.internal.session.dto.SessionPolicy;
 import com.freesia.system.iam.internal.session.query.SessionPolicyQueries;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -133,10 +130,10 @@ public class Sessions implements AuthenticatedSessionSource {
             """, String.class);
     private final RuntimeLogMessages logs;
     private final StringRedisTemplate valkey;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final SessionPolicyQueries policy;
     private final TransactionTemplate transaction;
-    public Sessions(StringRedisTemplate valkey, AccountQueries accounts, SessionPolicyQueries policy,
+    public Sessions(StringRedisTemplate valkey, IdentityQueries accounts, SessionPolicyQueries policy,
                     PlatformTransactionManager transactions, RuntimeLogMessages logs) {
         this.logs = logs;
         this.valkey = valkey;
@@ -155,9 +152,9 @@ public class Sessions implements AuthenticatedSessionSource {
             StpUtil.getStpLogic().createLoginSession(accountId.toString(),
                     new SaLoginParameter().setToken(access).setIsShare(false).setIsConcurrent(true)
                             .setTimeout(policy.accessSeconds()).setActiveTimeout(-1).setMaxLoginCount(-1));
-            Long created = valkey.execute(CREATE, List.of(key(sid), PREFIX + "access:" + digest(access), PREFIX + "refresh:" + digest(refresh),
+            Long created = valkey.execute(CREATE, List.of(key(sid), PREFIX + "access:" + TokenDigests.digest(access), PREFIX + "refresh:" + TokenDigests.digest(refresh),
                             logoutLocator(access), logoutLocator(refresh), accountSessions(accountId)),
-                    accountId.toString(), digest(access), digest(refresh), Long.toString(result.accessExpiresAt().getEpochSecond()),
+                    accountId.toString(), TokenDigests.digest(access), TokenDigests.digest(refresh), Long.toString(result.accessExpiresAt().getEpochSecond()),
                     Long.toString(result.sessionExpiresAt().getEpochSecond()), sid, username, Long.toString(version));
             if (!Long.valueOf(1).equals(created)) throw new IllegalStateException("Session could not be created");
             return result;
@@ -176,7 +173,7 @@ public class Sessions implements AuthenticatedSessionSource {
     /** Prepare Sa-Token first; only the atomic IAM compare-and-swap can authorize the new Access. */
     public SessionCredentials refresh(String refresh, String expectedSession) {
         if (!validToken(refresh)) throw invalid();
-        String oldDigest = digest(refresh);
+        String oldDigest = TokenDigests.digest(refresh);
         String sid = valkey.opsForValue().get(PREFIX + "refresh:" + oldDigest);
         if (sid == null || expectedSession != null && !sid.equals(expectedSession)) throw invalid();
         Map<Object, Object> state = valkey.opsForHash().entries(key(sid));
@@ -208,9 +205,9 @@ public class Sessions implements AuthenticatedSessionSource {
                     new SaLoginParameter().setToken(access).setIsShare(false).setIsConcurrent(true)
                             .setTimeout(expires - now).setActiveTimeout(-1).setMaxLoginCount(-1));
             Long rotated = valkey.execute(ROTATE, List.of(key(sid), PREFIX + "refresh:" + oldDigest,
-                            PREFIX + "access:" + digest(access), PREFIX + "refresh:" + digest(nextRefresh),
+                            PREFIX + "access:" + TokenDigests.digest(access), PREFIX + "refresh:" + TokenDigests.digest(nextRefresh),
                             logoutLocator(access), logoutLocator(nextRefresh)),
-                    sid, oldDigest, digest(access), digest(nextRefresh), Long.toString(deadline), Long.toString(expires), PREFIX);
+                    sid, oldDigest, TokenDigests.digest(access), TokenDigests.digest(nextRefresh), Long.toString(deadline), Long.toString(expires), PREFIX);
             if (!Long.valueOf(1).equals(rotated)) throw invalid();
             return new SessionCredentials(access, nextRefresh, sid, Instant.ofEpochSecond(expires), Instant.ofEpochSecond(deadline));
         } catch (RuntimeException failure) {
@@ -226,7 +223,7 @@ public class Sessions implements AuthenticatedSessionSource {
     }
     public Session current(String token, boolean allowExpiredAccess) {
         if (!validToken(token)) throw invalid();
-        String mapping = valkey.opsForValue().get(PREFIX + "access:" + digest(token));
+        String mapping = valkey.opsForValue().get(PREFIX + "access:" + TokenDigests.digest(token));
         if (mapping == null) throw invalid();
         String[] fields = mapping.split(":");
         if (fields.length != 2) throw invalid();
@@ -331,10 +328,10 @@ public class Sessions implements AuthenticatedSessionSource {
     private static String text(String value) { return value==null ? "" : value; }
     private static String empty(Object value) { return value==null || value.toString().isEmpty() ? null : value.toString(); }
     private static String logoutLocator(String credential) {
-        return PREFIX + "logout:credential:" + (validToken(credential) ? digest(credential) : "absent");
+        return PREFIX + "logout:credential:" + (validToken(credential) ? TokenDigests.digest(credential) : "absent");
     }
     private static String logoutRetry(String credential) {
-        return PREFIX + "logout:retry:" + (validToken(credential) ? digest(credential) : "absent");
+        return PREFIX + "logout:retry:" + (validToken(credential) ? TokenDigests.digest(credential) : "absent");
     }
     private void cleanup(String access) {
         try { StpUtil.logoutByTokenValue(access); }
@@ -346,10 +343,6 @@ public class Sessions implements AuthenticatedSessionSource {
     static String key(String sid) { return PREFIX + "session:" + sid; }
     private static boolean validToken(String token) { return token != null && token.matches("[A-Za-z0-9_-]{43}"); }
     private static ApiException invalid() { return new ApiException(IamErrorCode.SESSION_INVALID); }
-    public static String digest(String secret) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.UTF_8))); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
-    }
     private static String random() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);

@@ -5,6 +5,7 @@ import com.freesia.system.audit.internal.lifecycle.dto.ArchiveError;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.junit.jupiter.api.Test;
@@ -88,6 +89,7 @@ class MessageCatalogTest {
         assertThat(owners.keySet()).containsAll(Arrays.stream(MailInputError.values()).map(MailInputError::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(MailErrorCode.values()).map(MailErrorCode::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(SecurityError.values()).map(SecurityError::i18nKey).toList());
+        assertThat(owners.keySet()).containsAll(Arrays.stream(AccessPolicyError.values()).map(AccessPolicyError::i18nKey).toList());
         assertThat(owners.keySet()).containsAll(Arrays.stream(IamErrorCode.values()).map(IamErrorCode::i18nKey).toList());
     }
 

@@ -2,7 +2,7 @@ package com.freesia.system.iam.internal.account.controller;
 
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequirePermission;
-import com.freesia.system.iam.internal.security.service.AdminSecurityRecovery;
+import com.freesia.system.iam.internal.account.service.AdminSecurityRecovery;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

@@ -9,6 +9,7 @@ import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.service.AccessPolicy;
 import com.freesia.system.notification.api.MailAvailability;
 import com.freesia.system.notification.api.MailSource;
@@ -24,23 +25,23 @@ public class PasswordRecovery {
     private final SecurityQueries queries;
     private final SecurityActions actions;
     private final EmailCodes codes;
-    private final PersonalSecurity security;
+    private final PasswordChanges changes;
 
     public PasswordRecovery(AccessPolicy policy, MailAvailability mail, ValkeyAvailability valkey, SecurityQueries queries,
-                            SecurityActions actions, EmailCodes codes, PersonalSecurity security) {
+                            SecurityActions actions, EmailCodes codes, PasswordChanges changes) {
         this.policy = policy;
         this.mail = mail;
         this.valkey = valkey;
         this.queries = queries;
         this.actions = actions;
         this.codes = codes;
-        this.security = security;
+        this.changes = changes;
     }
 
     private String availableEmail(String input) {
-        if (!policy.enabled()) throw new ApiException(SecurityError.RECOVERY_DISABLED);
+        if (!policy.enabled()) throw new ApiException(AccessPolicyError.RECOVERY_DISABLED);
         valkey.requireAvailable();
-        return PersonalSecurity.normalizeEmail(input);
+        return SecurityEmails.normalizeEmail(input);
     }
 
     private long lockRecoveryGeneration(SecurityRecord current, String email) {
@@ -62,7 +63,7 @@ public class PasswordRecovery {
             codes.deliver(pending, source);
         } catch (ApiException failure) {
             // A public response cannot disclose mailbox eligibility, cooldown or provider outcome.
-            if (failure.errorCode() == SecurityError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE)
+            if (failure.errorCode() == AccessPolicyError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE)
                 throw failure;
         } catch (DataAccessException | TransactionException unavailable) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
@@ -71,13 +72,13 @@ public class PasswordRecovery {
 
     public SecurityChange reset(SecurityInputs.Reset input, MailSource source) {
         String email = availableEmail(input.email());
-        PersonalSecurity.validatePassword(input.newPassword(), input.confirmPassword());
+        PasswordChanges.validatePassword(input.newPassword(), input.confirmPassword());
         var owner = queries.recoveryAccount(email).orElseThrow(PasswordRecovery::invalid);
         SecurityRecord account;
         try {
             account = actions.runAnonymous(owner, "iam:security:password-recovery", source.traceId(), current -> {
                 codes.verifyRecovery(current, email, input.code(), lockRecoveryGeneration(current, email));
-                security.replaceRecoveredPassword(current, input.newPassword());
+                changes.replaceRecoveredPassword(current, input.newPassword());
                 return current;
             });
         } catch (ApiException failure) {
@@ -90,7 +91,7 @@ public class PasswordRecovery {
             // The one-time proof and any revoked sessions stay spent, including after an unknown commit result.
             throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
         }
-        return security.passwordChanged(account, source);
+        return changes.passwordChanged(account, source);
     }
 
     private static ApiException invalid() { return new ApiException(SecurityError.VERIFICATION_FAILED); }

@@ -5,7 +5,7 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.TotpKeyRotation;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,12 +22,12 @@ import java.util.UUID;
 public class RotateTotpKeys implements TotpKeyRotation {
     private final RuntimeLogMessages logs;
     private final SecurityQueries queries;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final SecurityWrites writes;
     private final TotpSecrets secrets;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
-    public RotateTotpKeys(SecurityQueries queries, AccountQueries accounts, SecurityWrites writes,
+    public RotateTotpKeys(SecurityQueries queries, IdentityQueries accounts, SecurityWrites writes,
                           TotpSecrets secrets, ApplicationEventPublisher events, PlatformTransactionManager transactions,
                           RuntimeLogMessages logs) {
         this.logs = logs;

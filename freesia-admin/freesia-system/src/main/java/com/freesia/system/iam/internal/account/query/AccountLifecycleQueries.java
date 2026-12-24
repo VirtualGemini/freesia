@@ -4,6 +4,7 @@ import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.dto.AccountLifecycleTarget;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -15,8 +16,8 @@ import java.util.UUID;
 public class AccountLifecycleQueries {
     private final JdbcClient jdbc;
     private final AuthorizationQueries authorization;
-    private final AccountQueries accounts;
-    public AccountLifecycleQueries(JdbcClient jdbc, AuthorizationQueries authorization, AccountQueries accounts) {
+    private final IdentityQueries accounts;
+    public AccountLifecycleQueries(JdbcClient jdbc, AuthorizationQueries authorization, IdentityQueries accounts) {
         this.jdbc = jdbc; this.authorization = authorization; this.accounts = accounts;
     }
 

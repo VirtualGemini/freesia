@@ -5,7 +5,7 @@ import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.system.notification.api.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -75,7 +75,7 @@ public class EmailCodes {
         String code = String.format(java.util.Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
         byte[] nonce = new byte[32]; RANDOM.nextBytes(nonce);
         String salt = Base64.getUrlEncoder().withoutPadding().encodeToString(nonce);
-        String digest = salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
+        String digest = salt + ":" + TokenDigests.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
         String key = key(email, purpose);
         final Long reserved;
         try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version,
@@ -126,29 +126,13 @@ public class EmailCodes {
         String salt = stored.substring(0, stored.indexOf(':'));
         // A malformed attempt is still an attempt, including null/empty/overlong input.
         String candidate = code != null && code.matches("[0-9]{6}")
-                ? salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
+                ? salt + ":" + TokenDigests.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code)
                 : "invalid-format";
         Long result = policies.withPolicy("email-code", snapshot -> valkey.execute(
                 VERIFY, List.of(key), candidate, version, "" + snapshot.policy().maxAttempts()));
         if (Long.valueOf(2).equals(result)) return;
         if (Long.valueOf(0).equals(result) || Long.valueOf(3).equals(result)) throw new ApiException(SecurityError.CODE_EXHAUSTED);
         throw new ApiException(SecurityError.VERIFICATION_FAILED);
-    }
-    String notify(SecurityRecord account, String email, MailPurpose purpose, MailSource source) {
-        return notify(account.username(), account.language(), email, purpose, source);
-    }
-    String notify(String username, String language, String email, MailPurpose purpose, MailSource source) {
-        if (email == null) return "NOT_REQUIRED";
-        var delivery = mail.deliver(new MailRequest(purpose, language, List.of(email), List.of(), List.of(),
-                null, null, null, Map.of("username", username, "appName", SecurityDefaults.APPLICATION), List.of(), source));
-        if (delivery.receipt() != null) return delivery.receipt().result().name();
-        String outcome = switch (delivery.failure()) {
-            case REJECTED, ADMISSION_UNCONFIRMED -> "NOT_ATTEMPTED";
-            case UNKNOWN -> "UNCONFIRMED";
-        };
-        org.slf4j.LoggerFactory.getLogger(EmailCodes.class).warn(logs.resolve("iam.message.log.notice-failed",
-                purpose, outcome, delivery.failure()));
-        return outcome;
     }
     private String generation(SecurityRecord account, String purpose) {
         return switch (purpose) {
@@ -170,5 +154,5 @@ public class EmailCodes {
                     logs.resolve("iam.message.log.unsent-code-cleanup"));
         }
     }
-    private static String key(String email, String purpose) { return PREFIX + Sessions.digest(purpose + "\0" + email); }
+    private static String key(String email, String purpose) { return PREFIX + TokenDigests.digest(purpose + "\0" + email); }
 }

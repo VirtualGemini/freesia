@@ -21,16 +21,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationOutcomeTest {
     @Test void oneNotificationUsesTheTransportResultEvenIfHistoryIsUnconfirmed() {
         var sender = new Sender();
-        var codes = new EmailCodes(null, sender, null, new RuntimeLogMessages(new StaticMessageSource()));
+        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()));
         var account = new SecurityRecord(UUID.randomUUID(), "user", "zh", null, 0, null, null, null);
         int calls = 0;
         for (var purpose : new MailPurpose[]{MailPurpose.PASSWORD_CHANGED_NOTICE, MailPurpose.EMAIL_CHANGED_NOTICE}) {
-            assertThat(codes.notify(account, null, purpose, MailSource.system())).isEqualTo("NOT_REQUIRED");
+            assertThat(notices.notify(account, null, purpose, MailSource.system())).isEqualTo("NOT_REQUIRED");
             assertThat(sender.calls).isEqualTo(calls);
             for (var result : new MailResult.Result[]{MailResult.Result.SMTP_ACCEPTED,
                     MailResult.Result.NOT_ACCEPTED_PERMANENT, MailResult.Result.ACCEPTANCE_UNKNOWN}) {
                 sender.result = result;
-                assertThat(codes.notify(account, "user@example.invalid", purpose, MailSource.system())).isEqualTo(result.name());
+                assertThat(notices.notify(account, "user@example.invalid", purpose, MailSource.system())).isEqualTo(result.name());
                 assertThat(sender.calls).isEqualTo(++calls);
             }
         }
@@ -40,6 +40,7 @@ class NotificationOutcomeTest {
         var sender = new Sender();
         var store = new CodeStore();
         var codes = new EmailCodes(store, sender, null, new RuntimeLogMessages(new StaticMessageSource()));
+        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()));
         var pending = new EmailCodes.Pending(UUID.randomUUID(), "user@example.invalid", "LOGIN", "v", "digest",
                 "012345", "en", "user", MailPurpose.LOGIN_CODE);
         var mapper = JsonMapper.builder().build();
@@ -65,7 +66,7 @@ class NotificationOutcomeTest {
             store.releases = 0;
             org.junit.jupiter.api.Assertions.assertThrows(ApiException.class, () -> codes.deliver(pending, MailSource.system()));
             assertThat(store.releases).isEqualTo(failure == MailDelivery.Failure.REJECTED ? 1 : 0);
-            assertThat(codes.notify("user", "en", pending.email(), MailPurpose.EMAIL_CHANGED_NOTICE, MailSource.system()))
+            assertThat(notices.notify("user", "en", pending.email(), MailPurpose.EMAIL_CHANGED_NOTICE, MailSource.system()))
                     .isEqualTo(failure == MailDelivery.Failure.UNKNOWN ? "UNCONFIRMED" : "NOT_ATTEMPTED");
         }
     }

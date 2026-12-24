@@ -3,7 +3,7 @@ package com.freesia.system.iam.internal.verification.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.token.service.TokenDigests;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -33,7 +33,7 @@ public class PasswordRequestLimit {
         this.policies=policies; this.valkey=valkey;
     }
     public void request(String ip) {
-        String key="freesia:iam:password-requests:"+Sessions.digest(ip);
+        String key="freesia:iam:password-requests:"+TokenDigests.digest(ip);
         Long result=policies.withIp(policy -> {
             if (policy.maxRequests()==null) return 1L;
             return valkey.execute(REQUEST,List.of(key,key+":revision"),policy.maxRequests().toString(),

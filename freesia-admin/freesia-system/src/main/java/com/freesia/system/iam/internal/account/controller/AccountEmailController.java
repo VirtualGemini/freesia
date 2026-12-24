@@ -5,7 +5,7 @@ import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
 import com.freesia.system.iam.internal.security.dto.ManagedEmailResult;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
-import com.freesia.system.iam.internal.security.service.ManageSecurityEmail;
+import com.freesia.system.iam.internal.account.service.ManageSecurityEmail;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.notification.api.MailSource;
 import io.swagger.v3.oas.annotations.Operation;
