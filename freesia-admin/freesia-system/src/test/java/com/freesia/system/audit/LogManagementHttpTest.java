@@ -417,7 +417,7 @@ class LogManagementHttpTest {
         assertThat(response.statusCode()).isEqualTo(200);
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
-            assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token);
+            assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token, "locationI18n");
             assertThat(zip.getNextEntry().getName()).isEqualTo("manifest.json");
             assertThat(json.readTree(zip.readAllBytes()).path("records").asInt()).isOne();
         }
