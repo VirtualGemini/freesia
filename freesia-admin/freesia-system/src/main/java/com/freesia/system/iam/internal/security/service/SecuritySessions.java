@@ -32,6 +32,11 @@ public class SecuritySessions {
         });
     }
 
+    /** Disabling TOTP retains the current session and its deadline, so its generation must not change. */
+    void revokeOthers(UUID owner, String access) {
+        sessions.revokeOthers(owner, access);
+    }
+
     /** Caller holds the account lock. Revoked Valkey sessions stay revoked even on a subsequent rollback. */
     public void revokeGeneration(UUID owner) {
         sessions.revokeAll(owner);
