@@ -39,6 +39,8 @@ public enum FileError implements ErrorCode {
     UPLOAD_READ(READ, "file.error.write"),
     DOWNLOAD_SECRET(SECRET, "file.error.read");
 
+    @Override public String auditPrefix() { return "FILE_"; }
+
     private final int code;
     private final int status;
     private final String key;

@@ -65,7 +65,7 @@ public class RotateTotpKeys {
                     try {
                         events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
                                 account.toString(), false,
-                                failure instanceof ApiException api ? Integer.toString(api.errorCode().code()) : "INTERNAL_ERROR",
+                                OperationAudit.failure(failure),
                                 null, Instant.now()));
                     } catch (RuntimeException auditFailure) {
                         org.slf4j.LoggerFactory.getLogger(RotateTotpKeys.class)

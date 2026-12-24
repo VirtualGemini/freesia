@@ -98,7 +98,7 @@ public class ManagementActions {
 
         public void failed(String target, RuntimeException error) {
             try {
-                String code = error instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
+                String code = OperationAudit.failure(error);
                 events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(ManagementActions.class).error(logs.resolve("iam.message.log.management-audit-failed", permission));

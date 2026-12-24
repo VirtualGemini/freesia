@@ -7,6 +7,8 @@ public enum ArchiveError implements ErrorCode {
     POLICY(14001, 400, "policy"), DESTINATION(14002, 409, "destination"),
     BUSY(14003, 409, "busy"), EMPTY(14004, 409, "empty"), INTEGRITY(14005, 503, "integrity"),
     PERIOD(14006, 400, "period");
+    @Override public String auditPrefix() { return "ARCHIVE_"; }
+
     private final int code, status;
     private final String key;
     ArchiveError(int code, int status, String suffix) {

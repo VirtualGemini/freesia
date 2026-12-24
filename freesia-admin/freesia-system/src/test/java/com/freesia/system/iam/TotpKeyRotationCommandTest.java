@@ -92,7 +92,7 @@ class TotpKeyRotationCommandTest {
         var before = data(call("GET", "/api/account/security/status", actor, null));
         // A well-formed but wrong deployment key passes configuration checks, then fails this account.
         rotateKeys("wrong-key.log", "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", false);
-        assertRotationFailure(account, "10105");
+        assertRotationFailure(account, "SECRET_UNAVAILABLE");
         // Infrastructure-only fault: reject the success audit so the per-account transaction rolls back.
         jdbc.sql("""
                 CREATE FUNCTION freesia.reject_rotation_audit() RETURNS trigger LANGUAGE plpgsql AS $$
