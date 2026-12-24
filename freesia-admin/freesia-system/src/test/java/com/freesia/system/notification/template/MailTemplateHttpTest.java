@@ -192,6 +192,30 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(data(get("/get?id=" + c)).path("enabled").asInt()).isOne();
     }
 
+    @Test void suppressedAuditInsertRollsBackTheTemplateSwitch() throws Exception {
+        String first = createDefault("PASSWORD_RESET_CODE", "zh", 1);
+        String second = createDefault("PASSWORD_RESET_CODE", "zh", 0);
+        try (var db = ENV.connect(); var sql = db.createStatement()) {
+            sql.execute("""
+                    CREATE FUNCTION freesia.ignore_switch() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RETURN NULL; END $$;
+                    CREATE TRIGGER ignore_switch BEFORE INSERT ON freesia.sys_operation_log
+                    FOR EACH ROW WHEN (NEW.result=1 AND NEW.action='system:mail-template:enable')
+                    EXECUTE FUNCTION freesia.ignore_switch()
+                    """);
+            try {
+                assertThat(command("PUT", "/update-enabled?id=" + second + "&enabled=1", null).statusCode()).isEqualTo(503);
+            } finally {
+                sql.execute("DROP TRIGGER ignore_switch ON freesia.sys_operation_log; DROP FUNCTION freesia.ignore_switch()");
+            }
+        }
+        assertThat(data(get("/get?id=" + first)).path("enabled").asInt()).isOne();
+        assertThat(data(get("/get?id=" + second)).path("enabled").asInt()).isZero();
+        var facts = data(call("GET", "/api/log/operation/observations?targetId=" + second, token, null));
+        assertThat(facts.valueStream().filter(n -> n.path("action").asString().equals("system:mail-template:enable"))
+                .map(n -> n.path("success").asBoolean()).toList()).containsExactly(false);
+    }
+
     @Test void lostCommitAcknowledgmentIsConfirmedWithoutDoubleAuditOrSwitchReplay() throws Exception {
         String first = createDefault("PASSWORD_RESET_CODE", "en", 1), second = createDefault("PASSWORD_RESET_CODE", "en", 0);
         AuditFault.loseEnableReceipt = second;
