@@ -27,7 +27,7 @@ public class RecordLoginAudit {
         var subject = new Subject(event.accountId(), identity == null ? null : identity.username(),
                 identity == null ? null : identity.organizationId(), event.sessionId());
         // A failed credential check identifies a target, not an authenticated creator.
-        var creator = event.success() ? Creator.from(subject) : Creator.current();
+        var creator = event.success() ? Creator.from(subject) : Creator.SYSTEM;
         int rows = writes.insertLogin(event, subject, creator);
         if (rows != 1 && !"LOGOUT".equals(event.eventType())) {
             throw new IllegalStateException("Missing login audit");
