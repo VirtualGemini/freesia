@@ -2,6 +2,7 @@
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
+  import RecentDevices from './RecentDevices.vue'
   import RebindEmailDialog from './dialogs/RebindEmailDialog.vue'
   import QualifyEmailDialog from './dialogs/QualifyEmailDialog.vue'
   import EnableMfaEmailDialog from './dialogs/EnableMfaEmailDialog.vue'
@@ -263,6 +264,8 @@
             </div>
           </div>
         </section>
+
+        <RecentDevices class="setting-section block-section" />
       </div>
     </div>
 

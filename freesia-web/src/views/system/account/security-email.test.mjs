@@ -570,3 +570,88 @@ test('TOTP setup leaves on its own step and revoked sessions cannot dismiss the 
   await nextTick()
   assert.equal(root.querySelector('code'), null)
 })
+
+test('device actions target the selected session and stale confirmations cannot sign out another account', async (t) => {
+  let current = { sessionId: 'here' }
+  const locale = ref('en')
+  const calls = []
+  let confirm = Promise.withResolvers()
+  const imports = {
+    vue,
+    'vue-i18n': { useI18n: () => ({ t: (key) => key, locale }) },
+    '@vueuse/core': { useEventListener: () => {}, useNow: () => ref(new Date()) },
+    'element-plus': {
+      ElMessage: { success: () => {} },
+      ElMessageBox: {
+        confirm: (_, __, opts) => {
+          assert.equal(opts.closeOnClickModal, false)
+          assert.equal(opts.closeOnPressEscape, false)
+          return confirm.promise
+        }
+      }
+    },
+    '@/utils/http/browser-session': {
+      captureSession: () => current,
+      isSameSession: (snapshot) => snapshot === current
+    },
+    '@/store/modules/user': {
+      useAccountStore: () => ({
+        logOut: (opts) => calls.push(opts?.remote === false ? 'local' : 'current')
+      })
+    },
+    '@/api/security': {
+      fetchRecentDevices: async () => [
+        {
+          sessionId: 'here',
+          current: true,
+          active: true,
+          os: 'macOS',
+          browser: 'Chrome',
+          countryName: locale.value === 'zh' ? '美国' : 'United States'
+        },
+        { sessionId: 'other', current: false, active: true, os: 'macOS', browser: 'Chrome' },
+        { sessionId: 'ended', current: false, active: false }
+      ],
+      signOutDevice: (id) => calls.push(id),
+      signOutAllDevices: () => calls.push('all')
+    }
+  }
+  const app = createApp(
+    loadComponent('../account-center/components/tabs/RecentDevices.vue', imports)
+  )
+  app.directive('loading', () => {})
+  app.component('FreesiaSvgIcon', (props) => h('i', { 'data-icon': props.icon }))
+  app.component('ElCollapseTransition', (_, { slots }) => slots.default())
+  app.component('ElButton', (p, { slots }) =>
+    h('button', { onClick: p.onClick, disabled: p.disabled }, slots.default())
+  )
+  const root = document.createElement('main')
+  t.after(() => app.unmount())
+  app.mount(root)
+  await flush()
+  const actions = () => root.querySelectorAll('li button')
+  assert.equal(actions().length, 2)
+  assert.match(root.textContent, /Google Chrome/)
+  assert.match(root.textContent, /United States/)
+  locale.value = 'zh'
+  await flush()
+  assert.match(root.textContent, /美国/)
+  assert.equal(actions()[1].querySelector('i').dataset.icon, 'ri:logout-circle-r-line')
+  assert.ok(actions()[1].getAttribute('aria-label'))
+  actions()[1].click()
+  confirm.resolve()
+  await flush()
+  assert.deepEqual(calls, ['other'])
+  actions()[0].click()
+  await flush()
+  assert.deepEqual(calls, ['other', 'current'])
+  root.querySelector('button').click()
+  await flush()
+  assert.deepEqual(calls, ['other', 'current', 'all', 'local'])
+  confirm = Promise.withResolvers()
+  root.querySelector('button').click()
+  current = { sessionId: 'replacement' }
+  confirm.resolve()
+  await flush()
+  assert.deepEqual(calls, ['other', 'current', 'all', 'local'])
+})

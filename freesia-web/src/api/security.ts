@@ -6,6 +6,20 @@ export function fetchPersonalSecurityStatus(
   return request.get<Api.SecurityV2.Status>({ url: '/api/account/security/status', ...options })
 }
 
+const devicesPath = '/api/account/security/devices'
+
+export function fetchRecentDevices() {
+  return request.get<Api.SecurityV2.Device[]>({ url: devicesPath, showErrorMessage: false })
+}
+
+export function signOutDevice(sessionId: string) {
+  return request.post<void>({ url: `${devicesPath}/sign-out`, data: { sessionId } })
+}
+
+export function signOutAllDevices() {
+  return request.post<void>({ url: `${devicesPath}/sign-out-all` })
+}
+
 export function fetchVerifyEmailRebindProof(data: Api.SecurityV2.ProofInput) {
   return request.post<Api.SecurityV2.Proof>({
     url: '/api/account/security/email/rebind/proof/verify',
