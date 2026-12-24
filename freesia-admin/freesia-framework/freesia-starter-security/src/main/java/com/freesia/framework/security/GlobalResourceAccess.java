@@ -6,6 +6,9 @@ import java.util.UUID;
 public interface GlobalResourceAccess {
     void requirePermission(UUID account, String permission);
 
-    /** Serialize with changes to grants; call only inside the same transaction as the protected work. */
-    void lockGrants(boolean writing);
+    /** Hold grants stable through commit. Acquire before domain locks and recheck permissions afterwards. */
+    void stabilizeGrants();
+
+    /** Serialize changes to grants against every protected transaction. Never upgrade a shared lock. */
+    void lockGrantChanges();
 }

@@ -63,7 +63,7 @@ final class RecordExitedMailOwner {
     }
 
     private void reconcile(Candidate row) {
-        access.lockGrants(false); // the same ordering as config/health changes; no external I/O inside
+        access.stabilizeGrants(); // the same ordering as config/health changes; no external I/O inside
         boolean unfinished = !jdbc.sql("""
                 SELECT id FROM freesia.mail_message WHERE id=:id AND execution_owner=:owner
                     AND acceptance='ACCEPTED' AND finished_at IS NULL FOR UPDATE SKIP LOCKED

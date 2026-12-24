@@ -74,7 +74,7 @@ public final class LogManagement {
         UUID actor = sessions.authenticate(token, false);
         try {
             return tx.execute(status -> {
-                grants.lockGrants(false);
+                grants.stabilizeGrants();
                 if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
                 var scope = authority.require(actor, permission);
                 T result = work.apply(scope);

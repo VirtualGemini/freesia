@@ -113,7 +113,7 @@ public class ManagementActions {
     }
 
     private void lockAndAuthorize(UUID actor, String permission) {
-        access.lockGrants(true);
+        access.lockGrantChanges();
         if (!permissions.permissionsOf(actor).contains(permission)) throw new ApiException(CommonErrorCode.FORBIDDEN);
     }
 }

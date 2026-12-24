@@ -24,7 +24,8 @@ class FileOutcomeTest {
     @Test void aLostCommitAcknowledgementDoesNotReplayTheBinding() {
         var grants = new GlobalResourceAccess() {
             public void requirePermission(UUID account, String permission) { throw new AssertionError(); }
-            public void lockGrants(boolean writing) { assertThat(writing).isTrue(); }
+            public void stabilizeGrants() { throw new AssertionError(); }
+            public void lockGrantChanges() {}
         };
         var manager = new AbstractPlatformTransactionManager() {
             protected Object doGetTransaction() { return new Object(); }

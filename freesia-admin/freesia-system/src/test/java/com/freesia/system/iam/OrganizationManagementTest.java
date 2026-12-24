@@ -720,7 +720,7 @@ class OrganizationManagementTest {
                 // Observe contention only to synchronize the requests; assertions use their HTTP results.
                 await().atMost(Duration.ofSeconds(5)).until(() -> database.sql("""
                         SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock'
-                            AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%')
+                            AND query LIKE 'SELECT pg_advisory_xact_lock(%')
                         """).query(Boolean.class).single());
             } finally {
                 AuditFault.release.countDown();

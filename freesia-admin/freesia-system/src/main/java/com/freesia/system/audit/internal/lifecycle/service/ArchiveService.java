@@ -150,7 +150,7 @@ public final class ArchiveService {
         var actor = sessions.authenticate(token, false);
         try {
             return transaction.execute(status -> {
-                grants.lockGrants(false);
+                grants.stabilizeGrants();
                 if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
                 grants.requirePermission(actor, permission);
                 T result = action.apply(actor);

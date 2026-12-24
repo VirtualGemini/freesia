@@ -456,7 +456,7 @@ class AccountLifecycleTest {
                     json.writeValueAsString(Map.of("username", current.path("username").asString(), "remark", "held write"))));
             assertThat(AuditFault.entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var disabling = executor.submit(() -> status(owner, id, false));
-            awaitLockWait("SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%", 1);
+            awaitLockWait("SELECT pg_advisory_xact_lock(%", 1);
             VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
             paused = true;
             AuditFault.release.countDown();

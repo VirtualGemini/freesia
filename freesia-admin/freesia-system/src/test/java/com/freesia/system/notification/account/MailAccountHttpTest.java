@@ -269,7 +269,7 @@ class MailAccountHttpTest {
                 do {
                     waiting = jdbc.sql("""
                             SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
-                            AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%'
+                            AND query LIKE 'SELECT pg_advisory_xact_lock%'
                             """).query(Integer.class).single();
                     if (waiting >= operations.size()) break;
                     Thread.sleep(10);

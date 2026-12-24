@@ -215,8 +215,10 @@ class MailDeliveryS3Test {
                             + "JOIN freesia.mail_account c ON c.id=a.account_id JOIN freesia.mail_health h ON h.account_id=c.id "
                             + "JOIN freesia.sys_operation_log l ON l.correlation_id=m.id WHERE m.id=:id FOR UPDATE NOWAIT")
                             .param("id", id).query(UUID.class).single();
-                    assertThat(jdbc.sql("SELECT purpose FROM freesia.sys_bootstrap WHERE purpose='first-super' FOR UPDATE NOWAIT")
-                            .query(String.class).single()).isEqualTo("first-super");
+                    assertThat(jdbc.sql("""
+                            SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND granted
+                            AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                            """).query(Integer.class).single()).isZero();
                     assertThat(jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND state='idle in transaction'")
                             .query(Integer.class).single()).isZero();
                 });
@@ -995,7 +997,7 @@ class MailDeliveryS3Test {
                     waitForLock("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND objid=904602 AND NOT granted)");
                     submission = sender.sendAsync(ordinary()).toCompletableFuture();
                     waitForLock("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND "
-                            + "wait_event_type='Lock' AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%FOR SHARE%')");
+                            + "wait_event_type='Lock' AND query LIKE 'SELECT pg_advisory_xact_lock_shared(%')");
                     assertThat(calls.get()).isZero();
                 } finally { blocker.rollback(); }
                 assertThat(edit.get(5, TimeUnit.SECONDS).asBoolean()).isTrue();

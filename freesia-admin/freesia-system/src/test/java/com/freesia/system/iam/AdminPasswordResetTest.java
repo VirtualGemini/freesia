@@ -225,7 +225,7 @@ class AdminPasswordResetTest {
             var a = executor.submit(() -> reset(owner, id, "concurrent-a"));
             assertThat(Faults.entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var b = executor.submit(() -> reset(owner, id, "concurrent-b"));
-            awaitLock("SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%", 1);
+            awaitLock("SELECT pg_advisory_xact_lock(%", 1);
             Faults.heldTarget = null;
             Faults.release.countDown();
             assertThat(a.get(15, java.util.concurrent.TimeUnit.SECONDS).statusCode()).isEqualTo(200);
@@ -295,7 +295,7 @@ class AdminPasswordResetTest {
                     "{\"username\":\"reset-valkey-failure\",\"remark\":\"controlled barrier\"}"));
             assertThat(Faults.entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var resetting = executor.submit(() -> reset(owner, id));
-            awaitLock("SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%", 1);
+            awaitLock("SELECT pg_advisory_xact_lock(%", 1);
             VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
             paused = true;
             Faults.release.countDown();

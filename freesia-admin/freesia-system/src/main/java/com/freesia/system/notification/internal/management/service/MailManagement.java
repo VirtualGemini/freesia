@@ -70,7 +70,7 @@ public final class MailManagement {
 
     public <T> T read(UUID actor, String permission, Supplier<T> work) {
         return transaction(() -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
             require(actor, permission);
             return work.get();
         });
@@ -78,7 +78,7 @@ public final class MailManagement {
 
     public <T> T readAny(UUID actor, java.util.List<String> permissions, Supplier<T> work) {
         return transaction(() -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
             for (String permission : permissions) {
                 try { require(actor, permission); }
                 catch (ApiException denial) {
@@ -100,7 +100,7 @@ public final class MailManagement {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void afterCompletion(int state) { completion.set(state); }
                 });
-                access.lockGrants(true);
+                access.lockGrantChanges();
                 require(actor, permission);
                 T result = work.get();
                 String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;

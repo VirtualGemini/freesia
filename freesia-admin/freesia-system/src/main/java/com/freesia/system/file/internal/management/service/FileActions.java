@@ -55,7 +55,7 @@ public final class FileActions {
 
     public <T> T inspect(Supplier<T> work) {
         return tx.execute(status -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
             return work.get();
         });
     }
@@ -80,7 +80,7 @@ public final class FileActions {
         try {
             return tx.execute(status -> {
                 TransactionSynchronizationManager.registerSynchronization(outcome);
-                access.lockGrants(true);
+                access.lockGrantChanges();
                 outcome.value = work.get();
                 if (!changed.test(outcome.value)) return outcome.value;
                 // Distinct receipts per target; the first proves the outcome of the whole transaction.

@@ -56,7 +56,7 @@ final class AttemptSelection implements com.freesia.system.notification.api.Mail
         // The whole selection, including the candidate order, takes the same shared lock as authorization
         // reads. Configuration/grant writers take its exclusive counterpart. No caller holds it over SMTP.
         return management.transaction(() -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
             boolean test = specified != null;
             if (test) management.require(testActor, "system:mail-account:test");
             List<UUID> ids = test ? List.of(specified) : sticky != null ? List.of(sticky)

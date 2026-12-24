@@ -1,15 +1,16 @@
 package com.freesia.system.iam.internal.authorization.service;
 
+import com.freesia.framework.data.TransactionLock;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
 
 @Component
 public final class GlobalAccess implements GlobalResourceAccess {
+    private static final TransactionLock GRANTS = new TransactionLock(1);
     private final AuthorizationQueries rights;
     private final JdbcClient jdbc;
 
@@ -22,12 +23,11 @@ public final class GlobalAccess implements GlobalResourceAccess {
         rights.require(account, permission);
     }
 
-    @Override public void lockGrants(boolean writing) {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("Authorization lock requires an active transaction");
-        }
-        String lock = writing ? " FOR UPDATE" : " FOR SHARE";
-        jdbc.sql("SELECT purpose FROM freesia.sys_bootstrap WHERE purpose='first-super'" + lock)
-                .query(String.class).single();
+    @Override public void stabilizeGrants() {
+        GRANTS.shared(jdbc);
+    }
+
+    @Override public void lockGrantChanges() {
+        GRANTS.exclusive(jdbc);
     }
 }
