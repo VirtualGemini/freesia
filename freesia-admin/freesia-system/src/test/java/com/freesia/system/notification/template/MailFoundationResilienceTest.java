@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.api.MailAttachment;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailRequest;
@@ -26,11 +27,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 
 import javax.net.ssl.SSLContext;
@@ -67,14 +65,13 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @Isolated("Restores the JVM default TLS trust context after using the loopback peer's ephemeral certificate")
 class MailFoundationResilienceTest extends TemplateHttpFixture {
-    private static final Infrastructure ENV = offlineInfrastructure();
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
     private static final MailResilienceTcpProxy POSTGRES =
-            MailResilienceTcpProxy.open(ENV.pg().getHost(), ENV.pg().getMappedPort(5432));
+            MailResilienceTcpProxy.open(ENV.host(), ENV.port());
     private static final MailResilienceTcpProxy VALKEY =
-            MailResilienceTcpProxy.open(ENV.valkey().getHost(), ENV.valkey().getFirstMappedPort());
+            MailResilienceTcpProxy.open(ENV.redisHost(), ENV.redisPort());
     private static final String KEY_V1 = key(), KEY_V2 = key();
     private static final AtomicReference<Map<String, String>> KEYS = new AtomicReference<>(Map.of());
     private static final String RECIPIENT = "resilience-recipient@example.test";
@@ -84,16 +81,7 @@ class MailFoundationResilienceTest extends TemplateHttpFixture {
     private static final String SMTP_REPLY = "resilience-private-smtp-reply-6H2W";
     private static final String ATTACHMENT = "resilience-private-attachment-3D5R";
 
-    @Override Infrastructure infrastructure() { return ENV; }
-
-    private static Infrastructure offlineInfrastructure() {
-        var pg = new PostgreSQLContainer("postgres:18.4").withImagePullPolicy(ignored -> false);
-        var valkey = new GenericContainer<>("valkey/valkey:8.1.6-alpine")
-                .withImagePullPolicy(ignored -> false).withExposedPorts(6379);
-        pg.start();
-        valkey.start();
-        return new Infrastructure(pg, valkey);
-    }
+    @Override TestInfrastructure infrastructure() { return ENV; }
 
     private static String key() {
         return Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
@@ -103,7 +91,7 @@ class MailFoundationResilienceTest extends TemplateHttpFixture {
         ENV.register(properties);
         properties.add("server.address", () -> "127.0.0.1");
         properties.add("spring.datasource.url", () -> "jdbc:postgresql://127.0.0.1:" + POSTGRES.port()
-                + "/" + ENV.pg().getDatabaseName() + "?connectTimeout=1&socketTimeout=2");
+                + "/" + ENV.database() + "?connectTimeout=1&socketTimeout=2");
         properties.add("spring.datasource.hikari.connection-timeout", () -> "1000");
         properties.add("spring.datasource.hikari.validation-timeout", () -> "500");
         properties.add("spring.data.redis.host", () -> "127.0.0.1");

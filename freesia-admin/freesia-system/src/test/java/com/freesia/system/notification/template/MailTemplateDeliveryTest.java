@@ -1,6 +1,7 @@
 package com.freesia.system.notification.template;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.api.*;
 import com.freesia.system.notification.transport.LoopbackSmtp;
 import jakarta.mail.Multipart;
@@ -26,8 +27,8 @@ import static org.assertj.core.api.Assertions.*;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Isolated("Uses a temporary JSSE default trust context, restored before another test can start")
 class MailTemplateDeliveryTest extends TemplateHttpFixture {
-    private static final Infrastructure ENV = Infrastructure.start();
-    @Override Infrastructure infrastructure() { return ENV; }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
+    @Override TestInfrastructure infrastructure() { return ENV; }
     private static final String KEY = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
     @DynamicPropertySource static void credentials(DynamicPropertyRegistry p) {
         ENV.register(p);

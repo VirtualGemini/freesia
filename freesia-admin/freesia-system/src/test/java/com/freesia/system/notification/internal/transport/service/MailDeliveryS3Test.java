@@ -6,6 +6,7 @@ import ch.qos.logback.core.read.ListAppender;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.api.*;
 import com.freesia.system.notification.internal.delivery.service.MailTransport;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
@@ -26,11 +27,10 @@ import org.springframework.context.annotation.*;
 import org.springframework.context.event.EventListener;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.*;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -56,10 +56,9 @@ import static org.assertj.core.api.Assertions.*;
 @Import(MailDeliveryS3Test.LocalTrust.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Execution(ExecutionMode.SAME_THREAD)
+@DirtiesContext
 class MailDeliveryS3Test {
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:18.4");
-    static final GenericContainer<?> VK = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static { PG.start(); VK.start(); }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
     static final String KEY = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
     static final AtomicInteger calls = new AtomicInteger();
     static final AtomicBoolean loseAuditReceipt = new AtomicBoolean();
@@ -73,9 +72,7 @@ class MailDeliveryS3Test {
         catch (IOException unavailable) { throw new UncheckedIOException(unavailable); }
     }
     @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry p) {
-        p.add("spring.datasource.url", PG::getJdbcUrl); p.add("spring.datasource.username", PG::getUsername);
-        p.add("spring.datasource.password", PG::getPassword); p.add("spring.data.redis.host", VK::getHost);
-        p.add("spring.data.redis.port", VK::getFirstMappedPort); p.add("spring.data.redis.password", () -> "");
+        ENV.register(p);
         p.add("freesia.s3.in-process-peer", () -> true);
         p.add("freesia.mail.owner-directory", () -> OWNER_DIRECTORY);
         p.add("freesia.mail.credentials.current", () -> "v1"); p.add("freesia.mail.credentials.keys.v1", () -> KEY);
@@ -134,10 +131,10 @@ class MailDeliveryS3Test {
                 "--enable-native-access=ALL-UNNAMED", "-cp", classpath, main.getName()));
         command.addAll(List.of(args));
         var process = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD);
-        process.environment().putAll(Map.of("SPRING_PROFILES_ACTIVE", "test", "SPRING_DATASOURCE_URL", PG.getJdbcUrl(),
-                "SPRING_DATASOURCE_USERNAME", PG.getUsername(), "SPRING_DATASOURCE_PASSWORD", PG.getPassword(),
-                "SPRING_DATA_REDIS_HOST", VK.getHost(), "SPRING_DATA_REDIS_PORT", VK.getFirstMappedPort().toString(),
-                "SPRING_DATA_REDIS_PASSWORD", "", "FREESIA_MAIL_CREDENTIALS_CURRENT", "v1", "FREESIA_MAIL_CREDENTIALS_KEYS_V1", KEY));
+        process.environment().putAll(Map.of("SPRING_PROFILES_ACTIVE", "test", "SPRING_DATASOURCE_URL", ENV.url(),
+                "SPRING_DATASOURCE_USERNAME", ENV.username(), "SPRING_DATASOURCE_PASSWORD", ENV.password(),
+                "SPRING_DATA_REDIS_HOST", ENV.redisHost(), "SPRING_DATA_REDIS_PORT", Integer.toString(ENV.redisPort()),
+                "SPRING_DATA_REDIS_DATABASE", Integer.toString(ENV.redisDatabase()), "SPRING_DATA_REDIS_PASSWORD", "", "FREESIA_MAIL_CREDENTIALS_CURRENT", "v1", "FREESIA_MAIL_CREDENTIALS_KEYS_V1", KEY));
         process.environment().put("FREESIA_MAIL_OWNERDIRECTORY", OWNER_DIRECTORY);
         return process;
     }

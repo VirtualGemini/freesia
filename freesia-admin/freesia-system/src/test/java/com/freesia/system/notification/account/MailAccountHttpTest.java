@@ -2,6 +2,7 @@ package com.freesia.system.notification.account;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.transport.LoopbackSmtp;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -14,10 +15,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -45,10 +45,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import(MailAccountHttpTest.RevocationBarrier.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@DirtiesContext
 class MailAccountHttpTest {
-    static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:18.4");
-    static final GenericContainer<?> VK = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static { PG.start(); VK.start(); }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
     static final String KEY = randomKey();
     static String randomKey() {
         byte[] bytes = new byte[32];
@@ -56,12 +55,7 @@ class MailAccountHttpTest {
         return Base64.getEncoder().encodeToString(bytes);
     }
     @DynamicPropertySource static void config(DynamicPropertyRegistry p) {
-        p.add("spring.datasource.url", PG::getJdbcUrl);
-        p.add("spring.datasource.username", PG::getUsername);
-        p.add("spring.datasource.password", PG::getPassword);
-        p.add("spring.data.redis.host", VK::getHost);
-        p.add("spring.data.redis.port", VK::getFirstMappedPort);
-        p.add("spring.data.redis.password", () -> "");
+        ENV.register(p);
         p.add("freesia.mail.credentials.current", () -> "v1");
         p.add("freesia.mail.credentials.keys.v1", () -> KEY);
     }
@@ -80,9 +74,10 @@ class MailAccountHttpTest {
         String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
         var bootstrap=new ProcessBuilder(Path.of(System.getProperty("java.home"),"bin","java").toString(),"-cp",classpath,
                 SystemTestApplication.class.getName(),"bootstrap-admin", "--username=mail-owner", "--password-file=" + secret,
-                "--spring.profiles.active=test", "--spring.datasource.url=" + PG.getJdbcUrl(),
-                "--spring.datasource.username=" + PG.getUsername(), "--spring.datasource.password=" + PG.getPassword(),
-                "--spring.data.redis.host=" + VK.getHost(), "--spring.data.redis.port=" + VK.getFirstMappedPort(),
+                "--spring.profiles.active=test", "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(), "--spring.datasource.password=" + ENV.password(),
+                "--spring.data.redis.host=" + ENV.redisHost(), "--spring.data.redis.port=" + ENV.redisPort(),
+                "--spring.data.redis.database=" + ENV.redisDatabase(),
                 "--spring.data.redis.password=", "--spring.main.banner-mode=off")
                 .redirectErrorStream(true).redirectOutput(dir.resolve("bootstrap.log").toFile()).start();
         assertThat(bootstrap.waitFor(45,java.util.concurrent.TimeUnit.SECONDS)).isTrue();

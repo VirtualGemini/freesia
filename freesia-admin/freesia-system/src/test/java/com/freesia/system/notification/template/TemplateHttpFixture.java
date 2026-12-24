@@ -1,12 +1,11 @@
 package com.freesia.system.notification.template;
 
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.springframework.test.annotation.DirtiesContext;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -21,24 +20,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Isolated PostgreSQL/Valkey; bootstrap via the public CLI and access configuration only via HTTP. */
+@DirtiesContext
 abstract class TemplateHttpFixture {
-    record Infrastructure(PostgreSQLContainer pg, GenericContainer<?> valkey) {
-        static Infrastructure start() {
-            var pg = new PostgreSQLContainer("postgres:18.4");
-            var valkey = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-            pg.start(); valkey.start();
-            return new Infrastructure(pg, valkey);
-        }
-        void register(DynamicPropertyRegistry properties) {
-            properties.add("spring.datasource.url", pg::getJdbcUrl);
-            properties.add("spring.datasource.username", pg::getUsername);
-            properties.add("spring.datasource.password", pg::getPassword);
-            properties.add("spring.data.redis.host", valkey::getHost);
-            properties.add("spring.data.redis.port", valkey::getFirstMappedPort);
-            properties.add("spring.data.redis.password", () -> "");
-        }
-    }
-    abstract Infrastructure infrastructure();
+    abstract TestInfrastructure infrastructure();
 
     @LocalServerPort int port;
     @TempDir static Path temporary;
@@ -47,8 +31,7 @@ abstract class TemplateHttpFixture {
     String token;
 
     @BeforeAll void bootstrap() throws Exception {
-        var pg = infrastructure().pg();
-        var valkey = infrastructure().valkey();
+        var env = infrastructure();
         Path secret = temporary.resolve("initial-password");
         String password = UUID.randomUUID().toString();
         Files.writeString(secret, password);
@@ -56,9 +39,10 @@ abstract class TemplateHttpFixture {
         String classpath = System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
         var process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp", classpath,
                 SystemTestApplication.class.getName(), "bootstrap-admin", "--username=template-owner", "--password-file=" + secret,
-                "--spring.profiles.active=test", "--spring.datasource.url=" + pg.getJdbcUrl(), "--spring.datasource.username=" + pg.getUsername(),
-                "--spring.datasource.password=" + pg.getPassword(), "--spring.data.redis.host=" + valkey.getHost(),
-                "--spring.data.redis.port=" + valkey.getFirstMappedPort(), "--spring.data.redis.password=", "--spring.main.banner-mode=off")
+                "--spring.profiles.active=test", "--spring.datasource.url=" + env.url(), "--spring.datasource.username=" + env.username(),
+                "--spring.datasource.password=" + env.password(), "--spring.data.redis.host=" + env.redisHost(),
+                "--spring.data.redis.port=" + env.redisPort(),
+                "--spring.data.redis.database=" + env.redisDatabase(), "--spring.data.redis.password=", "--spring.main.banner-mode=off")
                 .redirectErrorStream(true).redirectOutput(temporary.resolve("bootstrap.log").toFile()).start();
         assertThat(process.waitFor(40, TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).isZero();

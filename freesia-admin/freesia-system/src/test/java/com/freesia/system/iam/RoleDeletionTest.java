@@ -1,22 +1,22 @@
 package com.freesia.system.iam;
 
-import com.freesia.system.SystemTestApplication;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -36,21 +36,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import(RoleDeletionTest.AuditFault.class)
+@DirtiesContext
 class RoleDeletionTest {
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
-            .withDatabaseName("role_deletion").withUsername("freesia").withPassword("test-only");
-    static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine")
-            .withExposedPorts(6379);
-    static { POSTGRES.start(); VALKEY.start(); }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
 
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.data.redis.host", VALKEY::getHost);
-        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
-        registry.add("spring.data.redis.password", () -> "");
+        ENV.register(registry);
     }
 
     @LocalServerPort int port;
@@ -92,11 +84,12 @@ class RoleDeletionTest {
         var command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 SystemTestApplication.class.getName(), "bootstrap-admin", "--username=role-owner",
-                "--password-file=" + secret, "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword(),
-                "--spring.data.redis.host=" + VALKEY.getHost(),
-                "--spring.data.redis.port=" + VALKEY.getMappedPort(6379), "--spring.main.banner-mode=off");
+                "--password-file=" + secret, "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(),
+                "--spring.datasource.password=" + ENV.password(),
+                "--spring.data.redis.host=" + ENV.redisHost(),
+                "--spring.data.redis.port=" + ENV.redisPort(),
+                "--spring.data.redis.database=" + ENV.redisDatabase(), "--spring.main.banner-mode=off");
         Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
         assertThat(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).as(Files.readString(output)).isZero();

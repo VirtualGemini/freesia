@@ -1,11 +1,15 @@
 package com.freesia.system.dashboard;
 
-import com.freesia.system.IntegrationTest;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.modulith.test.ApplicationModuleTest;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -16,7 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Boots this module alone: it must not need a bean of any other business module. */
 @ApplicationModuleTest(classes = SystemTestApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class DashboardModuleTest extends IntegrationTest {
+@ActiveProfiles("test")
+@DirtiesContext
+class DashboardModuleTest {
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
+    @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) { ENV.register(registry); }
+
     @LocalServerPort int port;
 
     @Test
