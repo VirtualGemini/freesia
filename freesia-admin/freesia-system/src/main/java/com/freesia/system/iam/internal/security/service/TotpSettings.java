@@ -55,7 +55,7 @@ public class TotpSettings {
             if (input.mode() != null && !"enable".equals(input.mode())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
             if (current.state().totpEnabled()) throw new ApiException(SecurityError.STATE_CHANGED);
             factors.requirePassword(current, input.currentPassword());
-            if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
+            if (current.state().hasFactor()) factors.verify(current, input.factor(), input.code(), "TOTP_ENABLE");
             String secret = totp.secret();
             var sealed = secrets.encrypt(owner, secret);
             String ticket = proofs.issue(current, "TOTP_ENABLE", sealed.cipher(), sealed.version());
@@ -88,7 +88,7 @@ public class TotpSettings {
     public SecurityChange disableTotp(UUID owner, String access, SecurityInputs.Proof input, String trace) {
         return actions.run(owner, access, "iam:security:totp-disable", trace, current -> {
             factors.requirePassword(current, input.currentPassword());
-            factors.verify(owner, "totp", input.code(), "TOTP_DISABLE");
+            factors.verify(current, "totp", input.code(), "TOTP_DISABLE");
             writes.clearRecovery(owner);
             writes.clearTotp(owner);
             revocations.revokeOthers(owner, access);
@@ -99,7 +99,7 @@ public class TotpSettings {
     public RecoveryResult regenerate(UUID owner, String access, SecurityInputs.Proof input, String trace) {
         return actions.run(owner, access, "iam:security:recovery-regenerate", trace, current -> {
             factors.requirePassword(current, input.currentPassword());
-            factors.verify(owner, "totp", input.code(), "RECOVERY_REGENERATE");
+            factors.verify(current, "totp", input.code(), "RECOVERY_REGENERATE");
             List<String> recovery = replaceRecovery(owner, current.state().bindingId(), new Creator(owner, current.username()));
             writes.advance(owner);
             return new RecoveryResult(recovery, false);

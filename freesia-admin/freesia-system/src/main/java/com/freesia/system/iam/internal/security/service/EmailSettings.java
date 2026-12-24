@@ -99,8 +99,8 @@ public class EmailSettings {
             if (input.enabled() == current.state().emailMfa()) throw new ApiException(SecurityError.STATE_CHANGED);
             if (input.enabled()) {
                 if (current.state().emailVerifiedAt() == null) throw new ApiException(SecurityError.FACTOR_UNAVAILABLE);
-                if (current.state().totpEnabled()) factors.verify(owner, "totp", input.code(), "EMAIL_ENABLE");
-            } else factors.verify(owner, input.factor(), input.code(), "EMAIL_DISABLE");
+                if (current.state().totpEnabled()) factors.verify(current, "totp", input.code(), "EMAIL_ENABLE");
+            } else factors.verify(current, input.factor(), input.code(), "EMAIL_DISABLE");
             writes.emailFactor(owner, input.enabled());
             revocations.revokeGeneration(owner);
             return new SecurityChange(true, true, "NOT_REQUIRED");

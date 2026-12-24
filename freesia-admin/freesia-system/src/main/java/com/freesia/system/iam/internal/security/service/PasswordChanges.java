@@ -49,7 +49,7 @@ public class PasswordChanges {
                 proofs.consume(input.proofTicket(), proof);
             } else {
                 factors.requirePassword(current, input.currentPassword());
-                if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "PASSWORD_CHANGE");
+                if (current.state().hasFactor()) factors.verify(current, input.factor(), input.code(), "PASSWORD_CHANGE");
             }
             replacePassword(owner, input.newPassword(), new Creator(owner, current.username()));
             return current;

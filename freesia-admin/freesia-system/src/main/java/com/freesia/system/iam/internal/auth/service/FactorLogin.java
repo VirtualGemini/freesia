@@ -57,7 +57,7 @@ public class FactorLogin {
             failures.check("login-mfa",account,origin.clientIp());
             var result=completion.complete(owner,origin,method,"mfa",current -> {
                 var currentProof=proofs.require(challenge,current,"LOGIN");
-                factors.verify(current.accountId(),factor,code,"LOGIN");
+                factors.verify(current, factor, code, "LOGIN");
                 proofs.consume(challenge,currentProof);
                 failures.succeeded("login-mfa",account,origin.clientIp());
                 return null;

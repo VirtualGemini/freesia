@@ -41,7 +41,7 @@ public class IdentityProofs {
             if (!List.of("EMAIL_BIND", "PASSWORD_CHANGE").contains(purpose)) throw new ApiException(SecurityError.PROOF_INVALID);
             if ("PASSWORD_CHANGE".equals(purpose) || !current.state().hasFactor())
                 factors.requirePassword(current, input.currentPassword());
-            if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), purpose);
+            if (current.state().hasFactor()) factors.verify(current, input.factor(), input.code(), purpose);
             return new ProofResult(proofs.issue(current, purpose, null, null), SecurityProofs.TTL);
         });
     }
