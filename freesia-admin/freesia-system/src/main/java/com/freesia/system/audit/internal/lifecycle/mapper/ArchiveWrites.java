@@ -23,10 +23,10 @@ public interface ArchiveWrites {
 
     @Insert("""
             INSERT INTO freesia.sys_log_archive(id,kind,start_at,end_at,config_id,config_name,actor_id,username,expected,creator_id,creator_name)
-            VALUES(#{id},#{kind},#{window.start},#{window.end},#{config},#{name},#{actor},#{username},#{count},
-                #{actor},coalesce(#{username},'System'))
+            VALUES(#{id},#{kind},#{window.start},#{window.end},#{config},#{name},#{creator.id},
+                CASE WHEN #{creator.id}::uuid IS NULL THEN NULL ELSE #{creator.name} END,#{count},#{creator.id},#{creator.name})
             """)
-    int enqueue(UUID id, String kind, Window window, UUID config, String name, UUID actor, String username, long count);
+    int enqueue(UUID id, String kind, Window window, UUID config, String name, Creator creator, long count);
     @Update("""
             UPDATE freesia.sys_log_archive SET state='RUNNING',lease=#{lease},lease_until=now()+interval '15 minutes'
             WHERE id=#{id} AND (state='QUEUED' OR (state='RUNNING' AND lease_until<now()))

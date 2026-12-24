@@ -1,6 +1,8 @@
 package com.freesia.system.file.internal.management.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.AuditAuthority;
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.AuthenticatedSessionSource;
@@ -29,6 +31,7 @@ import java.util.function.Supplier;
 /** Short authoritative sections only. Object I/O runs outside these transactions. */
 @Component
 public final class FileActions {
+    private final AuditAuthority authority;
     private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
@@ -37,11 +40,15 @@ public final class FileActions {
     private final OperationReceipts receipts;
 
     public FileActions(AuthenticatedSessionSource sessions, GlobalResourceAccess access, PlatformTransactionManager manager,
-                       ApplicationEventPublisher events, OperationReceipts receipts, RuntimeLogMessages logs) {
+                       ApplicationEventPublisher events, OperationReceipts receipts, AuditAuthority authority,
+                       RuntimeLogMessages logs) {
+        this.authority = authority;
         this.logs = logs;
         this.sessions = sessions; this.access = access; this.tx = new TransactionTemplate(manager);
         this.events = events; this.receipts = receipts;
     }
+
+    public Creator creator(UUID actor) { return Creator.forActor(authority, actor); }
 
     public UUID actor(String token) { return sessions.authenticate(token, false); }
     public void shared(UUID actor, String permission) { access.requirePermission(actor, permission); }

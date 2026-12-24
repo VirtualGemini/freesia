@@ -1,6 +1,5 @@
 package com.freesia.system.iam.internal.account.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
@@ -47,7 +46,7 @@ public class ManageAccounts {
                         .query(Boolean.class).optional().orElseThrow(()->new ApiException(CommonErrorCode.BAD_REQUEST));
                 if(root)throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
-            var creator = Creator.current();
+            var creator = actions.creator(actor);
             var row = new AccountRow();
             row.createdBy(creator);
             row.setUsername(input.username());
@@ -62,7 +61,7 @@ public class ManageAccounts {
                     """).param("code",code).query(UUID.class).optional().orElseThrow(()->new ApiException(CommonErrorCode.BAD_REQUEST)));
             if(!roleIds.isEmpty()) {
                 authorization.account(actor,"system:account:assign-role",row.getId());
-                assignments.apply(row.getId(),new RoleAssignmentInput(List.copyOf(roleIds),List.of()));
+                assignments.apply(row.getId(), new RoleAssignmentInput(List.copyOf(roleIds), List.of()), creator);
             }
             return row.getId();
         });

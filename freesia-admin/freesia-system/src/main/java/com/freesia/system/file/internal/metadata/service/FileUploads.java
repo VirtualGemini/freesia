@@ -14,13 +14,13 @@ import com.freesia.system.file.internal.storage.query.StorageQueries;
 import com.freesia.system.file.internal.storage.service.ObjectsOnStorage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 @Component
 public final class FileUploads implements AvatarFiles {
@@ -47,8 +47,11 @@ public final class FileUploads implements AvatarFiles {
     @Override public InputStream openAvatar(UUID fileId) {
         return reads.open(queries.avatar(fileId));
     }
-    @Override public UUID saveAvatar(UUID uploader, InputStream png, long length, Consumer<UUID> bind) {
-        return upload(uploader, null, "avatar.png", png, length, Objects.requireNonNull(bind)).id();
+    @Override public UUID saveAvatar(UUID uploader, InputStream png, long length, Binding binding) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("Avatar transfer requires a completed caller transaction");
+        }
+        return upload(uploader, null, "avatar.png", png, length, Objects.requireNonNull(binding)).id();
     }
     static void validateName(String name) {
         if (name == null || name.isBlank() || name.length() > 255 || name.contains("/") || name.contains("\\")
@@ -59,8 +62,8 @@ public final class FileUploads implements AvatarFiles {
         else authority.require(actor, UPLOAD);
     }
 
-    private FileView upload(UUID actor, String token, String name, InputStream input, long length, Consumer<UUID> bind) {
-        boolean avatar = bind != null;
+    private FileView upload(UUID actor, String token, String name, InputStream input, long length, Binding binding) {
+        boolean avatar = binding != null;
         String action = avatar ? "account:avatar:save" : UPLOAD;
         StoredObject object;
         UUID id;
@@ -78,7 +81,7 @@ public final class FileUploads implements AvatarFiles {
                 // Readiness is checked outside the lock. Recheck current grants before any bytes are written.
                 requireUpload(actor, avatar);
                 if (!target.equals(storage.current().orElseThrow(FileError.NO_TARGET::error))) throw FileError.BUSY.error();
-                return objects.start(target, avatar ? "AVATAR" : "FILE");
+                return objects.start(target, avatar ? "AVATAR" : "FILE", actions.creator(actor));
             });
         } catch (RuntimeException failure) {
             actions.failed(actor, action, null, failure);
@@ -117,7 +120,7 @@ public final class FileUploads implements AvatarFiles {
                 }
                 if (avatar) {
                     var result = queries.avatar(id).file();
-                    bind.accept(id);
+                    binding.bind(id);
                     return result;
                 }
                 return queries.get(id, scope).file();

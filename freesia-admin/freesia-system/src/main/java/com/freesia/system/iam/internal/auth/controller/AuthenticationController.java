@@ -6,6 +6,7 @@ import com.freesia.system.iam.internal.auth.dto.LoginRequest;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.auth.service.PasswordLogin;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
+import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -76,7 +77,7 @@ class AuthenticationController {
     }
     @Operation(summary = "iam.message.openapi.authentication.send-factor")
     @PostMapping("/api/auth/mfa/challenge/send-code")
-    R<com.freesia.system.notification.api.MailResult> sendFactor(@RequestBody Challenge request, HttpServletRequest http) {
+    R<EmailCodeResult> sendFactor(@RequestBody Challenge request, HttpServletRequest http) {
         var origin=origins.from(http);
         var proof=proofs.peek(request.challenge());
         if (!"LOGIN".equals(proof.purpose())) throw new com.freesia.common.error.ApiException(

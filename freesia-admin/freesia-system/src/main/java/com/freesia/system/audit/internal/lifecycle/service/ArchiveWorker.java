@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.audit.api.ArchiveStorage;
@@ -136,7 +137,7 @@ public final class ArchiveWorker {
                     if (first.isEmpty()) return Result.FINISHED;
                     var window = new Window(first.get(), end);
                     if (queries.active(kind, window)) return Result.WAITING;
-                    service.enqueue(queries.allocate(), kind, window, policy.configId(), null, null);
+                    service.enqueue(queries.allocate(), kind, window, policy.configId(), Creator.SYSTEM);
                     return Result.WAITING;
                 });
             }

@@ -1,6 +1,5 @@
 package com.freesia.system.iam.internal.menu.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.api.IamErrorCode;
@@ -59,7 +58,7 @@ public class SaveMenu {
             }
             validateMenuCommand(menu, directory, id != null && !input.has(PARENT_ID));
             if (id == null) {
-                var creator = Creator.current();
+                var creator = actions.creator(actor);
                 menu.createdBy(creator);
                 writes.insertSelective(menu);
                 // Only the exclusive built-in role retains its existing all-capabilities invariant.

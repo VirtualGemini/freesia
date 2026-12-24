@@ -31,8 +31,8 @@ public class Totp {
         try { return Base32.encode(bytes); } finally { Arrays.fill(bytes, (byte) 0); }
     }
     String uri(String secret, String username) {
-        return "otpauth://totp/Freesia:" + URLEncoder.encode(username, StandardCharsets.UTF_8).replace("+", "%20")
-                + "?secret=" + secret + "&issuer=Freesia&algorithm=SHA1&digits=6&period=30";
+        return "otpauth://totp/" + SecurityDefaults.APPLICATION + ":" + URLEncoder.encode(username, StandardCharsets.UTF_8).replace("+", "%20")
+                + "?secret=" + secret + "&issuer=" + SecurityDefaults.APPLICATION + "&algorithm=SHA1&digits=6&period=30";
     }
     /** Capture the clock once and return the absolute matched step for transactional consumption. */
     long verify(String secret, String supplied) {

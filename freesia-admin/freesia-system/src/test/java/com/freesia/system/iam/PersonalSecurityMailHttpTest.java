@@ -309,6 +309,11 @@ class PersonalSecurityMailHttpTest {
         assertThat(entry.path("targetId").asString()).isEqualTo(id);
         assertThat(entry.path("result").asInt()).isEqualTo(result);
         assertThat(entry.path("accountId").isNull()).isTrue();
+        // The same trace also contains the mail trigger audit when a code was submitted.
+        assertThat(jdbc.sql("""
+                SELECT creator_id IS NULL AND creator_name='System' FROM freesia.sys_operation_log
+                WHERE trace_id=? AND action=?
+                """).param(trace).param(action).query(Boolean.class).single()).isTrue();
     }
 
     @Test void recoveryRejectsPasswordReuseOnlyAfterConsumingTheCode() throws Exception {
@@ -760,7 +765,9 @@ class PersonalSecurityMailHttpTest {
             assertCodeRejectedWithoutCredentials(call("POST", "/api/account/security/email/qualification/send-code", actor,
                     Map.of("securityVersion", qualified.path("securityVersion").asLong())), 10103);
             assertThat(qualified.path("mfa")).isEqualTo(before.path("mfa"));
-            data(call("POST", "/api/auth/login-code/send", null, Map.of("email", address)));
+            var sent = call("POST", "/api/auth/login-code/send", null, Map.of("email", address));
+            data(sent);
+            assertAnonymousAudit(sent, id, "iam:security:email-login-send", 1);
             var signed = call("POST", "/api/auth/login-code/login", null,
                     Map.of("email", address, "code", code(peer.message())));
             var credentials = data(signed);
@@ -1120,8 +1127,8 @@ class PersonalSecurityMailHttpTest {
     }
 
     @Test void verifiedEmailEnablesMfaWithoutAnotherOwnershipCodeAndDirectLoginDoesNotAddMfa() throws Exception {
-        data(call("POST", "/api/account", owner,
-                Map.of("username", "mail-factors", "password", "password", "roleIds", List.of())));
+        String id = data(call("POST", "/api/account", owner,
+                Map.of("username", "mail-factors", "password", "password", "roleIds", List.of()))).asString();
         String actor = login("mail-factors", "password"), proof = identity(actor, "password");
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);
@@ -1151,7 +1158,9 @@ class PersonalSecurityMailHttpTest {
                 assertThat(pending.path("mfaEmailMasked").asString()).isEqualTo("f*****s@example.test");
                 assertThat(pending.toString()).doesNotContain("factors@example.test");
                 String challenge = pending.path("mfaChallenge").asString();
-                data(call("POST", "/api/auth/mfa/challenge/send-code", null, Map.of("challenge", challenge)));
+                var sent = call("POST", "/api/auth/mfa/challenge/send-code", null, Map.of("challenge", challenge));
+                data(sent);
+                assertAnonymousAudit(sent, id, "iam:security:login-factor-send", 1);
                 String mfaCode = code(peer.message());
                 assertThat(call("POST", "/api/auth/login-code/login", null,
                         Map.of("email", "factors@example.test", "code", mfaCode)).statusCode()).isEqualTo(400);

@@ -5,6 +5,8 @@ import java.util.concurrent.CompletionStage;
 
 /** One logical message per invocation. No external SMTP work participates in the caller's transaction. */
 public interface MailSender {
+    /** Synchronous outcome for callers that must distinguish safe retries from uncertain submissions. */
+    MailDelivery deliver(MailRequest request);
     MailResult send(MailRequest request);
     /** Returns only after audit and real queue admission. Never falls back to synchronous delivery. */
     CompletionStage<MailResult> sendAsync(MailRequest request);

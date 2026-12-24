@@ -3,6 +3,7 @@ package com.freesia.system.notification.internal.delivery.service;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.*;
+import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,6 +16,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Fast public-boundary checks. Persistence and the transport are intentionally absent: invalid input must not reach either. */
 class MailSenderInputTest {
     private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null);
+
+    @Test void synchronousFailuresUseErrorIdentityNotSharedCodes() {
+        var invalid = sender.deliver(request(List.of("invalid"), null, List.of()));
+        assertEquals(MailDelivery.Transport.NOT_ACCEPTED, invalid.transport());
+        assertEquals(MailDelivery.Failure.ADMISSION_UNCONFIRMED,
+                DeliverMail.classify(new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED)));
+        for (var error : List.of(MailErrorCode.SAVE_UNCONFIRMED, MailErrorCode.DELETE_UNCONFIRMED)) {
+            assertEquals(MailErrorCode.PERSISTENCE_UNCONFIRMED.code(), error.code());
+            assertEquals(MailDelivery.Failure.UNKNOWN, DeliverMail.classify(new ApiException(error)));
+        }
+        assertEquals(MailDelivery.Failure.UNKNOWN, DeliverMail.classify(new IllegalStateException()));
+    }
 
     @Test void invalidPurposeAndSourceKeepTheSamePublicErrorAndAuditIdentity() {
         denied(() -> MailPurpose.require(null));

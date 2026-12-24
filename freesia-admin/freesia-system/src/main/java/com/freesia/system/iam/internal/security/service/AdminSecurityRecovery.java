@@ -1,6 +1,5 @@
 package com.freesia.system.iam.internal.security.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
@@ -32,7 +31,7 @@ public class AdminSecurityRecovery {
             if (!identityVerified || reason == null || reason.isBlank() || reason.length() > 1000)
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             accounts.lock(actor, action, List.of(target));
-            var creator = Creator.current();
+            var creator = actions.creator(actor);
             writes.ensure(target, creator);
             if (totp) { writes.clearRecovery(target); writes.clearTotp(target); }
             else writes.emailFactor(target, false);

@@ -63,7 +63,7 @@ public class PersonalSecurity {
             var sealed = secrets.encrypt(owner, secret);
             String ticket = proofs.issue(current, "TOTP_ENABLE", sealed.cipher(), sealed.version());
             return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
-                    "Freesia", current.username(), 6, 30, "SHA1");
+                    SecurityDefaults.APPLICATION, current.username(), 6, 30, "SHA1");
         });
     }
     public RecoveryResult confirmTotp(UUID owner, String access, SecurityInputs.Confirm input, String trace) {
@@ -76,11 +76,12 @@ public class PersonalSecurity {
             // and leave the proof unconsumed if that deployment key is unavailable.
             var sealed = secrets.encrypt(owner, secret);
             proofs.consume(input.proofTicket(), proof);
-            writes.ensure(owner, Creator.current());
+            var creator = new Creator(owner, current.username());
+            writes.ensure(owner, creator);
             writes.bindTotp(owner, sealed.cipher(), sealed.version());
             UUID binding = queries.state(owner).bindingId();
-            if (writes.consumeStep(binding, step, Creator.current()) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
-            List<String> recovery = replaceRecovery(owner, binding);
+            if (writes.consumeStep(binding, step, creator) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
+            List<String> recovery = replaceRecovery(owner, binding, creator);
             revoke(owner);
             return new RecoveryResult(recovery, true);
         });
@@ -99,7 +100,7 @@ public class PersonalSecurity {
         return actions.run(owner, access, "iam:security:recovery-regenerate", trace, current -> {
             password(current, input.currentPassword());
             factors.verify(owner, "totp", input.code(), "RECOVERY_REGENERATE");
-            List<String> recovery = replaceRecovery(owner, current.state().bindingId());
+            List<String> recovery = replaceRecovery(owner, current.state().bindingId(), new Creator(owner, current.username()));
             writes.advance(owner);
             return new RecoveryResult(recovery, false);
         });
@@ -119,7 +120,7 @@ public class PersonalSecurity {
             return new ProofResult(proofs.issue(current, purpose, null, null), SecurityProofs.TTL);
         });
     }
-    public MailResult sendBindCode(UUID owner, String access, SecurityInputs.EmailCode input, MailSource source) {
+    public EmailCodeResult sendBindCode(UUID owner, String access, SecurityInputs.EmailCode input, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-send", source.traceId(), current -> {
             proofs.require(input.proofTicket(), current, "EMAIL_BIND");
             String email = bindingEmail(input.newEmail());
@@ -138,7 +139,8 @@ public class PersonalSecurity {
                 throw new ApiException(SecurityError.EMAIL_USED);
             codes.verify(current, email, "EMAIL_BIND", input.newEmailCode());
             proofs.consume(input.proofTicket(), proof);
-            writes.ensure(owner, Creator.current()); writes.bindEmail(owner, email);
+            writes.ensure(owner, new Creator(owner, current.username()));
+            writes.bindEmail(owner, email);
             boolean revoked = current.state().emailMfa();
             if (revoked) revoke(owner);
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
@@ -149,7 +151,7 @@ public class PersonalSecurity {
         if (version != state.securityVersion()) throw changed();
         if (state.securityEmail() == null || state.emailVerifiedAt() != null) throw unavailable();
     }
-    public MailResult sendQualificationCode(UUID owner, String access, long version, MailSource source) {
+    public EmailCodeResult sendQualificationCode(UUID owner, String access, long version, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-qualify-send", source.traceId(), current -> {
             requirePendingEmail(current.state(), version);
             return codes.prepare(current, current.state().securityEmail(), "EMAIL_QUALIFY", MailPurpose.EMAIL_LOGIN_ENABLE_CODE);
@@ -164,7 +166,7 @@ public class PersonalSecurity {
             return new SecurityChange(true, false, "NOT_REQUIRED");
         });
     }
-    public MailResult sendFactorCode(UUID owner, String access, String purpose, MailSource source) {
+    public EmailCodeResult sendFactorCode(UUID owner, String access, String purpose, MailSource source) {
         if (purpose == null || !List.of("TOTP_ENABLE", "EMAIL_DISABLE", "EMAIL_BIND", "PASSWORD_CHANGE").contains(purpose))
             throw invalid();
         var pending = actions.run(owner, access, "iam:security:factor-send", source.traceId(), current -> {
@@ -174,10 +176,10 @@ public class PersonalSecurity {
         return codes.deliver(pending, source);
     }
     /** Auth challenges are checked again under the same lock that captures the code's generation. */
-    public MailResult sendLoginFactorCode(String challenge, MailSource source) {
+    public EmailCodeResult sendLoginFactorCode(String challenge, MailSource source) {
         var candidate = proofs.peek(challenge);
         if (!"LOGIN".equals(candidate.purpose())) throw invalid();
-        var pending = actions.run(candidate.account(), null, "iam:security:login-factor-send", source.traceId(), current -> {
+        var pending = actions.runAnonymous(candidate.account(), "iam:security:login-factor-send", source.traceId(), current -> {
             proofs.require(challenge, current, "LOGIN");
             if (!current.state().emailMfa() || current.state().emailVerifiedAt() == null) throw unavailable();
             return codes.prepare(current, current.state().securityEmail(), "LOGIN", MailPurpose.LOGIN_MFA_CODE);
@@ -206,7 +208,7 @@ public class PersonalSecurity {
                 password(current, input.currentPassword());
                 if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "PASSWORD_CHANGE");
             }
-            replacePassword(owner, input.newPassword());
+            replacePassword(owner, input.newPassword(), new Creator(owner, current.username()));
             return current;
         });
         return passwordChanged(account, source);
@@ -225,21 +227,21 @@ public class PersonalSecurity {
     void replaceRecoveredPassword(SecurityRecord current, String password) {
         if (passwords.verifyAndUpgrade(password, current.passwordHash()) != null)
             throw new ApiException(SecurityError.PASSWORD_UNCHANGED);
-        replacePassword(current.accountId(), password);
+        replacePassword(current.accountId(), password, Creator.SYSTEM);
     }
 
     /** Caller has verified identity under the account lock. Never restore revoked sessions on rollback. */
-    private void replacePassword(UUID owner, String password) {
+    private void replacePassword(UUID owner, String password, Creator creator) {
         String hash = passwords.hash(password);
         sessions.revokeAll(owner);
-        writes.ensure(owner, Creator.current());
+        writes.ensure(owner, creator);
         if (accounts.resetPassword(owner, hash) != 1 || writes.advance(owner) != 1)
             throw new ApiException(SecurityError.STATE_CHANGED);
     }
 
     /** Called by auth after its neutral eligibility check. Does not establish a session. */
-    public MailResult sendDirectLogin(UUID owner, MailSource source) {
-        var pending = actions.run(owner, null, "iam:security:email-login-send", source.traceId(), current -> {
+    public EmailCodeResult sendDirectLogin(UUID owner, MailSource source) {
+        var pending = actions.runAnonymous(owner, "iam:security:email-login-send", source.traceId(), current -> {
             if (!current.state().emailLoginEligible()) throw unavailable();
             return codes.prepare(current, current.state().securityEmail(), "DIRECT_LOGIN", MailPurpose.LOGIN_CODE);
         });
@@ -255,7 +257,7 @@ public class PersonalSecurity {
         if (supplied == null || supplied.isBlank() || passwords.verifyAndUpgrade(supplied, current.passwordHash()) == null)
             throw new ApiException(SecurityError.VERIFICATION_FAILED);
     }
-    private List<String> replaceRecovery(UUID owner, UUID binding) {
+    private List<String> replaceRecovery(UUID owner, UUID binding, Creator creator) {
         var unique = new LinkedHashSet<String>();
         String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
         while (unique.size() < 12) {
@@ -267,7 +269,6 @@ public class PersonalSecurity {
             unique.add(code.toString());
         }
         writes.clearRecovery(owner);
-        var creator = Creator.current();
         for (String code : unique) writes.addRecovery(owner, binding, Sessions.digest(code), creator);
         return List.copyOf(unique);
     }

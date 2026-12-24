@@ -85,7 +85,7 @@ final class ArchiveFiles {
         int part = queries.nextPart(job.id());
         byte[] data = encode(job, part, rows);
         var ids = rows.stream().map(r -> r.summary().id()).toList();
-        var creator = job.retryActor() != null ? Creator.from(authority.snapshot(job.retryActor()))
+        var creator = job.retryActor() != null ? Creator.forActor(authority, job.retryActor())
                 : job.actorId() == null ? Creator.SYSTEM : new Creator(job.actorId(), job.username());
         UUID object = tx.execute(status -> {
             authorize(job);

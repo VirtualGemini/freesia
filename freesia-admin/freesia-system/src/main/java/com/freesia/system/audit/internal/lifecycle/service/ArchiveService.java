@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
@@ -85,18 +86,18 @@ public final class ArchiveService {
             grants.requirePermission(actor, kind.permission("query"));
             var window = period.resolve(authority.timeZone(actor).orElse(null));
             if (config == null || !config.equals(queries.policy(true).configId())) throw ArchiveError.DESTINATION.error();
-            enqueue(id, kind, window, config, actor, authority.snapshot(actor).username());
+            enqueue(id, kind, window, config, Creator.forActor(authority, actor));
             return id;
         });
     }
     /** Caller holds the singleton policy lock, serializing overlapping jobs against cleanup and other submissions. */
-    void enqueue(UUID id, LogKind kind, Window window, UUID config, UUID actor, String username) {
+    void enqueue(UUID id, LogKind kind, Window window, UUID config, Creator creator) {
         var target = storage.enabled(config);
         if (target == null) throw ArchiveError.DESTINATION.error();
         if (queries.active(kind, window)) throw ArchiveError.BUSY.error();
         long count = queries.remaining(kind, window);
         if (count == 0) throw ArchiveError.EMPTY.error();
-        writes.enqueue(id, kind.key, window, config, target.name(), actor, username, count);
+        writes.enqueue(id, kind.key, window, config, target.name(), creator, count);
     }
     public ArchivePage list(String token, ArchiveFilter filter) {
         return execute(token, RECORDS + "query", null, actor -> {
