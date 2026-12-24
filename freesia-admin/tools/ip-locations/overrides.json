@@ -1,0 +1,157 @@
+{
+  "AE": {
+    "Ash Shariqah": "沙迦"
+  },
+  "BG": {
+    "Sofia-Capital": "索非亚市"
+  },
+  "BR": {
+    "São Paulo|Osasco": "奥萨斯库"
+  },
+  "CI": {
+    "Abidjan Autonomous District": "阿比让自治区"
+  },
+  "CN": {
+    "云南省|德宏": "Dehong",
+    "云南省|怒江": "Nujiang",
+    "云南省|红河": "Honghe",
+    "云南省|西双版纳": "Xishuangbanna",
+    "云南省|迪庆": "Diqing",
+    "内蒙古|兴安盟": "Hinggan",
+    "内蒙古|锡林郭勒盟": "Xilingol",
+    "内蒙古|阿拉善盟": "Alxa",
+    "台湾省": "Taiwan",
+    "台湾省|云林县": "Yunlin County",
+    "台湾省|南投县": "Nantou County",
+    "台湾省|台东县": "Taitung County",
+    "台湾省|嘉义县": "Chiayi County",
+    "台湾省|基隆市": "Keelung",
+    "台湾省|宜兰县": "Yilan County",
+    "台湾省|屏东县": "Pingtung County",
+    "台湾省|彰化县": "Changhua County",
+    "台湾省|彰化市": "Changhua",
+    "台湾省|新竹县": "Hsinchu County",
+    "台湾省|澎湖县": "Penghu County",
+    "台湾省|花莲县": "Hualien County",
+    "台湾省|苗栗县": "Miaoli County",
+    "台湾省|金门县": "Kinmen County",
+    "吉林省|延边": "Yanbian",
+    "四川省|凉山": "Liangshan",
+    "宁夏|固原市": "Guyuan",
+    "安徽省|安庆市": "Anqing",
+    "山西省|吕梁市": "Lüliang",
+    "新疆|乌鲁木齐市": "Urumqi",
+    "新疆|伊犁": "Ili",
+    "新疆|博尔塔拉": "Bortala",
+    "新疆|和田地区": "Hotan",
+    "新疆|喀什地区": "Kashgar",
+    "新疆|塔城地区": "Tacheng",
+    "新疆|巴音郭楞": "Bayingolin",
+    "新疆|阿克苏地区": "Aksu",
+    "新疆|阿勒泰地区": "Altay",
+    "江西省|吉安市": "Ji'an",
+    "河南省|济源市": "Jiyuan",
+    "湖南省|湘西": "Xiangxi",
+    "湖南省|益阳市": "Yiyang",
+    "澳门特别行政区": "Macao",
+    "澳门特别行政区|澳门半岛": "Macao Peninsula",
+    "西藏|山南市": "Shannan",
+    "西藏|日喀则市": "Shigatse",
+    "西藏|林芝市": "Nyingchi",
+    "西藏|阿里地区": "Ngari",
+    "贵州省|黔东南": "Qiandongnan",
+    "贵州省|黔南": "Qiannan",
+    "贵州省|黔西南": "Qianxinan",
+    "辽宁省|营口市": "Yingkou",
+    "陕西省|延安市": "Yan'an",
+    "青海省|果洛": "Golog",
+    "青海省|海西": "Haixi",
+    "香港特别行政区": "Hong Kong",
+    "香港特别行政区|九龙": "Kowloon",
+    "香港特别行政区|新界": "New Territories",
+    "香港特别行政区|香港": "Hong Kong",
+    "香港特别行政区|香港岛": "Hong Kong Island"
+  },
+  "CO": {
+    "Bogota D.C.": "波哥大首都区"
+  },
+  "CZ": {
+    "Prague": "布拉格"
+  },
+  "DE": {
+    "Bavaria|Nürnberg": "纽伦堡",
+    "City state Bremen": "不来梅州",
+    "Rheinland-Pfalz": "莱茵兰-普法尔茨州"
+  },
+  "ES": {
+    "Castille-La Mancha": "卡斯蒂利亚-拉曼恰"
+  },
+  "FR": {
+    "Bourgogne": "勃艮第",
+    "Rhône-Alpes": "罗讷-阿尔卑斯"
+  },
+  "IT": {
+    "Lombardy|Milan": "米兰"
+  },
+  "JP": {
+    "Chiba|Chiba": "千叶市",
+    "Miyagi|Sendai": "仙台市",
+    "Saitama|Saitama": "埼玉市",
+    "Tokyo|Asagaya-minami": "阿佐谷南",
+    "Tokyo|Azabu-jūban": "麻布十番"
+  },
+  "MA": {
+    "Casablanca-Settat": "卡萨布兰卡-塞塔特大区"
+  },
+  "QA": {
+    "Baladīyat ad Dawḩah": "多哈"
+  },
+  "RO": {
+    "București": "布加勒斯特"
+  },
+  "RS": {
+    "Central Serbia": "中塞尔维亚"
+  },
+  "RU": {
+    "St.-Petersburg": "圣彼得堡",
+    "Sverdlovsk Oblast|Yekaterinburg": "叶卡捷琳堡",
+    "Tatarstan Republic": "鞑靼斯坦共和国"
+  },
+  "SA": {
+    "Mecca Region": "麦加省"
+  },
+  "SG": {
+    "Singapore": "新加坡"
+  },
+  "SY": {
+    "Dimashq": "大马士革"
+  },
+  "UA": {
+    "Dnipropetrovsk": "第聂伯罗彼得罗夫斯克州",
+    "Kharkivs’ka Oblast’": "哈尔科夫州",
+    "Kiev": "基辅",
+    "Kyiv City": "基辅",
+    "Kyiv City|Kyiv": "基辅",
+    "Odessa": "敖德萨"
+  },
+  "US": {
+    "California|Mountain View": "山景城",
+    "Kansas|Independence": "独立城",
+    "Missouri|Town and Country": "汤恩安德康特里",
+    "New Jersey|Mount Laurel": "劳雷尔山",
+    "New Jersey|Secaucus": "锡考克斯",
+    "Oklahoma|Tulsa": "塔尔萨",
+    "Texas|Richardson": "理查森",
+    "Texas|Spring": "斯普林",
+    "Virginia|Boydton": "博伊顿",
+    "Virginia|Leesburg": "利斯堡",
+    "Virginia|Washington": "华盛顿"
+  },
+  "VN": {
+    "Can Tho City": "芹苴市",
+    "Da Nang City": "岘港市",
+    "Dong Nai": "同奈省",
+    "Ho Chi Minh City (HCMC)": "胡志明市",
+    "Nam Dinh": "南定省"
+  }
+}
