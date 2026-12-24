@@ -138,14 +138,10 @@ export const defaultResponseAdapter = <T>(response: unknown): ApiResponse<T> => 
   }
 
   const res = response as Record<string, unknown>
-  let records: T[] = []
-  let total = 0
-  let pagination: Pick<ApiResponse<unknown>, 'current' | 'size'> | undefined
-
   // 处理标准格式或直接列表
-  records = extractRecords(res, recordFields)
-  total = extractTotal(res, records, tableConfig.totalFields)
-  pagination = extractPagination(res)
+  let records = extractRecords<T>(res, recordFields)
+  let total = extractTotal(res, records, tableConfig.totalFields)
+  let pagination = extractPagination(res)
 
   // 如果没有找到，检查嵌套data
   if (records.length === 0 && 'data' in res && typeof res.data === 'object') {
