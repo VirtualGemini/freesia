@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.auth.service;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -67,7 +68,7 @@ public class FactorLogin {
         }
     }
     public void sendDirect(String email, ClientOrigin origin) {
-        if (!policies.access().emailLoginEnabled()) throw new ApiException(SecurityError.LOGIN_DISABLED);
+        if (!policies.access().emailLoginEnabled()) throw new ApiException(AccessPolicyError.LOGIN_DISABLED);
         String normalized=PersonalSecurity.normalizeEmail(email);
         // Probe the shared dependency before looking up identity, including unknown/ineligible mailboxes.
         availability.requireAvailable();
@@ -77,7 +78,7 @@ public class FactorLogin {
             security.sendDirectLogin(account.get(),new MailSource(null,origin.clientIp(),origin.traceId()));
         } catch (ApiException unavailable) {
             // Provider outcomes and resend intervals remain neutral; infrastructure outages are 503.
-            if (unavailable.errorCode()==CommonErrorCode.SERVICE_UNAVAILABLE || unavailable.errorCode()==SecurityError.LOGIN_DISABLED) throw unavailable;
+            if (unavailable.errorCode()==CommonErrorCode.SERVICE_UNAVAILABLE || unavailable.errorCode()==AccessPolicyError.LOGIN_DISABLED) throw unavailable;
         } catch (DataAccessException | TransactionException unavailable) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
@@ -86,7 +87,7 @@ public class FactorLogin {
         String normalized=PersonalSecurity.normalizeEmail(email);
         UUID owner=null;
         try {
-            if (!policies.access().emailLoginEnabled()) throw new ApiException(SecurityError.LOGIN_DISABLED);
+            if (!policies.access().emailLoginEnabled()) throw new ApiException(AccessPolicyError.LOGIN_DISABLED);
             owner=queries.emailLoginAccount(normalized).orElseThrow(() -> new ApiException(SecurityError.VERIFICATION_FAILED));
             failures.check("login-mfa",owner.toString(),origin.clientIp());
             var result=completion.complete(owner,origin,"email_code","email_code",current -> {

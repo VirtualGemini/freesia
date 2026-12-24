@@ -1,6 +1,6 @@
 package com.freesia.system.iam.internal.verification.query;
 
-import com.freesia.system.iam.internal.security.dto.SecurityError;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.dto.VerificationPolicy;
 import com.freesia.system.iam.internal.verification.dto.IpPolicy;
 import com.freesia.common.error.ApiException;
@@ -41,7 +41,7 @@ public class VerificationPolicies {
                     SELECT 1 FROM freesia.sys_bootstrap WHERE purpose='first-super' AND account_id=:account)) FOR SHARE
                 """).param("account", account);
         return version.query(Long.class).optional().orElseThrow(() -> new ApiException(
-                SecurityError.LOGIN_DISABLED));
+                AccessPolicyError.LOGIN_DISABLED));
     }
 
     public boolean recoveryEnabled() {
@@ -54,7 +54,7 @@ public class VerificationPolicies {
                 SELECT recovery_generation FROM freesia.sys_access_control
                 WHERE scope_key='global' AND forgot_password_enabled FOR SHARE
                 """).query(Long.class).optional().orElseThrow(() -> new ApiException(
-                        com.freesia.system.iam.internal.security.dto.SecurityError.RECOVERY_DISABLED));
+                        AccessPolicyError.RECOVERY_DISABLED));
     }
 
     public record Snapshot(VerificationPolicy policy, String changes) {}

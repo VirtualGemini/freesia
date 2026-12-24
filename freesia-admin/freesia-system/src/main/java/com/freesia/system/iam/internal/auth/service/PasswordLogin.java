@@ -14,6 +14,7 @@ import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.service.PasswordRequestLimit;
 import com.freesia.system.notification.api.MailAddressMask;
 import org.springframework.context.ApplicationEventPublisher;
@@ -115,7 +116,7 @@ public class PasswordLogin {
                         current.state().emailMfa() ? MailAddressMask.format(current.state().securityEmail()) : null,6,SecurityProofs.TTL);
             });
         } catch (ApiException failed) {
-            if (failed.errorCode()==com.freesia.system.iam.internal.security.dto.SecurityError.LOGIN_DISABLED)
+            if (failed.errorCode()==AccessPolicyError.LOGIN_DISABLED)
                 failure(verified.account().id(), verified.account().username(), origin, "LOGIN_DISABLED");
             if (failed.errorCode()==IamErrorCode.INVALID_CREDENTIALS || failed.errorCode()==IamErrorCode.SESSION_INVALID)
                 failure(verified.account().id(), verified.account().username(), origin, "INVALID_CREDENTIALS");

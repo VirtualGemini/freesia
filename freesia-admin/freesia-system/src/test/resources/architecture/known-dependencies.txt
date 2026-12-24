@@ -2,5 +2,3 @@ capability iam.account -> iam.profile
 capability iam.account -> iam.security
 capability iam.profile -> iam.security
 capability iam.security -> iam.account
-capability iam.security -> iam.verification
-capability iam.verification -> iam.security

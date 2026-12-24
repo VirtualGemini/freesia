@@ -9,6 +9,7 @@ import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
+import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.service.AccessPolicy;
 import com.freesia.system.notification.api.MailAvailability;
 import com.freesia.system.notification.api.MailSource;
@@ -38,7 +39,7 @@ public class PasswordRecovery {
     }
 
     private String availableEmail(String input) {
-        if (!policy.enabled()) throw new ApiException(SecurityError.RECOVERY_DISABLED);
+        if (!policy.enabled()) throw new ApiException(AccessPolicyError.RECOVERY_DISABLED);
         valkey.requireAvailable();
         return PersonalSecurity.normalizeEmail(input);
     }
@@ -62,7 +63,7 @@ public class PasswordRecovery {
             codes.deliver(pending, source);
         } catch (ApiException failure) {
             // A public response cannot disclose mailbox eligibility, cooldown or provider outcome.
-            if (failure.errorCode() == SecurityError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE)
+            if (failure.errorCode() == AccessPolicyError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE)
                 throw failure;
         } catch (DataAccessException | TransactionException unavailable) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
