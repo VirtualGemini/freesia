@@ -242,14 +242,15 @@ class MailAccountHttpTest {
         assertThat(data(call("GET", "/api/mail-group/get?id=" + group, owner, null)).path("active").asInt()).isZero();
     }
 
-    @Test void pendingRevocationIsRecheckedBeforeConfigurationWritesCandidatesAndRecordReads() throws Exception {
+    @Test void pendingRevocationIsRecheckedBeforeFileAndMailChangesAndReads() throws Exception {
         String group = group(), account = create(sender(group)), template = template();
-        String role = role("ALL", List.of("system:mail-group:enable", "system:mail-account:update",
+        String role = role("ALL", List.of("system:file-config:enable", "system:mail-group:enable", "system:mail-account:update",
                 "system:mail-account:create", "system:mail-template:enable", "system:mail-record:query"));
         String operator = operator(List.of(role));
         var oldAccount = data(call("GET", "/api/mail-account/get?id=" + account, owner, null));
         var edit = sender(group); edit.put("id", account); edit.put("password", ""); edit.put("name", "must not commit");
         var operations = List.of(
+                new Operation("file-config:enable", "PUT", "/file-config/update-enabled?id=" + UUID.randomUUID() + "&enabled=1", null),
                 new Operation("mail-group:enable", "PUT", "/mail-group/update-enabled?id=" + group + "&active=0", null),
                 new Operation("mail-account:update", "PUT", "/mail-account/update", edit),
                 new Operation("mail-template:enable", "PUT", "/mail-template/update-enabled?id=" + template + "&enabled=1", null),
