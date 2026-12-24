@@ -254,6 +254,7 @@
           label: 'pages.system.account.columns.accountStatus',
           minWidth: 150,
           formatter: (row: AccountListItem) => {
+            if (!row.status) return ''
             const statusConfig = getAccountStatusConfig(row.status)
             return h(ElTag, { type: statusConfig.type }, () => t(statusConfig.textKey))
           }

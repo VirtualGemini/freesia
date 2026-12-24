@@ -72,6 +72,8 @@ test('operation colors, missing durations and unidentified browsers retain their
   assert.equal(formatBytes(0), '0 B')
   assert.equal(formatBytes(undefined), '')
   assert.equal(formatFallback('  '), '')
+  assert.equal(formatFallback([null, ' ']), '')
+  assert.notEqual(formatFallback([0, false]), '')
   assert.equal(formatFallback(false), 'false')
   assert.equal(formatFallback(0), '0')
   assert.equal(formatFallback('-'), '-')

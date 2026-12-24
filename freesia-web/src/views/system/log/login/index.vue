@@ -42,9 +42,11 @@
       label: 'pages.system.log.login.detail.stage',
       minWidth: 130,
       formatter: (row) =>
-        h(ElTag, { effect: 'plain', type: stageTagType(row.stage) }, () =>
-          formatFallback(row.stage)
-        )
+        !formatFallback(row.stage)
+          ? ''
+          : h(ElTag, { effect: 'plain', type: stageTagType(row.stage) }, () =>
+              formatFallback(row.stage)
+            )
     },
     { prop: 'outcomeCode', label: 'pages.system.log.login.detail.outcomeCode', minWidth: 160 },
     {

@@ -87,3 +87,11 @@ test('archive defaults and cleanup clocks follow the account rather than the bro
     applyDisplayPreferences(null, 'zh')
   }
 })
+
+test('absent and invalid times stay blank but epoch zero remains a timestamp', () => {
+  for (const value of [null, undefined, '', '   ', 'invalid-time', new Date(NaN)]) {
+    assert.equal(formatDisplayTime(value), '')
+  }
+  assert.notEqual(formatDisplayTime(0), '')
+  assert.equal(formatDisplayTime(0), formatDisplayTime(new Date(0)))
+})

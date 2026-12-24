@@ -33,7 +33,9 @@
             <div class="hero-copy">
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ localDetail.header.username }}</h1>
-                <ElTag :type="accountStatusTag.type">{{ t(accountStatusTag.textKey) }}</ElTag>
+                <ElTag v-if="localDetail.header.status" :type="accountStatusTag.type">{{
+                  t(accountStatusTag.textKey)
+                }}</ElTag>
               </div>
               <p v-if="localDetail.profile.displayEmail?.trim()" class="hero-subtitle">
                 {{ localDetail.profile.displayEmail }}

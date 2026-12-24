@@ -135,9 +135,11 @@
           label: 'pages.system.log.common.columns.result',
           minWidth: 100,
           formatter: (row: LogRecord) =>
-            h(ElTag, { type: getLogResultTagType(row.result) }, () =>
-              t(getResultLabelKey(row.result))
-            )
+            row.result == null
+              ? ''
+              : h(ElTag, { type: getLogResultTagType(row.result) }, () =>
+                  t(getResultLabelKey(row.result))
+                )
         },
         {
           prop: props.timeField,

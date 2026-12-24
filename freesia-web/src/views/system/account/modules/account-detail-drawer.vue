@@ -24,7 +24,9 @@
             <div class="hero-copy">
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ detail.header.username }}</h1>
-                <ElTag :type="statusTag.type">{{ t(statusTag.textKey) }}</ElTag>
+                <ElTag v-if="detail.header.status" :type="statusTag.type">{{
+                  t(statusTag.textKey)
+                }}</ElTag>
                 <ElTag
                   v-if="detail.header.activeStatus"
                   :type="activeStatusTag.type"
@@ -442,7 +444,7 @@
       },
       {
         label: t('pages.system.account.detailCard.account.status'),
-        value: t(statusTag.value.textKey)
+        value: account.status ? t(statusTag.value.textKey) : ''
       },
       {
         label: t('pages.system.account.detailCard.account.activeStatus'),
@@ -469,11 +471,21 @@
       },
       {
         label: t('pages.system.account.detailCard.security.emailMfaEnabled'),
-        value: security.emailMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
+        value:
+          security.emailMfaEnabled == null
+            ? ''
+            : security.emailMfaEnabled
+              ? t('common.status.enabled')
+              : t('common.status.disabled')
       },
       {
         label: t('pages.system.account.detailCard.security.totpMfaEnabled'),
-        value: security.totpMfaEnabled ? t('common.status.enabled') : t('common.status.disabled')
+        value:
+          security.totpMfaEnabled == null
+            ? ''
+            : security.totpMfaEnabled
+              ? t('common.status.enabled')
+              : t('common.status.disabled')
       },
       {
         label: t('pages.system.account.detailCard.security.emailVerifiedAt'),

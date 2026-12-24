@@ -6,6 +6,7 @@ export type LogTagType = TagProps['type']
 export function formatFallback(value: unknown): string {
   if (value === null || value === undefined || (typeof value === 'string' && !value.trim()))
     return ''
+  if (Array.isArray(value) && !value.some((entry) => formatFallback(entry))) return ''
   if (typeof value === 'object') return JSON.stringify(value, null, 2)
   return String(value)
 }
