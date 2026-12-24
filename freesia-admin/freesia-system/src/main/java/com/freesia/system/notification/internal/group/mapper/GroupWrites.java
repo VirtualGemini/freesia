@@ -1,13 +1,17 @@
 package com.freesia.system.notification.internal.group.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import org.apache.ibatis.annotations.*;
 import java.util.UUID;
 
 @Mapper
 public interface GroupWrites {
-    @Select(value="INSERT INTO freesia.mail_group(name,enabled,sort,remark) VALUES(#{name},#{enabled},#{sort},#{remark}) RETURNING id",affectData=true)
+    @Select(value = """
+            INSERT INTO freesia.mail_group(creator_id,creator_name,name,enabled,sort,remark)
+            VALUES(#{creator.id},#{creator.name},#{name},#{enabled},#{sort},#{remark}) RETURNING id
+            """, affectData = true)
     @Options(useCache=false,flushCache=Options.FlushCachePolicy.TRUE)
-    UUID create(String name,boolean enabled,int sort,String remark);
+    UUID create(String name,boolean enabled,int sort,String remark, Creator creator);
     @Update("UPDATE freesia.mail_group SET name=#{name},enabled=#{enabled},sort=#{sort},remark=#{remark},updated_at=now() WHERE id=#{id} AND NOT deleted")
     int edit(UUID id,String name,boolean enabled,int sort,String remark);
     @Update("UPDATE freesia.mail_group SET enabled=#{enabled},updated_at=now() WHERE id=#{id} AND NOT deleted")
