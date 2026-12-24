@@ -2,8 +2,6 @@ api system.file.api.AvatarFiles -> system.file.internal.management.dto.FileError
 api system.file.api.ReconcileFileOperationsCommand -> system.file.internal.storage.service.ReconcileFileOperations
 api system.iam.api.BootstrapAdministratorCommand -> system.iam.internal.bootstrap.service.InitializeAdministrator
 api system.iam.api.RotateTotpKeysCommand -> system.iam.internal.security.service.RotateTotpKeys
-api system.notification.api.MailPurpose -> system.notification.internal.management.dto.MailErrorCode
-api system.notification.api.MailSource -> system.notification.internal.management.dto.MailErrorCode
 capability iam.account -> iam.authorization
 capability iam.account -> iam.profile
 capability iam.account -> iam.role

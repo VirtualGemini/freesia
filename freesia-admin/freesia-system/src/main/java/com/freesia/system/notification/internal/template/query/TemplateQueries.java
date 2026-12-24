@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.template.query;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
@@ -29,7 +30,7 @@ public final class TemplateQueries {
                 .param("p", purpose.name()).param("lang", language).query((rs, n) -> row(rs, true)).optional();
     }
     public MailTemplate get(UUID id) {
-        if (id == null) throw new ApiException(MailErrorCode.INVALID_INPUT);
+        if (id == null) throw new ApiException(MailInputError.INVALID_INPUT);
         return builtins.find(id).orElseGet(() -> db.sql(FIELDS + ",content" + TABLE + " AND id=:id").param("id", id)
                 .query((rs, n) -> row(rs, true)).optional().orElseThrow(() -> new ApiException(MailErrorCode.TEMPLATE_MISSING)));
     }
@@ -44,7 +45,7 @@ public final class TemplateQueries {
                 || (specified(f.language()) && !BuiltinTemplates.LANGUAGES.contains(f.language()))
                 || (specified(f.sendType()) && !MailPurpose.require(f.sendType()).isTemplate())
                 || (specified(f.templateType()) && !Set.of("SYSTEM", "CUSTOM").contains(f.templateType())))
-            throw new ApiException(MailErrorCode.INVALID_INPUT);
+            throw new ApiException(MailInputError.INVALID_INPUT);
         long offset = (long) (page - 1) * size;
         var records = new ArrayList<MailTemplate>();
         long count = 0;

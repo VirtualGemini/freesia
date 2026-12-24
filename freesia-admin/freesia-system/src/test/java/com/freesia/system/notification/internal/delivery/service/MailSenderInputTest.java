@@ -1,8 +1,8 @@
 package com.freesia.system.notification.internal.delivery.service;
 
+import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.*;
-import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -15,6 +15,18 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Fast public-boundary checks. Persistence and the transport are intentionally absent: invalid input must not reach either. */
 class MailSenderInputTest {
     private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null);
+
+    @Test void invalidPurposeAndSourceKeepTheSamePublicErrorAndAuditIdentity() {
+        denied(() -> MailPurpose.require(null));
+        denied(() -> MailPurpose.require("UNKNOWN"));
+        denied(() -> new MailSource(null, "not-an-ip", null));
+        denied(() -> new MailSource(null, null, "short"));
+        var error = MailInputError.INVALID_INPUT;
+        assertEquals(12001, error.code());
+        assertEquals(400, error.httpStatus());
+        assertEquals("notification.error.invalid-input", error.i18nKey());
+        assertEquals("MAIL_INVALID_INPUT", OperationAudit.failure(new ApiException(error)));
+    }
 
     @Test void rejectsThe101stEntryBeforeDeduplicationAlsoInAsyncMode() {
         denied(() -> sender.sendAsync(request(Collections.nCopies(101, "target@example.test"), null, List.of())));
@@ -74,6 +86,6 @@ class MailSenderInputTest {
         return new MailRequest(MailPurpose.NOTIFICATION, "en", to, null, bcc, "title", "text", null, null, parts, MailSource.system());
     }
     private static void denied(Runnable call) {
-        assertSame(MailErrorCode.INVALID_INPUT, assertThrows(ApiException.class, call::run).errorCode());
+        assertSame(MailInputError.INVALID_INPUT, assertThrows(ApiException.class, call::run).errorCode());
     }
 }

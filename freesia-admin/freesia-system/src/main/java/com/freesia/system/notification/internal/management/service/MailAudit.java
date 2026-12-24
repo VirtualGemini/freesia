@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.audit.api.OperationReceipts;
+import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.api.MailSource;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.springframework.context.ApplicationEventPublisher;
@@ -52,7 +53,7 @@ public final class MailAudit {
 
     /** Never calls transport. On ambiguity read back on the primary before repeating the same fact. */
     public boolean testResult(UUID id, MailSource source, String safeResult) {
-        if (!RESULTS.contains(safeResult)) throw new ApiException(MailErrorCode.INVALID_INPUT);
+        if (!RESULTS.contains(safeResult)) throw new ApiException(MailInputError.INVALID_INPUT);
         for (int write = 0; write < 3; write++) {
             try {
                 independent.executeWithoutResult(status -> fact(id, source, RESULT, safeResult, "SMTP_ACCEPTED".equals(safeResult)));

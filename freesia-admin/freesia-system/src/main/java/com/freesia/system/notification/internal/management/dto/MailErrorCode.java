@@ -3,7 +3,6 @@ package com.freesia.system.notification.internal.management.dto;
 import com.freesia.common.error.ErrorCode;
 
 public enum MailErrorCode implements ErrorCode {
-    INVALID_INPUT(12001, 400, "notification.error.invalid-input", "Invalid mail settings or message input"),
     NOT_FOUND(12002, 404, "notification.error.not-found", "Mail resource not found"),
     GROUP_REFERENCED(12003, 409, "notification.error.group-referenced", "Remove or reassign all accounts in the group first"),
     SECRET_UNAVAILABLE(12004, 503, "notification.error.secret-unavailable", "The SMTP credential key is unavailable"),

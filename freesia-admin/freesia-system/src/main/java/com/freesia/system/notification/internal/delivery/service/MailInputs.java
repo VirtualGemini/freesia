@@ -2,7 +2,6 @@ package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.*;
-import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.template.dto.RenderedMail;
 import com.freesia.system.notification.internal.template.service.HtmlMailContent;
 import com.freesia.system.notification.internal.template.service.MailTemplates;
@@ -122,5 +121,5 @@ final class MailInputs {
         if (value == null || value.isBlank() || value.codePointCount(0, value.length()) > max
                 || value.codePoints().anyMatch(c -> Character.isISOControl(c) || c == 0x2028 || c == 0x2029)) throw invalid();
     }
-    static ApiException invalid() { return new ApiException(MailErrorCode.INVALID_INPUT); }
+    static ApiException invalid() { return new ApiException(MailInputError.INVALID_INPUT); }
 }
