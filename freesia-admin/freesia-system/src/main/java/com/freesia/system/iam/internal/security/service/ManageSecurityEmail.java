@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.security.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
@@ -49,7 +50,7 @@ public class ManageSecurityEmail {
             String email = input == null ? null : PersonalSecurity.bindingEmail(input);
             if (Objects.equals(email, before.email())) return new Outcome(false, account.username(), before);
 
-            writes.ensure(target);
+            writes.ensure(target, Creator.current());
             try {
                 writes.setPendingEmail(target, email);
             } catch (DuplicateKeyException taken) {

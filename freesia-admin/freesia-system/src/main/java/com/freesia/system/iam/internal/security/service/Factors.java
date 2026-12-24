@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -30,7 +31,10 @@ public class Factors {
             case "totp" -> {
                 if (!current.state().totpEnabled()) throw unavailable();
                 long step = totp.verify(secrets.decrypt(account, current.keyVersion(), current.cipher()), code);
-                if (writes.consumeStep(current.state().bindingId(), step) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
+                // During login the TOTP has been verified but the session is not active yet.
+                var creator = new Creator(account, current.username());
+                if (writes.consumeStep(current.state().bindingId(), step, creator) != 1)
+                    throw new ApiException(SecurityError.CODE_REPLAYED);
             }
             case "recovery" -> {
                 if (!"LOGIN".equals(purpose) || !current.state().totpEnabled()) throw unavailable();
