@@ -274,26 +274,17 @@
                   :label="t('pages.system.account.editDrawer.fields.organization')"
                   prop="organizationId"
                 >
-                  <ElSelect
+                  <OrganizationSelect
                     v-model="accountForm.organizationId"
-                    clearable
-                    filterable
-                    class="w-full"
+                    :nodes="organizations"
+                    :current="localDetail.account"
                     :loading="optionState.organizations === 'loading'"
                     :disabled="
                       optionState.organizations !== 'ready' ||
                       isSuperAccount ||
                       !hasAuth('system:account:transfer')
                     "
-                  >
-                    <ElOption
-                      v-for="node in organizationOptions"
-                      :key="node.id"
-                      :label="node.label"
-                      :value="node.id"
-                      :disabled="node.root"
-                    />
-                  </ElSelect>
+                  />
                   <ElButton
                     v-if="optionState.organizations === 'failed'"
                     type="primary"
@@ -593,6 +584,8 @@
     fetchUpdateAccountProfile,
     fetchUpdateAccountRoles
   } from '@/api/system-manage'
+  import { organizationPath } from '../../organization/organization-path'
+  import OrganizationSelect from '../../organization/OrganizationSelect.vue'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
   import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -626,32 +619,6 @@
   const manageableRoleIds = ref<string[]>([])
   const originalRoleIds = ref<string[]>([])
   const organizations = ref<Organization[]>([])
-  const organizationOptions = computed(() => {
-    const options: Array<{ id: string; label: string; name: string; root: boolean }> = []
-    function visit(nodes: Organization[], depth: number) {
-      for (const node of nodes) {
-        options.push({
-          id: node.id,
-          name: node.name,
-          label: `${'　'.repeat(depth)}${node.name} (${node.code})`,
-          root: node.root
-        })
-        visit(node.children ?? [], depth + 1)
-      }
-    }
-    visit(organizations.value, 0)
-    const current = localDetail.value?.account
-    if (current?.organizationId && !options.some((node) => node.id === current.organizationId)) {
-      options.unshift({
-        id: current.organizationId,
-        name: current.organizationName || current.organizationId,
-        label: current.organizationName || current.organizationId,
-        root: true
-      })
-    }
-    return options
-  })
-
   const drawerVisible = computed({
     get: () => props.visible,
     set: (value) => emit('update:visible', value)
@@ -993,7 +960,7 @@
       }
       if (organizationChanged) {
         await fetchTransferAccountOrganization(targetId, destination)
-        const next = organizationOptions.value.find((node) => node.id === destination)
+        const next = organizationPath(organizations.value, destination).at(-1)
         for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
           snapshot.organizationId = destination
           snapshot.organizationName = next?.name ?? null

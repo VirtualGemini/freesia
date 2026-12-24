@@ -50,13 +50,10 @@
         />
       </ElFormItem>
       <ElFormItem :label="english ? 'Organization' : '所属组织'">
-        <ElTreeSelect
+        <OrganizationSelect
           v-model="formData.organizationId"
-          :data="organizations"
-          :props="{ label: 'name', value: 'id', disabled: 'root' }"
-          node-key="id"
-          check-strictly
-          clearable
+          :nodes="organizations"
+          :current="accountData"
         />
       </ElFormItem>
       <ElFormItem
@@ -93,6 +90,7 @@
 
 <script setup lang="ts">
   import request from '@/utils/http'
+  import OrganizationSelect from '../../organization/OrganizationSelect.vue'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
   import { useAuth } from '@/hooks/core/useAuth'
   import type { FormInstance, FormRules } from 'element-plus'
