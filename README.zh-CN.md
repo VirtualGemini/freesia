@@ -18,7 +18,7 @@
 | 后端 | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
 | 数据访问 | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
 | 数据库与缓存 | PostgreSQL 18.4 · Valkey 8.1.6 |
-| 构建与部署 | Node.js 24 · pnpm 11.8.0 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
+| 构建与部署 | Node.js 26.15.1 · pnpm 11.29.1 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
 
 ## 快速开始
 
@@ -38,7 +38,7 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 
 ## 本地开发
 
-准备 JDK 25、Maven 3.9+、Node.js 24 和 pnpm 11。按[开发配置](./freesia-admin/freesia-server/src/main/resources/application-dev.yml)准备 PostgreSQL 18（`localhost:15432`，数据库与用户均为 `freesia`）和 Valkey（`localhost:16379`）。
+准备 JDK 25、Maven 3.9+、Node.js 26.15.1 和 pnpm 11.29.1。按[开发配置](./freesia-admin/freesia-server/src/main/resources/application-dev.yml)准备 PostgreSQL 18（`localhost:15432`，数据库与用户均为 `freesia`）和 Valkey（`localhost:16379`）。
 
 **后端** · 在仓库根目录执行。已有管理员时跳过 `bootstrap-admin`。
 

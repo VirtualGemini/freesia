@@ -18,7 +18,7 @@
 | Backend | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
 | Data access | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
 | Database and cache | PostgreSQL 18.4 · Valkey 8.1.6 |
-| Build and deployment | Node.js 24 · pnpm 11.8.0 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
+| Build and deployment | Node.js 26.15.1 · pnpm 11.29.1 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
 
 ## Quick start
 
@@ -38,7 +38,7 @@ Run the last command only on first installation. Set a password for the `Freesia
 
 ## Local development
 
-Use JDK 25, Maven 3.9+, Node.js 24 and pnpm 11. Prepare PostgreSQL 18 (`localhost:15432`, database and user `freesia`) and Valkey (`localhost:16379`) using the [development configuration](./freesia-admin/freesia-server/src/main/resources/application-dev.yml).
+Use JDK 25, Maven 3.9+, Node.js 26.15.1 and pnpm 11.29.1. Prepare PostgreSQL 18 (`localhost:15432`, database and user `freesia`) and Valkey (`localhost:16379`) using the [development configuration](./freesia-admin/freesia-server/src/main/resources/application-dev.yml).
 
 **Backend** · From the repository root, run the following. Skip `bootstrap-admin` if an administrator already exists.
 

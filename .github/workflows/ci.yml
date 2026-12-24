@@ -86,13 +86,13 @@ jobs:
         if: steps.package.outputs.present == 'true'
         uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
         with:
-          version: 11.8.0
+          package_json_file: freesia-web/package.json
           run_install: false
       - name: Set up Node
         if: steps.package.outputs.present == 'true'
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '24'
+          node-version-file: freesia-web/.nvmrc
           cache: pnpm
           cache-dependency-path: freesia-web/pnpm-lock.yaml
       - name: Install frozen frontend dependencies
