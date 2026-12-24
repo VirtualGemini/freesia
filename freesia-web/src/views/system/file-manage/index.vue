@@ -88,10 +88,11 @@
     </ElCard>
 
     <ElDialog
-      :model-value="!!detail"
+      v-model="detailVisible"
       :title="t('pages.system.fileManage.detail')"
       width="min(540px, calc(100vw - 24px))"
       @close="closeDetail"
+      @closed="releaseDetail"
     >
       <template v-if="detail">
         <ElDescriptions :column="1" border class="file-detail">
@@ -235,22 +236,28 @@
   defineOptions({ name: 'FileManage' })
 
   const isMobile = useMediaQuery('(max-width: 640px)')
+  const detailVisible = ref(false)
   const detail = ref<FileRecord>()
   const preview = ref('')
   const publishing = ref(false)
   let generation = 0
   function closeDetail() {
     generation++
+    detailVisible.value = false
+  }
+  function releaseDetail() {
+    if (detailVisible.value) return
     if (preview.value) URL.revokeObjectURL(preview.value)
     preview.value = ''
     detail.value = undefined
   }
   async function openDetail(id: string) {
-    closeDetail()
-    const current = generation
+    const current = ++generation
     const row = await fetchFileGet(id)
     if (generation !== current) return
+    releaseDetail()
     detail.value = row
+    detailVisible.value = true
     if (
       row.state === 'READY' &&
       canAccess('system:file:download') &&
@@ -848,6 +855,7 @@
       cancelRequest()
       clearData()
       closeDetail()
+      releaseDetail()
       handleUploadDialogClose()
       resetUploadForm()
       selectedRows.value = []
