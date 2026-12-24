@@ -13,7 +13,7 @@
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | Vue 3.5.22 · TypeScript 5.6.3 · Vite 7.1.7 · Pinia 3.0.3 |
+| Frontend | Vue 3.5.22 · TypeScript 5.9.3 · Vite 7.3.8 · Pinia 3.0.3 |
 | UI | Element Plus 2.11.4 · Tailwind CSS 4.1.14 |
 | Backend | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
 | Data access | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
