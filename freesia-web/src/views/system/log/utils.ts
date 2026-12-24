@@ -1,5 +1,5 @@
 import type { TagProps } from 'element-plus'
-import type { LogResult } from '@/api/log'
+import type { LogRecord, LogResult } from '@/api/log'
 
 export type LogTagType = TagProps['type']
 
@@ -18,6 +18,13 @@ export function formatClient(value: unknown) {
 
 export function formatLocation(country?: unknown, province?: unknown, city?: unknown) {
   return [country, province, city].map(formatClient).filter(Boolean).join(' / ')
+}
+
+export function logLocation(row: Partial<LogRecord> | undefined, locale: string) {
+  const names = row?.locationI18n?.[locale]
+  return names
+    ? formatLocation(names.country, names.province, names.city)
+    : formatLocation(row?.countryName, row?.provinceName, row?.cityName)
 }
 
 export function stageTagType(value: unknown): LogTagType {

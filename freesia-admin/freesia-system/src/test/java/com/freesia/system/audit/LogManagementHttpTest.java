@@ -273,6 +273,11 @@ class LogManagementHttpTest {
             var devices = data(call("GET", "/api/account/security/devices", access, null, language));
             var logs = data(call("GET", "/api/log/login/list?traceId=" + trace(login), access, null, language));
             var detail = data(call("GET", "/api/log/login/" + id, access, null, language));
+            for (var row : List.of(logs.path("records").get(0), detail)) {
+                var names = row.path("locationI18n");
+                assertThat(names.path("en").path("city").asString()).isEqualTo("Los Angeles");
+                assertThat(names.path("zh").path("city").asString()).isEqualTo("洛杉矶");
+            }
             for (var row : List.of(devices.get(0), logs.path("records").get(0), detail)) {
                 assertThat(row.path("countryName").asString()).isEqualTo(zh ? "美国" : "United States");
                 assertThat(row.path("provinceName").asString()).isEqualTo(zh ? "加利福尼亚州" : "California");
@@ -412,7 +417,7 @@ class LogManagementHttpTest {
         assertThat(response.statusCode()).isEqualTo(200);
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
-            assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token);
+            assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token, "locationI18n");
             assertThat(zip.getNextEntry().getName()).isEqualTo("manifest.json");
             assertThat(json.readTree(zip.readAllBytes()).path("records").asInt()).isOne();
         }

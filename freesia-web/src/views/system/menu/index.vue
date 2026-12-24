@@ -312,6 +312,8 @@
     },
     {
       prop: 'operation',
+      available: () =>
+        ['create', 'update', 'delete'].some((action) => hasAuth(`system:menu:${action}`)),
       label: 'pages.system.menu.columns.operation',
       width: 120,
       fixed: 'right',

@@ -6,6 +6,7 @@ import {
   formatClient,
   formatCostTime,
   formatLocation,
+  logLocation,
   formatBytes,
   formatFallback
 } from './utils.ts'
@@ -88,4 +89,18 @@ test('login stages use distinct plain tag colors and tolerate unknown stages', (
   ])
   assert.equal(stageTagType(undefined), 'info')
   assert.equal(stageTagType('future'), 'info')
+})
+
+test('log location switches from the same snapshot and falls back for older responses', () => {
+  const row = {
+    countryName: '美国',
+    locationI18n: {
+      zh: { country: '美国', city: '洛杉矶' },
+      en: { country: 'United States', city: 'Los Angeles' }
+    }
+  }
+  assert.equal(logLocation(row, 'en'), 'United States / Los Angeles')
+  assert.equal(logLocation(row, 'zh'), '美国 / 洛杉矶')
+  assert.equal(logLocation({ countryName: '美国' }, 'zh'), '美国')
+  assert.equal(logLocation(undefined, 'en'), '')
 })

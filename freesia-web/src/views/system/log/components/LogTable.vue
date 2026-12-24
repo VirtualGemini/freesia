@@ -71,7 +71,7 @@
   import {
     formatFallback,
     formatClient,
-    formatLocation,
+    logLocation,
     getLogResultTagType,
     getResultLabelKey,
     formatCostTime,
@@ -158,12 +158,7 @@
           prop: 'location',
           label: 'pages.system.log.common.columns.location',
           minWidth: 200,
-          formatter: (row: LogRecord) =>
-            h(LocationCell, {
-              countryName: row.countryName,
-              provinceName: row.provinceName,
-              cityName: row.cityName
-            })
+          formatter: (row: LogRecord) => h(LocationCell, { row })
         },
         {
           prop: 'isp',
@@ -225,7 +220,7 @@
     costTimeMs: (row) => formatCostTime(row?.costTimeMs as number),
     requestSize: (row) => formatBytes(row?.requestSize as number),
     responseSize: (row) => formatBytes(row?.responseSize as number),
-    location: (row) => formatLocation(row?.countryName, row?.provinceName, row?.cityName)
+    location: (row) => logLocation(row, locale.value)
   }
   function fields(section: string, names: string[], area = 'common'): DetailField[] {
     return names.map((prop) => ({
@@ -264,14 +259,11 @@
     }
     return getData()
   }
-  let pendingDetail: string | undefined
-  async function showDetail(recordId: string, open = true) {
-    if (open) pendingDetail = recordId
+  async function showDetail(recordId: string) {
     const id = ++detailRequest
     const record = await props.detail(recordId).catch(() => undefined)
     if (id !== detailRequest) return
-    pendingDetail = undefined
-    if (record && (open || detailVisible.value)) {
+    if (record) {
       currentRecord.value = record
       detailVisible.value = true
     }
@@ -298,13 +290,6 @@
       void getData()
     } else void refresh()
   }
-  watch(locale, () => {
-    if (inactive || !canQuery.value || route.path !== `/log/${kind}`) return
-    void fetchData()
-    if (pendingDetail) void showDetail(pendingDetail)
-    else if (detailVisible.value && currentRecord.value)
-      void showDetail(currentRecord.value.id, false)
-  })
   watch(canQuery, (allowed) => {
     if (allowed) {
       if (!inactive) enter()
@@ -315,7 +300,6 @@
     previousLink = ''
     showSearchBar.value = false
     detailRequest++
-    pendingDetail = undefined
     detailVisible.value = false
     currentRecord.value = undefined
   })
@@ -335,7 +319,6 @@
   function leave() {
     inactive = true
     detailRequest++
-    pendingDetail = undefined
     detailVisible.value = false
     currentRecord.value = undefined
   }

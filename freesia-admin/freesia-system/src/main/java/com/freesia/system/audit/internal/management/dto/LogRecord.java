@@ -1,14 +1,18 @@
 package com.freesia.system.audit.internal.management.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonUnwrapped;
+import com.freesia.system.audit.internal.location.service.LocationLocalizer;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 /** Public projection only. Each log type includes exactly one set of event-specific fields. */
 public record LogRecord(UUID id, UUID accountId, String username, UUID organizationId, String sessionId,
                         String traceId, int result, String clientIp, String countryName, String provinceName,
-                        String cityName, String isp, String countryCode, String browser, String os, String deviceType,
+                        String cityName, @JsonInclude(JsonInclude.Include.NON_NULL) Map<String, LocationLocalizer.Names> locationI18n,
+                        String isp, String countryCode, String browser, String os, String deviceType,
                         Instant createTime, @JsonUnwrapped Event event) {
     public record Detail(@JsonUnwrapped LogRecord summary, String userAgent) {}
 

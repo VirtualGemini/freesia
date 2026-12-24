@@ -761,6 +761,12 @@ html.dark .el-drawer.rtl {
   }
 }
 
+// 异步校验可能在退场期间才返回。只阻止新错误入场，保留已经显示的提示。
+:is(.dialog-fade-leave-active, .el-drawer-fade-leave-active)
+  .el-form-item__error.el-zoom-in-top-enter-active {
+  visibility: hidden;
+}
+
 // 退出时只有遮罩容器做淡出。避免多层动画在不同帧结束，旧内容再次显现。
 .el-modal-dialog.dialog-fade-leave-active {
   animation: freesia-dialog-leave 180ms ease-out both;

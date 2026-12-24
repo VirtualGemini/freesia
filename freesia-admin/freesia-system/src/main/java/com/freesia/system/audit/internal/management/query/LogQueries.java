@@ -154,11 +154,12 @@ public class LogQueries {
         String code = rs.getString("country_code");
         var location = new LocationLocalizer.Names(rs.getString("country_name"), rs.getString("province_name"),
                 rs.getString("city_name"));
-        if (localize) location = locations.localize(code, location);
+        var translations = localize ? locations.translations(code, location) : null;
+        if (localize) location = locations.current(translations);
         return new LogRecord(rs.getObject("id", UUID.class), rs.getObject("subject_id", UUID.class),
                 rs.getString("username"), rs.getObject("organization_id", UUID.class), rs.getString("session_id"),
                 rs.getString("trace_id"), rs.getInt("result"), rs.getString("ip"), location.country(),
-                location.province(), location.city(), rs.getString("isp"), code,
+                location.province(), location.city(), translations, rs.getString("isp"), code,
                 agent.browser(), agent.os(), agent.device(), rs.getTimestamp("created_at").toInstant(), event);
     }
 }

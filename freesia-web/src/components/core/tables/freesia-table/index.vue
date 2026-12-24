@@ -410,6 +410,7 @@
   const cleanColumnProps = (col: ColumnOption) => {
     const columnProps = resolveColumnProps(col)
     // 删除自定义的插槽控制属性
+    delete columnProps.available
     delete columnProps.useHeaderSlot
     delete columnProps.headerSlotName
     delete columnProps.useSlot
