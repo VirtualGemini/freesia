@@ -26,29 +26,12 @@
           :disabled-date="disableDate"
           :range-separator="t('pages.system.log.common.search.rangeSeparator')"
           style="width: 100%"
-          @change="estimate"
         />
       </ElFormItem>
-      <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-      <template v-else-if="preview?.destination">
-        <ElDescriptions :column="1" label-width="120px">
-          <ElDescriptionsItem :label="label('destination')">
-            {{ preview.destination.name }}
-          </ElDescriptionsItem>
-          <ElDescriptionsItem :label="label('count')">
-            {{ preview.count }}
-          </ElDescriptionsItem>
-        </ElDescriptions>
-        <p v-if="preview.busy || !preview.count">{{ label(preview.busy ? 'busy' : 'empty') }}</p>
-      </template>
-      <p v-else-if="preview?.configured">{{ label('unavailable') }}</p>
-      <ElButton v-else-if="range && !preview" link type="primary" @click="estimate">{{
-        label('reload')
-      }}</ElButton>
     </ElForm>
     <template #footer>
       <ElButton :disabled="saving" @click="visible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :disabled="!canConfirm" :aria-busy="saving" @click="submit">{{
+      <ElButton type="primary" :disabled="saving || !range" :aria-busy="saving" @click="submit">{{
         t('common.confirmAction')
       }}</ElButton>
     </template>
@@ -59,38 +42,21 @@
   import { useI18n } from 'vue-i18n'
   import { deviceTimeZone, displayCalendarDate, previousDisplayMonth } from '@/utils/time'
   import type { LogKind } from '@/api/log'
-  import { previewArchive, createArchive, type ArchivePreview } from '@/api/log-archive'
+  import { previewArchive, createArchive } from '@/api/log-archive'
   const { kind } = defineProps<{ kind: LogKind }>()
   const { t } = useI18n()
   const label = (key: string) => t(`pages.system.log.archive.${key}`)
   const visible = ref(false)
-  const loading = ref(false)
   const saving = ref(false)
   const range = ref<[string, string] | null>(null)
   const defaultTime: [Date, Date] = [new Date(2000, 0, 1), new Date(2000, 0, 1, 23, 59, 59)]
-  const preview = ref<ArchivePreview>()
   const popperOptions = {
     modifiers: [{ name: 'preventOverflow', options: { altAxis: true, padding: 12, tether: false } }]
   }
-  const canConfirm = computed(() => {
-    const result = preview.value
-    if (saving.value || loading.value || !range.value || !result) return false
-    return !result.configured || (!!result.destination && !result.busy && result.count > 0)
-  })
   let requestId = 0
   let today = 0
-  watch(
-    visible,
-    (open) => {
-      if (!open) requestId++
-    },
-    { flush: 'sync' }
-  )
   function releaseForm() {
-    if (visible.value) return
-    range.value = null
-    preview.value = undefined
-    loading.value = false
+    if (!visible.value) range.value = null
   }
   function disableDate(day: Date) {
     const value = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())
@@ -101,33 +67,28 @@
     today = Date.parse(displayCalendarDate(now))
     range.value = previousDisplayMonth(now)
     visible.value = true
-    void estimate()
   }
   function period([from, to]: [string, string]) {
     return { kind, from, to, deviceTimeZone: deviceTimeZone() }
   }
-  async function estimate() {
-    const id = ++requestId
-    preview.value = undefined
-    loading.value = !!range.value
-    if (!range.value) return
-    const result = await previewArchive(period(range.value)).catch(() => undefined)
-    if (requestId === id) {
-      preview.value = result
-      loading.value = false
-    }
-  }
   async function submit() {
-    if (!visible.value || !canConfirm.value || !range.value || !preview.value) return
-    if (!preview.value.configured) return ElMessage.warning(label('notConfigured'))
-    if (!preview.value.destination) return
+    if (!visible.value || saving.value || !range.value) return
+    const id = ++requestId
+    const selection = period(range.value)
     saving.value = true
     try {
-      await createArchive({ ...period(range.value), configId: preview.value.destination.id })
+      const result = await previewArchive(selection)
+      if (!visible.value || id !== requestId) return
+      if (!result.configured) return ElMessage.warning(label('notConfigured'))
+      if (!result.destination) return ElMessage.warning(label('unavailable'))
+      if (!result.count) return ElMessage.warning(label('empty'))
+      if (result.busy) return ElMessage.warning(label('busy'))
+      await createArchive({ ...selection, configId: result.destination.id })
+      if (id !== requestId) return
       visible.value = false
       ElMessage.success(label('queued'))
     } catch {
-      if (visible.value) void estimate()
+      // The HTTP client reports errors. Keep the selected range for retry.
     } finally {
       saving.value = false
     }

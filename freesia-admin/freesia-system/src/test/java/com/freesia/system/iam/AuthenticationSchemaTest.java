@@ -1,16 +1,15 @@
 package com.freesia.system.iam;
 
+import com.freesia.system.TestInfrastructure;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.ActiveProfiles;
-import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.junit.jupiter.Container;
 
 import java.util.UUID;
 
@@ -18,23 +17,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Migration contracts may be observed directly; authentication behavior is tested over HTTP. */
 @SpringBootTest
-@Testcontainers
+@DirtiesContext
 @ActiveProfiles("test")
 class AuthenticationSchemaTest {
-    @Container
-    static final PostgreSQLContainer EMPTY = new PostgreSQLContainer("postgres:18.4")
-            .withDatabaseName("empty_installation").withUsername("freesia").withPassword("schema-only");
-    @Container
-    static final org.testcontainers.containers.GenericContainer<?> VALKEY =
-            new org.testcontainers.containers.GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
     @DynamicPropertySource
     static void isolatedDatabase(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", EMPTY::getJdbcUrl);
-        registry.add("spring.datasource.username", EMPTY::getUsername);
-        registry.add("spring.datasource.password", EMPTY::getPassword);
-        registry.add("spring.data.redis.host", VALKEY::getHost);
-        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
-        registry.add("spring.data.redis.password", () -> "");
+        ENV.register(registry);
     }
     @Autowired JdbcClient jdbc;
     @Autowired Flyway flyway;
@@ -63,7 +52,7 @@ class AuthenticationSchemaTest {
 
     @Test
     void anEmptyInstallationHasBuiltInRolesAndPoliciesButNoSeededAccountOrCredential() {
-        assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo("empty_installation");
+        assertThat(jdbc.sql("SELECT current_database()").query(String.class).single()).isEqualTo(ENV.database());
         assertThat(jdbc.sql("SELECT role_code FROM freesia.sys_role ORDER BY role_code").query(String.class).list())
                 .containsExactly("R_SUPER");
         assertThat(jdbc.sql("SELECT id FROM freesia.sys_role").query(UUID.class).list())

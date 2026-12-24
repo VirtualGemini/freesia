@@ -25,6 +25,7 @@
   import { useI18n } from 'vue-i18n'
   import { confirmAction } from './utils/ui/confirm'
   import { observeWebUpdates } from './utils/sys/web-update'
+  import { useEventListener } from '@vueuse/core'
   import { setupElementSprings } from './components/core/base/freesia-spring-highlight/directive'
   import { reportActivity } from './api/auth'
   import { observeActivity } from './utils/http/activity'
@@ -67,6 +68,19 @@
       customClass: 'freesia-update-prompt',
       closeOnHashChange: false
     }).then(reload, reload)
+  })
+
+  // Keep focus in the form until dismissal. Moving it on mousedown triggers blur validation
+  // before the close click, while the dialog is still fully visible.
+  useEventListener(document, 'mousedown', (event) => {
+    if (event.button !== 0 || !(event.target instanceof Element)) return
+    const dismiss = event.target.closest(
+      '.el-dialog__headerbtn, .el-drawer__close-btn, :is(.el-dialog__footer, .el-drawer__footer) .el-button:not(.el-button--primary)'
+    )
+    const panel = dismiss?.closest('.el-dialog, .el-drawer')
+    if (panel?.contains(document.activeElement) && document.activeElement?.closest('.el-form')) {
+      event.preventDefault()
+    }
   })
 
   const stopElementSprings = setupElementSprings(document)

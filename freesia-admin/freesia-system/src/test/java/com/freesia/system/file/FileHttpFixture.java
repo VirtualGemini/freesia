@@ -1,14 +1,14 @@
 package com.freesia.system.file;
 
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,19 +30,13 @@ import static com.freesia.system.RoleHttpFixture.configuredRole;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Real HTTP, CLI and isolated storage. SQL is used only to arrange or synchronize controlled faults. */
+@DirtiesContext
 abstract class FileHttpFixture {
-    private static final PostgreSQLContainer PG = new PostgreSQLContainer("postgres:18.4");
-    private static final GenericContainer<?> VK = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static { PG.start(); VK.start(); }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
 
     private static final String FILE_KEY = Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32));
     @DynamicPropertySource static void config(DynamicPropertyRegistry p) {
-        p.add("spring.datasource.url", PG::getJdbcUrl);
-        p.add("spring.datasource.username", PG::getUsername);
-        p.add("spring.datasource.password", PG::getPassword);
-        p.add("spring.data.redis.host", VK::getHost);
-        p.add("spring.data.redis.port", VK::getFirstMappedPort);
-        p.add("spring.data.redis.password", () -> "");
+        ENV.register(p);
         p.add("freesia.file.root", () -> objects.toString());
         p.add("freesia.file.credentials.current", () -> "v1");
         p.add("freesia.file.credentials.keys.v1", () -> FILE_KEY);
@@ -164,9 +158,10 @@ abstract class FileHttpFixture {
         var args = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(), "-cp",
                 System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")), SystemTestApplication.class.getName()));
         args.addAll(List.of(options));
-        args.addAll(List.of("--spring.profiles.active=test", "--spring.datasource.url=" + PG.getJdbcUrl(),
-                "--spring.datasource.username=" + PG.getUsername(), "--spring.datasource.password=" + PG.getPassword(),
-                "--spring.data.redis.host=" + VK.getHost(), "--spring.data.redis.port=" + VK.getFirstMappedPort(),
+        args.addAll(List.of("--spring.profiles.active=test", "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(), "--spring.datasource.password=" + ENV.password(),
+                "--spring.data.redis.host=" + ENV.redisHost(), "--spring.data.redis.port=" + ENV.redisPort(),
+                "--spring.data.redis.database=" + ENV.redisDatabase(),
                 "--spring.data.redis.password=", "--spring.main.banner-mode=off", "--freesia.file.root=" + objects));
         var builder = new ProcessBuilder(args).redirectErrorStream(true).redirectOutput(output.toFile());
         builder.environment().put("FREESIA_FILE_CREDENTIALS_CURRENT", "v1");
@@ -224,7 +219,7 @@ abstract class FileHttpFixture {
     }
 
     Connection faultConnection() throws SQLException {
-        return DriverManager.getConnection(PG.getJdbcUrl(), PG.getUsername(), PG.getPassword());
+        return DriverManager.getConnection(ENV.url(), ENV.username(), ENV.password());
     }
 
     // Hold physical removal after the business reservation, outside its transaction.

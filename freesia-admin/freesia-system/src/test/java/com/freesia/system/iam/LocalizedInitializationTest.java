@@ -1,13 +1,11 @@
 package com.freesia.system.iam;
 
+import com.freesia.system.TestInfrastructure;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,11 +15,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Initialization scripts are public installation artifacts, observed through real PostgreSQL. */
-@Testcontainers
 class LocalizedInitializationTest {
-    @Container
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
-            .withDatabaseName("baseline_contract").withUsername("freesia").withPassword("baseline-test-only");
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
 
     @Test
     void bothLanguagesInstallEquivalentStructuresAndStableCodesWithLocalizedCommentsAndLabels() throws Exception {
@@ -34,7 +29,7 @@ class LocalizedInitializationTest {
 
     @Test
     void selectingBothAlternativesFailsInsteadOfApplyingTwoInitializationScripts() {
-        var flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        var flyway = Flyway.configure().dataSource(ENV.url(), ENV.username(), ENV.password())
                 .defaultSchema("public").locations("classpath:db/migration/zh", "classpath:db/migration/en").load();
         assertThatThrownBy(() -> flyway.migrate()).isInstanceOf(FlywayException.class)
                 .hasMessageContaining("Found more than one migration with version 1");
@@ -42,20 +37,15 @@ class LocalizedInitializationTest {
 
     @Test
     void anUnknownLanguageFailsInsteadOfSilentlySkippingInitialization() {
-        var flyway = Flyway.configure().dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
+        var flyway = Flyway.configure().dataSource(ENV.url(), ENV.username(), ENV.password())
                 .defaultSchema("public").locations("classpath:db/migration/unknown").failOnMissingLocations(true).load();
         assertThatThrownBy(() -> flyway.migrate()).isInstanceOf(FlywayException.class)
                 .hasMessageContaining("db/migration/unknown");
     }
 
     private Map<String, List<String>> installAndInspect(String language) throws Exception {
-        // The identifier comes only from the two literals above, never external input.
-        String database = "baseline_" + language;
-        try (var connection = POSTGRES.createConnection(""); var statement = connection.createStatement()) {
-            statement.execute("CREATE DATABASE " + database);
-        }
-        var dataSource = new DriverManagerDataSource(POSTGRES.getJdbcUrl().replace("/baseline_contract", "/" + database),
-                POSTGRES.getUsername(), POSTGRES.getPassword());
+        var database = TestInfrastructure.isolated();
+        var dataSource = new DriverManagerDataSource(database.url(), database.username(), database.password());
         var jdbc = JdbcClient.create(dataSource);
         var flyway = Flyway.configure().dataSource(dataSource).defaultSchema("public")
                 .locations("classpath:db/migration/" + language).failOnMissingLocations(true).load();

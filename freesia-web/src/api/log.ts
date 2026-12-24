@@ -56,6 +56,7 @@ export interface LogRecord {
   traceId?: string
   clientIp?: string
   countryCode?: string
+  locationI18n?: Record<string, { country?: string; province?: string; city?: string }>
   countryName?: string
   provinceName?: string
   cityName?: string

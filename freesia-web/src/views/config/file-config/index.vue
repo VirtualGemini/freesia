@@ -836,6 +836,10 @@
         },
         {
           prop: 'operation',
+          available: () =>
+            ['update', 'master', 'test', 'delete'].some((action) =>
+              hasAuth(`system:file-config:${action}`)
+            ),
           label: 'pages.config.fileConfig.columns.operation',
           width: 120,
           get fixed() {

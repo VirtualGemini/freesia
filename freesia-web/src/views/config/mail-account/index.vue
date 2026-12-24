@@ -247,6 +247,8 @@
         },
         {
           prop: 'operation',
+          available: () =>
+            ['update', 'test', 'delete'].some((action) => hasAuth(`system:mail-account:${action}`)),
           label: 'pages.config.mailAccount.columns.operation',
           width: 120,
           fixed: 'right',

@@ -1,5 +1,5 @@
 server:
-  forward-headers-strategy: none # 由统一可信代理规则解析来源, 不让转发头直接覆盖直连地址
+  request.header.forwarded.strategy: none # 由统一可信代理规则解析来源, 不让转发头直接覆盖直连地址
 spring:
   # UI 只由 Springdoc 显式映射，禁用文档时不能通过通用 WebJar 路径访问静态页面
   web:
