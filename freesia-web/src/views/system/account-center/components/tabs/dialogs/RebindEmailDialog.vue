@@ -183,6 +183,8 @@
     bindForm.newEmailCode = ''
     identityFormRef.value?.clearValidate()
     bindFormRef.value?.clearValidate()
+  }
+  const stopTimers = () => {
     clearTimer(proofCooldownTimer)
     clearTimer(bindCooldownTimer)
     proofCooldownTimer = undefined
@@ -192,7 +194,8 @@
   const lifetime = useSecurityDialog(
     () => props.visible,
     resetState,
-    () => emit('update:visible', false)
+    () => emit('update:visible', false),
+    stopTimers
   )
 
   const handleProofExpired = (error: unknown) => {
@@ -301,9 +304,10 @@
       ElMessage[feedback.type](t(feedback.key))
       const email = bindForm.newEmail.trim()
       proofTicket.value = ''
-      emit('update:visible', false)
-      if (result.requiresLogin) await account.logOut({ remote: false })
-      else emit('success', email)
+      if (result.requiresLogin) {
+        emit('update:visible', false)
+        await account.logOut({ remote: false })
+      } else lifetime.finish(() => emit('success', email))
     } catch (error) {
       if (!lifetime.current(owner)) return
       if (handleProofExpired(error)) return
@@ -323,7 +327,8 @@
     width="480px"
     align-center
     :lock-scroll="false"
-    :before-close="(done) => !submitting && !verifyingIdentity && done()"
+    :before-close="() => (dialogVisible = false)"
+    @closed="lifetime.closed"
   >
     <ElForm
       v-if="step === 'verify_identity'"

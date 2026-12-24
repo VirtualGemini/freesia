@@ -43,9 +43,10 @@
       })
       if (!lifetime.current(owner)) return
       ElMessage.success(t('security.success'))
-      emit('update:visible', false)
-      if (result.requiresLogin) await account.logOut({ remote: false })
-      else emit('success')
+      if (result.requiresLogin) {
+        emit('update:visible', false)
+        await account.logOut({ remote: false })
+      } else lifetime.finish(() => emit('success'))
     } finally {
       if (lifetime.current(owner)) submitting.value = false
     }
@@ -60,7 +61,8 @@
     width="440px"
     align-center
     :lock-scroll="false"
-    :before-close="(done) => !submitting && done()"
+    :before-close="() => (dialogVisible = false)"
+    @closed="lifetime.closed"
   >
     <ElForm label-position="top">
       <ElFormItem
