@@ -50,7 +50,9 @@ public class SecurityActions {
             return transaction.execute(status -> {
                 var locked = accounts.lock(owner);
                 if (!locked.enabled() || locked.deleted()) throw new ApiException(IamErrorCode.SESSION_INVALID);
-                if (access != null && !sessions.authenticate(access).equals(owner)) throw new ApiException(IamErrorCode.SESSION_INVALID);
+                if (actor != null && (access == null || !actor.equals(sessions.authenticate(access)))) {
+                    throw new ApiException(IamErrorCode.SESSION_INVALID);
+                }
                 T result = work.apply(security.record(owner));
                 events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
                 return result;
