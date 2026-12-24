@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.template.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
@@ -35,7 +36,7 @@ public final class ManageTemplates {
                 management.require(actor, ENABLE);
                 writes.disableSiblings(template.sendType(), template.language(), null);
             }
-            return writes.create(template);
+            return writes.create(template, Creator.current());
         });
     }
     public boolean update(UUID actor, TemplateInput input, String trace) {
