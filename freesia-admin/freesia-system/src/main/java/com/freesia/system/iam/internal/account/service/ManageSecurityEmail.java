@@ -10,7 +10,7 @@ import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.security.service.SecurityEmails;
 import com.freesia.system.iam.internal.security.service.SecurityNotices;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.security.service.SecuritySessions;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailSource;
 import org.springframework.dao.DuplicateKeyException;
@@ -27,11 +27,11 @@ public class ManageSecurityEmail {
     private final AccountLifecycleQueries accounts;
     private final SecurityQueries queries;
     private final SecurityWrites writes;
-    private final Sessions sessions;
+    private final SecuritySessions sessions;
     private final SecurityNotices notices;
 
     public ManageSecurityEmail(ManagementActions actions, AccountLifecycleQueries accounts, SecurityQueries queries,
-                               SecurityWrites writes, Sessions sessions, SecurityNotices notices) {
+                               SecurityWrites writes, SecuritySessions sessions, SecurityNotices notices) {
         this.actions = actions;
         this.accounts = accounts;
         this.queries = queries;
@@ -58,8 +58,7 @@ public class ManageSecurityEmail {
                 throw new ApiException(SecurityError.EMAIL_USED);
             }
             if (before.mfa()) {
-                sessions.revokeAll(target);
-                writes.revokeGeneration(target);
+                sessions.revokeGeneration(target);
             }
             return new Outcome(true, account.username(), before);
         });

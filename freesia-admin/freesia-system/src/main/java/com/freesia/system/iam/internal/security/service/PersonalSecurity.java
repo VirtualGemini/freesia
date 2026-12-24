@@ -28,6 +28,7 @@ public class PersonalSecurity {
     private final PasswordWrites accounts;
     private final Passwords passwords;
     private final Sessions sessions;
+    private final SecuritySessions revocations;
     private final Factors factors;
     private final Totp totp;
     private final TotpSecrets secrets;
@@ -37,7 +38,9 @@ public class PersonalSecurity {
 
     public PersonalSecurity(SecurityActions actions, SecurityQueries queries, SecurityWrites writes,
                             PasswordWrites accounts, Passwords passwords, Sessions sessions, Factors factors,
-                            Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes, SecurityNotices notices) {
+                            Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes, SecurityNotices notices,
+                            SecuritySessions revocations) {
+        this.revocations = revocations;
         this.notices = notices;
         this.actions = actions; this.queries = queries; this.writes = writes; this.accounts = accounts;
         this.passwords = passwords; this.sessions = sessions; this.factors = factors; this.totp = totp;
@@ -84,7 +87,7 @@ public class PersonalSecurity {
             UUID binding = queries.state(owner).bindingId();
             if (writes.consumeStep(binding, step, creator) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
             List<String> recovery = replaceRecovery(owner, binding, creator);
-            revoke(owner);
+            revocations.revokeGeneration(owner);
             return new RecoveryResult(recovery, true);
         });
     }
@@ -144,7 +147,7 @@ public class PersonalSecurity {
             writes.ensure(owner, new Creator(owner, current.username()));
             writes.bindEmail(owner, email);
             boolean revoked = current.state().emailMfa();
-            if (revoked) revoke(owner);
+            if (revoked) revocations.revokeGeneration(owner);
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
         });
         return new SecurityChange(true, notice.requiresLogin(), notices.notify(notice.account(), notice.email(), MailPurpose.EMAIL_CHANGED_NOTICE, source));
@@ -185,7 +188,7 @@ public class PersonalSecurity {
                 if (current.state().emailVerifiedAt() == null) throw unavailable();
                 if (current.state().totpEnabled()) factors.verify(owner, "totp", input.code(), "EMAIL_ENABLE");
             } else factors.verify(owner, input.factor(), input.code(), "EMAIL_DISABLE");
-            writes.emailFactor(owner, input.enabled()); revoke(owner);
+            writes.emailFactor(owner, input.enabled()); revocations.revokeGeneration(owner);
             return new SecurityChange(true, true, "NOT_REQUIRED");
         });
     }
@@ -249,21 +252,6 @@ public class PersonalSecurity {
         for (String code : unique) writes.addRecovery(owner, binding, TokenDigests.digest(code), creator);
         return List.copyOf(unique);
     }
-    public void signOut(UUID owner, String access, String sessionId, String trace) {
-        actions.run(owner, access, "iam:security:session-revoke", trace, current -> {
-            sessions.revokeOwned(owner, current.sessionVersion(), sessionId);
-            return null;
-        });
-    }
-
-    public void signOutAll(UUID owner, String access, String trace) {
-        actions.run(owner, access, "iam:security:sessions-revoke", trace, current -> {
-            revoke(owner);
-            return null;
-        });
-    }
-
-    private void revoke(UUID owner) { sessions.revokeAll(owner); writes.revokeGeneration(owner); }
     private static ApiException invalid() { return new ApiException(SecurityError.PROOF_INVALID); }
     private static ApiException changed() { return new ApiException(SecurityError.STATE_CHANGED); }
     private static ApiException unavailable() { return new ApiException(SecurityError.FACTOR_UNAVAILABLE); }

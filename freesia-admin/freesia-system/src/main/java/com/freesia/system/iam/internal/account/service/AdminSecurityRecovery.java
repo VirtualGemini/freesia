@@ -5,7 +5,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
-import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.security.service.SecuritySessions;
 import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.UUID;
@@ -15,8 +15,8 @@ public class AdminSecurityRecovery {
     private final ManagementActions actions;
     private final AccountLifecycleQueries accounts;
     private final SecurityWrites writes;
-    private final Sessions sessions;
-    public AdminSecurityRecovery(ManagementActions actions, AccountLifecycleQueries accounts, SecurityWrites writes, Sessions sessions) {
+    private final SecuritySessions sessions;
+    public AdminSecurityRecovery(ManagementActions actions, AccountLifecycleQueries accounts, SecurityWrites writes, SecuritySessions sessions) {
         this.actions = actions; this.accounts = accounts; this.writes = writes; this.sessions = sessions;
     }
     public boolean resetTotp(UUID actor, UUID target, String reason, boolean identityVerified, String trace) {
@@ -35,8 +35,7 @@ public class AdminSecurityRecovery {
             writes.ensure(target, creator);
             if (totp) { writes.clearRecovery(target); writes.clearTotp(target); }
             else writes.emailFactor(target, false);
-            sessions.revokeAll(target);
-            writes.revokeGeneration(target);
+            sessions.revokeGeneration(target);
             writes.recoveryAudit(actor, target, action, reason, creator);
             return true;
         });
