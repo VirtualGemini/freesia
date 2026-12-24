@@ -1,4 +1,4 @@
-package com.freesia.system.iam.api;
+package com.freesia.admin;
 
 import org.junit.jupiter.api.Test;
 

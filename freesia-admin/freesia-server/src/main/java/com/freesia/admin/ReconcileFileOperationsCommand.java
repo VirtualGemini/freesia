@@ -1,5 +1,6 @@
-package com.freesia.system.file.api;
+package com.freesia.admin;
 
+import com.freesia.system.file.api.FileOperationRecovery;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -7,10 +8,10 @@ import java.util.ArrayList;
 import java.util.UUID;
 
 /** Offline, explicitly scoped operator command. Elapsed time is not evidence of writer exit. */
-public final class ReconcileFileOperationsCommand {
+final class ReconcileFileOperationsCommand {
     private ReconcileFileOperationsCommand() {}
 
-    public static void run(Class<?> application, String[] arguments) {
+    static void run(Class<?> application, String[] arguments) {
         var configuration = new ArrayList<String>();
         String id = null;
         boolean stopped = false;

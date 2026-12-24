@@ -1,5 +1,6 @@
-package com.freesia.system.iam.api;
+package com.freesia.admin;
 
+import com.freesia.system.iam.api.AdministratorBootstrap;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -13,10 +14,10 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** Explicit process entry point; passwords are never accepted as arguments or printed. */
-public final class BootstrapAdministratorCommand {
+final class BootstrapAdministratorCommand {
     private BootstrapAdministratorCommand() {}
 
-    public static void run(Class<?> application, String[] arguments) {
+    static void run(Class<?> application, String[] arguments) {
         String username = Objects.requireNonNullElse(option(arguments, "--username="), "Freesia");
         String file = option(arguments, "--password-file=");
         if (Arrays.stream(arguments).anyMatch(value -> value.startsWith("--password="))) {
