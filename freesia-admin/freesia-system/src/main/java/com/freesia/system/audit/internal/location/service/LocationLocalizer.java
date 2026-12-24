@@ -27,7 +27,19 @@ public class LocationLocalizer {
     }
 
     public Names localize(String countryCode, Names raw) {
-        boolean chinese = !LocaleContextHolder.getLocale().getLanguage().equals("en");
+        return localize(countryCode, raw, LocaleContextHolder.getLocale());
+    }
+
+    public Map<String, Names> translations(String code, Names raw) {
+        return Map.of("en", localize(code, raw, Locale.ENGLISH), "zh", localize(code, raw, Locale.SIMPLIFIED_CHINESE));
+    }
+
+    public Names current(Map<String, Names> translations) {
+        return translations.getOrDefault(LocaleContextHolder.getLocale().getLanguage(), translations.get("zh"));
+    }
+
+    private Names localize(String countryCode, Names raw, Locale locale) {
+        boolean chinese = !locale.getLanguage().equals("en");
         String code = clean(countryCode).toUpperCase(Locale.ROOT);
         if (code.isEmpty() && "中国".equals(raw.country())) code = "CN";
         String country = null;
