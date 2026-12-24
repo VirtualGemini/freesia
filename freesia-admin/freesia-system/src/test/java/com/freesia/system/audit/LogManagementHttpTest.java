@@ -201,9 +201,15 @@ class LogManagementHttpTest {
         assertThat(api.path("sessionId").asString()).isEqualTo(sid);
         assertThat(api.path("requestUri").asString()).isEqualTo("/api/auth/login");
         assertThat(api.path("businessCode").asInt()).isEqualTo(200);
+        for (String kind : List.of("login", "api")) {
+            assertThat(jdbc.sql("SELECT creator_id=account_id AND creator_name='audit-owner' FROM freesia.sys_"
+                    + kind + "_log WHERE trace_id=?").param(trace(session)).query(Boolean.class).single()).isTrue();
+        }
         var failure = login("audit-owner", "invalid-passphrase");
         var failedLogin = record("login", failure);
         assertThat(failedLogin.path("result").asInt()).isZero();
+        assertThat(jdbc.sql("SELECT creator_id IS NULL AND creator_name='System' FROM freesia.sys_login_log WHERE trace_id=?")
+                .param(trace(failure)).query(Boolean.class).single()).isTrue();
         assertThat(failedLogin.path("stage").asString()).isNotBlank();
         assertThat(failedLogin.path("outcomeCode").asString()).isNotBlank();
         var activity = call("POST", "/api/session/activity", temporaryToken, null);
@@ -225,6 +231,8 @@ class LogManagementHttpTest {
         assertDetail(login, read, BROWSER);
         var observed = record("operation", read);
         assertThat(observed.path("actionName").asString()).isEqualTo("system:log:login:query");
+        assertThat(jdbc.sql("SELECT creator_id=actor_id AND creator_name='audit-owner' FROM freesia.sys_operation_log WHERE trace_id=?")
+                .param(trace(read)).query(Boolean.class).single()).isTrue();
         assertThat(observed.path("costTimeMs").isNumber()).isTrue();
         assertThat(observed.path("costTimeMs").asLong()).isNotNegative();
         assertThat(observed.path("sessionId").asString()).isEqualTo(sid);
@@ -386,6 +394,17 @@ class LogManagementHttpTest {
         assertThat(call("GET", query, reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", settings, reader, null).statusCode()).isEqualTo(403);
         var object = UUID.fromString(detail.path("volumes").get(0).path("objectId").asString());
+        assertThat(jdbc.sql("""
+                SELECT bool_and(a.creator_name='audit-owner' AND a.creator_id=a.actor_id
+                    AND (a.creator_id,a.creator_name) IS NOT DISTINCT FROM (v.creator_id,v.creator_name)
+                    AND (a.creator_id,a.creator_name) IS NOT DISTINCT FROM (o.creator_id,o.creator_name)
+                    AND (a.creator_id,a.creator_name) IS NOT DISTINCT FROM (c.creator_id,c.creator_name)
+                    AND (a.creator_id,a.creator_name) IS NOT DISTINCT FROM (b.creator_id,b.creator_name))
+                FROM freesia.sys_log_volume v JOIN freesia.sys_log_archive a ON a.id=v.archive_id
+                JOIN freesia.sys_log_coverage c ON c.object_id=v.object_id
+                JOIN freesia.sys_file_object o ON o.id=v.object_id
+                JOIN freesia.sys_file_content b ON b.object_id=o.id WHERE o.id=?
+                """).param(object).query(Boolean.class).single()).isTrue();
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_file WHERE object_id=?").param(object).query(Integer.class).single()).isZero();
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + job + "/download?part=1"))
                 .header("Authorization", token).GET().build();
@@ -421,6 +440,10 @@ class LogManagementHttpTest {
         assertThat(jdbc.sql(exists).param(safe).query(Integer.class).single()).isZero();
         var automatic = data(call("GET", archives + "?mode=AUTO&state=DONE", token, null)).path("records").get(0);
         assertThat(automatic.path("processed").asInt()).isEqualTo(1001);
+        assertThat(jdbc.sql("""
+                SELECT bool_and(a.creator_id IS NULL AND a.creator_name='System' AND v.creator_id IS NULL AND v.creator_name='System')
+                FROM freesia.sys_log_archive a JOIN freesia.sys_log_volume v ON a.id=v.archive_id WHERE a.id=?
+                """).param(UUID.fromString(automatic.path("id").asString())).query(Boolean.class).single()).isTrue();
         var parts = data(call("GET", archives + "/" + automatic.path("id").asString(), token, null)).path("volumes");
         assertThat(parts.size()).isEqualTo(2);
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log WHERE outcome_code='LATE'").query(Integer.class).single()).isZero();

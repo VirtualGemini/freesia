@@ -1,6 +1,8 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.audit.api.ArchiveStorage;
+import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.audit.internal.lifecycle.dto.ArchiveError;
 import com.freesia.system.audit.internal.lifecycle.dto.Archives.ArchiveJob;
@@ -23,6 +25,7 @@ import java.util.zip.*;
 @Component
 final class ArchiveFiles {
     private final GlobalResourceAccess grants;
+    private final AuditAuthority authority;
     private final ArchiveStorage storage;
     private final ArchiveWrites writes;
     private final ArchiveQueries queries;
@@ -30,7 +33,8 @@ final class ArchiveFiles {
     private final JsonMapper json;
 
     ArchiveFiles(ArchiveStorage storage, ArchiveWrites writes, ArchiveQueries queries, JsonMapper json,
-                 PlatformTransactionManager manager, GlobalResourceAccess grants) {
+                 PlatformTransactionManager manager, GlobalResourceAccess grants, AuditAuthority authority) {
+        this.authority = authority;
         this.grants = grants;
         this.storage = storage; this.writes = writes; this.queries = queries; this.json = json;
         tx = new TransactionTemplate(manager);
@@ -81,9 +85,11 @@ final class ArchiveFiles {
         int part = queries.nextPart(job.id());
         byte[] data = encode(job, part, rows);
         var ids = rows.stream().map(r -> r.summary().id()).toList();
+        var creator = job.retryActor() != null ? Creator.from(authority.snapshot(job.retryActor()))
+                : job.actorId() == null ? Creator.SYSTEM : new Creator(job.actorId(), job.username());
         UUID object = tx.execute(status -> {
             authorize(job);
-            return storage.start(job.configId());
+            return storage.start(job.configId(), creator);
         });
         try {
             storage.upload(object, data);
@@ -94,8 +100,8 @@ final class ArchiveFiles {
                 authorize(job);
                 if (writes.advance(job.id(), lease, ids.size(), data.length) != 1) throw ArchiveError.BUSY.error();
                 storage.register(object, data.length);
-                writes.register(volume);
-                if (writes.cover(job.kind(), object, ids) != ids.size()) throw ArchiveError.INTEGRITY.error();
+                writes.register(volume, creator);
+                if (writes.cover(job.kind(), object, ids, creator) != ids.size()) throw ArchiveError.INTEGRITY.error();
             });
         } catch (IOException | RuntimeException failure) {
             // Discard may only claim WRITING objects, never a successful or ambiguous READY commit.
