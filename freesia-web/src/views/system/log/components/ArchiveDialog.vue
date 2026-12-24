@@ -81,8 +81,8 @@
       if (!visible.value || id !== requestId) return
       if (!result.configured) return ElMessage.warning(label('notConfigured'))
       if (!result.destination) return ElMessage.warning(label('unavailable'))
-      if (result.busy || !result.count)
-        return ElMessage.warning(label(result.busy ? 'busy' : 'empty'))
+      if (!result.count) return ElMessage.warning(label('empty'))
+      if (result.busy) return ElMessage.warning(label('busy'))
       await createArchive({ ...selection, configId: result.destination.id })
       if (id !== requestId) return
       visible.value = false
