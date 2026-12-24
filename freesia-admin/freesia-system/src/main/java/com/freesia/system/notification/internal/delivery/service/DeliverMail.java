@@ -40,6 +40,24 @@ public final class DeliverMail implements MailSender {
         this.selection = selection; this.transport = transport;
     }
 
+    @Override public MailDelivery deliver(MailRequest request) {
+        try { return new MailDelivery(send(request), null); }
+        catch (RuntimeException failure) { return new MailDelivery(null, classify(failure)); }
+    }
+
+    static MailDelivery.Failure classify(RuntimeException failure) {
+        if (!(failure instanceof ApiException api)) return MailDelivery.Failure.UNKNOWN;
+        if (api.errorCode() == MailInputError.INVALID_INPUT) return MailDelivery.Failure.REJECTED;
+        if (!(api.errorCode() instanceof MailErrorCode error)) return MailDelivery.Failure.UNKNOWN;
+        return switch (error) {
+            case TEMPLATE_INVALID, TEMPLATE_CONTENT_UNSAFE, QUEUE_FULL, NO_ACCOUNT, SECRET_UNAVAILABLE, NOT_FOUND ->
+                    MailDelivery.Failure.REJECTED;
+            // The synchronous path returns a receipt even if a post-SMTP ledger write fails.
+            case PERSISTENCE_UNCONFIRMED -> MailDelivery.Failure.ADMISSION_UNCONFIRMED;
+            default -> MailDelivery.Failure.UNKNOWN;
+        };
+    }
+
     @Override public MailResult send(MailRequest request) { return sync(request, null); }
 
     @Override public MailResult test(UUID accountId, String to, String language, MailSource source) {

@@ -32,6 +32,7 @@ class NotificationOutcomeTest {
     private static final class Sender implements MailSender {
         private int calls;
         private MailResult.Result result;
+        public MailDelivery deliver(MailRequest request) { return new MailDelivery(send(request), null); }
         public MailResult send(MailRequest request) {
             calls++;
             return new MailResult(UUID.randomUUID(), MailResult.Acceptance.ACCEPTED, result, false, null, 1);
