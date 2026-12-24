@@ -119,7 +119,13 @@ class OrganizationManagementTest {
                         + "\",\"code\":\"RESEARCH\",\"name\":\"Research\",\"remark\":null,\"sort\":10}");
         assertThat(created.statusCode()).isEqualTo(200);
         String id = json.readTree(created.body()).path("data").asString();
+        assertThat(database.sql("""
+                SELECT o.creator_id=a.id AND o.creator_name=a.username AND a.creator_name='System' AND a.creator_id IS NULL
+                FROM freesia.sys_organization o CROSS JOIN freesia.sys_account a
+                WHERE o.id=? AND a.username='organization-owner'
+                """).param(UUID.fromString(id)).query(Boolean.class).single()).isTrue();
         var tree = call("GET", "/api/organization/tree", token, null);
+        assertThat(tree.body()).doesNotContain("creatorId", "creatorName", "creator_id", "creator_name");
         assertThat(tree.body()).contains(id, "\"name\":\"Research\"").doesNotContain("\"enabled\"", "\"status\"");
     }
 
@@ -138,6 +144,12 @@ class OrganizationManagementTest {
         assertThat(call("PUT", "/api/role/" + ownerRole.path("roleId").asString() + "/status", token,
                 "{\"enabled\":false}").statusCode()).isEqualTo(403);
         String target = createAccount("owner-role-protection", null);
+        assertThat(database.sql("""
+                SELECT a.creator_id=owner.id AND a.creator_name=owner.username
+                       AND p.creator_id=owner.id AND p.creator_name=owner.username
+                FROM freesia.sys_account a JOIN freesia.sys_profile p ON p.account_id=a.id
+                CROSS JOIN freesia.sys_account owner WHERE a.id=? AND owner.username='organization-owner'
+                """).param(UUID.fromString(target)).query(Boolean.class).single()).isTrue();
         String roleId = ownerRole.path("roleId").asString();
         assertThat(assign(token, target, List.of(roleId), List.of()).statusCode()).isEqualTo(403);
         String owner = json.readTree(call("GET", "/api/account/info", token, null).body())

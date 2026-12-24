@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.organization.entity;
 
+import com.freesia.system.iam.internal.authorization.entity.CreatedRow;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
 import com.mybatisflex.annotation.Table;
@@ -7,7 +8,7 @@ import com.mybatisflex.annotation.Table;
 import java.util.UUID;
 
 @Table(value = "sys_organization", schema = "freesia")
-public class OrganizationRow {
+public class OrganizationRow extends CreatedRow {
     @Id(keyType = KeyType.Auto) private UUID id;
     private UUID parentId;
     private String code;
