@@ -74,6 +74,11 @@ public class Sessions implements AuthenticatedSessionSource {
             local access=redis.call('hget',KEYS[1],'access')
             local refresh=redis.call('hget',KEYS[1],'refresh')
             local account=redis.call('hget',KEYS[1],'account')
+            if ARGV[3] and (account~=ARGV[3] or redis.call('hget',KEYS[1],'active')~='1'
+                or redis.call('hget',KEYS[1],'version')~=ARGV[4]
+                or tonumber(redis.call('hget',KEYS[1],'deadline') or '0')<=tonumber(redis.call('time')[1])) then
+                return 0
+            end
             redis.call('del',KEYS[1])
             if account then redis.call('srem',ARGV[1]..'account-sessions:'..account,ARGV[2]) end
             if access then redis.call('del',ARGV[1]..'access:'..access) end
@@ -85,11 +90,13 @@ public class Sessions implements AuthenticatedSessionSource {
             for _,sid in ipairs(sessions) do
                 if sid~=ARGV[2] then
                     local key=ARGV[1]..'session:'..sid
-                    local access=redis.call('hget',key,'access')
-                    local refresh=redis.call('hget',key,'refresh')
-                    redis.call('del',key)
-                    if access then redis.call('del',ARGV[1]..'access:'..access) end
-                    if refresh then redis.call('del',ARGV[1]..'refresh:'..refresh) end
+                    if redis.call('hget',key,'account')==ARGV[3] then
+                        local access=redis.call('hget',key,'access')
+                        local refresh=redis.call('hget',key,'refresh')
+                        redis.call('del',key)
+                        if access then redis.call('del',ARGV[1]..'access:'..access) end
+                        if refresh then redis.call('del',ARGV[1]..'refresh:'..refresh) end
+                    end
                     redis.call('srem',KEYS[1],sid)
                 end
             end
@@ -213,7 +220,7 @@ public class Sessions implements AuthenticatedSessionSource {
         }
     }
 
-    public record Session(UUID accountId, String sessionId, Instant deadline) {}
+    public record Session(UUID accountId, String sessionId, Instant deadline, long version) {}
     public Session current(String token) {
         return current(token, false);
     }
@@ -240,7 +247,7 @@ public class Sessions implements AuthenticatedSessionSource {
         }
         if (!expired && !id.toString().equals(String.valueOf(StpUtil.getStpLogic().getLoginIdByToken(token)))) throw invalid();
         if (!expired) AuditRequest.authenticated(identity.subject(id, sid));
-        return new Session(id, sid, Instant.ofEpochSecond(deadline));
+        return new Session(id, sid, Instant.ofEpochSecond(deadline), identity.version());
     }
     public UUID authenticate(String token) { return current(token).accountId(); }
     @Override public UUID authenticate(String token, boolean allowExpiredAccess) { return current(token, allowExpiredAccess).accountId(); }
@@ -260,6 +267,14 @@ public class Sessions implements AuthenticatedSessionSource {
         cleanup(access);
     }
 
+    /** Never use a client-supplied session id as authority, even under the account lock. */
+    public void revokeOwned(UUID owner, long version, String sid) {
+        if (!validToken(sid)) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        Long revoked = valkey.execute(REVOKE, List.of(key(sid)), PREFIX, sid, owner.toString(), Long.toString(version));
+        if (revoked == null) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        if (revoked != 1) throw new ApiException(CommonErrorCode.NOT_FOUND);
+    }
+
     /** Caller holds the account row lock; a failure is never reported as completed revocation. */
     public void revokeAll(UUID account) {
         revokeIndexed(account, "");
@@ -273,7 +288,7 @@ public class Sessions implements AuthenticatedSessionSource {
     }
 
     private void revokeIndexed(UUID account, String keep) {
-        if (valkey.execute(REVOKE_INDEXED, List.of(accountSessions(account)), PREFIX, keep) == null) {
+        if (valkey.execute(REVOKE_INDEXED, List.of(accountSessions(account)), PREFIX, keep, account.toString()) == null) {
             throw new ApiException(com.freesia.common.error.CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }

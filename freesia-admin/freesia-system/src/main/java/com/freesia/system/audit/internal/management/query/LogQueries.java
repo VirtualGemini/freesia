@@ -5,6 +5,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.cursor.Cursor;
 import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.api.ClientAgent;
+import com.freesia.system.audit.internal.location.service.LocationLocalizer;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.dto.LogOptions;
 import com.freesia.system.audit.internal.management.dto.LogPage;
@@ -21,7 +22,11 @@ import java.util.*;
 @Component
 public class LogQueries {
     private final JdbcClient jdbc;
-    public LogQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
+    private final LocationLocalizer locations;
+    public LogQueries(JdbcClient jdbc, LocationLocalizer locations) {
+        this.jdbc = jdbc;
+        this.locations = locations;
+    }
 
     public LogPage list(LogKind kind, DataRange scope, Map<String, String> params) {
         int size = positive(params.getOrDefault("size", "20"), 200);
@@ -47,7 +52,7 @@ public class LogQueries {
                     next = new Cursor(last.event().time(), last.id()).encode();
                     break;
                 }
-                rows.add(row(kind, rs));
+                rows.add(row(kind, rs, true));
             } while (rs.next());
             return new LogPage(rows, page, size, total, next);
         });
@@ -63,7 +68,7 @@ public class LogQueries {
 
     public LogRecord.Detail detail(LogKind kind, DataRange scope, UUID id) {
         return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind), "")
-                .query((rs, n) -> new LogRecord.Detail(row(kind, rs), ClientAgent.forDetail(rs.getString("user_agent"))))
+                .query((rs, n) -> new LogRecord.Detail(row(kind, rs, true), ClientAgent.forDetail(rs.getString("user_agent"))))
                 .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
 
@@ -107,7 +112,7 @@ public class LogQueries {
                 """).param("cursorTime", (after == null ? start : after.createTime()).atOffset(ZoneOffset.UTC))
                 .param("cursorId", after == null ? new UUID(0,0) : after.id()).param("end", end.atOffset(ZoneOffset.UTC))
                 .param("kind", kind.key).param("limit", limit)
-                .query((rs,n) -> new LogRecord.Detail(row(kind, rs), ClientAgent.forDetail(rs.getString("user_agent")))).list();
+                .query((rs,n) -> new LogRecord.Detail(row(kind, rs, false), ClientAgent.forDetail(rs.getString("user_agent")))).list();
     }
 
     private static String fields(LogKind kind) {
@@ -121,7 +126,7 @@ public class LogQueries {
         };
     }
 
-    private static LogRecord row(LogKind kind, ResultSet rs) throws SQLException {
+    private LogRecord row(LogKind kind, ResultSet rs, boolean localize) throws SQLException {
         var time = rs.getTimestamp("event_at").toInstant();
         LogRecord.Event event = switch (kind) {
             case API -> new LogRecord.Access(time, rs.getString("request_method"), rs.getString("request_uri"),
@@ -135,10 +140,14 @@ public class LogQueries {
                     rs.getObject("cost_time_ms", Long.class));
         };
         var agent = ClientAgent.read(rs.getString("user_agent"));
+        String code = rs.getString("country_code");
+        var location = new LocationLocalizer.Names(rs.getString("country_name"), rs.getString("province_name"),
+                rs.getString("city_name"));
+        if (localize) location = locations.localize(code, location);
         return new LogRecord(rs.getObject("id", UUID.class), rs.getObject("subject_id", UUID.class),
                 rs.getString("username"), rs.getObject("organization_id", UUID.class), rs.getString("session_id"),
-                rs.getString("trace_id"), rs.getInt("result"), rs.getString("ip"), rs.getString("country_name"),
-                rs.getString("province_name"), rs.getString("city_name"), rs.getString("isp"), rs.getString("country_code"),
+                rs.getString("trace_id"), rs.getInt("result"), rs.getString("ip"), location.country(),
+                location.province(), location.city(), rs.getString("isp"), code,
                 agent.browser(), agent.os(), agent.device(), rs.getTimestamp("created_at").toInstant(), event);
     }
 }

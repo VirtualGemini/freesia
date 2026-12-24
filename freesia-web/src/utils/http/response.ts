@@ -38,7 +38,7 @@ export function unknownResult(method?: string, url = '') {
   if (path === '/api/auth/forgot-password/reset') return 'recoveryUnknown'
   if (method === 'DELETE' || /\/delete(-batch)?$/.test(path)) return 'deleteUnknown'
   if (
-    /\/(test|verify|signed-download|cancel|enable|disable|provision|recovery-codes|logout|confirm|qualification)$/.test(
+    /\/(test|verify|signed-download|cancel|enable|disable|provision|recovery-codes|logout|sign-out|sign-out-all|confirm|qualification)$/.test(
       path
     )
   )

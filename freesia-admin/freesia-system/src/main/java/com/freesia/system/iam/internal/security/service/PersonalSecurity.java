@@ -269,6 +269,20 @@ public class PersonalSecurity {
         for (String code : unique) writes.addRecovery(owner, binding, Sessions.digest(code));
         return List.copyOf(unique);
     }
+    public void signOut(UUID owner, String access, String sessionId, String trace) {
+        actions.run(owner, access, "iam:security:session-revoke", trace, current -> {
+            sessions.revokeOwned(owner, current.sessionVersion(), sessionId);
+            return null;
+        });
+    }
+
+    public void signOutAll(UUID owner, String access, String trace) {
+        actions.run(owner, access, "iam:security:sessions-revoke", trace, current -> {
+            revoke(owner);
+            return null;
+        });
+    }
+
     private void revoke(UUID owner) { sessions.revokeAll(owner); writes.revokeGeneration(owner); }
     /** Reject undeliverable mailbox syntax before saving a new address, without changing existing sign-in aliases. */
     static String bindingEmail(String value) {

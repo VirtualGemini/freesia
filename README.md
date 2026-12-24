@@ -70,10 +70,10 @@ Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to `localhost:
 - [x] Audit: sign-in, operation and access logs, plus archiving
 - [x] Configuration: access controls, verification settings and log retention
 - [x] Personalization: English and Chinese, time zones, light and dark modes, theme colors
+- [x] Recently used devices: sign-in history, device recognition and remote sign-out
 
 **Planned**
 
-- [ ] Recently used devices: sign-in history, device recognition and remote sign-out
 - [ ] Chat: one-to-one messaging
 - [ ] Agent management: model providers, agent configuration and version releases
 - [ ] Agent tools and knowledge bases: tool permissions, knowledge sources and access scopes

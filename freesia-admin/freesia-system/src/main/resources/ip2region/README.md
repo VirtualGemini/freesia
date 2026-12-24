@@ -16,3 +16,9 @@ The [upstream license](../META-INF/licenses/ip2region-LICENSE.txt) and the datab
 ## Replace the data
 
 Override the default classpath files in YAML with trusted, read-only local `file:` resources. Switch to a new path and restart instead of overwriting files in use. Lookups never download data.
+
+## Localized place names
+
+The Java API uses the JDK for country names and `names.json` for regions and cities. If a translation is missing or ambiguous, it displays the known parent region. Captured records and archives keep the original labels.
+
+To rebuild the index, put GeoNames `cities500.zip`, `alternateNamesV2.zip`, `admin1CodesASCII.txt` and CLDR 48 subdivision files `en.xml`, `zh.xml` in one directory. With Python 3 and ICU `uconv` on `PATH`, run `python3 freesia-admin/tools/ip-locations/generate.py <directory>` from the repository root. Review `overrides.json` when updating the bundled xdb files. [Sources and licenses](../META-INF/licenses/ip-locations.txt)

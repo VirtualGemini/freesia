@@ -91,7 +91,7 @@
   }>()
   const { kind } = props
   const { hasAuth } = useAuth()
-  const { t, te } = useI18n()
+  const { t, te, locale } = useI18n()
   const route = useRoute()
   const router = useRouter()
   const canQuery = computed(() => hasAuth(`system:log:${kind}:query`))
@@ -196,7 +196,7 @@
       {
         ...viewAction,
         label: 'pages.system.log.common.actions.detail',
-        onSelect: () => showDetail(row)
+        onSelect: () => showDetail(row.id)
       }
     ]
   }
@@ -267,10 +267,14 @@
     }
     return getData()
   }
-  async function showDetail(row: LogRecord) {
+  let pendingDetail: string | undefined
+  async function showDetail(recordId: string, open = true) {
+    if (open) pendingDetail = recordId
     const id = ++detailRequest
-    const record = await props.detail(row.id).catch(() => undefined)
-    if (record && id === detailRequest) {
+    const record = await props.detail(recordId).catch(() => undefined)
+    if (id !== detailRequest) return
+    pendingDetail = undefined
+    if (record && (open || detailVisible.value)) {
       currentRecord.value = record
       detailVisible.value = true
     }
@@ -297,6 +301,13 @@
       void getData()
     } else void refresh()
   }
+  watch(locale, () => {
+    if (inactive || !canQuery.value || route.path !== `/log/${kind}`) return
+    void fetchData()
+    if (pendingDetail) void showDetail(pendingDetail)
+    else if (detailVisible.value && currentRecord.value)
+      void showDetail(currentRecord.value.id, false)
+  })
   watch(canQuery, (allowed) => {
     if (allowed) {
       if (!inactive) enter()
@@ -307,6 +318,7 @@
     previousLink = ''
     showSearchBar.value = false
     detailRequest++
+    pendingDetail = undefined
     detailVisible.value = false
     currentRecord.value = undefined
   })
@@ -326,6 +338,7 @@
   function leave() {
     inactive = true
     detailRequest++
+    pendingDetail = undefined
     detailVisible.value = false
     currentRecord.value = undefined
   }

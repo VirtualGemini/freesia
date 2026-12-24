@@ -99,6 +99,66 @@ class RefreshSessionTest {
     }
 
     @Test
+    void devicesArePrivateAndRevokingOneSessionAlsoStopsItsRotatedRefresh() throws Exception {
+        String path = "/api/account/security/devices";
+        var first = login();
+        String owner = data(first).path("token").asString();
+        var other = login();
+        String sid = data(other).path("sessionId").asString();
+        var rotated = call("POST", "/api/auth/refresh", null, refresh(other), null);
+        String token = data(rotated).path("token").asString();
+        reportActivity(token);
+        var list = call("GET", path, owner, null, null);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(list.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(list.body()).doesNotContain(owner, token, refresh(other), "userAgent", "clientIp", "accountId");
+        assertThat(data(list).get(0).path("sessionId")).isEqualTo(data(first).path("sessionId"));
+        assertThat(data(list).get(0).path("current").asBoolean()).isTrue();
+        assertThat(data(list)).filteredOn(row -> row.path("sessionId").asString().equals(sid)).singleElement()
+                .satisfies(row -> assertThat(row.path("active").asBoolean()).isTrue());
+        String select = json.writeValueAsString(java.util.Map.of("sessionId", sid));
+        assertThat(call("POST", path + "/sign-out", owner, null, select).statusCode()).isEqualTo(200);
+        assertInvalid(call("GET", path, token, null, null));
+        assertInvalid(call("POST", "/api/auth/refresh", null, refresh(rotated), null));
+        assertThat(call("POST", path + "/sign-out", owner, null, select).statusCode()).isEqualTo(404);
+        assertThat(call("POST", path + "/sign-out", owner, null, "{}").statusCode()).isEqualTo(400);
+        assertThat(data(call("GET", path, owner, null, null)))
+                .filteredOn(row -> row.path("sessionId").asString().equals(sid)).singleElement()
+                .satisfies(row -> assertThat(row.path("active").asBoolean()).isFalse());
+    }
+
+    @Test
+    void signOutAllIncludesCurrentSessionButCannotAffectAnotherAccount() throws Exception {
+        String path = "/api/account/security/devices";
+        String name = "device-owner";
+        UUID id = jdbc.sql("""
+                INSERT INTO freesia.sys_account(username,password_hash)
+                SELECT :name,password_hash FROM freesia.sys_account WHERE username='refresh-owner' RETURNING id
+                """).param("name", name).query(UUID.class).single();
+        jdbc.sql("INSERT INTO freesia.sys_profile(account_id) VALUES(:id)").param("id", id).update();
+        var first = call("POST", "/api/auth/login", null, null, LOGIN.replace("refresh-owner", name));
+        var second = call("POST", "/api/auth/login", null, null, LOGIN.replace("refresh-owner", name));
+        String owner = data(first).path("token").asString();
+        var foreign = data(login());
+        String other = foreign.path("token").asString();
+        String select = json.writeValueAsString(java.util.Map.of("sessionId", foreign.path("sessionId").asString()));
+        // An inconsistent index is not proof of ownership for reads or either revocation path.
+        valkey.opsForSet().add("freesia:iam:account-sessions:" + id, foreign.path("sessionId").asString());
+        assertThat(call("GET", path, null, refresh(first), null).statusCode()).isEqualTo(401);
+        assertThat(call("GET", path, owner, null, null).body()).doesNotContain(foreign.path("sessionId").asString());
+        assertThat(call("POST", path + "/sign-out", owner, null, select).statusCode()).isEqualTo(404);
+        assertThat(call("POST", path + "/sign-out-all", owner, null, null).statusCode()).isEqualTo(200);
+        for (var ended : java.util.List.of(first, second)) {
+            assertInvalid(call("GET", path, data(ended).path("token").asString(), null, null));
+            assertInvalid(call("POST", "/api/auth/refresh", null, refresh(ended), null));
+        }
+        assertThat(call("GET", path, other, null, null).statusCode()).isEqualTo(200);
+        assertThat(jdbc.sql("""
+                SELECT action FROM freesia.sys_operation_log WHERE actor_id=:id AND result=1
+                """).param("id", id).query(String.class).list()).contains("iam:security:sessions-revoke");
+    }
+
+    @Test
     void onlyAnAuthenticatedActionChangesPresenceAndRefreshKeepsTheOriginalBoundaries() throws Exception {
         var first = login();
         String token = data(first).path("token").asString();
@@ -167,6 +227,8 @@ class RefreshSessionTest {
         String observer = null;
         for (int i = 0; i < 130; i++) observer = data(login()).path("token").asString();
         reportActivity(reporter);
+        assertThat(data(call("GET", "/api/account/security/devices", observer, null, null)).size())
+                .isGreaterThanOrEqualTo(131);
         assertThat(presence(observer)).isEqualTo("1");
         assertThat(call("POST", "/api/auth/logout", reporter, null, null).statusCode()).isEqualTo(200);
         assertThat(presence(observer)).isEqualTo("2");

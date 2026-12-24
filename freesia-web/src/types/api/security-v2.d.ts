@@ -1,6 +1,20 @@
 declare namespace Api {
   namespace SecurityV2 {
     type Factor = 'totp' | 'email' | 'recovery'
+    interface Device {
+      sessionId: string
+      current: boolean
+      active: boolean
+      signedInAt: string | null
+      lastUsedAt: string | null
+      browser: string | null
+      os: string | null
+      deviceType: string | null
+      countryCode: string | null
+      countryName: string | null
+      provinceName: string | null
+      cityName: string | null
+    }
     interface Status {
       email: string | null
       emailMasked: string | null

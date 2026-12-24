@@ -50,6 +50,8 @@ test('an unconfirmed write, deletion, code or login is not a failed read', () =>
     ['POST', '/api/auth/forgot-password/reset', 'recoveryUnknown'],
     ['POST', '/api/auth/login', 'loginBusy'],
     ['POST', '/api/mail-template/preview', 'networkError'],
+    ['POST', '/api/account/security/devices/sign-out', 'actionUnknown'],
+    ['POST', '/api/account/security/devices/sign-out-all', 'actionUnknown'],
     ['POST', '/api/account/security/email/rebind/send-code', 'codeUnknown']
   ]) {
     assert.equal(unknownResult(method, url), key)
