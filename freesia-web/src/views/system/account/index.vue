@@ -238,7 +238,9 @@
               }),
               h('div', { class: 'ml-2 min-w-0' }, [
                 h(FreesiaOverflowTooltip, { class: 'user-name', text: row.username }),
-                h(FreesiaOverflowTooltip, { class: 'email', text: row.email || '-' })
+                row.email?.trim()
+                  ? h(FreesiaOverflowTooltip, { class: 'email', text: row.email })
+                  : null
               ])
             ])
         },
@@ -256,6 +258,7 @@
           label: 'pages.system.account.columns.activeStatus',
           minWidth: 150,
           formatter: (row: AccountListItem) => {
+            if (!row.activeStatus) return ''
             const activeConfig = getActiveStatusConfig(row.activeStatus)
             return h(ElTag, { type: activeConfig.type, effect: 'plain' }, () =>
               t(activeConfig.textKey)
@@ -267,7 +270,7 @@
           label: 'pages.system.account.columns.remark',
           minWidth: 260,
           showOverflowTooltip: true,
-          formatter: (row: AccountListItem) => row.remark || '-'
+          formatter: (row: AccountListItem) => row.remark ?? ''
         },
         {
           prop: 'createTime',
@@ -465,7 +468,9 @@
 
 <style scoped>
   .user {
+    align-items: center;
     min-width: 0;
+    min-height: 3em;
   }
 
   .user-name,
@@ -484,10 +489,6 @@
   }
 
   @media (width <= 768px) {
-    .user {
-      align-items: flex-start;
-    }
-
     .user-name,
     .email {
       white-space: normal;

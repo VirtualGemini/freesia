@@ -24,12 +24,16 @@
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ detail.header.username }}</h1>
                 <ElTag :type="statusTag.type">{{ t(statusTag.textKey) }}</ElTag>
-                <ElTag :type="activeStatusTag.type" effect="plain">
+                <ElTag
+                  v-if="detail.header.activeStatus"
+                  :type="activeStatusTag.type"
+                  effect="plain"
+                >
                   {{ t(activeStatusTag.textKey) }}
                 </ElTag>
               </div>
-              <p class="hero-subtitle">
-                {{ detail.header.nickname || detail.header.realName || '-' }}
+              <p v-if="detail.profile.displayEmail?.trim()" class="hero-subtitle">
+                {{ detail.profile.displayEmail }}
               </p>
             </div>
             <div class="hero-role-strip">
@@ -76,7 +80,7 @@
               <span class="detail-label">
                 {{ t('pages.system.account.detailCard.header.remark') }}
               </span>
-              <span class="detail-value detail-value--long">{{ detail.header.remark || '-' }}</span>
+              <span class="detail-value detail-value--long">{{ detail.header.remark }}</span>
             </div>
             <div class="detail-field">
               <span class="detail-label">
@@ -135,10 +139,9 @@
                   <span class="detail-label">{{ row.label }}</span>
                   <div v-if="row.kind === 'tags'" class="detail-value tag-list">
                     <ElTag v-for="tag in row.tags" :key="tag" effect="plain">{{ tag }}</ElTag>
-                    <span v-if="!row.tags?.length">-</span>
                   </div>
                   <span v-else class="detail-value" :class="{ 'detail-value--long': row.full }">
-                    {{ row.value || '-' }}
+                    {{ row.value }}
                   </span>
                 </div>
               </div>
@@ -157,7 +160,7 @@
                 >
                   <span class="detail-label">{{ row.label }}</span>
                   <span class="detail-value" :class="{ 'detail-value--long': row.full }">
-                    {{ row.value || '-' }}
+                    {{ row.value }}
                   </span>
                 </div>
               </div>
@@ -170,7 +173,7 @@
               <div class="detail-list">
                 <div v-for="row in securityRows" :key="row.label" class="detail-field">
                   <span class="detail-label">{{ row.label }}</span>
-                  <span class="detail-value">{{ row.value || '-' }}</span>
+                  <span class="detail-value">{{ row.value }}</span>
                 </div>
               </div>
             </ElTabPane>
@@ -204,7 +207,7 @@
 
   interface DetailRow {
     label: string
-    value?: string
+    value?: string | number | null
     kind?: 'text' | 'tags'
     tags?: string[]
     full?: boolean
@@ -363,6 +366,7 @@
   const activeStatusTag = computed(() => getActiveStatusConfig(props.detail?.header?.activeStatus))
 
   const resolveGender = (gender: number | null) => {
+    if (gender == null) return ''
     if (gender === 1) return t('pages.system.account.detailCard.gender.male')
     if (gender === 2) return t('pages.system.account.detailCard.gender.female')
     if (gender === 3) return t('pages.system.account.detailCard.gender.other')
@@ -375,11 +379,11 @@
     return [
       {
         label: t('pages.system.account.detailCard.profile.realName'),
-        value: profile.realName || '-'
+        value: profile.realName
       },
       {
         label: t('pages.system.account.detailCard.profile.nickname'),
-        value: profile.nickname || '-'
+        value: profile.nickname
       },
       {
         label: t('pages.system.account.detailCard.profile.gender'),
@@ -387,39 +391,39 @@
       },
       {
         label: t('pages.system.account.detailCard.profile.displayEmail'),
-        value: profile.displayEmail || '-'
+        value: profile.displayEmail
       },
       {
         label: t('pages.system.account.detailCard.profile.displayMobile'),
-        value: profile.displayMobile || '-'
+        value: profile.displayMobile
       },
       {
         label: t('pages.system.account.detailCard.profile.address'),
-        value: profile.address || '-',
+        value: profile.address,
         full: true
       },
       {
         label: t('pages.system.account.detailCard.profile.position'),
-        value: profile.position || '-'
+        value: profile.position
       },
       {
         label: t('pages.system.account.detailCard.profile.company'),
-        value: profile.company || '-'
+        value: profile.company
       },
       {
         label: t('pages.system.account.detailCard.profile.signature'),
-        value: profile.signature || '-',
+        value: profile.signature,
         full: true
       },
       {
         label: t('pages.system.account.detailCard.profile.introduction'),
-        value: profile.introduction || '-',
+        value: profile.introduction,
         full: true
       },
       {
         label: t('pages.system.account.detailCard.profile.tags'),
         kind: 'tags',
-        tags: profile.tags || [],
+        tags: profile.tags?.filter((tag) => tag.trim()) ?? [],
         full: true
       }
     ]
@@ -431,11 +435,11 @@
     return [
       {
         label: t('pages.system.account.detailCard.account.accountId'),
-        value: account.accountId || '-'
+        value: account.accountId
       },
       {
         label: t('pages.system.account.detailCard.account.username'),
-        value: account.username || '-'
+        value: account.username
       },
       {
         label: t('pages.system.account.detailCard.account.status'),
@@ -443,23 +447,11 @@
       },
       {
         label: t('pages.system.account.detailCard.account.activeStatus'),
-        value: t(activeStatusTag.value.textKey)
-      },
-      {
-        label: t('pages.system.account.detailCard.account.pendingDeletion'),
-        value: account.pendingDeletion ? t('common.status.yes') : t('common.status.no')
-      },
-      {
-        label: t('pages.system.account.detailCard.account.deletionRequestedAt'),
-        value: formatDisplayTime(account.deletionRequestedAt)
-      },
-      {
-        label: t('pages.system.account.detailCard.account.deletionExpiresAt'),
-        value: formatDisplayTime(account.deletionExpiresAt)
+        value: account.activeStatus ? t(activeStatusTag.value.textKey) : ''
       },
       {
         label: t('pages.system.account.detailCard.account.loginFailCount'),
-        value: String(account.loginFailCount ?? 0)
+        value: account.loginFailCount
       },
       {
         label: t('pages.system.account.detailCard.account.loginFailTime'),
@@ -474,7 +466,7 @@
     return [
       {
         label: t('pages.system.account.detailCard.security.securityEmail'),
-        value: security.securityEmail || '-'
+        value: security.securityEmail
       },
       {
         label: t('pages.system.account.detailCard.security.emailMfaEnabled'),
