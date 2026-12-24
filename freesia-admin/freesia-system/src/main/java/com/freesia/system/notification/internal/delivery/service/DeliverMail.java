@@ -98,7 +98,7 @@ public final class DeliverMail implements MailSender {
     private Job audited(MailRequest request, UUID specified, boolean async) {
         var envelope = inputs.prepare(request, specified != null, async);
         UUID id = records.open(request.purpose().name(), request.language(), envelope.targets(),
-                specified == null ? null : request.source().actorId());
+                request.source().actorId(), specified != null);
         try { audit.trigger(id, request.source(), specified != null); }
         catch (RuntimeException noReceipt) {
             records.noAttempt(id, NOT_ACCEPTED, Result.NOT_ATTEMPTED);

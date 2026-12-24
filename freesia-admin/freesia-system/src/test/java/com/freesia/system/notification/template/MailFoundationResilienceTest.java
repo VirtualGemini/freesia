@@ -62,7 +62,7 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 /**
  * S1/S3 against real isolated PostgreSQL/Valkey and the production MailSender/TLS transport.
- * SQL is limited to ciphertext preservation/corruption and confidentiality scans, never fabricated mail history.
+ * SQL checks ciphertext preservation, confidentiality and creator snapshots, never fabricated mail history.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -293,6 +293,17 @@ class MailFoundationResilienceTest extends TemplateHttpFixture {
                 auditTargets.add(tested.toString());
                 peer.await();
                 assertThat(peer.submissions).isOne();
+            }
+            for (UUID message : List.of(sync.id(), async.id(), tested)) {
+                assertThat(jdbc.sql("""
+                        SELECT bool_and(m.creator_id=? AND m.creator_name='template-owner'
+                            AND (m.creator_id,m.creator_name) IS NOT DISTINCT FROM (t.creator_id,t.creator_name)
+                            AND (m.creator_id,m.creator_name) IS NOT DISTINCT FROM (a.creator_id,a.creator_name)
+                            AND (m.creator_id,m.creator_name) IS NOT DISTINCT FROM (atg.creator_id,atg.creator_name))
+                        FROM freesia.mail_message m JOIN freesia.mail_target t ON t.message_id=m.id
+                        JOIN freesia.mail_attempt a ON a.message_id=m.id
+                        JOIN freesia.mail_attempt_target atg ON atg.attempt_id=a.id AND atg.target_id=t.id WHERE m.id=?
+                        """).param(actor).param(message).query(Boolean.class).single()).isTrue();
             }
             JsonNode old = detail(sync.id()), middle = detail(async.id()), last = detail(tested);
             // Use the public PostgreSQL timestamps, not an assumption that the Docker VM and host clocks agree.

@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.record.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import org.apache.ibatis.annotations.*;
 
 import java.time.Instant;
@@ -13,17 +14,19 @@ public interface DeliveryWrites {
     record Fact(String code, String result) {}
 
     @Select(value = """
-            INSERT INTO freesia.mail_message(purpose,language,acceptance,result,execution_owner)
-            VALUES(#{purpose},#{language},'NOT_ACCEPTED','NOT_ATTEMPTED',#{owner}) RETURNING id
+            INSERT INTO freesia.mail_message(creator_id,creator_name,purpose,language,acceptance,result,execution_owner)
+            VALUES(#{creator.id},#{creator.name},#{purpose},#{language},'NOT_ACCEPTED','NOT_ATTEMPTED',#{owner}) RETURNING id
             """, affectData = true)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
-    UUID open(String purpose, String language, String owner);
+    UUID open(String purpose, String language, String owner, Creator creator);
 
     @Insert("""
-            <script>INSERT INTO freesia.mail_target(message_id,display_code,role,masked_address) VALUES
-            <foreach collection="targets" item="t" separator=",">(#{id},#{t.code},#{t.role},#{t.address})</foreach></script>
+            <script>INSERT INTO freesia.mail_target(creator_id,creator_name,message_id,display_code,role,masked_address) VALUES
+            <foreach collection="targets" item="t" separator=",">
+                (#{creator.id},#{creator.name},#{id},#{t.code},#{t.role},#{t.address})
+            </foreach></script>
             """)
-    int targets(UUID id, List<Mask> targets);
+    int targets(UUID id, List<Mask> targets, Creator creator);
 
     @Update("""
             UPDATE freesia.mail_message SET acceptance='ACCEPTED',result=#{result}
@@ -32,15 +35,17 @@ public interface DeliveryWrites {
     int admit(UUID id, String result);
 
     @Select(value = """
-            INSERT INTO freesia.mail_attempt(message_id,account_id,account_name,config_version,health_epoch,trial_id,result,execution_owner)
-            VALUES(#{id},#{account},#{name},#{version},#{epoch},#{trial},'EXECUTION_UNCONFIRMED',#{owner}) RETURNING id
+            INSERT INTO freesia.mail_attempt(message_id,account_id,account_name,config_version,health_epoch,trial_id,result,
+                execution_owner,creator_id,creator_name)
+            SELECT id,#{account},#{name},#{version},#{epoch},#{trial},'EXECUTION_UNCONFIRMED',#{owner},creator_id,creator_name
+            FROM freesia.mail_message WHERE id=#{id} RETURNING id
             """, affectData = true)
     @Options(useCache = false, flushCache = Options.FlushCachePolicy.TRUE)
     UUID prepare(UUID id, UUID account, String name, long version, long epoch, UUID trial, String owner);
 
     @Insert("""
-            INSERT INTO freesia.mail_attempt_target(attempt_id,target_id,result)
-            SELECT #{attempt},id,'ACCEPTANCE_UNKNOWN' FROM freesia.mail_target WHERE message_id=#{id}
+            INSERT INTO freesia.mail_attempt_target(attempt_id,target_id,result,creator_id,creator_name)
+            SELECT #{attempt},id,'ACCEPTANCE_UNKNOWN',creator_id,creator_name FROM freesia.mail_target WHERE message_id=#{id}
             """)
     int prepareTargets(UUID id, UUID attempt);
 
