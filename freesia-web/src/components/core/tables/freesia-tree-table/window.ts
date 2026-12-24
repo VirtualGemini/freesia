@@ -33,7 +33,12 @@ export function rowWindow(length: number, top: number, height: number, size: num
 
 // Only the two viewport slices participate. Retain outgoing children until the
 // fold completes and include the siblings moving up from below the viewport.
-export function transitionRows<T extends TreeItem>(before: T[], after: T[], opening: boolean) {
+export function transitionRows<T extends TreeItem>(
+  before: T[],
+  after: T[],
+  opening: boolean,
+  visibleEnd = Infinity
+) {
   const compact = opening ? before : after
   const extended = opening ? after : before
   if (!compact.length || compact[0].id !== extended[0]?.id) return
@@ -46,6 +51,9 @@ export function transitionRows<T extends TreeItem>(before: T[], after: T[], open
   if (!moving.length) return
   // Keep the live slice by reference unless there are displaced siblings.
   // A new array makes ElTable rebuild its store even if every row is unchanged.
-  const rows = sibling === compact.length ? extended : [...extended, ...compact.slice(sibling)]
+  // Offscreen overscan can wait until the final window. Avoid rebuilding the
+  // table at both ends of a short animation just to move invisible siblings.
+  const end = Math.min(compact.length, visibleEnd)
+  const rows = sibling >= end ? extended : [...extended, ...compact.slice(sibling, end)]
   return { rows, moving }
 }

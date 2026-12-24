@@ -46,7 +46,7 @@
         row-key="id"
         :loading="loading"
         :data="data"
-        :columns="columns"
+        :columns="displayColumns"
         :pagination="error ? undefined : pagination"
         @selection-change="handleSelectionChange"
         @pagination:size-change="handleSizeChange"
@@ -66,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+  import { fitTextColumn } from '@/utils/table/column-width'
   import { confirmAction } from '@/utils/ui/confirm'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
@@ -161,7 +162,7 @@
         {
           prop: 'name',
           label: 'pages.config.mailAccount.columns.name',
-          minWidth: 160,
+          minWidth: 240,
           showOverflowTooltip: true
         },
         {
@@ -247,6 +248,8 @@
       ]
     }
   })
+  const displayColumns = computed(() => fitTextColumn(columns.value, 'username', data.value))
+
   watch(canBatch, () => {
     selectedRows.value = []
     resetColumns?.()

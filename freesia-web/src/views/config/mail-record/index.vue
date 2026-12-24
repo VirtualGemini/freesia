@@ -19,7 +19,7 @@
           row-key="id"
           :loading="loading"
           :data="data"
-          :columns="columns"
+          :columns="displayColumns"
           :pagination="error ? undefined : pagination"
           @pagination:size-change="handleSizeChange"
           @pagination:current-change="handleCurrentChange"
@@ -36,6 +36,7 @@
 </template>
 
 <script setup lang="ts">
+  import { fitTextColumn } from '@/utils/table/column-width'
   import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import FreesiaButtonMore, {
@@ -167,6 +168,7 @@
       ]
     }
   })
+  const displayColumns = computed(() => fitTextColumn(columns.value, 'accountName', data.value))
 
   function buildActionList(row: MailRecord): ButtonMoreItem[] {
     return [{ ...viewAction, label: 'mail.record.sendDetails', onSelect: () => openDetail(row.id) }]

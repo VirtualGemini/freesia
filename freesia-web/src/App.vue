@@ -7,11 +7,21 @@
       shadow: 'never'
     }"
   >
-    <RouterView></RouterView>
+    <RecoveryCodesDialog
+      v-if="pendingRecovery"
+      :codes="pendingRecovery"
+      requires-login
+      @saved="finishRecovery"
+    />
+    <RouterView v-else />
   </ElConfigProvider>
 </template>
 
 <script setup lang="ts">
+  import { until } from '@vueuse/core'
+  import { useRouter } from 'vue-router'
+  import { pendingRecovery } from './utils/http/pending-recovery'
+  import RecoveryCodesDialog from './views/system/account-center/components/tabs/dialogs/RecoveryCodesDialog.vue'
   import { useI18n } from 'vue-i18n'
   import { confirmAction } from './utils/ui/confirm'
   import { observeWebUpdates } from './utils/sys/web-update'
@@ -36,8 +46,21 @@
   }
 
   const { t } = useI18n()
+  const router = useRouter()
+  const finishRecovery = async () => {
+    await router.replace({ name: 'Login', query: { redirect: router.currentRoute.value.fullPath } })
+    pendingRecovery.value = undefined
+  }
+  // Never carry one account's recovery codes into a fresh session in another tab.
+  watch(
+    () => accountStore.accessToken,
+    (token) => {
+      if (token) pendingRecovery.value = undefined
+    }
+  )
   const reload = () => window.location.reload()
-  const stopUpdates = observeWebUpdates(import.meta.env.BASE_URL, () => {
+  const stopUpdates = observeWebUpdates(import.meta.env.BASE_URL, async () => {
+    if (pendingRecovery.value) await until(pendingRecovery).toBeUndefined()
     confirmAction(t('common.newBuildMessage'), t('common.newBuildTitle'), {
       confirmButtonText: t('common.confirmAction'),
       showCancelButton: false,

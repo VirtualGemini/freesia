@@ -487,7 +487,7 @@
   watchEffect(
     () => {
       // 访问响应式数据以建立依赖追踪
-      void displayedRows.value?.length // 追踪数据变化
+      void isEmpty.value
       const shouldShow = props.showTableHeader
 
       // 只有在需要显示表格头部时才查找
@@ -514,7 +514,8 @@
       width,
       locale,
       size,
-      displayedRows,
+      // Header-only measurements do not depend on which virtual rows are mounted.
+      () => (props.fitContentColumns ? displayedRows.value : isEmpty.value),
       () => props.columns,
       () => props.fitContentColumns && displayTimeZone()
     ],

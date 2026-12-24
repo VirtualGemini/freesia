@@ -721,3 +721,17 @@ test('refreshing a vanished page loads the last available page, including custom
   assert.equal(root.querySelectorAll('.el-table__row').length, 15)
   assert.equal(requests.length, 0)
 })
+
+test('text columns follow the longest value including collapsed descendants, without mutating column settings', () => {
+  const { fitTextColumn } = require('@/utils/table/column-width')
+  const columns = [
+    { prop: 'name', minWidth: 240 },
+    { prop: 'code', minWidth: 145 }
+  ]
+  const tree = [{ code: null }, { code: 'short', children: [{ code: 'W'.repeat(60) }] }]
+  const measured = fitTextColumn(columns, 'code', tree, (row) => row.children)
+  assert.equal(measured[0], columns[0])
+  assert.ok(measured[1].minWidth > 800)
+  assert.deepEqual(fitTextColumn(columns, 'code', tree), columns)
+  assert.equal(columns[1].minWidth, 145)
+})

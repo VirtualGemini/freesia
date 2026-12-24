@@ -1101,7 +1101,7 @@
               "codeFormat": "Please enter a {digits}-digit code.",
               "recoveryCodesTitle": "Save your recovery codes",
               "recoveryCodesTip": "Keep these recovery codes safe. You cannot view them again after closing this window. Each code can be used only once to sign in.",
-              "recoveryCodesSignIn": "{tip} You’ll need to sign in again after clicking “{confirm}” or closing this window.",
+              "recoveryCodesSignIn": "{tip} You’ll need to sign in again after clicking “{confirm}”.",
               "recoveryCodesListTitle": "Recovery codes",
               "recoveryCodesCopied": "Recovery codes copied.",
               "recoveryCodesConfirm": "I've saved the recovery codes",

@@ -467,3 +467,106 @@ test('security email alone does not grant password or account edits', async (t) 
   assert.equal(button('password.action'), undefined)
   assert.ok(button('email.save'))
 })
+
+test('TOTP setup leaves on its own step and revoked sessions cannot dismiss the saved-code prompt', async (t) => {
+  const dir = '../account-center/components/tabs/dialogs/'
+  const pendingRecovery = vue.shallowRef()
+  const visible = ref(true)
+  const cancelled = []
+  let endSession,
+    closed,
+    logout = false
+  const imports = {
+    vue,
+    'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
+    '@vueuse/core': require('@vueuse/core'),
+    '@element-plus/icons-vue': { CopyDocument: () => null },
+    '@/utils/http/pending-recovery': { pendingRecovery },
+    '@/utils/http/browser-session': {
+      subscribeBrowserSession(listener) {
+        endSession = listener
+        return () => {}
+      }
+    },
+    '@/store/modules/user': {
+      useAccountStore: () => ({
+        logOut({ remote }) {
+          assert.equal(remote, false)
+          assert.ok(pendingRecovery.value)
+          logout = true
+          endSession({ type: 'logout' })
+        }
+      })
+    },
+    '@/api/security': {
+      fetchProvisionMfaTotp: async () => ({ proofTicket: 'fixture' }),
+      fetchCancelSecurityProof: async (ticket) => cancelled.push(ticket),
+      fetchEnableMfaTotp: async () => ({ requiresLogin: true, recoveryCodes: ['sample'] })
+    },
+    './security-feedback': load(source(dir + 'security-feedback.ts'))
+  }
+  imports['./useSecurityDialog'] = load(source(dir + 'useSecurityDialog.ts'), imports)
+  const Setup = loadComponent(dir + 'EnableMfaTotpDialog.vue', imports)
+  const Recovery = loadComponent(dir + 'RecoveryCodesDialog.vue', imports)
+  const app = createApp(() =>
+    pendingRecovery.value
+      ? h(Recovery, {
+          codes: pendingRecovery.value,
+          requiresLogin: true,
+          onSaved: () => {
+            pendingRecovery.value = undefined
+          }
+        })
+      : h(Setup, {
+          visible: visible.value,
+          'onUpdate:visible': (v) => {
+            visible.value = v
+          }
+        })
+  )
+  app.component('ElDialog', (p, { slots }) => {
+    if (pendingRecovery.value) {
+      assert.equal(p['show-close'], false)
+      assert.equal(p['close-on-click-modal'], false)
+      assert.equal(p['close-on-press-escape'], false)
+    }
+    closed = p.onClosed
+    return h('section', [slots.default(), h('footer', slots.footer())])
+  })
+  for (const name of ['ElForm', 'ElFormItem', 'ElIcon'])
+    app.component(name, (_, { slots }) => h('div', slots.default?.()))
+  app.component('ElButton', (p, { slots }) => h('button', { onClick: p.onClick }, slots.default()))
+  app.component('ElInput', (p) =>
+    h('input', { type: p.type, onInput: (e) => p['onUpdate:modelValue'](e.target.value) })
+  )
+  app.directive('loading', () => {})
+  const root = document.createElement('main')
+  app.mount(root)
+  t.after(() => app.unmount())
+  async function enter(value) {
+    const input = root.querySelector('input')
+    input.value = value
+    input.dispatchEvent(new win.Event('input'))
+    root.querySelector('footer button:last-child').click()
+    await flush()
+  }
+  await enter('fixture')
+  root.querySelector('footer button').click()
+  await nextTick()
+  assert.equal(visible.value, false)
+  assert.deepEqual(cancelled, ['fixture'])
+  assert.equal(root.querySelector('input[type=password]'), null)
+  closed()
+  visible.value = true
+  await nextTick()
+  await enter('fixture')
+  await enter('123456')
+  assert.ok(logout)
+  win.dispatchEvent(new win.Event('focus'))
+  await nextTick()
+  assert.equal(root.querySelector('code').textContent.trim(), 'sample')
+  assert.equal(root.querySelectorAll('footer button').length, 1)
+  root.querySelector('footer button').click()
+  await nextTick()
+  assert.equal(root.querySelector('code'), null)
+})
