@@ -8,6 +8,7 @@ import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.profile.mapper.ProfileWrites;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
@@ -24,7 +25,7 @@ public final class PersonalAvatars {
     private final ManagementActions actions;
     private final AccountWrites accountWrites;
     private final Sessions sessions;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final AuthorizationQueries permissions;
     private final GlobalResourceAccess access;
     private final ProfileWrites writes;
@@ -32,7 +33,7 @@ public final class PersonalAvatars {
     private final ProfileQueries profiles;
     private final TransactionTemplate tx;
 
-    PersonalAvatars(Sessions sessions, AccountQueries accounts, AuthorizationQueries permissions, GlobalResourceAccess access,
+    PersonalAvatars(Sessions sessions, IdentityQueries accounts, AuthorizationQueries permissions, GlobalResourceAccess access,
                     ProfileWrites writes, AvatarFiles files, ProfileQueries profiles, PlatformTransactionManager manager,
                     ManagementActions actions, AccountWrites accountWrites) {
         this.actions = actions;

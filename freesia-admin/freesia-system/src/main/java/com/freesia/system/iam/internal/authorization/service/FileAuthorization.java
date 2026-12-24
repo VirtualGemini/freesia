@@ -4,8 +4,8 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.file.api.FileAuthority;
 import com.freesia.framework.security.DataRange;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import org.springframework.stereotype.Component;
 import java.util.UUID;
@@ -13,9 +13,9 @@ import java.util.UUID;
 @Component
 final class FileAuthorization implements FileAuthority {
     private final AuthorizationQueries queries;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final Sessions sessions;
-    FileAuthorization(AuthorizationQueries queries, AccountQueries accounts, Sessions sessions) {
+    FileAuthorization(AuthorizationQueries queries, IdentityQueries accounts, Sessions sessions) {
         this.queries = queries; this.accounts = accounts; this.sessions = sessions;
     }
     @Override public void recheckAfterTransfer(String token, UUID actor) {

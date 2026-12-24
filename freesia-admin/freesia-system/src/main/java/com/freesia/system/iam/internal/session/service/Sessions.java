@@ -10,7 +10,7 @@ import com.freesia.system.audit.api.AuditRequest;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.framework.security.AuthenticatedSessionSource;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import com.freesia.system.iam.internal.session.dto.SessionPolicy;
 import com.freesia.system.iam.internal.session.query.SessionPolicyQueries;
@@ -133,10 +133,10 @@ public class Sessions implements AuthenticatedSessionSource {
             """, String.class);
     private final RuntimeLogMessages logs;
     private final StringRedisTemplate valkey;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final SessionPolicyQueries policy;
     private final TransactionTemplate transaction;
-    public Sessions(StringRedisTemplate valkey, AccountQueries accounts, SessionPolicyQueries policy,
+    public Sessions(StringRedisTemplate valkey, IdentityQueries accounts, SessionPolicyQueries policy,
                     PlatformTransactionManager transactions, RuntimeLogMessages logs) {
         this.logs = logs;
         this.valkey = valkey;

@@ -2,8 +2,8 @@ package com.freesia.system.iam.internal.authorization.service;
 
 import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.api.AuditAuthority;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -12,9 +12,9 @@ import java.util.UUID;
 @Component
 final class AuditAuthorization implements AuditAuthority {
     private final AuthorizationQueries rights;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
 
-    AuditAuthorization(AuthorizationQueries rights, AccountQueries accounts) {
+    AuditAuthorization(AuthorizationQueries rights, IdentityQueries accounts) {
         this.rights = rights;
         this.accounts = accounts;
     }

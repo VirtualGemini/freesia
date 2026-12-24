@@ -4,7 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -24,12 +24,12 @@ import java.util.function.Function;
 @Component
 public class SecurityActions {
     private final RuntimeLogMessages logs;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final SecurityQueries security;
     private final Sessions sessions;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
-    public SecurityActions(AccountQueries accounts, SecurityQueries security, Sessions sessions,
+    public SecurityActions(IdentityQueries accounts, SecurityQueries security, Sessions sessions,
                            ApplicationEventPublisher events, PlatformTransactionManager transactions,
                            RuntimeLogMessages logs) {
         this.logs = logs;

@@ -1,4 +1,4 @@
-package com.freesia.system.iam.internal.account.dto;
+package com.freesia.system.iam.internal.identity.dto;
 
 import java.util.UUID;
 

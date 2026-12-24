@@ -3,11 +3,11 @@ package com.freesia.system.iam.internal.auth.service;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -28,13 +28,13 @@ import java.util.function.Function;
 public class LoginCompletion {
     private final VerificationPolicies policies;
     private final RuntimeLogMessages logs;
-    private final AccountQueries accounts;
+    private final IdentityQueries accounts;
     private final SecurityQueries security;
     private final Sessions sessions;
     private final SessionPolicyQueries policy;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transaction;
-    public LoginCompletion(AccountQueries accounts, SecurityQueries security, Sessions sessions,
+    public LoginCompletion(IdentityQueries accounts, SecurityQueries security, Sessions sessions,
                            SessionPolicyQueries policy, ApplicationEventPublisher events, PlatformTransactionManager transactions,
                            RuntimeLogMessages logs, VerificationPolicies policies) {
         this.policies = policies;
