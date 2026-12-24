@@ -28,10 +28,6 @@ capability iam.session -> iam.account
 capability iam.verification -> iam.authorization
 capability iam.verification -> iam.security
 capability iam.verification -> iam.session
-package framework.web -> framework.web.error
-package framework.web -> framework.web.servlet
-package framework.web.error -> framework.web
-package framework.web.servlet -> framework.web
 package system.file.api -> system.file.internal.storage.service
 package system.file.internal.storage.service -> system.file.api
 package system.iam.api -> system.iam.internal.bootstrap.service

@@ -1,4 +1,4 @@
-package com.freesia.framework.web;
+package com.freesia.framework.web.autoconfigure;
 
 import com.freesia.common.error.CommonErrorCode;
 import io.swagger.v3.oas.models.OpenAPI;

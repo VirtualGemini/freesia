@@ -1,5 +1,6 @@
-package com.freesia.framework.web;
+package com.freesia.framework.web.autoconfigure;
 
+import com.freesia.framework.web.RuntimeLogMessages;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
