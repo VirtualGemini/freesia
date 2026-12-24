@@ -6,6 +6,7 @@ import org.jsoup.parser.Parser;
 import java.util.*;
 import java.util.regex.Pattern;
 
+import static com.freesia.system.notification.internal.template.dto.TemplateErrors.*;
 import static com.freesia.system.notification.internal.template.service.TemplateVariables.*;
 
 /** Local HTML5 parsing only. Validate the original tree; never clean and save a different document. */

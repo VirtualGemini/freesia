@@ -1,8 +1,10 @@
 package com.freesia.system.notification.internal.delivery.service;
 
+import com.freesia.common.error.ApiException;
+import com.freesia.framework.security.GlobalResourceAccess;
+import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.management.service.MailManagement;
 import com.freesia.system.notification.internal.record.mapper.ExitedOwnerWrites;
-import com.freesia.framework.security.GlobalResourceAccess;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -77,7 +79,8 @@ final class RecordExitedMailOwner {
         if (last.isEmpty()) return;
         UUID attempt = last.get();
         if (writes.endAttempt(row.id, attempt, row.owner) != 1) return;
-        DeliveryLedger.require(writes.endMessage(row.id, attempt, row.owner) == 1);
+        if (writes.endMessage(row.id, attempt, row.owner) != 1)
+            throw new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED);
         writes.endOriginalTrial(row.id, attempt, row.owner);
     }
 }

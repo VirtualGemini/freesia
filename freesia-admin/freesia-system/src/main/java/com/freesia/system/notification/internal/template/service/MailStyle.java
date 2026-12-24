@@ -3,7 +3,7 @@ package com.freesia.system.notification.internal.template.service;
 import java.util.*;
 import java.util.regex.Pattern;
 
-import static com.freesia.system.notification.internal.template.service.TemplateVariables.unsafe;
+import static com.freesia.system.notification.internal.template.dto.TemplateErrors.unsafe;
 
 /** Declaration-only email layout. No escaping, selectors, imports, URLs, custom properties or active functions. */
 final class MailStyle {

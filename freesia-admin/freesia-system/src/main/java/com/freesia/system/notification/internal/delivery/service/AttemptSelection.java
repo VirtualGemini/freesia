@@ -34,13 +34,17 @@ final class AttemptSelection implements com.freesia.system.notification.api.Mail
     @Override public boolean available() {
         for (var candidate : accounts.availableCandidates()) {
             try {
-                credentials.decrypt(candidate);
+                decrypt(candidate);
                 return true;
             } catch (ApiException failure) {
                 if (failure.errorCode() != MailErrorCode.SECRET_UNAVAILABLE) throw failure;
             }
         }
         return false;
+    }
+
+    private String decrypt(SenderAccount account) {
+        return credentials.decrypt(account.id(), new MailCredentials.Sealed(account.secretKeyVersion(), account.secretCipher()));
     }
 
     record Prepared(DeliveryLedger.Attempt ticket, SenderAccount account, String password) {
@@ -63,7 +67,7 @@ final class AttemptSelection implements com.freesia.system.notification.api.Mail
                 SenderAccount account = accounts.getForAttempt(id, test);
                 if (account == null) continue;
                 String password;
-                try { password = credentials.decrypt(account); }
+                try { password = decrypt(account); }
                 catch (ApiException failure) {
                     if (failure.errorCode() != MailErrorCode.SECRET_UNAVAILABLE || test) throw failure;
                     missingKey = true;

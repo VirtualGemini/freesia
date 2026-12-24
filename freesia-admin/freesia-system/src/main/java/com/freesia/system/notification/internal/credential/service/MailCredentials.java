@@ -1,7 +1,6 @@
 package com.freesia.system.notification.internal.credential.service;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.system.notification.internal.account.dto.SenderAccount;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
@@ -43,11 +42,11 @@ public final class MailCredentials {
         finally { Arrays.fill(plain, (byte) 0); }
     }
 
-    public String decrypt(SenderAccount account) {
+    public String decrypt(UUID id, Sealed secret) {
         try {
-            byte[] sealed = Base64.getDecoder().decode(account.secretCipher());
+            byte[] sealed = Base64.getDecoder().decode(secret.cipher());
             if (sealed.length < 29) throw unavailable();
-            Cipher cipher = cipher(Cipher.DECRYPT_MODE, account.id(), account.secretKeyVersion(), Arrays.copyOf(sealed, 12));
+            Cipher cipher = cipher(Cipher.DECRYPT_MODE, id, secret.version(), Arrays.copyOf(sealed, 12));
             byte[] plain = cipher.doFinal(sealed, 12, sealed.length - 12);
             try { return new String(plain, StandardCharsets.UTF_8); } finally { Arrays.fill(plain, (byte) 0); }
         } catch (GeneralSecurityException | IllegalArgumentException invalid) { throw unavailable(); }

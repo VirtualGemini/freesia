@@ -8,6 +8,7 @@ import com.freesia.system.notification.internal.management.service.MailManagemen
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import com.freesia.system.notification.internal.template.dto.TemplateInput;
 import com.freesia.system.notification.internal.template.mapper.TemplateWrites;
+import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
 import com.freesia.system.notification.internal.template.query.TemplateQueries;
 import org.springframework.stereotype.Service;
 import java.util.*;

@@ -28,12 +28,6 @@ capability iam.session -> iam.account
 capability iam.verification -> iam.authorization
 capability iam.verification -> iam.security
 capability iam.verification -> iam.session
-capability notification.account -> notification.credential
-capability notification.credential -> notification.account
-class system.audit.internal.lifecycle.service.ArchiveService -> system.audit.internal.lifecycle.service.ArchiveWorker
-class system.audit.internal.lifecycle.service.ArchiveWorker -> system.audit.internal.lifecycle.service.ArchiveService
-class system.notification.internal.delivery.service.DeliveryLedger -> system.notification.internal.delivery.service.RecordExitedMailOwner
-class system.notification.internal.delivery.service.RecordExitedMailOwner -> system.notification.internal.delivery.service.DeliveryLedger
 package framework.web -> framework.web.error
 package framework.web -> framework.web.servlet
 package framework.web.error -> framework.web
@@ -69,5 +63,3 @@ package system.iam.internal.session.service -> system.iam.internal.account.query
 package system.iam.internal.verification.service -> system.iam.api
 package system.iam.internal.verification.service -> system.iam.internal.authorization.service
 package system.iam.internal.verification.service -> system.iam.internal.session.service
-package system.notification.internal.template.query -> system.notification.internal.template.service
-package system.notification.internal.template.service -> system.notification.internal.template.query
