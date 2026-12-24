@@ -2,9 +2,9 @@ package com.freesia.system.iam.internal.account.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
-import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.account.query.AccountLifecycleQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
+import com.freesia.system.iam.internal.password.mapper.PasswordWrites;
 import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import org.springframework.stereotype.Component;
@@ -17,12 +17,12 @@ public class ResetAccountPassword {
     private static final String PERMISSION = "system:account:reset-password";
     private final ManagementActions actions;
     private final AccountLifecycleQueries accounts;
-    private final AccountWrites writes;
+    private final PasswordWrites writes;
     private final Passwords passwords;
     private final Sessions sessions;
 
     public ResetAccountPassword(ManagementActions actions, AccountLifecycleQueries accounts,
-                                AccountWrites writes, Passwords passwords, Sessions sessions) {
+                                PasswordWrites writes, Passwords passwords, Sessions sessions) {
         this.actions = actions; this.accounts = accounts; this.writes = writes;
         this.passwords = passwords; this.sessions = sessions;
     }

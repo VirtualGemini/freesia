@@ -3,7 +3,7 @@ package com.freesia.system.iam.internal.security.service;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
-import com.freesia.system.iam.internal.account.mapper.AccountWrites;
+import com.freesia.system.iam.internal.password.mapper.PasswordWrites;
 import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
@@ -26,7 +26,7 @@ public class PersonalSecurity {
     private final SecurityActions actions;
     private final SecurityQueries queries;
     private final SecurityWrites writes;
-    private final AccountWrites accounts;
+    private final PasswordWrites accounts;
     private final Passwords passwords;
     private final Sessions sessions;
     private final Factors factors;
@@ -36,7 +36,7 @@ public class PersonalSecurity {
     private final EmailCodes codes;
 
     public PersonalSecurity(SecurityActions actions, SecurityQueries queries, SecurityWrites writes,
-                            AccountWrites accounts, Passwords passwords, Sessions sessions, Factors factors,
+                            PasswordWrites accounts, Passwords passwords, Sessions sessions, Factors factors,
                             Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes) {
         this.actions = actions; this.queries = queries; this.writes = writes; this.accounts = accounts;
         this.passwords = passwords; this.sessions = sessions; this.factors = factors; this.totp = totp;

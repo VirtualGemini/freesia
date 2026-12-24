@@ -8,9 +8,9 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.identity.dto.AccountCredential;
-import com.freesia.system.iam.internal.account.mapper.AccountWrites;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
+import com.freesia.system.iam.internal.password.mapper.PasswordWrites;
 import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
@@ -29,14 +29,14 @@ import java.util.UUID;
 public class PasswordLogin {
     private final RuntimeLogMessages logs;
     private final IdentityQueries accounts;
-    private final AccountWrites writes;
+    private final PasswordWrites writes;
     private final Passwords passwords;
     private final ApplicationEventPublisher events;
     private final PasswordFailures failures;
     private final PasswordRequestLimit requestLimit;
     private final LoginCompletion completion;
     private final SecurityProofs proofs;
-    public PasswordLogin(IdentityQueries accounts, AccountWrites writes, Passwords passwords,
+    public PasswordLogin(IdentityQueries accounts, PasswordWrites writes, Passwords passwords,
                          ApplicationEventPublisher events, PasswordFailures failures, PasswordRequestLimit requestLimit,
                          LoginCompletion completion, SecurityProofs proofs, RuntimeLogMessages logs) {
         this.logs = logs;
