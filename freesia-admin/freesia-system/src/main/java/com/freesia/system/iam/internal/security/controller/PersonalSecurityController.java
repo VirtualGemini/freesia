@@ -12,7 +12,6 @@ import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.session.service.RecentDevices;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailAddressMask;
-import com.freesia.system.notification.api.MailResult;
 import com.freesia.system.notification.api.MailSource;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -144,7 +143,7 @@ class PersonalSecurityController {
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.send-email")
     @PostMapping("/email/rebind/send-code")
-    R<MailResult> sendEmail(@RequestHeader("Authorization") String token,
+    R<EmailCodeResult> sendEmail(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
         return R.ok(security.sendBindCode(owner, token, input, mailSource(owner, request)));
@@ -160,7 +159,7 @@ class PersonalSecurityController {
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.qualification-code")
     @PostMapping("/email/qualification/send-code")
-    R<MailResult> qualificationCode(@RequestHeader("Authorization") String token,
+    R<EmailCodeResult> qualificationCode(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailActivation input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
         return R.ok(security.sendQualificationCode(owner, token, input.securityVersion(), mailSource(owner, request)));
@@ -177,7 +176,7 @@ class PersonalSecurityController {
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.personal-security.send-factor")
     @PostMapping("/mfa/email/send-code")
-    R<MailResult> sendFactor(@RequestHeader("Authorization") String token,
+    R<EmailCodeResult> sendFactor(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.EmailCode input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token);
         return R.ok(security.sendFactorCode(owner, token, input.purpose(), mailSource(owner, request)));

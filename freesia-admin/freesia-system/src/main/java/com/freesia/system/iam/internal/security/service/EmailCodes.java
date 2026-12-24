@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.session.service.Sessions;
@@ -28,7 +29,7 @@ public class EmailCodes {
     private static final DefaultRedisScript<Long> RESERVE = new DefaultRedisScript<>("""
             if redis.call('exists',KEYS[2])==1 then return 0 end
             redis.call('hset',KEYS[1],'digest',ARGV[1],'generation',ARGV[2],'attempts',0)
-            redis.call('expire',KEYS[1],300)
+            redis.call('expire',KEYS[1],ARGV[3])
             redis.call('set',KEYS[2],ARGV[1],'EX',60)
             return 1
             """, Long.class);
@@ -77,9 +78,10 @@ public class EmailCodes {
         String digest = salt + ":" + Sessions.digest(salt + ":" + account.accountId() + ":" + purpose + ":" + email + ":" + code);
         String key = key(email, purpose);
         final Long reserved;
-        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version); }
+        try { reserved = valkey.execute(RESERVE, List.of(key, key + ":sent"), digest, version,
+                Long.toString(SecurityDefaults.EMAIL_CODE_LIFETIME.toSeconds())); }
         catch (RuntimeException uncertain) {
-            releaseBeforeSmtp(key, digest);
+            releaseUnsent(key, digest);
             throw uncertain;
         }
         if (!Long.valueOf(1).equals(reserved)) throw new ApiException(SecurityError.CODE_TOO_SOON);
@@ -87,40 +89,29 @@ public class EmailCodes {
             @Override public void afterCompletion(int status) {
                 // deliver is called only after the transaction returns successfully.
                 // Even an unknown commit outcome has not crossed SMTP here.
-                if (status != STATUS_COMMITTED) releaseBeforeSmtp(key, digest);
+                if (status != STATUS_COMMITTED) releaseUnsent(key, digest);
             }
         });
         return new Pending(account.accountId(), email, purpose, version, digest,
                 code, account.language(), account.username(), mailPurpose);
     }
-    MailResult deliver(Pending pending, MailSource source) {
-        final MailResult result;
-        try {
-            result = mail.send(new MailRequest(pending.mailPurpose(), pending.language(), List.of(pending.email()), List.of(), List.of(),
-                    null, null, null, Map.of("username", pending.username(), "appName", "Freesia",
-                    "code", pending.code(), "validityMinutes", 5), List.of(), source));
-        } catch (RuntimeException unknown) {
-            // These public error identities are emitted before the first SMTP attempt for a code.
-            // Other exceptions, including a generic 503, do not establish that boundary.
-            if (beforeSending(unknown)) {
-                releaseBeforeSmtp(key(pending.email(), pending.purpose()), pending.digest());
+    EmailCodeResult deliver(Pending pending, MailSource source) {
+        var delivery = mail.deliver(new MailRequest(pending.mailPurpose(), pending.language(), List.of(pending.email()),
+                List.of(), List.of(), null, null, null, Map.of("username", pending.username(),
+                "appName", SecurityDefaults.APPLICATION, "code", pending.code(),
+                "validityMinutes", SecurityDefaults.EMAIL_CODE_LIFETIME.toMinutes()), List.of(), source));
+        return switch (delivery.transport()) {
+            case NOT_ACCEPTED -> {
+                releaseUnsent(key(pending.email(), pending.purpose()), pending.digest());
                 throw new ApiException(SecurityError.MAIL_REJECTED);
             }
-            throw new ApiException(SecurityError.MAIL_UNCONFIRMED);
-        }
-        boolean definitelyNotAccepted = result.acceptance() == MailResult.Acceptance.NOT_ACCEPTED
-                || switch (result.result()) {
-                    case NOT_ACCEPTED_TEMPORARY, NOT_ACCEPTED_PERMANENT, NOT_ATTEMPTED -> true;
-                    default -> false;
-                };
-        if (definitelyNotAccepted) {
-            valkey.execute(RELEASE, List.of(key(pending.email(), pending.purpose()), key(pending.email(), pending.purpose()) + ":sent"), pending.digest());
-            throw new ApiException(SecurityError.MAIL_REJECTED);
-        }
-        if (result.result() != MailResult.Result.SMTP_ACCEPTED)
-            throw new ApiException(SecurityError.MAIL_UNCONFIRMED);
-        // Delivery already warns on unconfirmed records. An accepted code remains usable.
-        return result;
+            case UNKNOWN -> throw new ApiException(SecurityError.MAIL_UNCONFIRMED);
+            case ACCEPTED -> {
+                var receipt = delivery.receipt();
+                yield new EmailCodeResult(receipt.id(), receipt.acceptance().name(), receipt.result().name(),
+                        receipt.recordConfirmed(), receipt.auditConfirmed(), receipt.attemptCount());
+            }
+        };
     }
     public void verify(SecurityRecord account, String email, String purpose, String code) {
         verify(account, email, purpose, code, generation(account, purpose));
@@ -143,34 +134,21 @@ public class EmailCodes {
         if (Long.valueOf(0).equals(result) || Long.valueOf(3).equals(result)) throw new ApiException(SecurityError.CODE_EXHAUSTED);
         throw new ApiException(SecurityError.VERIFICATION_FAILED);
     }
-    private static boolean beforeSending(RuntimeException failure) {
-        return failure instanceof ApiException api && List.of(
-                "notification.error.invalid-input", "notification.error.template-invalid",
-                "notification.error.template-content-unsafe", "notification.error.queue-full",
-                "notification.error.no-account", "notification.error.secret-unavailable",
-                "notification.error.not-found").contains(api.errorCode().i18nKey());
-    }
     String notify(SecurityRecord account, String email, MailPurpose purpose, MailSource source) {
         return notify(account.username(), account.language(), email, purpose, source);
     }
     String notify(String username, String language, String email, MailPurpose purpose, MailSource source) {
         if (email == null) return "NOT_REQUIRED";
-        try {
-            var result = mail.send(new MailRequest(purpose, language, List.of(email), List.of(), List.of(),
-                    null, null, null, Map.of("username", username, "appName", "Freesia"), List.of(), source));
-            // send() is synchronous: use its final transport outcome, not the ledger write status.
-            // The delivery service already logs a warning if recording that outcome failed.
-            return result.result().name();
-        } catch (RuntimeException failure) {
-            // For a synchronous notification, 12010 is thrown before transport. After transport
-            // the sender returns the real result, including on a failed record write.
-            boolean notStarted = beforeSending(failure) || failure instanceof ApiException error
-                    && error.errorCode().i18nKey().equals("notification.error.persistence-unconfirmed");
-            String outcome = notStarted ? "NOT_ATTEMPTED" : "UNCONFIRMED";
-            org.slf4j.LoggerFactory.getLogger(EmailCodes.class).warn(logs.resolve("iam.message.log.notice-failed",
-                    purpose, outcome, failure instanceof ApiException api ? api.errorCode().i18nKey() : failure.getClass().getSimpleName()));
-            return outcome;
-        }
+        var delivery = mail.deliver(new MailRequest(purpose, language, List.of(email), List.of(), List.of(),
+                null, null, null, Map.of("username", username, "appName", SecurityDefaults.APPLICATION), List.of(), source));
+        if (delivery.receipt() != null) return delivery.receipt().result().name();
+        String outcome = switch (delivery.failure()) {
+            case REJECTED, ADMISSION_UNCONFIRMED -> "NOT_ATTEMPTED";
+            case UNKNOWN -> "UNCONFIRMED";
+        };
+        org.slf4j.LoggerFactory.getLogger(EmailCodes.class).warn(logs.resolve("iam.message.log.notice-failed",
+                purpose, outcome, delivery.failure()));
+        return outcome;
     }
     private String generation(SecurityRecord account, String purpose) {
         return switch (purpose) {
@@ -185,7 +163,7 @@ public class EmailCodes {
     private static String generation(SecurityRecord record) {
         return record.accountId() + ":" + record.sessionVersion() + ":" + record.state().securityVersion();
     }
-    private void releaseBeforeSmtp(String key, String digest) {
+    private void releaseUnsent(String key, String digest) {
         try { valkey.execute(RELEASE, List.of(key, key + ":sent"), digest); }
         catch (RuntimeException unavailable) {
             org.slf4j.LoggerFactory.getLogger(EmailCodes.class).warn(
