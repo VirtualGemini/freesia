@@ -1,6 +1,7 @@
 package com.freesia.system.audit.internal.login.query;
 
 import com.freesia.system.audit.api.ClientAgent;
+import com.freesia.system.audit.internal.location.service.LocationLocalizer;
 import com.freesia.system.audit.api.DeviceHistory;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -12,8 +13,12 @@ import java.util.UUID;
 @Component
 class DeviceHistoryQueries implements DeviceHistory {
     private final JdbcClient jdbc;
+    private final LocationLocalizer locations;
 
-    DeviceHistoryQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
+    DeviceHistoryQueries(JdbcClient jdbc, LocationLocalizer locations) {
+        this.jdbc = jdbc;
+        this.locations = locations;
+    }
 
     @Override
     public List<SignIn> recent(UUID owner, Collection<String> active) {
@@ -29,9 +34,12 @@ class DeviceHistoryQueries implements DeviceHistory {
                 (SELECT * FROM logins WHERE session_id NOT IN (:active)
                     ORDER BY event_time DESC,id DESC LIMIT 10)
                 ORDER BY event_time DESC,id DESC
-                """).param("owner", owner).param("active", active).query((rs, n) ->
-                new SignIn(rs.getString("session_id"), rs.getTimestamp("event_time").toInstant(),
-                        ClientAgent.read(rs.getString("user_agent")), rs.getString("country_code"),
-                        rs.getString("country_name"), rs.getString("province_name"), rs.getString("city_name"))).list();
+                """).param("owner", owner).param("active", active).query((rs, n) -> {
+                    String code = rs.getString("country_code");
+                    var names = locations.localize(code, new LocationLocalizer.Names(rs.getString("country_name"),
+                            rs.getString("province_name"), rs.getString("city_name")));
+                    return new SignIn(rs.getString("session_id"), rs.getTimestamp("event_time").toInstant(),
+                            ClientAgent.read(rs.getString("user_agent")), code, names.country(), names.province(), names.city());
+                }).list();
     }
 }
