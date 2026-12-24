@@ -125,6 +125,13 @@ class MailAccountHttpTest {
         String used = group();
         input.put("groupId", used);
         String account = create(input);
+        assertThat(jdbc.sql("""
+                SELECT g.creator_name='mail-owner' AND g.creator_id=u.id AND a.creator_name=u.username AND a.creator_id=u.id
+                    AND h.creator_id=u.id AND h.creator_name=u.username
+                FROM freesia.mail_account a JOIN freesia.mail_group g ON g.id=a.group_id
+                JOIN freesia.mail_health h ON h.account_id=a.id CROSS JOIN freesia.sys_account u
+                WHERE a.id=? AND u.username='mail-owner'
+                """).param(UUID.fromString(account)).query(Boolean.class).single()).isTrue();
         var item = data(call("GET", "/api/mail-account/get?id=" + account, owner, null));
         assertThat(item.path("priority").asInt()).isEqualTo(100);
         assertThat(item.path("enabled").asInt()).isOne();

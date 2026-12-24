@@ -12,14 +12,16 @@ public interface FileWrites {
     int ready(UUID id, long size, String type);
 
     @Insert("""
-            INSERT INTO freesia.sys_file(id,object_id,name,uploader_id,organization_id)
-            VALUES(#{id},#{object},#{name},#{uploader},#{organization})
+            INSERT INTO freesia.sys_file(id,object_id,name,uploader_id,organization_id,creator_id,creator_name)
+            SELECT #{id},id,#{name},#{uploader},#{organization},creator_id,creator_name
+            FROM freesia.sys_file_object WHERE id=#{object}
             """)
     int register(UUID id, UUID object, String name, UUID uploader, UUID organization);
 
     @Insert("""
-            INSERT INTO freesia.sys_file_direct(object_id,uploader_id,name,expected_size,expires_at)
-            VALUES(#{object},#{actor},#{name},#{size},#{expires})
+            INSERT INTO freesia.sys_file_direct(object_id,uploader_id,name,expected_size,expires_at,creator_id,creator_name)
+            SELECT id,#{actor},#{name},#{size},#{expires},creator_id,creator_name
+            FROM freesia.sys_file_object WHERE id=#{object}
             """)
     int reserve(UUID object, UUID actor, String name, long size, java.time.Instant expires);
 

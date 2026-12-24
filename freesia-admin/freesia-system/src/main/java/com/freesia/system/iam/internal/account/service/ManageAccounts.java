@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.account.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
@@ -46,8 +47,15 @@ public class ManageAccounts {
                         .query(Boolean.class).optional().orElseThrow(()->new ApiException(CommonErrorCode.BAD_REQUEST));
                 if(root)throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
-            var row=new AccountRow();row.setUsername(input.username());row.setRemark(input.remark());row.setOrganizationId(input.organizationId());
-            row.setPasswordHash(passwords.hash(input.password()));ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.insertSelective(row));writes.createProfile(row.getId());
+            var creator = Creator.current();
+            var row = new AccountRow();
+            row.createdBy(creator);
+            row.setUsername(input.username());
+            row.setRemark(input.remark());
+            row.setOrganizationId(input.organizationId());
+            row.setPasswordHash(passwords.hash(input.password()));
+            ManagementActions.uniqueField(IamErrorCode.USERNAME_TAKEN, () -> writes.insertSelective(row));
+            writes.createProfile(row.getId(), creator);
             var roleIds=new HashSet<UUID>(input.roleIds()==null?List.of():input.roleIds());
             if(input.roleCodes()!=null) for(String code:input.roleCodes()) roleIds.add(jdbc.sql("""
                     SELECT id FROM freesia.sys_role WHERE role_code=:code AND NOT deleted

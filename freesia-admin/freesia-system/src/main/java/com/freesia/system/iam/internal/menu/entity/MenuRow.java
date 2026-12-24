@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.menu.entity;
 
+import com.freesia.system.iam.internal.authorization.entity.CreatedRow;
 import com.mybatisflex.annotation.Column;
 import com.mybatisflex.annotation.Id;
 import com.mybatisflex.annotation.KeyType;
@@ -8,7 +9,7 @@ import java.util.UUID;
 
 /** Menu fields and accessors retained from Velox 9dd4f30a, adapted to UUID and Flex. */
 @Table(value = "sys_menu", schema = "freesia")
-public class MenuRow {
+public class MenuRow extends CreatedRow {
 
     @Id(keyType = KeyType.Auto) private UUID id;
     public UUID getId() { return id; }

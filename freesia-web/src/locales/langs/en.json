@@ -1542,12 +1542,10 @@
     },
     "config": {
       "fileConfig": {
-        "details": "Storage details",
         "actions": {
           "addConfig": "Add Config",
           "setMaster": "Set as Default",
           "test": "Test Configuration",
-          "detail": "Configuration Details",
           "edit": "Edit Configuration",
           "delete": "Delete Configuration"
         },
@@ -1693,7 +1691,6 @@
           "deleteTitle": "Delete Confirmation",
           "deleteSuccess": "Deleted successfully.",
           "unavailableDetail": "This storage type is unavailable.",
-          "keepCredentials": "Leave credentials blank to keep them. Re-enter them when changing server or host key. Clear a session token explicitly.",
           "enterHostKey": "Enter the verified host public key.",
           "changed": "The settings have changed. Refresh the list."
         }

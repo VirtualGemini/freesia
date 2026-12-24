@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.audit.internal.lifecycle.dto.Archives.*;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import org.apache.ibatis.annotations.*;
@@ -21,8 +22,9 @@ public interface ArchiveWrites {
     int completed(LocalDate date);
 
     @Insert("""
-            INSERT INTO freesia.sys_log_archive(id,kind,start_at,end_at,config_id,config_name,actor_id,username,expected)
-            VALUES(#{id},#{kind},#{window.start},#{window.end},#{config},#{name},#{actor},#{username},#{count})
+            INSERT INTO freesia.sys_log_archive(id,kind,start_at,end_at,config_id,config_name,actor_id,username,expected,creator_id,creator_name)
+            VALUES(#{id},#{kind},#{window.start},#{window.end},#{config},#{name},#{actor},#{username},#{count},
+                #{actor},coalesce(#{username},'System'))
             """)
     int enqueue(UUID id, String kind, Window window, UUID config, String name, UUID actor, String username, long count);
     @Update("""
@@ -46,15 +48,16 @@ public interface ArchiveWrites {
             """)
     int advance(UUID id, UUID lease, int count, int bytes);
     @Insert("""
-            INSERT INTO freesia.sys_log_volume(object_id,archive_id,part,records,size_bytes,sha256)
-            VALUES(#{objectId},#{archiveId},#{part},#{records},#{sizeBytes},#{sha256})
+            INSERT INTO freesia.sys_log_volume(object_id,archive_id,part,records,size_bytes,sha256,creator_id,creator_name)
+            VALUES(#{volume.objectId},#{volume.archiveId},#{volume.part},#{volume.records},#{volume.sizeBytes},
+                #{volume.sha256},#{creator.id},#{creator.name})
             """)
-    int register(ArchiveVolume volume);
+    int register(ArchiveVolume volume, Creator creator);
     @Insert("""
-            <script>INSERT INTO freesia.sys_log_coverage(kind,log_id,object_id) VALUES
-            <foreach collection="ids" item="id" separator=",">(#{kind},#{id},#{object})</foreach></script>
+            <script>INSERT INTO freesia.sys_log_coverage(creator_id,creator_name,kind,log_id,object_id) VALUES
+            <foreach collection="ids" item="id" separator=",">(#{creator.id},#{creator.name},#{kind},#{id},#{object})</foreach></script>
             """)
-    int cover(String kind, UUID object, List<UUID> ids);
+    int cover(String kind, UUID object, List<UUID> ids, Creator creator);
     @Update("UPDATE freesia.sys_log_volume SET valid=false WHERE object_id=#{object} AND valid")
     int invalidate(UUID object);
     @Update("""

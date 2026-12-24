@@ -1,10 +1,11 @@
 package com.freesia.system.iam.internal.role.entity;
 
+import com.freesia.system.iam.internal.authorization.entity.CreatedRow;
 import com.mybatisflex.annotation.*;
 import java.util.UUID;
 
 @Table(value = "sys_role", schema = "freesia")
-public class RoleRow {
+public class RoleRow extends CreatedRow {
     @Id(keyType = KeyType.Auto) private UUID id;
     private String roleCode;
     private String roleName;

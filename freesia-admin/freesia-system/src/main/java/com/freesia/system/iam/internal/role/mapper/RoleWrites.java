@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.role.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.internal.role.entity.RoleRow;
 import com.freesia.system.iam.internal.role.dto.RoleInput;
 import com.mybatisflex.core.BaseMapper;
@@ -19,10 +20,16 @@ public interface RoleWrites extends BaseMapper<RoleRow> {
     int clearUse(UUID id);
     @Delete("DELETE FROM freesia.sys_role_scope_organization WHERE role_id=#{id}")
     int clearOrganizations(UUID id);
-    @Insert("INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id) VALUES(#{role},#{menu})")
-    int addUse(@Param("role") UUID role, @Param("menu") UUID menu);
-    @Insert("INSERT INTO freesia.sys_role_scope_organization(role_id,organization_id) VALUES(#{role},#{organization})")
-    int addOrganization(@Param("role") UUID role, @Param("organization") UUID organization);
+    @Insert("""
+            INSERT INTO freesia.sys_role_menu_permission(creator_id,creator_name,role_id,menu_id)
+            VALUES(#{creator.id},#{creator.name},#{role},#{menu})
+            """)
+    int addUse(@Param("role") UUID role, @Param("menu") UUID menu, @Param("creator") Creator creator);
+    @Insert("""
+            INSERT INTO freesia.sys_role_scope_organization(creator_id,creator_name,role_id,organization_id)
+            VALUES(#{creator.id},#{creator.name},#{role},#{organization})
+            """)
+    int addOrganization(@Param("role") UUID role, @Param("organization") UUID organization, @Param("creator") Creator creator);
     @Update("UPDATE freesia.sys_role SET enabled=#{enabled},updated_at=now() WHERE id=#{id}")
     int changeStatus(@Param("id")UUID id,@Param("enabled")boolean enabled);
     @Delete("DELETE FROM freesia.sys_account_role WHERE role_id=#{id}")

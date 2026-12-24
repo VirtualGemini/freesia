@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.account.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.account.dto.RoleAssignmentInput;
@@ -43,6 +44,7 @@ public class AssignAccountRoles {
             if(add.contains(id)&&!role.enabled())throw new ApiException(CommonErrorCode.CONFLICT);
         }
         for(UUID role:remove)writes.unbind(target,role);
-        for(UUID role:add)writes.bind(target,role);
+        var creator = Creator.current();
+        for(UUID role:add)writes.bind(target,role,creator);
     }
 }

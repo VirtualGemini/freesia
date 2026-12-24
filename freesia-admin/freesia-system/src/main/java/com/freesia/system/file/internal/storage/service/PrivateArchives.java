@@ -1,5 +1,6 @@
 package com.freesia.system.file.internal.storage.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.audit.api.ArchiveStorage;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.storage.mapper.StorageWrites;
@@ -29,9 +30,9 @@ final class PrivateArchives implements ArchiveStorage {
         if (config == null) return null;
         return queries.archiveTargets(config).stream().findFirst().orElse(null);
     }
-    public UUID start(UUID config) {
+    public UUID start(UUID config, Creator creator) {
         if (enabled(config) == null) throw FileError.SETTINGS_UNAVAILABLE.error();
-        return objects.start(queries.location(config), "ARCHIVE").id();
+        return objects.start(queries.allocate(), queries.location(config), "ARCHIVE", creator).id();
     }
     public void upload(UUID id, byte[] data) throws IOException {
         var object = queries.archive(id, true);

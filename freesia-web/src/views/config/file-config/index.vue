@@ -57,15 +57,13 @@
     </ElCard>
 
     <ElDialog
-      :close-on-press-escape="dialogMode === 'view'"
-      :close-on-click-modal="dialogMode === 'view'"
+      :close-on-press-escape="false"
+      :close-on-click-modal="false"
       v-model="dialogVisible"
       :title="
         dialogMode === 'create'
           ? t('pages.config.fileConfig.form.titles.create')
-          : dialogMode === 'view'
-            ? t('pages.config.fileConfig.details')
-            : t('pages.config.fileConfig.form.titles.edit')
+          : t('pages.config.fileConfig.form.titles.edit')
       "
       :width="dialogWidth"
       align-center
@@ -135,18 +133,6 @@
           />
         </ElFormItem>
 
-        <ElAlert
-          v-if="
-            dialogMode === 'edit' &&
-            [STORAGE_TYPES.FTP, STORAGE_TYPES.SFTP, STORAGE_TYPES.S3].some(
-              (type) => type === formModel.storage
-            )
-          "
-          type="info"
-          :closable="false"
-          :title="t('pages.config.fileConfig.messages.keepCredentials')"
-        />
-
         <template v-if="formModel.storage === STORAGE_TYPES.LOCAL">
           <ElRow :gutter="16">
             <ElCol :span="24">
@@ -193,7 +179,7 @@
                 <ElInputNumber v-model="formModel.port" class="w-full" :min="1" :max="65535" />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="username">
                 <template #label>
                   <LabelTooltip
@@ -208,7 +194,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="password">
                 <template #label>
                   <LabelTooltip
@@ -308,7 +294,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="username">
                 <template #label>
                   <LabelTooltip
@@ -323,7 +309,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="password">
                 <template #label>
                   <LabelTooltip
@@ -387,7 +373,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="accessKey">
                 <template #label>
                   <LabelTooltip
@@ -404,7 +390,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem prop="accessSecret">
                 <template #label>
                   <LabelTooltip
@@ -435,7 +421,7 @@
                 />
               </ElFormItem>
             </ElCol>
-            <ElCol v-if="dialogMode !== 'view'" :span="24">
+            <ElCol :span="24">
               <ElFormItem>
                 <template #label>
                   <LabelTooltip
@@ -527,11 +513,7 @@
   import FreesiaButtonMore, {
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
-  import {
-    viewAction,
-    editAction,
-    deleteAction
-  } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileConfig,
     type FileConfigSaveCommand,
@@ -558,7 +540,7 @@
   } as const
 
   type StorageType = (typeof STORAGE_TYPES)[keyof typeof STORAGE_TYPES]
-  type DialogMode = 'create' | 'edit' | 'view'
+  type DialogMode = 'create' | 'edit'
 
   interface FileConfigFormModel {
     name: string
@@ -941,15 +923,10 @@
   function buildActionList(row: FileConfig): ButtonMoreItem[] {
     const items: ButtonMoreItem[] = [
       {
-        ...viewAction,
-        label: 'pages.config.fileConfig.actions.detail',
-        onSelect: () => openDetail(row, 'view')
-      },
-      {
         ...editAction,
         label: 'pages.config.fileConfig.actions.edit',
         auth: 'system:file-config:update',
-        onSelect: () => openDetail(row, 'edit')
+        onSelect: () => openEdit(row)
       }
     ]
     if (isSupportedStorage(row.storage)) {
@@ -1026,13 +1003,15 @@
     dialogVisible.value = true
   }
 
-  async function openDetail(row: FileConfig, mode: 'view' | 'edit') {
+  async function openEdit(row: FileConfig) {
+    if (!canQuery.value || !canAccess('system:file-config:update')) return
     const configId = resolveConfigId(row)
     if (!configId) return
 
     const version = ++dialogVersion
     const detail = await fetchFileConfigGet(configId)
-    if (version !== dialogVersion) return
+    if (version !== dialogVersion || !canQuery.value || !canAccess('system:file-config:update'))
+      return
     if (detail.id !== configId || detail.storage !== row.storage) {
       ElMessage.error(t('pages.config.fileConfig.messages.changed'))
       return
@@ -1042,7 +1021,7 @@
       ElMessage.error(t('pages.config.fileConfig.messages.unavailableDetail'))
       return
     }
-    dialogMode.value = mode
+    dialogMode.value = 'edit'
     currentEditId.value = configId
     fillForm(detail)
     dialogVisible.value = true
@@ -1246,7 +1225,7 @@
   const canSave = computed(() =>
     dialogMode.value === 'create'
       ? canCreate.value
-      : dialogMode.value === 'edit' && canQuery.value && canAccess('system:file-config:update')
+      : canQuery.value && canAccess('system:file-config:update')
   )
   const canCreate = computed(() => hasAuth('system:file-config:create'))
   watch(

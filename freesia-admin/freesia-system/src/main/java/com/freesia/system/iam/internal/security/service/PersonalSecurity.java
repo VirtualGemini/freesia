@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.security.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.account.mapper.AccountWrites;
@@ -75,10 +76,10 @@ public class PersonalSecurity {
             // and leave the proof unconsumed if that deployment key is unavailable.
             var sealed = secrets.encrypt(owner, secret);
             proofs.consume(input.proofTicket(), proof);
-            writes.ensure(owner);
+            writes.ensure(owner, Creator.current());
             writes.bindTotp(owner, sealed.cipher(), sealed.version());
             UUID binding = queries.state(owner).bindingId();
-            if (writes.consumeStep(binding, step) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
+            if (writes.consumeStep(binding, step, Creator.current()) != 1) throw new ApiException(SecurityError.CODE_REPLAYED);
             List<String> recovery = replaceRecovery(owner, binding);
             revoke(owner);
             return new RecoveryResult(recovery, true);
@@ -137,7 +138,7 @@ public class PersonalSecurity {
                 throw new ApiException(SecurityError.EMAIL_USED);
             codes.verify(current, email, "EMAIL_BIND", input.newEmailCode());
             proofs.consume(input.proofTicket(), proof);
-            writes.ensure(owner); writes.bindEmail(owner, email);
+            writes.ensure(owner, Creator.current()); writes.bindEmail(owner, email);
             boolean revoked = current.state().emailMfa();
             if (revoked) revoke(owner);
             return new Notice(current, current.state().emailVerifiedAt() == null ? null : current.state().securityEmail(), revoked);
@@ -231,7 +232,7 @@ public class PersonalSecurity {
     private void replacePassword(UUID owner, String password) {
         String hash = passwords.hash(password);
         sessions.revokeAll(owner);
-        writes.ensure(owner);
+        writes.ensure(owner, Creator.current());
         if (accounts.resetPassword(owner, hash) != 1 || writes.advance(owner) != 1)
             throw new ApiException(SecurityError.STATE_CHANGED);
     }
@@ -266,7 +267,8 @@ public class PersonalSecurity {
             unique.add(code.toString());
         }
         writes.clearRecovery(owner);
-        for (String code : unique) writes.addRecovery(owner, binding, Sessions.digest(code));
+        var creator = Creator.current();
+        for (String code : unique) writes.addRecovery(owner, binding, Sessions.digest(code), creator);
         return List.copyOf(unique);
     }
     public void signOut(UUID owner, String access, String sessionId, String trace) {

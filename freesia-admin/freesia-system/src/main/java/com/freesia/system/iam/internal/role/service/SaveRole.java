@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.role.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
@@ -40,6 +41,7 @@ public class SaveRole {
                 return id;
             }
             var row = new RoleRow();
+            row.createdBy(Creator.current());
             row.setRoleCode(input.roleCode());
             row.setRoleName(input.roleName().trim());
             row.setDescription(input.description() == null ? "" : input.description());
@@ -70,8 +72,9 @@ public class SaveRole {
             writes.changeScope(id, input.dataScope());
             writes.clearUse(id);
             writes.clearOrganizations(id);
-            for (UUID menu : menus) writes.addUse(id, menu);
-            if ("CUSTOM_ORGS".equals(input.dataScope())) for (UUID org : organizations) writes.addOrganization(id, org);
+            var creator = Creator.current();
+            for (UUID menu : menus) writes.addUse(id, menu, creator);
+            if ("CUSTOM_ORGS".equals(input.dataScope())) for (UUID org : organizations) writes.addOrganization(id, org, creator);
             return id;
         });
     }

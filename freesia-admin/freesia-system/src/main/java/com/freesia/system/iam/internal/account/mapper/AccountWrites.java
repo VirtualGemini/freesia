@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.account.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.internal.account.entity.AccountRow;
 import com.freesia.system.iam.internal.account.dto.AccountProfileInput;
 import com.mybatisflex.core.BaseMapper;
@@ -13,8 +14,11 @@ import java.util.UUID;
 
 @Mapper
 public interface AccountWrites extends BaseMapper<AccountRow> {
-    @Insert("INSERT INTO freesia.sys_profile(account_id) VALUES(#{accountId})")
-    int createProfile(UUID accountId);
+    @Insert("""
+            INSERT INTO freesia.sys_profile(creator_id,creator_name,account_id)
+            VALUES(#{creator.id},#{creator.name},#{accountId})
+            """)
+    int createProfile(UUID accountId, Creator creator);
 
     @Update("""
             UPDATE freesia.sys_account SET password_hash=#{replacement}, updated_at=now()

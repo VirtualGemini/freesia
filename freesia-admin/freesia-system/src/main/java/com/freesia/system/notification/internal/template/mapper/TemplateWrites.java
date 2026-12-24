@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.template.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import org.apache.ibatis.annotations.*;
 import java.util.UUID;
@@ -8,11 +9,12 @@ import java.util.UUID;
 @Mapper
 public interface TemplateWrites {
     @Select(value = """
-            INSERT INTO freesia.mail_template(name,purpose,language,subject,content,enabled,sort,remark)
-            VALUES(#{name},#{sendType},#{language},#{subject},#{content},(#{enabled}=1),#{sort},#{remark}) RETURNING id
+            INSERT INTO freesia.mail_template(creator_id,creator_name,name,purpose,language,subject,content,enabled,sort,remark)
+            VALUES(#{creator.id},#{creator.name},#{template.name},#{template.sendType},#{template.language},#{template.subject},
+                #{template.content},(#{template.enabled}=1),#{template.sort},#{template.remark}) RETURNING id
             """, affectData = true)
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-    UUID create(MailTemplate template);
+    UUID create(MailTemplate template, Creator creator);
 
     @Update("""
             UPDATE freesia.mail_template SET name=#{name},subject=#{subject},content=#{content},enabled=(#{enabled}=1),

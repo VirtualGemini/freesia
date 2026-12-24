@@ -1,6 +1,8 @@
 package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.AuditAuthority;
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailResult.Acceptance;
 import com.freesia.system.notification.api.MailResult.Result;
@@ -21,6 +23,7 @@ import java.util.function.Supplier;
 /** Transaction boundaries for the non-replayable facts. Never executes the transport inside one. */
 @Component
 final class DeliveryLedger {
+    private final AuditAuthority authority;
     private final MailManagement management;
     private final DeliveryWrites writes;
     private final MailHealthWrites health;
@@ -29,21 +32,25 @@ final class DeliveryLedger {
     private final RecordExitedMailOwner exits;
 
     DeliveryLedger(MailManagement management, DeliveryWrites writes, MailHealthWrites health, JdbcClient jdbc,
-                   MailExecutionOwner owner, RecordExitedMailOwner exits) {
+                   MailExecutionOwner owner, RecordExitedMailOwner exits, AuditAuthority authority) {
+        this.authority = authority;
         this.management = management; this.writes = writes; this.health = health; this.jdbc = jdbc;
         this.owner = owner; this.exits = exits;
     }
 
-    UUID open(String purpose, String language, List<MailTransport.Target> targets, UUID testActor) {
+    UUID open(String purpose, String language, List<MailTransport.Target> targets, UUID actor, boolean test) {
         List<DeliveryWrites.Mask> masks = targets.stream()
                 .map(t -> new DeliveryWrites.Mask(t.code(), t.role(), MailAddressMask.format(t.address())))
                 .toList();
         Supplier<UUID> open = () -> {
-            UUID id = writes.open(purpose, language, owner.id());
-            require(writes.targets(id, masks) == masks.size());
+            // The sender API also accepts jobs outside an HTTP request. Persist the source before queuing.
+            var creator = actor == null ? Creator.SYSTEM : Creator.current();
+            if (actor != null && !actor.equals(creator.id())) creator = Creator.from(authority.snapshot(actor));
+            UUID id = writes.open(purpose, language, owner.id(), creator);
+            require(writes.targets(id, masks, creator) == masks.size());
             return id;
         };
-        return testActor == null ? management.transaction(open) : management.read(testActor, "system:mail-account:test", open);
+        return test ? management.read(actor, "system:mail-account:test", open) : management.transaction(open);
     }
 
     void admit(UUID id, boolean async) {

@@ -1542,12 +1542,10 @@
     },
     "config": {
       "fileConfig": {
-        "details": "存储配置详情",
         "actions": {
           "addConfig": "新增配置",
           "setMaster": "设为默认",
           "test": "测试配置",
-          "detail": "配置详情",
           "edit": "编辑配置",
           "delete": "删除配置"
         },
@@ -1693,7 +1691,6 @@
           "deleteTitle": "删除确认",
           "deleteSuccess": "删除成功。",
           "unavailableDetail": "暂不支持这种存储方式。",
-          "keepCredentials": "留空保留已保存的凭据；更换服务器或主机公钥时须重新填写凭据。会话令牌仅在明确选择时清除。",
           "enterHostKey": "请输入已核对的主机公钥。",
           "changed": "配置已更改，请刷新列表。"
         }

@@ -1,5 +1,6 @@
 package com.freesia.system.file.internal.storage.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
@@ -87,10 +88,10 @@ public final class StorageSettings {
         var id = location.configId();
         String authority = location.target().authority();
         if (location.access() != null && (old == null || !location.access().equals(old.access()))
-                && writes.access(id, authority, location.access()) != 1) {
+                && writes.access(id, authority, location.access(), Creator.current()) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
-        if (newRevision && writes.revision(id, authority, location.target()) != 1) {
+        if (newRevision && writes.revision(id, authority, location.target(), Creator.current()) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
@@ -98,7 +99,7 @@ public final class StorageSettings {
         return change(token, "create", input.id, () -> {
             UUID id = queries.allocate();
             var location = parse(input, id, null);
-            if (writes.create(id, input.name.strip(), input.storage, input.remark) != 1) {
+            if (writes.create(id, input.name.strip(), input.storage, input.remark, Creator.current()) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
             saveLocation(location, null, true);

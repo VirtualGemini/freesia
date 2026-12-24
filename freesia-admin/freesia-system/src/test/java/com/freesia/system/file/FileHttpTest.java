@@ -168,6 +168,22 @@ class FileHttpTest extends FileHttpFixture {
         expectFiles(colleague, four.path("id").asString(), three, two, one);
         var retained = data(call("GET", "/api/file/get?id=" + one, colleague.token(), null));
         assertThat(retained.path("createBy").asString()).isEqualTo(zhang.id());
+        assertThat(retained.toString()).doesNotContain("creatorId", "creatorName", "creator_id", "creator_name");
+        // Deleting the uploader must not erase or rename the original creator on the file or its content.
+        try (var db = faultConnection(); var query = db.prepareStatement("""
+                SELECT bool_and(f.creator_id=? AND f.creator_name='zhang-san'
+                    AND (f.creator_id,f.creator_name) IS NOT DISTINCT FROM (o.creator_id,o.creator_name)
+                    AND (f.creator_id,f.creator_name) IS NOT DISTINCT FROM (b.creator_id,b.creator_name))
+                FROM freesia.sys_file f JOIN freesia.sys_file_object o ON o.id=f.object_id
+                JOIN freesia.sys_file_content b ON b.object_id=o.id WHERE f.id=?
+                """)) {
+            query.setObject(1, UUID.fromString(zhang.id()));
+            query.setObject(2, UUID.fromString(one));
+            try (var result = query.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getBoolean(1)).isTrue();
+            }
+        }
         assertThat(retained.path("organizationId").asString()).isEqualTo(a);
         assertThat(call("GET", retained.path("url").asString(), colleague.token(), null).body()).isEqualTo("same-content");
     }
