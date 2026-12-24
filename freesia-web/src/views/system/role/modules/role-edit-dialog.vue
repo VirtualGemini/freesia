@@ -10,7 +10,7 @@
     "
     width="30%"
     align-center
-    :before-close="(done) => !saving && done()"
+    :before-close="() => !saving && handleClose()"
     @closed="handleClosed"
   >
     <ElForm
@@ -218,6 +218,7 @@
    * 使用 @closed 事件而不是 @close，避免关闭时表单闪烁
    */
   const handleClosed = () => {
+    if (visible.value) return
     formRef.value?.resetFields()
   }
 

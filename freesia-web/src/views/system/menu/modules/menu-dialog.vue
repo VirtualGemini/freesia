@@ -1,6 +1,6 @@
 <template>
   <ElDialog
-    :before-close="(done) => !saving && done()"
+    :before-close="() => !saving && handleCancel()"
     :close-on-press-escape="false"
     :close-on-click-modal="false"
     :title="dialogTitle"
@@ -33,7 +33,7 @@
 
       <template #name>
         <MenuTitleField
-          :key="String(visible)"
+          :key="opening"
           v-model="form.name"
           v-model:translations="form.titleI18n"
           :placeholder="t('pages.system.menu.dialog.placeholders.name', { type: typeName })"
@@ -41,7 +41,7 @@
       </template>
       <template #authName>
         <MenuTitleField
-          :key="String(visible)"
+          :key="opening"
           v-model="form.authName"
           v-model:translations="form.titleI18n"
           :placeholder="t('pages.system.menu.dialog.placeholders.authName')"
@@ -135,7 +135,8 @@
     props.parentData || isEdit.value ? ['menu', 'directory', 'button'] : ['menu', 'directory']
   )
 
-  const form = reactive<MenuFormData>({
+  const opening = ref(0)
+  const emptyMenu = (): MenuFormData => ({
     parentId: '',
     menuType: 'menu',
     name: '',
@@ -162,6 +163,7 @@
     authSort: 1
   })
 
+  const form = reactive(emptyMenu())
   const typeName = computed(() => t(`pages.system.menu.types.${form.menuType}`))
   const rules = computed<FormRules>(() => ({
     name: [
@@ -389,10 +391,10 @@
    * 重置表单数据
    */
   const resetForm = (): void => {
-    formRef.value?.reset()
-    form.titleI18n = {}
-    form.parentId = ''
-    form.menuType = 'menu'
+    if (props.visible) return
+    formRef.value?.ref?.clearValidate()
+    Object.assign(form, emptyMenu())
+    initial = undefined
   }
 
   /**
@@ -471,6 +473,8 @@
     () => props.visible,
     (newVal) => {
       if (newVal) {
+        opening.value++
+        Object.assign(form, emptyMenu())
         initial = undefined
         form.menuType = props.editData
           ? menuNodeType(props.editData)

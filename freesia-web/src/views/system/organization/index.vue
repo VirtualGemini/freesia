@@ -43,7 +43,8 @@
     </ElCard>
 
     <ElDialog
-      :before-close="(done) => !saving && done()"
+      :before-close="() => !saving && (visible = false)"
+      @closed="releaseForm"
       :close-on-press-escape="false"
       :close-on-click-modal="false"
       v-model="visible"
@@ -276,13 +277,20 @@
     if (!allowed) visible.value = false
   })
   const formRef = ref()
-  const form = ref<OrganizationInput>({
+  const emptyOrganization = (): OrganizationInput => ({
     parentId: null,
     code: '',
     name: '',
     remark: null,
     sort: 0
   })
+  const form = ref(emptyOrganization())
+  function releaseForm() {
+    if (visible.value) return
+    form.value = emptyOrganization()
+    editing.value = undefined
+    editingRoot.value = false
+  }
   const parentReady = computed(() => editingRoot.value || !!form.value.parentId)
   const rules = computed(() => ({
     name: [
@@ -399,22 +407,17 @@
             remark: row.remark,
             sort: row.sort
           }
-        : {
-            parentId: parent?.id ?? organizations.value[0]?.id ?? null,
-            code: '',
-            name: '',
-            remark: null,
-            sort: 0
-          }
+        : { ...emptyOrganization(), parentId: parent?.id ?? organizations.value[0]?.id ?? null }
     )
     visible.value = true
     if (!row && !loading.value && !organizations.value.length) void load()
   }
   async function save() {
     if (!canSave.value || !parentReady.value || saving.value) return
-    if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
+      if (!(await formRef.value?.validate().catch(() => false)) || !visible.value || !canSave.value)
+        return
       if (editing.value) await updateOrganization(editing.value, { ...form.value })
       else await createOrganization({ ...form.value })
       visible.value = false
