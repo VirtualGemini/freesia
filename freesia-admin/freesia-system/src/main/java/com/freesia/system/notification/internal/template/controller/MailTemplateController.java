@@ -5,6 +5,7 @@ import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.management.service.MailManagement;
 import com.freesia.system.notification.internal.template.dto.*;
+import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
 import com.freesia.system.notification.internal.template.query.TemplateQueries;
 import com.freesia.system.notification.internal.template.service.*;
 import io.swagger.v3.oas.annotations.Operation;

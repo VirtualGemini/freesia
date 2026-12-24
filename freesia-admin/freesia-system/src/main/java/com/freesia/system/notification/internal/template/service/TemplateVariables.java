@@ -1,15 +1,13 @@
 package com.freesia.system.notification.internal.template.service;
 
-import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.MailPurpose;
-import com.freesia.system.notification.internal.management.dto.MailErrorCode;
-
-import org.springframework.context.support.DefaultMessageSourceResolvable;
 
 import java.math.BigInteger;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static com.freesia.system.notification.internal.template.dto.TemplateErrors.*;
 
 /** Single-pass {{key}} substitution, adapted from the original template renderer. */
 final class TemplateVariables {
@@ -41,15 +39,6 @@ final class TemplateVariables {
     static boolean hasText(String s) {
         return s != null && s.codePoints().anyMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c));
     }
-    // Retain the category in the exception; resolve the explanation only at the HTTP boundary.
-    private static DefaultMessageSourceResolvable reason(String category) {
-        String key = "notification.message.template." + category.toLowerCase(Locale.ROOT).replace('_', '-');
-        return new DefaultMessageSourceResolvable(new String[] {key}) {
-            @Override public String toString() { return category; }
-        };
-    }
-    static ApiException invalid(String category) { return new ApiException(MailErrorCode.TEMPLATE_INVALID, reason(category)); }
-    static ApiException unsafe(String category) { return new ApiException(MailErrorCode.TEMPLATE_CONTENT_UNSAFE, reason(category)); }
     static void noPlaceholder(String source) {
         if (source.contains("{{") || source.contains("}}")) throw unsafe("VARIABLE_CONTEXT");
     }

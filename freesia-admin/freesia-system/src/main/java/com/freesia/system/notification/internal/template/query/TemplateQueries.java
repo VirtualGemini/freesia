@@ -6,7 +6,6 @@ import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import com.freesia.system.notification.internal.template.dto.Page;
 import com.freesia.system.notification.internal.template.dto.TemplateFilter;
-import com.freesia.system.notification.internal.template.service.BuiltinTemplates;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
@@ -42,7 +41,7 @@ public final class TemplateQueries {
     public Page page(TemplateFilter f) {
         int page = f.page() == null ? 1 : f.page(), size = f.size() == null ? 20 : f.size();
         if (page < 1 || size < 1 || size > 100 || (f.enabled() != null && f.enabled() != 0 && f.enabled() != 1)
-                || (specified(f.language()) && !Set.of("zh", "en").contains(f.language()))
+                || (specified(f.language()) && !BuiltinTemplates.LANGUAGES.contains(f.language()))
                 || (specified(f.sendType()) && !MailPurpose.require(f.sendType()).isTemplate())
                 || (specified(f.templateType()) && !Set.of("SYSTEM", "CUSTOM").contains(f.templateType())))
             throw new ApiException(MailErrorCode.INVALID_INPUT);

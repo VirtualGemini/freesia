@@ -63,6 +63,10 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
             assertThat(Instant.parse(row.path("updateTime").asString())).isEqualTo(installedAt);
         }
         error(get("/builtin?sendType=REGISTER_CODE&language=en"), 400, 12006);
+        var unsupported = get("/builtin?sendType=LOGIN_CODE&language=fr");
+        error(unsupported, 400, 12006);
+        assertThat(json.readTree(unsupported.body()).path("msg").asString())
+                .isEqualTo("Choose the purpose and language (Simplified Chinese or English).");
         Set<String> ids = new HashSet<>();
         for (String purpose : purposes) for (String language : List.of("zh", "en")) {
             var builtin = data(get("/builtin?sendType=" + purpose + "&language=" + language));

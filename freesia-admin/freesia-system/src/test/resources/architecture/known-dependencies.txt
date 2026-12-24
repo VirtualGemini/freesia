@@ -63,5 +63,3 @@ package system.iam.internal.session.service -> system.iam.internal.account.query
 package system.iam.internal.verification.service -> system.iam.api
 package system.iam.internal.verification.service -> system.iam.internal.authorization.service
 package system.iam.internal.verification.service -> system.iam.internal.session.service
-package system.notification.internal.template.query -> system.notification.internal.template.service
-package system.notification.internal.template.service -> system.notification.internal.template.query

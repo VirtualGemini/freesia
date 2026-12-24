@@ -5,10 +5,12 @@ import com.freesia.system.notification.internal.management.service.MailManagemen
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import com.freesia.system.notification.internal.template.dto.Metadata;
 import com.freesia.system.notification.internal.template.dto.RenderedMail;
+import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
 import com.freesia.system.notification.internal.template.query.TemplateQueries;
 import org.springframework.stereotype.Service;
 
 import java.util.*;
+import static com.freesia.system.notification.internal.template.dto.TemplateErrors.invalid;
 import static com.freesia.system.notification.internal.template.service.TemplateVariables.*;
 
 @Service

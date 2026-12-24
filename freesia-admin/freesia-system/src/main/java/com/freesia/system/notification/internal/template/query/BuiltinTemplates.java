@@ -1,4 +1,4 @@
-package com.freesia.system.notification.internal.template.service;
+package com.freesia.system.notification.internal.template.query;
 
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
@@ -12,11 +12,13 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import static com.freesia.system.notification.internal.template.dto.TemplateErrors.invalid;
+
 /** Program-owned catalog, never a set of editable database rows. IDs depend only on the stable key. */
 @Component
 @DependsOnDatabaseInitialization
 public final class BuiltinTemplates {
-    static final List<String> LANGUAGES = List.of("zh", "en");
+    public static final List<String> LANGUAGES = List.of("zh", "en");
     private static final String LAYOUT = """
             <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.6;"><p style="margin:0;">%s</p></div>""";
     private final Map<UUID, MailTemplate> templates;
@@ -49,9 +51,9 @@ public final class BuiltinTemplates {
     private static UUID id(MailPurpose purpose, String language) {
         return UUID.nameUUIDFromBytes(("freesia:notification:template:" + purpose.name() + ":" + language).getBytes(StandardCharsets.UTF_8));
     }
-    static void requireKey(MailPurpose purpose, String language) {
-        if (purpose == null || !purpose.isTemplate()) throw TemplateVariables.invalid("PURPOSE");
-        if (language == null || !LANGUAGES.contains(language)) throw TemplateVariables.invalid("LANGUAGE");
+    public static void requireKey(MailPurpose purpose, String language) {
+        if (purpose == null || !purpose.isTemplate()) throw invalid("PURPOSE");
+        if (language == null || !LANGUAGES.contains(language)) throw invalid("LANGUAGE");
     }
     public MailTemplate get(MailPurpose purpose, String language) { requireKey(purpose, language); return templates.get(id(purpose, language)); }
     public Optional<MailTemplate> find(UUID id) { return Optional.ofNullable(templates.get(id)); }
