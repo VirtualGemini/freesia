@@ -129,9 +129,13 @@ class LogManagementHttpTest {
             + "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36";
 
     private HttpResponse<String> call(String method, String path, String access, String body) throws Exception {
+        return call(method, path, access, body, "en");
+    }
+
+    private HttpResponse<String> call(String method, String path, String access, String body, String language) throws Exception {
         var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(Duration.ofSeconds(20)).header("User-Agent", BROWSER)
-                .header("Accept-Language", "en").header("X-Freesia-CSRF", "1")
+                .header("Accept-Language", language).header("X-Freesia-CSRF", "1")
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body));
         if (access != null) request.header("Authorization", access);
         if (body != null) request.header("Content-Type", "application/json");
@@ -245,6 +249,30 @@ class LogManagementHttpTest {
         for (String bad : List.of("eventTimeStart=invalid", "size=201", "cursor=!", "result=5")) {
             assertThat(call("GET", "/api/log/login/list?" + bad, token, null).statusCode()).isEqualTo(400);
         }
+    }
+
+    @Test
+    void devicesAndLogsLocalizeTheSameSnapshotWithoutRewritingIt() throws Exception {
+        var login = ownerLogin();
+        String access = data(login).path("token").asString();
+        String id = record("login", login).path("id").asString();
+        jdbc.sql("""
+                UPDATE freesia.sys_login_log SET country_code='US',country_name='United States',
+                    province_name='California',city_name='Los Angeles' WHERE trace_id=?
+                """).param(trace(login)).update();
+        for (String language : List.of("zh-CN", "en-US")) {
+            boolean zh = language.startsWith("zh");
+            var devices = data(call("GET", "/api/account/security/devices", access, null, language));
+            var logs = data(call("GET", "/api/log/login/list?traceId=" + trace(login), access, null, language));
+            var detail = data(call("GET", "/api/log/login/" + id, access, null, language));
+            for (var row : List.of(devices.get(0), logs.path("records").get(0), detail)) {
+                assertThat(row.path("countryName").asString()).isEqualTo(zh ? "美国" : "United States");
+                assertThat(row.path("provinceName").asString()).isEqualTo(zh ? "加利福尼亚州" : "California");
+                assertThat(row.path("cityName").asString()).isEqualTo(zh ? "洛杉矶" : "Los Angeles");
+            }
+        }
+        assertThat(jdbc.sql("SELECT city_name FROM freesia.sys_login_log WHERE trace_id=?")
+                .param(trace(login)).query(String.class).single()).isEqualTo("Los Angeles");
     }
 
     @Test
