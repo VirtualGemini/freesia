@@ -1,9 +1,6 @@
 package com.freesia.system;
 
 import com.mybatisflex.annotation.Table;
-import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
 import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -12,6 +9,7 @@ import org.springframework.modulith.core.ApplicationModules;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import static com.freesia.system.ProductionClasses.production;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -21,9 +19,6 @@ class ModuleStructureTest {
     private static final String ROOT = FreesiaSystemConfiguration.class.getPackageName();
 
     private final ApplicationModules modules = ApplicationModules.of(FreesiaSystemConfiguration.class);
-    private final JavaClasses production = new ClassFileImporter()
-            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .importPackages(ROOT, "com.freesia.common", "com.freesia.framework");
 
     @Test
     void moduleDependenciesStayAcyclicAndRespectPublicInterfaces() {

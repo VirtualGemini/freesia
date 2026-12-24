@@ -6,6 +6,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.cache.Cache;
@@ -22,7 +23,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,6 +40,24 @@ class FreesiaAdminApplicationTest extends IntegrationTest {
     @Autowired StringRedisTemplate valkey;
     @Autowired Flyway flyway;
     @Autowired ObjectProvider<CacheManager> cacheManagers;
+
+    @Test
+    void registeredBeanDependenciesAreAcyclic(@Autowired DefaultListableBeanFactory beans) {
+        assertThat(beans.isAllowCircularReferences()).isFalse();
+        var checked = new HashSet<String>();
+        var path = new LinkedHashSet<String>();
+        for (String name : beans.getSingletonNames()) checkDependencies(beans, name, path, checked);
+        for (String name : beans.getBeanDefinitionNames()) checkDependencies(beans, name, path, checked);
+    }
+
+    // Follow only dependencies Spring has registered. Do not resolve lazy providers or create more beans.
+    private static void checkDependencies(DefaultListableBeanFactory beans, String name, Set<String> path, Set<String> checked) {
+        if (checked.contains(name)) return;
+        if (!path.add(name)) throw new AssertionError("Bean dependency cycle: " + String.join(" -> ", path) + " -> " + name);
+        for (String dependency : beans.getDependenciesForBean(name)) checkDependencies(beans, dependency, path, checked);
+        path.remove(name);
+        checked.add(name);
+    }
 
     @Test
     void swaggerSelectsLocalizedLiveOperationsWithoutChangingApplicationLocale() throws Exception {
