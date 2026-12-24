@@ -7,7 +7,7 @@
       :show-close="false"
       :lock-scroll="false"
       modal-class="search-modal"
-      @close="closeSearchDialog"
+      @closed="closeSearchDialog"
     >
       <ElInput
         v-model.trim="searchVal"
@@ -275,8 +275,6 @@
     showSearchDialog.value = false
     addHistory(item)
     handleMenuJump(item)
-    searchVal.value = ''
-    searchResult.value = []
   }
 
   // 历史记录管理
@@ -318,7 +316,9 @@
     focusInput()
   }
 
-  const closeSearchDialog = () => {
+  const closeSearchDialog = async () => {
+    await nextTick()
+    if (showSearchDialog.value) return
     searchVal.value = ''
     searchResult.value = []
     highlightedIndex.value = 0

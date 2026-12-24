@@ -2,15 +2,15 @@
 <template>
   <div class="layout-lock-screen">
     <!-- 锁屏弹窗 -->
-    <div v-if="!isLock">
+    <div>
       <ElDialog
         v-model="visible"
         width="min(370px, 94vw)"
         :close-on-click-modal="false"
         :close-on-press-escape="false"
-        :before-close="(done) => !submitting && done()"
+        :before-close="() => !submitting && (visible = false)"
         @opened="lockInputRef?.focus()"
-        @closed="formData.password = ''"
+        @closed="releaseLockForm"
       >
         <div class="flex-c flex-col">
           <ElAvatar :size="64" :src="userAvatar" :alt="userInfo.userName"
@@ -56,7 +56,7 @@
     </div>
 
     <!-- 解锁界面 -->
-    <div v-else class="unlock-content">
+    <div v-if="isLock" class="unlock-content">
       <div class="flex-c flex-col w-80 max-w-full">
         <ElAvatar class="mt-5" :size="64" :src="userAvatar" :alt="userInfo.userName"
           ><span>{{ avatarInitial }}</span></ElAvatar
@@ -169,14 +169,20 @@
     }
   }
 
+  function releaseLockForm() {
+    if (visible.value) return
+    formData.password = ''
+    formRef.value?.clearValidate()
+    if (isLock.value) unlockInputRef.value?.focus()
+  }
+
   const handleLock = async () => {
-    if (!formRef.value || submitting.value) return
+    if (!visible.value || isLock.value || !formRef.value || submitting.value) return
     submitting.value = true
     try {
       if (!(await formRef.value.validate().catch(() => false))) return
       await userStore.lockScreen(formData.password)
       visible.value = false
-      formData.password = ''
     } catch {
       logger.error('lockStore')
       ElMessage.error(t('lockScreen.failed'))
@@ -214,11 +220,12 @@
   }
 
   const openLockScreen = () => {
-    visible.value = true
+    if (!isLock.value) visible.value = true
   }
 
   watch(isLock, async (locked) => {
     if (!locked) return
+    visible.value = false
     await nextTick()
     unlockInputRef.value?.focus()
   })
