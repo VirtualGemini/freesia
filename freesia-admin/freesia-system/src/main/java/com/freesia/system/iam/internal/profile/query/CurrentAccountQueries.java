@@ -22,10 +22,6 @@ public class CurrentAccountQueries {
         this.permissions = permissions;
     }
 
-    public static String avatar(UUID account, UUID file) {
-        return file == null ? null : "/api/account/avatar/" + account + "/" + file;
-    }
-
     public AccountInfo current(UUID id) {
         return jdbc.sql("""
                 SELECT a.id, a.username, p.email, p.phone, p.language, p.time_zone, p.nickname, p.avatar_file_id,
@@ -34,7 +30,7 @@ public class CurrentAccountQueries {
                 LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id
                 WHERE a.id=:id AND a.enabled AND NOT a.deleted
                 """).param("id", id).query((rs, row) -> new AccountInfo(id, rs.getString("username"), rs.getString("email"),
-                        rs.getString("phone"), avatar(id, rs.getObject("avatar_file_id", UUID.class)), rs.getString("language"), rs.getString("time_zone"),
+                        rs.getString("phone"), ProfileFields.avatar(id, rs.getObject("avatar_file_id", UUID.class)), rs.getString("language"), rs.getString("time_zone"),
                         roles.roles(id), permissions.permissionsOf(id), rs.getObject("organization_id", UUID.class),
                         rs.getString("organization_name"), rs.getString("nickname")))
                 .optional().orElseThrow(() -> new ApiException(IamErrorCode.SESSION_INVALID));

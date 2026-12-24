@@ -8,7 +8,7 @@ import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.profile.mapper.ProfileWrites;
-import com.freesia.system.iam.internal.profile.query.CurrentAccountQueries;
+import com.freesia.system.iam.internal.profile.query.ProfileFields;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import org.springframework.stereotype.Component;
@@ -48,7 +48,7 @@ public final class PersonalAvatars {
                 throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
         });
-        return CurrentAccountQueries.avatar(actor, saved);
+        return ProfileFields.avatar(actor, saved);
     }
     public String replace(String token, UUID target, InputStream png, long size, String trace) {
         UUID actor = sessions.authenticate(token);
@@ -70,7 +70,7 @@ public final class PersonalAvatars {
                 }
                 audit.succeeded(target.toString());
             });
-            return CurrentAccountQueries.avatar(target, saved);
+            return ProfileFields.avatar(target, saved);
         } catch (RuntimeException failure) {
             if (!files.unconfirmed(failure)) audit.failed(target.toString(), failure);
             throw failure;
