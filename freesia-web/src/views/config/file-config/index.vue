@@ -836,7 +836,7 @@
           label: 'pages.config.fileConfig.columns.remark',
           minWidth: 240,
           showOverflowTooltip: true,
-          formatter: (row: FileConfig) => row.remark || '-'
+          formatter: (row: FileConfig) => row.remark ?? ''
         },
         {
           prop: 'createTime',

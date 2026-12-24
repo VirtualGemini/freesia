@@ -106,7 +106,7 @@
           label: 'pages.config.mailAccount.group.columns.remark',
           minWidth: 160,
           showOverflowTooltip: true,
-          formatter: (row: MailGroup) => row.remark || '-'
+          formatter: (row: MailGroup) => row.remark ?? ''
         },
         {
           prop: 'createTime',

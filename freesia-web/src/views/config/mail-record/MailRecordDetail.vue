@@ -4,7 +4,9 @@
     v-model:visible="visible"
     :title="t('mail.record.detail')"
     :hero-title="label('purpose', record.purpose)"
-    :hero-subtitle="[record.accountName, time(record.createdAt)].filter(Boolean).join(' · ')"
+    :hero-subtitle="
+      [record.accountName?.trim(), time(record.createdAt)].filter(Boolean).join(' · ')
+    "
     first-tab="basic"
     @closed="$emit('closed')"
   >
@@ -44,7 +46,9 @@
                 <MailResultTag :result="attempt.result" />
                 <span class="attempt-time">{{ time(attempt.startedAt) }}</span>
               </span>
-              <span class="attempt-account">{{ attempt.accountName ?? '—' }}</span>
+              <span v-if="attempt.accountName?.trim()" class="attempt-account">{{
+                attempt.accountName
+              }}</span>
               <span
                 v-if="attempt.safeReason && attempt.safeReason !== 'ACCEPTED'"
                 class="attempt-reason"
@@ -94,7 +98,7 @@
         ? t('mail.record.chinese')
         : record.language === 'en'
           ? t('mail.record.english')
-          : t('common.status.unknown')
+          : ''
     return [
       { label: t('mail.record.account'), value: record.accountName },
       { label: t('mail.record.language'), value: language },
@@ -104,7 +108,7 @@
       { label: t('mail.record.finishedAt'), value: time(record.finishedAt) },
       {
         label: t('mail.record.attemptCount'),
-        value: record.attemptCount ?? t('common.status.unknown'),
+        value: record.attemptCount ?? '',
         full: true
       }
     ]

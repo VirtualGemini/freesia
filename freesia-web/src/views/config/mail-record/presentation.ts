@@ -27,16 +27,17 @@ export function useMailLabels() {
   const time = (iso: string | null) =>
     iso && Number.isFinite(Date.parse(iso))
       ? formatDisplayTime(iso, { dateStyle: 'short', timeStyle: 'medium' })
-      : '—'
+      : ''
   // Unknown enum/reason values are not safe diagnostic text. Never echo a raw protocol response.
   const label = (group: string, code?: string | null) => {
+    if (!code?.trim()) return ''
     const key = `mail.${group}.${code}`
     return typeof code === 'string' && /^[A-Z_]+$/.test(code) && te(key)
       ? t(key)
       : t('common.status.unknown')
   }
   const confirmation = (confirmed: boolean | null) =>
-    t(confirmed === true ? 'mail.confirmed' : 'mail.unconfirmed')
+    confirmed == null ? '' : t(confirmed ? 'mail.confirmed' : 'mail.unconfirmed')
   // The send itself and the two history updates finish independently. Only mention a
   // missing update; never turn a known send into a failure or an invitation to resend.
   function testResult(facts: MailResult) {

@@ -213,7 +213,7 @@
           >
             <!-- 邮件头部信息条 -->
             <div class="mail-editor__mail-head">
-              <div class="mail-editor__mail-subject">{{ renderedSubject || '—' }}</div>
+              <div class="mail-editor__mail-subject">{{ renderedSubject ?? '' }}</div>
               <div class="mail-editor__mail-from">
                 {{ metadata.previewSample.appName }}
               </div>
