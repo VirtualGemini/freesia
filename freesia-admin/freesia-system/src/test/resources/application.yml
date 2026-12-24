@@ -1,6 +1,6 @@
 # Mirror deployment conventions for system tests without depending on freesia-server.
 server:
-  forward-headers-strategy: none
+  request.header.forwarded.strategy: none
 spring:
   profiles:
     default: test
