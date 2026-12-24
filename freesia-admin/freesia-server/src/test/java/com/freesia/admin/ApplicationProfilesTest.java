@@ -94,7 +94,7 @@ class ApplicationProfilesTest {
     void sharedConfigurationProvidesSafetyRulesButNoDeploymentDefaults() {
         try (var context = application("--spring.profiles.active=shared-only")) {
             var environment = context.getEnvironment();
-            assertThat(environment.getProperty("server.forward-headers-strategy")).isEqualTo("none");
+            assertThat(environment.getProperty("server.request.header.forwarded.strategy")).isEqualTo("none");
             assertThat(environment.getProperty("management.endpoint.health.group.readiness.include"))
                     .isEqualTo("readinessState,redis,db");
             assertThat(environment.getProperty("spring.flyway.fail-on-missing-locations", Boolean.class)).isTrue();

@@ -15,8 +15,8 @@
 | --- | --- |
 | 前端 | Vue 3.5.22 · TypeScript 5.6.3 · Vite 7.1.7 · Pinia 3.0.3 |
 | 界面 | Element Plus 2.11.4 · Tailwind CSS 4.1.14 |
-| 后端 | Java 25 · Spring Boot 4.1.2 · Spring Modulith 2.1.1 · Sa-Token 1.46.0 |
-| 数据访问 | Spring JDBC 7.0.10 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.4.0 |
+| 后端 | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 · Sa-Token 1.46.0 |
+| 数据访问 | Spring JDBC 7.1.1 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.11.0 |
 | 数据库与缓存 | PostgreSQL 18.4 · Valkey 8.1.6 |
 | 构建与部署 | Node.js 24 · pnpm 11.8.0 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
 
