@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.menu.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.internal.menu.entity.MenuRow;
 import com.mybatisflex.core.BaseMapper;
 import org.apache.ibatis.annotations.*;
@@ -27,10 +28,10 @@ public interface MenuWrites extends BaseMapper<MenuRow> {
     int mergeTitles(@Param("id") UUID id, @Param("patch") String patch);
 
     @Insert("""
-            INSERT INTO freesia.sys_role_menu_permission(role_id,menu_id)
-            SELECT id,#{id} FROM freesia.sys_role WHERE role_code='R_SUPER' AND built_in AND NOT deleted
+            INSERT INTO freesia.sys_role_menu_permission(creator_id,creator_name,role_id,menu_id)
+            SELECT #{creator.id},#{creator.name},id,#{id} FROM freesia.sys_role WHERE role_code='R_SUPER' AND built_in AND NOT deleted
             """)
-    int ownerUse(UUID id);
+    int ownerUse(UUID id, Creator creator);
 
     @Delete("DELETE FROM freesia.sys_role_menu_permission WHERE menu_id=#{id}")
     int removeUse(UUID id);
