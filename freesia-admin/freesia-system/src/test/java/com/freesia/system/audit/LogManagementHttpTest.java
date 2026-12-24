@@ -399,6 +399,37 @@ class LogManagementHttpTest {
     }
 
     @Test
+    void oldAndNewAuditCodesShareFiltersWithoutChangingTheCapturedRows() throws Exception {
+        var target = UUID.randomUUID().toString();
+        var owner = UUID.fromString(data(call("GET", "/api/account/info", token, null)).path("accountId").asString());
+        for (String code : List.of("10102", "VERIFICATION_FAILED", "10012")) {
+            jdbc.sql("""
+                    INSERT INTO freesia.sys_operation_log(actor_id,action,target_type,target_id,result,outcome_code,occurred_at)
+                    VALUES(?, 'system:account:update', ?, ?, 0, ?, now())
+                    """).params(owner, code.equals("10102") ? "mail-template" : "MAIL_TEMPLATE", target, code).update();
+        }
+        for (String filter : List.of("targetType=mail-template&outcomeCode=10102",
+                "targetType=MAIL_TEMPLATE&outcomeCode=VERIFICATION_FAILED")) {
+            var page = list(token, "operation", "targetId=" + target + "&" + filter);
+            assertThat(page.path("total").asInt()).isEqualTo(2);
+            for (var row : page.path("records")) {
+                assertThat(row.path("targetType").asString()).isEqualTo("MAIL_TEMPLATE");
+                assertThat(row.path("outcomeCode").asString()).isEqualTo("VERIFICATION_FAILED");
+                var detail = data(call("GET", "/api/log/operation/" + row.path("id").asString(), token, null));
+                assertThat(detail.path("outcomeCode").asString()).isEqualTo("VERIFICATION_FAILED");
+            }
+        }
+        var observations = data(call("GET", "/api/log/operation/observations?targetId=" + target, token, null));
+        assertThat(observations.valueStream().map(o -> o.path("outcomeCode").asString()).toList())
+                .containsExactlyInAnyOrder("10012", "VERIFICATION_FAILED", "VERIFICATION_FAILED");
+        var options = data(call("GET", "/api/log/operation/filter-options", token, null)).path("outcomeCodes");
+        assertThat(options.valueStream().map(JsonNode::asString).toList()).containsOnlyOnce("VERIFICATION_FAILED")
+                .doesNotContain("10102");
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE target_id=? AND target_type='mail-template'")
+                .param(target).query(String.class).single()).isEqualTo("10102");
+    }
+
+    @Test
     void evenTheAdministratorCannotEraseAuditHistory() throws Exception {
         for (var kind : KINDS) {
             for (var suffix : List.of("clean?confirm=true", "delete-batch?ids=" + java.util.UUID.randomUUID())) {

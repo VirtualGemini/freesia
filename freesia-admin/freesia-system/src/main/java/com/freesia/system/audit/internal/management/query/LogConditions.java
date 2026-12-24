@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.management.query;
 
+import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.DataRange;
@@ -36,6 +37,12 @@ final class LogConditions {
             parameters.put(name, value);
         }
         return this;
+    }
+
+    private void outcome(String value) {
+        if (value == null) return;
+        where.append(" AND outcome_code IN (:outcomes)");
+        parameters.put("outcomes", LogCodes.aliases(value));
     }
 
     private void contains(String column, String name, String value) {
@@ -85,7 +92,7 @@ final class LogConditions {
                     exact("event_type", "eventType", params.get("eventType"));
                     exact("login_method", "loginMethod", params.get("loginMethod"));
                     exact("stage", "stage", params.get("stage"));
-                    exact("outcome_code", "outcomeCode", params.getOrDefault("outcomeCode", params.get("failureCode")));
+                    outcome(params.getOrDefault("outcomeCode", params.get("failureCode")));
                 }
                 case API -> {
                     exact("request_method", "requestMethod", params.get("requestMethod"));
@@ -107,9 +114,9 @@ final class LogConditions {
                     exact(MODULE, "moduleName", params.get("moduleName"));
                     contains("action", "actionName", params.get("actionName"));
                     exact(TYPE, "operationType", params.get("operationType"));
-                    exact("target_type", "targetType", params.get("targetType"));
+                    exact("upper(replace(target_type, '-', '_'))", "targetType", OperationAudit.target(params.get("targetType")));
                     exact("target_id", "targetId", params.get("targetId"));
-                    exact("outcome_code", "outcomeCode", params.get("outcomeCode"));
+                    outcome(params.get("outcomeCode"));
                 }
             }
         } catch (IllegalArgumentException | DateTimeParseException malformed) {
