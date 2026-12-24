@@ -3,13 +3,13 @@ package com.freesia.system.notification.template;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -151,10 +151,11 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         error(get("/get?id=" + copy), 404, 12002);
     }
 
-    @TestConfiguration static class AuditFault {
+    @Import(OperationAuditProbe.Configuration.class)
+    @TestConfiguration static class AuditFault implements OperationAuditProbe {
         static volatile String failTarget;
         static volatile String loseEnableReceipt;
-        @EventListener void audit(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.success() && event.targetId() != null && event.targetId().equals(loseEnableReceipt)
                     && event.action().equals("system:mail-template:enable")) {
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(

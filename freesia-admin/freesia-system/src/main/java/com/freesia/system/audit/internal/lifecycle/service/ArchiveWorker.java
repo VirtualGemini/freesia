@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -14,7 +15,6 @@ import com.freesia.system.audit.internal.management.dto.LogRecord;
 import com.freesia.system.audit.internal.management.query.LogQueries;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,15 +37,15 @@ public final class ArchiveWorker {
     private final ArchiveStorage storage;
     private final ArchiveService service;
     private final ArchiveFiles files;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final RuntimeLogMessages messages;
     private final TransactionTemplate tx;
 
     ArchiveWorker(ArchiveQueries queries, ArchiveWrites writes, LogQueries logs, ArchiveStorage storage,
-                  ArchiveService service, ArchiveFiles files, ApplicationEventPublisher events,
+                  ArchiveService service, ArchiveFiles files, OperationAudits operations,
                   RuntimeLogMessages messages, PlatformTransactionManager manager) {
         this.queries = queries; this.writes = writes; this.logs = logs; this.storage = storage;
-        this.service = service; this.files = files; this.events = events; this.messages = messages;
+        this.service = service; this.files = files; this.operations = operations; this.messages = messages;
         tx = new TransactionTemplate(manager);
     }
 
@@ -164,7 +164,9 @@ public final class ArchiveWorker {
         });
     }
     private void audit(LogKind kind, String action, String target, boolean success) {
-        events.publishEvent(new OperationAudit(null, kind.permission(action), kind.name() + "_LOG", target,
-                success, success ? "OK" : "FAILED", null, Instant.now()));
+        var fact = new OperationAudit(null, kind.permission(action), kind.name() + "_LOG", target,
+                success, success ? "OK" : "FAILED", null, Instant.now());
+        if (success) operations.inTransaction(fact);
+        else operations.failureIndependently(fact);
     }
 }

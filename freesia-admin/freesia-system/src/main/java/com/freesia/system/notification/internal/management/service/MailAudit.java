@@ -3,11 +3,11 @@ package com.freesia.system.notification.internal.management.service;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.security.GlobalResourceAccess;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.OperationReceipts;
 import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.api.MailSource;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -25,15 +25,15 @@ public final class MailAudit {
             "PARTIALLY_ACCEPTED", "ACCEPTANCE_UNKNOWN", "NOT_ATTEMPTED", "EXECUTION_UNCONFIRMED", "INTERRUPTED");
     private final TransactionTemplate independent;
     private final GlobalResourceAccess access;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final OperationReceipts receipts;
 
     public MailAudit(PlatformTransactionManager transactions, GlobalResourceAccess access,
-                     ApplicationEventPublisher events, OperationReceipts receipts) {
+                     OperationAudits operations, OperationReceipts receipts) {
         independent = new TransactionTemplate(transactions);
         independent.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.access = access;
-        this.events = events;
+        this.operations = operations;
         this.receipts = receipts;
     }
 
@@ -67,7 +67,7 @@ public final class MailAudit {
     }
 
     private void fact(UUID id, MailSource source, String action, String outcome, boolean success) {
-        events.publishEvent(new OperationAudit(source.actorId(), action, "MAIL_MESSAGE", id.toString(), success,
+        operations.inTransaction(new OperationAudit(source.actorId(), action, "MAIL_MESSAGE", id.toString(), success,
                 outcome, source.traceId(), Instant.now(), id, source.clientIp()));
         if (!receipts.confirms(id, action, outcome)) throw new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED);
     }

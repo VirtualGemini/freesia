@@ -3,6 +3,7 @@ package com.freesia.system.file;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.security.GlobalResourceAccess;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.file.api.AvatarFiles;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.management.service.FileActions;
@@ -36,7 +37,7 @@ class FileOutcomeTest {
             protected void doRollback(DefaultTransactionStatus status) { throw new AssertionError(); }
         };
         var checks = new AtomicInteger();
-        var actions = new FileActions(null, grants, manager, event -> {},
+        var actions = new FileActions(null, grants, manager, mock(OperationAudits.class),
                 (receipt, action, outcome) -> checks.incrementAndGet() == 1, null, null, mock(FileLocks.class));
         var calls = new AtomicInteger();
         AvatarFiles.Binding binding = file -> {

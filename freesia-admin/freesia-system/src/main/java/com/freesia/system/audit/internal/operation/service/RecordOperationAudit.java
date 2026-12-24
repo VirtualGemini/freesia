@@ -1,47 +1,46 @@
 package com.freesia.system.audit.internal.operation.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.AuditOrigins;
 import com.freesia.system.audit.api.AuditRequest;
+import com.freesia.system.audit.api.Creator;
+import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.internal.operation.mapper.OperationAuditWrites;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
-import com.freesia.system.audit.internal.operation.mapper.OperationAuditWrites;
-import org.springframework.context.event.EventListener;
-import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Component
-public class RecordOperationAudit {
+public class RecordOperationAudit implements OperationAudits {
     private final OperationAuditWrites writes;
-    private final TransactionTemplate independent;
-
     private final AuditAuthority authority;
     private final AuditOrigins origins;
 
-    public RecordOperationAudit(OperationAuditWrites writes, PlatformTransactionManager transactions,
-                                AuditAuthority authority, AuditOrigins origins) {
+    public RecordOperationAudit(OperationAuditWrites writes, AuditAuthority authority, AuditOrigins origins) {
         this.authority = authority;
         this.origins = origins;
         this.writes = writes;
-        independent = new TransactionTemplate(transactions);
-        independent.setPropagationBehavior(Propagation.REQUIRES_NEW.value());
     }
 
-    @EventListener
-    public void operation(OperationAudit event) {
-        if (event.success() || event.correlationId() != null) {
-            if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-                throw new IllegalStateException("Successful operation audit requires the business transaction");
-            }
-            record(event);
-        } else {
-            independent.executeWithoutResult(status -> record(event));
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void inTransaction(OperationAudit fact) {
+        if (!fact.success() && fact.correlationId() == null) {
+            throw new IllegalArgumentException("An uncorrelated failure must be recorded independently");
         }
+        record(fact);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void failureIndependently(OperationAudit rejection) {
+        if (rejection.success() || rejection.correlationId() != null) {
+            throw new IllegalArgumentException("A success or receipt must join its business transaction");
+        }
+        record(rejection);
     }
 
     private void record(OperationAudit event) {

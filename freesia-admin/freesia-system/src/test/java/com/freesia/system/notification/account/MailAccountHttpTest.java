@@ -1,6 +1,7 @@
 package com.freesia.system.notification.account;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.transport.LoopbackSmtp;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -286,11 +286,12 @@ class MailAccountHttpTest {
         assertThat(data(call("GET", "/api/mail-template/get?id=" + template, owner, null)).path("enabled").asInt()).isZero();
     }
 
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration(proxyBeanMethods = false)
-    static class RevocationBarrier {
+    static class RevocationBarrier implements OperationAuditProbe {
         static volatile String target;
         static volatile CountDownLatch entered, release;
-        @EventListener void beforeCommit(OperationAudit event) throws InterruptedException {
+        @Override public void beforeOperation(OperationAudit event) throws InterruptedException {
             if (event.success() && event.action().equals("system:role:status") && event.targetId().equals(target)) {
                 entered.countDown();
                 if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Revocation fixture timed out");

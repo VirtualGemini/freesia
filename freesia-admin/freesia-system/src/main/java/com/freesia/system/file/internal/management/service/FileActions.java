@@ -1,6 +1,7 @@
 package com.freesia.system.file.internal.management.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
@@ -12,7 +13,6 @@ import com.freesia.system.audit.api.OperationReceipts;
 import com.freesia.system.file.internal.management.dto.FileError;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -37,17 +37,17 @@ public final class FileActions {
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
     private final TransactionTemplate tx;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final OperationReceipts receipts;
 
     public FileActions(AuthenticatedSessionSource sessions, GlobalResourceAccess access, PlatformTransactionManager manager,
-                       ApplicationEventPublisher events, OperationReceipts receipts, AuditAuthority authority,
+                       OperationAudits operations, OperationReceipts receipts, AuditAuthority authority,
                        RuntimeLogMessages logs, FileLocks files) {
         this.files = files;
         this.authority = authority;
         this.logs = logs;
         this.sessions = sessions; this.access = access; this.tx = new TransactionTemplate(manager);
-        this.events = events; this.receipts = receipts;
+        this.operations = operations; this.receipts = receipts;
     }
 
     public Creator creator(UUID actor) { return Creator.forActor(authority, actor); }
@@ -92,7 +92,7 @@ public final class FileActions {
                     UUID target = targets.get(i);
                     UUID id = target == null && outcome.value instanceof UUID generated ? generated : target;
                     UUID receipt = i == 0 ? correlation : UUID.randomUUID();
-                    events.publishEvent(event(actor, permission, id, "OK", receipt));
+                    operations.inTransaction(event(actor, permission, id, "OK", receipt));
                     if (!receipts.confirms(receipt, permission, "OK")) {
                         throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
                     }
@@ -124,7 +124,7 @@ public final class FileActions {
             LoggerFactory.getLogger(FileActions.class).warn(logs.resolve("file.message.log.operation-failed",
                     permission, error.code(), error.name()));
         }
-        try { events.publishEvent(event(actor, permission, target, code, null)); }
+        try { operations.failureIndependently(event(actor, permission, target, code, null)); }
         catch (RuntimeException unavailable) {
             LoggerFactory.getLogger(FileActions.class).warn(logs.resolve("file.message.log.audit-failed", permission));
         }

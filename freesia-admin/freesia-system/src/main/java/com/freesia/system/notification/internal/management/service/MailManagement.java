@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.management.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
@@ -12,7 +13,6 @@ import com.freesia.system.audit.api.OperationReceipts;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -39,20 +39,20 @@ public final class MailManagement {
     private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final TransactionTemplate tx;
     private final TransactionTemplate configuration;
     private final OperationReceipts receipts;
 
     public MailManagement(AuthenticatedSessionSource sessions, GlobalResourceAccess access,
-                          ApplicationEventPublisher events, OperationReceipts receipts, PlatformTransactionManager transactions,
+                          OperationAudits operations, OperationReceipts receipts, PlatformTransactionManager transactions,
                           AuditAuthority authority, RuntimeLogMessages logs, JdbcClient jdbc) {
         this.jdbc = jdbc;
         this.authority = authority;
         this.logs = logs;
         this.sessions = sessions;
         this.access = access;
-        this.events = events;
+        this.operations = operations;
         this.tx = new TransactionTemplate(transactions);
         this.receipts = receipts;
         this.configuration = new TransactionTemplate(transactions);
@@ -117,7 +117,7 @@ public final class MailManagement {
                 require(actor, permission);
                 T result = work.get();
                 String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;
-                events.publishEvent(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
+                operations.inTransaction(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
                 if (!receipts.confirms(command, permission, "OK")) {
                     throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
                 }
@@ -141,7 +141,7 @@ public final class MailManagement {
                     failure instanceof DataAccessException || failure instanceof TransactionException ? new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE) : failure;
             try {
                 String code = OperationAudit.failure(rejected);
-                events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
+                operations.failureIndependently(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(MailManagement.class).warn(
                         logs.resolve("notification.message.log.audit-failed", permission));

@@ -4,6 +4,7 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.LoginAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
@@ -15,7 +16,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -61,15 +61,15 @@ class AdminPasswordResetTest {
     final JsonMapper json = JsonMapper.builder().build();
     String owner;
 
-    @Import(LoginAuditProbe.Configuration.class)
+    @Import({LoginAuditProbe.Configuration.class, OperationAuditProbe.Configuration.class})
     @TestConfiguration
-    static class Faults implements LoginAuditProbe {
+    static class Faults implements LoginAuditProbe, OperationAuditProbe {
         static volatile String failedTarget;
         static volatile String heldLogin;
         static volatile String heldTarget;
         static volatile java.util.concurrent.CountDownLatch entered;
         static volatile java.util.concurrent.CountDownLatch release;
-        @EventListener void operation(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.success() && event.targetId().equals(failedTarget)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             if (event.success() && event.targetId().equals(heldTarget)) hold();
         }
