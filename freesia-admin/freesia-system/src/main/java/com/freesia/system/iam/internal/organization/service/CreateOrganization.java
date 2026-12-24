@@ -1,6 +1,5 @@
 package com.freesia.system.iam.internal.organization.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
@@ -32,7 +31,7 @@ public class CreateOrganization {
                 throw new ApiException(CommonErrorCode.BAD_REQUEST);
             }
             var row = new OrganizationRow();
-            row.createdBy(Creator.current());
+            row.createdBy(actions.creator(actor));
             row.setParentId(input.parentId());
             row.setCode(input.code().trim());
             row.setName(input.name().trim());

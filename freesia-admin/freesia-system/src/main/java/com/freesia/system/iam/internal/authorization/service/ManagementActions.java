@@ -1,6 +1,8 @@
 package com.freesia.system.iam.internal.authorization.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.AuditAuthority;
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.api.IamErrorCode;
@@ -24,6 +26,7 @@ import java.util.function.Supplier;
 /** One transaction orders IAM management changes with permission revocation and successful audit. */
 @Component
 public class ManagementActions {
+    private final AuditAuthority authority;
     private final RuntimeLogMessages logs;
     private final GlobalResourceAccess access;
     private final PermissionQueries permissions;
@@ -31,11 +34,14 @@ public class ManagementActions {
     private final TransactionTemplate transaction;
 
     public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, ApplicationEventPublisher events,
-                             PlatformTransactionManager transactions, RuntimeLogMessages logs) {
+                             PlatformTransactionManager transactions, AuditAuthority authority, RuntimeLogMessages logs) {
+        this.authority = authority;
         this.logs = logs;
         this.access = access; this.permissions = permissions; this.events = events;
         transaction = new TransactionTemplate(transactions);
     }
+
+    public Creator creator(UUID actor) { return Creator.forActor(authority, actor); }
 
     /** Only wrap the single row write with the unique field, not its role bindings or audit. */
     public static int uniqueField(IamErrorCode conflict, java.util.function.IntSupplier write) {

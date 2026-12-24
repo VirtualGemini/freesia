@@ -26,12 +26,12 @@ public class AssignAccountRoles {
     public boolean assign(UUID actor,UUID target,RoleAssignmentInput input,String trace) {
         return actions.run(actor,"system:account:assign-role","account",target.toString(),trace,()->{
             authorization.account(actor,"system:account:assign-role",target);
-            apply(target,input);
+            apply(target, input, actions.creator(actor));
             return true;
         });
     }
     /** Called only inside the enclosing management transaction, including initial account creation. */
-    public void apply(UUID target,RoleAssignmentInput input) {
+    void apply(UUID target, RoleAssignmentInput input, Creator creator) {
         if(input.addRoleIds()==null||input.removeRoleIds()==null
                 ||input.addRoleIds().stream().anyMatch(Objects::isNull)||input.removeRoleIds().stream().anyMatch(Objects::isNull)) {
             throw new ApiException(CommonErrorCode.BAD_REQUEST);
@@ -44,7 +44,6 @@ public class AssignAccountRoles {
             if(add.contains(id)&&!role.enabled())throw new ApiException(CommonErrorCode.CONFLICT);
         }
         for(UUID role:remove)writes.unbind(target,role);
-        var creator = Creator.current();
         for(UUID role:add)writes.bind(target,role,creator);
     }
 }
