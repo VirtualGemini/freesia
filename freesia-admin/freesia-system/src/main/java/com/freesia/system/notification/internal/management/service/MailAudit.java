@@ -69,6 +69,5 @@ public final class MailAudit {
     private void fact(UUID id, MailSource source, String action, String outcome, boolean success) {
         operations.inTransaction(new OperationAudit(source.actorId(), action, "MAIL_MESSAGE", id.toString(), success,
                 outcome, source.traceId(), Instant.now(), id, source.clientIp()));
-        if (!receipts.confirms(id, action, outcome)) throw new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED);
     }
 }

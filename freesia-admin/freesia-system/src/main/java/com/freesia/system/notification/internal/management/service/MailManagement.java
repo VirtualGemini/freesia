@@ -118,9 +118,6 @@ public final class MailManagement {
                 T result = work.get();
                 String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;
                 operations.inTransaction(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
-                if (!receipts.confirms(command, permission, "OK")) {
-                    throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-                }
                 saved.set(result);
                 return result;
             });

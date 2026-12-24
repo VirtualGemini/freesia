@@ -93,9 +93,6 @@ public final class FileActions {
                     UUID id = target == null && outcome.value instanceof UUID generated ? generated : target;
                     UUID receipt = i == 0 ? correlation : UUID.randomUUID();
                     operations.inTransaction(event(actor, permission, id, "OK", receipt));
-                    if (!receipts.confirms(receipt, permission, "OK")) {
-                        throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
-                    }
                 }
                 return outcome.value;
             });

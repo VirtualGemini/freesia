@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
-/** Internal receipt check for uncertain writes. Never exposed as a log query. */
+/** Primary database receipt check. Never exposed as a log query. */
 @Component
 public class OperationAuditQueries implements OperationReceipts {
     private final JdbcClient jdbc;

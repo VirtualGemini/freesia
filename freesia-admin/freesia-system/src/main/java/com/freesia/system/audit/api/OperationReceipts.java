@@ -2,7 +2,7 @@ package com.freesia.system.audit.api;
 
 import java.util.UUID;
 
-/** Verify a single audit fact after a write outcome is uncertain, without exposing the log. */
+/** Verify the exact fact in the current transaction or read it back after a lost commit acknowledgement. */
 public interface OperationReceipts {
     boolean confirms(UUID correlation, String action, String outcome);
 }
