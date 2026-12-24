@@ -1,6 +1,5 @@
 package com.freesia.system.file.api;
 
-import com.freesia.system.file.internal.storage.service.ReconcileFileOperations;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -27,7 +26,7 @@ public final class ReconcileFileOperationsCommand {
         var app = new SpringApplication(application);
         app.setWebApplicationType(WebApplicationType.NONE);
         try (var context = app.run(configuration.toArray(String[]::new))) {
-            var result = context.getBean(ReconcileFileOperations.class).run(config);
+            var result = context.getBean(FileOperationRecovery.class).run(config);
             System.out.printf("File recovery: cleaned=%d retryable=%d failed=%d%n",
                     result.cleaned(), result.retryable(), result.failed());
             if (result.failed() > 0) throw new IllegalStateException("Check storage and audit records before retrying");

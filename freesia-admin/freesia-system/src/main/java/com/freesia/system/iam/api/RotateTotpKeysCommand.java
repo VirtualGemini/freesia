@@ -1,6 +1,5 @@
 package com.freesia.system.iam.api;
 
-import com.freesia.system.iam.internal.security.service.RotateTotpKeys;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -24,7 +23,7 @@ public final class RotateTotpKeysCommand {
         var app = new SpringApplication(application);
         app.setWebApplicationType(WebApplicationType.NONE);
         try (var context = app.run(configuration)) {
-            var result = context.getBean(RotateTotpKeys.class).rotate(from, to);
+            var result = context.getBean(TotpKeyRotation.class).rotate(from, to);
             System.out.printf("TOTP key rotation completed: rotated=%d remaining=%d.%n", result.rotated(), result.remaining());
             if (result.remaining() != 0) throw new IllegalStateException("Old-key bindings remain; retain the old key and repeat the command");
         }

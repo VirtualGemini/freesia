@@ -1,6 +1,5 @@
 package com.freesia.system.iam.api;
 
-import com.freesia.system.iam.internal.bootstrap.service.InitializeAdministrator;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -33,7 +32,7 @@ public final class BootstrapAdministratorCommand {
         String[] configuration = Arrays.stream(arguments).skip(1)
                 .filter(value -> !value.startsWith("--username=") && !value.startsWith("--password-file=")).toArray(String[]::new);
         try (var context = app.run(configuration)) {
-            context.getBean(InitializeAdministrator.class).initialize(username, password);
+            context.getBean(AdministratorBootstrap.class).initialize(username, password);
             System.out.println("Administrator initialization completed.");
         } finally {
             Arrays.fill(password, '\0');
