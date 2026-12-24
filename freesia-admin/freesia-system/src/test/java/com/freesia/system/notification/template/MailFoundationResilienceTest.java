@@ -398,7 +398,6 @@ class MailFoundationResilienceTest extends TemplateHttpFixture {
                 assertThat(route.acceptedConnections()).isEqualTo(connections);
             } finally { VALKEY.reconnect(); }
             awaitReady();
-            assertThat(data(call("GET", "/api/account/info", token, null)).path("accountId").asString()).isNotBlank();
             assertThat(page("accountId=" + account).path("total").asLong()).isEqualTo(count);
             assertThat(detail(known.id())).isEqualTo(unconfirmed);
             editAndPreview(template, "Template editing recovered after Valkey");
@@ -544,11 +543,22 @@ class MailFoundationResilienceTest extends TemplateHttpFixture {
 
     private void awaitReady() throws Exception {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(15));
+        awaitAvailable("/actuator/health/readiness", null, deadline);
+        // Reactive readiness and synchronous session access reconnect independently.
+        var account = awaitAvailable("/api/account/info", token, deadline);
+        assertThat(data(account).path("accountId").asString()).isEqualTo(actor.toString());
+    }
+
+    private HttpResponse<String> awaitAvailable(String path, String access, Instant deadline) throws Exception {
         do {
-            if (call("GET", "/actuator/health/readiness", null, null).statusCode() == 200) return;
+            var response = call("GET", path, access, null);
+            if (response.statusCode() != 503) {
+                assertThat(response.statusCode()).as(path).isEqualTo(200);
+                return response;
+            }
             TimeUnit.MILLISECONDS.sleep(100);
         } while (Instant.now().isBefore(deadline));
-        throw new AssertionError("The isolated PostgreSQL/Valkey connections did not recover");
+        throw new AssertionError(path + " still returned 503 at the recovery deadline");
     }
 
     private void error(HttpResponse<String> response, int status, int code) {
