@@ -1,11 +1,10 @@
 package com.freesia.system.iam;
 
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,14 +26,14 @@ record SecurityTestPeer(Process process, int port) implements AutoCloseable {
         System.out.println("SECURITY_PEER_PORT=" + context.getEnvironment().getRequiredProperty("local.server.port"));
     }
 
-    static SecurityTestPeer start(PostgreSQLContainer postgres, GenericContainer<?> valkey, Path directory) throws Exception {
+    static SecurityTestPeer start(TestInfrastructure env, Path directory) throws Exception {
         Path log = directory.resolve("peer.log");
         Process process = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 SecurityTestPeer.class.getName(), "--server.port=0", "--spring.profiles.active=test",
-                "--spring.datasource.url=" + postgres.getJdbcUrl(), "--spring.datasource.username=" + postgres.getUsername(),
-                "--spring.datasource.password=" + postgres.getPassword(), "--spring.data.redis.host=" + valkey.getHost(),
-                "--spring.data.redis.port=" + valkey.getMappedPort(6379), "--spring.data.redis.password=",
+                "--spring.datasource.url=" + env.url(), "--spring.datasource.username=" + env.username(),
+                "--spring.datasource.password=" + env.password(), "--spring.data.redis.host=" + env.redisHost(),
+                "--spring.data.redis.port=" + env.redisPort(), "--spring.data.redis.database=" + env.redisDatabase(), "--spring.data.redis.password=",
                 "--freesia.iam.security.keys.current=test",
                 "--freesia.iam.security.keys.versions.test=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
                 .redirectErrorStream(true).redirectOutput(log.toFile()).start();

@@ -1,33 +1,37 @@
 package com.freesia.system.iam;
 
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
+import com.freesia.system.notification.transport.LoopbackSmtp;
+import jakarta.mail.Multipart;
+import jakarta.mail.Part;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.TrustManagerFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.junit.jupiter.api.parallel.Isolated;
-import com.freesia.system.notification.transport.LoopbackSmtp;
-import jakarta.mail.Part;
-import jakarta.mail.Multipart;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
-import com.freesia.common.audit.OperationAudit;
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -62,19 +66,18 @@ import static org.awaitility.Awaitility.await;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import({PersonalSecurityMailHttpTest.Faults.class, PersonalSecurityHttpTest.Vector.class})
 @Isolated("Temporary SMTP TLS trust is restored after each scenario")
+@DirtiesContext
+@Testcontainers
 class PersonalSecurityMailHttpTest {
+    @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
             .withDatabaseName("personal_security_mail").withUsername("freesia").withPassword("test-only");
+    @Container
     static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static { POSTGRES.start(); VALKEY.start(); }
+    private static final TestInfrastructure ENV = TestInfrastructure.dedicated(POSTGRES, VALKEY);
     @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", () -> POSTGRES.getJdbcUrl()
-                + (POSTGRES.getJdbcUrl().contains("?") ? "&" : "?") + "connectTimeout=1&socketTimeout=1");
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.data.redis.host", VALKEY::getHost);
-        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
-        registry.add("spring.data.redis.password", () -> "");
+        ENV.register(registry);
+        registry.add("spring.datasource.url", () -> ENV.url() + "?connectTimeout=1&socketTimeout=1");
     }
     @TestConfiguration static class Faults {
         static volatile String target;
@@ -99,8 +102,8 @@ class PersonalSecurityMailHttpTest {
         var command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 SystemTestApplication.class.getName(), "bootstrap-admin", "--username=security-mail-owner",
-                "--password-file=" + secret, "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                "--spring.datasource.username=" + POSTGRES.getUsername(), "--spring.datasource.password=" + POSTGRES.getPassword(),
+                "--password-file=" + secret, "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(), "--spring.datasource.password=" + ENV.password(),
                 "--spring.data.redis.host=" + VALKEY.getHost(), "--spring.data.redis.port=" + VALKEY.getMappedPort(6379));
         var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
         assertThat(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
@@ -396,7 +399,7 @@ class PersonalSecurityMailHttpTest {
             data(call("POST", SEND, null, Map.of("email", email)));
             var request = reset(email, code(peer.message()));
             try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
-                 var connection = POSTGRES.createConnection("")) {
+                 var connection = ENV.connect()) {
                 connection.setAutoCommit(false);
                 try (var lock = connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
                     lock.setString(1, id);
@@ -477,7 +480,7 @@ class PersonalSecurityMailHttpTest {
         String actor = login("mail-invalid", "password"), proof = identity(actor, "password");
         var identity = LoopbackSmtp.identity(temporary, "IP:127.0.0.1");
         SSLContext old = trust(identity);
-        try (var server = SecurityTestPeer.start(POSTGRES, VALKEY, temporary);
+        try (var server = SecurityTestPeer.start(ENV, temporary);
              var peer = new LoopbackSmtp(identity, true)) {
             String sender = sender(peer);
             try {
@@ -548,7 +551,7 @@ class PersonalSecurityMailHttpTest {
         String renamed = data(call("POST", "/api/account", owner,
                 Map.of("username", "before-rename", "password", "other password", "roleIds", List.of()))).asString();
         try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
-             var connection = POSTGRES.createConnection("")) {
+             var connection = ENV.connect()) {
             connection.setAutoCommit(false);
             int blocker;
             try (var lock = connection.prepareStatement("SELECT pg_backend_pid() FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
@@ -1426,7 +1429,7 @@ class PersonalSecurityMailHttpTest {
                 HttpResponse<String> rejected;
                 boolean paused=false;
                 try (var executor=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
-                    try (var connection=POSTGRES.createConnection("")) {
+                    try (var connection=ENV.connect()) {
                         connection.setAutoCommit(false);
                         try (var statement=connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
                             statement.setString(1,id); statement.executeQuery().close();

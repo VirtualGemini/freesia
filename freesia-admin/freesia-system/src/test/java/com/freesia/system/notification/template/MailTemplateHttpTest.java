@@ -3,14 +3,15 @@ package com.freesia.system.notification.template;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.TestInfrastructure;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.TestInstance;
-import org.springframework.boot.test.context.SpringBootTest;
 import tools.jackson.databind.JsonNode;
 
 import java.net.http.HttpResponse;
@@ -30,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(MailTemplateHttpTest.AuditFault.class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class MailTemplateHttpTest extends TemplateHttpFixture {
-    private static final Infrastructure ENV = Infrastructure.start();
-    @Override Infrastructure infrastructure() { return ENV; }
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
+    @Override TestInfrastructure infrastructure() { return ENV; }
     @DynamicPropertySource static void configure(DynamicPropertyRegistry p) { ENV.register(p); }
 
     @Test void builtinTimeFiltersIncludeBothBoundaries() throws Exception {

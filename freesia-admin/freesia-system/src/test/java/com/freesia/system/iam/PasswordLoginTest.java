@@ -1,17 +1,24 @@
 package com.freesia.system.iam;
 
 import com.freesia.system.SystemTestApplication;
-import com.freesia.system.IntegrationTest;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +38,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {"freesia.web.trusted-proxies[0]=127.0.0.1/32", "freesia.web.trusted-proxies[1]=::1/128"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
-class PasswordLoginTest extends IntegrationTest {
+@Testcontainers
+@ActiveProfiles("test")
+@DirtiesContext
+class PasswordLoginTest {
+    @Container
+    static final GenericContainer<?> VALKEY = TestInfrastructure.valkeyContainer();
+    private static final TestInfrastructure ENV = TestInfrastructure.withDedicatedValkey(VALKEY);
+    @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) { ENV.register(registry); }
+
     @LocalServerPort int port;
     @TempDir static Path temporary;
     final HttpClient client = HttpClient.newHttpClient();
@@ -67,11 +82,12 @@ class PasswordLoginTest extends IntegrationTest {
                 SystemTestApplication.class.getName()));
         command.addAll(List.of(
                 "bootstrap-admin", "--username=bootstrap-owner", "--password-file=" + secret,
-                "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword(),
-                "--spring.data.redis.host=" + VALKEY.getHost(),
-                "--spring.data.redis.port=" + VALKEY.getMappedPort(6379),
+                "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(),
+                "--spring.datasource.password=" + ENV.password(),
+                "--spring.data.redis.host=" + ENV.redisHost(),
+                "--spring.data.redis.port=" + ENV.redisPort(),
+                "--spring.data.redis.database=" + ENV.redisDatabase(),
                 "--spring.main.banner-mode=off"));
         return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
     }

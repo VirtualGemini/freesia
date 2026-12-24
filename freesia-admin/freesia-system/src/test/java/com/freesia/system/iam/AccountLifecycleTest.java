@@ -1,23 +1,26 @@
 package com.freesia.system.iam;
 
+import com.freesia.common.audit.LoginAudit;
+import com.freesia.common.audit.OperationAudit;
+import com.freesia.common.error.ApiException;
+import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.SystemTestApplication;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
-import com.freesia.common.audit.OperationAudit;
-import com.freesia.common.audit.LoginAudit;
-import com.freesia.common.error.ApiException;
-import com.freesia.common.error.CommonErrorCode;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -40,20 +43,16 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.hikari.maximum-pool-size=2", "spring.datasource.hikari.connection-timeout=1000"})
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import(AccountLifecycleTest.AuditFault.class)
+@Testcontainers
+@DirtiesContext
 class AccountLifecycleTest {
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
-            .withDatabaseName("account_lifecycle").withUsername("freesia").withPassword("test-only");
-    static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static { POSTGRES.start(); VALKEY.start(); }
+    @Container
+    static final GenericContainer<?> VALKEY = TestInfrastructure.valkeyContainer();
+    private static final TestInfrastructure ENV = TestInfrastructure.withDedicatedValkey(VALKEY);
 
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.data.redis.host", VALKEY::getHost);
-        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
-        registry.add("spring.data.redis.password", () -> "");
+        ENV.register(registry);
     }
 
     @LocalServerPort int port;
@@ -101,11 +100,12 @@ class AccountLifecycleTest {
         var command = List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
                 SystemTestApplication.class.getName(), "bootstrap-admin", "--username=lifecycle-owner",
-                "--password-file=" + secret, "--spring.datasource.url=" + POSTGRES.getJdbcUrl(),
-                "--spring.datasource.username=" + POSTGRES.getUsername(),
-                "--spring.datasource.password=" + POSTGRES.getPassword(),
-                "--spring.data.redis.host=" + VALKEY.getHost(),
-                "--spring.data.redis.port=" + VALKEY.getMappedPort(6379), "--spring.main.banner-mode=off");
+                "--password-file=" + secret, "--spring.datasource.url=" + ENV.url(),
+                "--spring.datasource.username=" + ENV.username(),
+                "--spring.datasource.password=" + ENV.password(),
+                "--spring.data.redis.host=" + ENV.redisHost(),
+                "--spring.data.redis.port=" + ENV.redisPort(),
+                "--spring.data.redis.database=" + ENV.redisDatabase(), "--spring.main.banner-mode=off");
         Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
         assertThat(process.waitFor(40, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
         assertThat(process.exitValue()).as(Files.readString(output)).isZero();
@@ -344,7 +344,7 @@ class AccountLifecycleTest {
     @Test
     void concurrentValidLoginsDoNotRequireAnotherConnectionWhileHoldingAnAccountLock() throws Exception {
         String id = account("lifecycle-login-pool", null, List.of());
-        try (var connection = POSTGRES.createConnection("");
+        try (var connection = ENV.connect();
              var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             connection.setAutoCommit(false);
             try (var statement = connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
@@ -363,7 +363,7 @@ class AccountLifecycleTest {
     @Test
     void loginThatVerifiedBeforeDisableIsDeniedAndFailureAuditedAfterItsLockedRecheck() throws Exception {
         String id = account("lifecycle-login-denied", null, List.of());
-        try (var connection = POSTGRES.createConnection("");
+        try (var connection = ENV.connect();
              var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             connection.setAutoCommit(false);
             try (var statement = connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
@@ -392,7 +392,7 @@ class AccountLifecycleTest {
         var session = login("lifecycle-refresh-race", "test-only");
         // Hold only the infrastructure row lock. Refresh reads its live session, queues on
         // that lock, and must complete before the subsequently queued disable.
-        try (var connection = POSTGRES.createConnection("");
+        try (var connection = ENV.connect();
              var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             connection.setAutoCommit(false);
             try (var statement = connection.prepareStatement("SELECT id FROM freesia.sys_account WHERE id=?::uuid FOR UPDATE")) {
@@ -425,7 +425,7 @@ class AccountLifecycleTest {
         // Infrastructure-only synchronization, not a database side channel for business results.
         // Removing refresh's lock makes this wait fail instead of passing on an early 401.
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        try (var connection = POSTGRES.createConnection(""); var statement = connection.prepareStatement("""
+        try (var connection = ENV.connect(); var statement = connection.prepareStatement("""
                 SELECT count(*) FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE ?
                 """)) {
             statement.setString(1, queryPattern);
@@ -502,7 +502,7 @@ class AccountLifecycleTest {
     @Test
     void concurrentCorrectPasswordsRemainValidWhenTheFirstLoginUpgradesTheirStoredHash() throws Exception {
         String id = account("lifecycle-rehash-race", null, List.of());
-        try (var connection = POSTGRES.createConnection("");
+        try (var connection = ENV.connect();
              var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             // Controlled password-cost fixture, not a business-result assertion.
             String hash = new org.springframework.security.crypto.argon2.Argon2PasswordEncoder(16, 32, 1, 8192, 1).encode("test-only");

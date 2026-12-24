@@ -2,6 +2,7 @@ package com.freesia.system.iam;
 
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
+import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -14,17 +15,19 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.argon2.Argon2PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.TransactionTimedOutException;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -49,14 +52,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @Import(RefreshSessionTest.MutationProbe.class)
 @ActiveProfiles("test")
+@Testcontainers
+@DirtiesContext
 class RefreshSessionTest {
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.4")
-            .withDatabaseName("refresh_sessions").withUsername("freesia").withPassword("refresh-test-only");
-    static final GenericContainer<?> VALKEY = new GenericContainer<>("valkey/valkey:8.1.6-alpine").withExposedPorts(6379);
-    static {
-        POSTGRES.start();
-        VALKEY.start();
-    }
+    @Container
+    static final GenericContainer<?> VALKEY = TestInfrastructure.valkeyContainer();
+    private static final TestInfrastructure ENV = TestInfrastructure.withDedicatedValkey(VALKEY);
     private static final String LOGIN = "{\"userName\":\"refresh-owner\",\"password\":\"refresh-test-secret\"}";
     @LocalServerPort int port;
     @Autowired JdbcClient jdbc;
@@ -66,12 +67,7 @@ class RefreshSessionTest {
 
     @DynamicPropertySource
     static void infrastructure(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
-        registry.add("spring.datasource.username", POSTGRES::getUsername);
-        registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("spring.data.redis.host", VALKEY::getHost);
-        registry.add("spring.data.redis.port", () -> VALKEY.getMappedPort(6379));
-        registry.add("spring.data.redis.password", () -> "");
+        ENV.register(registry);
     }
 
     @BeforeAll
@@ -624,7 +620,7 @@ class RefreshSessionTest {
                 "/api/account/list?username=no-such-user&activeStatus=1")) {
             // The lock only synchronizes the test clock with a real read. Observe results over HTTP.
             try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
-                 var connection = POSTGRES.createConnection(""); var lock = connection.createStatement()) {
+                 var connection = ENV.connect(); var lock = connection.createStatement()) {
                 connection.setAutoCommit(false);
                 lock.execute("LOCK TABLE freesia.sys_profile IN ACCESS EXCLUSIVE MODE");
                 var pending = executor.submit(() -> call("GET", path, token, null, null));
