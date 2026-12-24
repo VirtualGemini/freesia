@@ -41,7 +41,7 @@ public class PasswordRecovery {
     private String availableEmail(String input) {
         if (!policy.enabled()) throw new ApiException(AccessPolicyError.RECOVERY_DISABLED);
         valkey.requireAvailable();
-        return PersonalSecurity.normalizeEmail(input);
+        return SecurityEmails.normalizeEmail(input);
     }
 
     private long lockRecoveryGeneration(SecurityRecord current, String email) {

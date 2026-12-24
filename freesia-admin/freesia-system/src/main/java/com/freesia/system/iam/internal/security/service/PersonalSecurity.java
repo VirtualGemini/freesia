@@ -16,7 +16,6 @@ import org.springframework.stereotype.Component;
 import java.security.SecureRandom;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.UUID;
 
 /** Adapted personal-security flows; SMTP is deliberately outside SecurityActions' short transactions. */
@@ -124,7 +123,7 @@ public class PersonalSecurity {
     public EmailCodeResult sendBindCode(UUID owner, String access, SecurityInputs.EmailCode input, MailSource source) {
         var pending = actions.run(owner, access, "iam:security:email-send", source.traceId(), current -> {
             proofs.require(input.proofTicket(), current, "EMAIL_BIND");
-            String email = bindingEmail(input.newEmail());
+            String email = SecurityEmails.bindingEmail(input.newEmail());
             if (email.equals(current.state().securityEmail()) || !queries.emailAvailable(owner, email))
                 throw new ApiException(SecurityError.EMAIL_USED);
             return codes.prepare(current, email, "EMAIL_BIND",
@@ -135,7 +134,7 @@ public class PersonalSecurity {
     public SecurityChange bindEmail(UUID owner, String access, SecurityInputs.BindEmail input, MailSource source) {
         var notice = actions.run(owner, access, "iam:security:email-bind", source.traceId(), current -> {
             var proof = proofs.require(input.proofTicket(), current, "EMAIL_BIND");
-            String email = bindingEmail(input.newEmail());
+            String email = SecurityEmails.bindingEmail(input.newEmail());
             if (email.equals(current.state().securityEmail()) || !queries.emailAvailable(owner, email))
                 throw new ApiException(SecurityError.EMAIL_USED);
             codes.verify(current, email, "EMAIL_BIND", input.newEmailCode());
@@ -173,17 +172,6 @@ public class PersonalSecurity {
         var pending = actions.run(owner, access, "iam:security:factor-send", source.traceId(), current -> {
             if (!current.state().emailMfa() || current.state().emailVerifiedAt() == null) throw unavailable();
             return codes.prepare(current, current.state().securityEmail(), purpose, MailPurpose.SENSITIVE_OPERATION_CODE);
-        });
-        return codes.deliver(pending, source);
-    }
-    /** Auth challenges are checked again under the same lock that captures the code's generation. */
-    public EmailCodeResult sendLoginFactorCode(String challenge, MailSource source) {
-        var candidate = proofs.peek(challenge);
-        if (!"LOGIN".equals(candidate.purpose())) throw invalid();
-        var pending = actions.runAnonymous(candidate.account(), "iam:security:login-factor-send", source.traceId(), current -> {
-            proofs.require(challenge, current, "LOGIN");
-            if (!current.state().emailMfa() || current.state().emailVerifiedAt() == null) throw unavailable();
-            return codes.prepare(current, current.state().securityEmail(), "LOGIN", MailPurpose.LOGIN_MFA_CODE);
         });
         return codes.deliver(pending, source);
     }
@@ -240,20 +228,6 @@ public class PersonalSecurity {
             throw new ApiException(SecurityError.STATE_CHANGED);
     }
 
-    /** Called by auth after its neutral eligibility check. Does not establish a session. */
-    public EmailCodeResult sendDirectLogin(UUID owner, MailSource source) {
-        var pending = actions.runAnonymous(owner, "iam:security:email-login-send", source.traceId(), current -> {
-            if (!current.state().emailLoginEligible()) throw unavailable();
-            return codes.prepare(current, current.state().securityEmail(), "DIRECT_LOGIN", MailPurpose.LOGIN_CODE);
-        });
-        return codes.deliver(pending, source);
-    }
-    public long verifyDirectLogin(UUID owner, String email, String code) {
-        var current = queries.record(owner);
-        if (!current.state().emailLoginEligible() || !normalizeEmail(email).equals(current.state().securityEmail())) throw invalid();
-        codes.verify(current, current.state().securityEmail(), "DIRECT_LOGIN", code);
-        return current.state().securityVersion();
-    }
     private void password(SecurityRecord current, String supplied) {
         if (supplied == null || supplied.isBlank() || passwords.verifyAndUpgrade(supplied, current.passwordHash()) == null)
             throw new ApiException(SecurityError.VERIFICATION_FAILED);
@@ -288,25 +262,6 @@ public class PersonalSecurity {
     }
 
     private void revoke(UUID owner) { sessions.revokeAll(owner); writes.revokeGeneration(owner); }
-    /** Reject undeliverable mailbox syntax before saving a new address, without changing existing sign-in aliases. */
-    static String bindingEmail(String value) {
-        String email = normalizeEmail(value);
-        int at = email.indexOf('@');
-        if (at > 64 || email.startsWith(".") || email.contains("..") || email.charAt(at - 1) == '.')
-            throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        for (String label : email.substring(at + 1).split("\\.")) {
-            if (label.isEmpty() || label.length() > 63 || label.startsWith("-") || label.endsWith("-"))
-                throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        }
-        return email;
-    }
-    public static String normalizeEmail(String value) {
-        if (value == null) throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        String email = value.trim().toLowerCase(Locale.ROOT);
-        if (email.length() > 254 || !email.matches("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}"))
-            throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        return email;
-    }
     private static ApiException invalid() { return new ApiException(SecurityError.PROOF_INVALID); }
     private static ApiException changed() { return new ApiException(SecurityError.STATE_CHANGED); }
     private static ApiException unavailable() { return new ApiException(SecurityError.FACTOR_UNAVAILABLE); }

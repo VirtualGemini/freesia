@@ -7,6 +7,7 @@ import com.freesia.system.iam.internal.auth.dto.LoginResult;
 import com.freesia.system.iam.internal.auth.service.PasswordLogin;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
 import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
+import com.freesia.system.iam.internal.security.service.LoginCodes;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import io.swagger.v3.oas.annotations.Operation;
@@ -32,15 +33,15 @@ class AuthenticationController {
     private final ApplicationEventPublisher events;
     private final BrowserSessions browser;
     private final com.freesia.system.iam.internal.auth.service.FactorLogin factors;
-    private final com.freesia.system.iam.internal.security.service.PersonalSecurity security;
+    private final LoginCodes loginCodes;
     private final com.freesia.system.iam.internal.security.service.SecurityProofs proofs;
     private final com.freesia.system.iam.internal.verification.service.VerificationFailures failures;
     AuthenticationController(PasswordLogin login, Sessions sessions, ClientOrigins origins, ApplicationEventPublisher events,
                              BrowserSessions browser, com.freesia.system.iam.internal.auth.service.FactorLogin factors,
-                             com.freesia.system.iam.internal.security.service.PersonalSecurity security,
+                             LoginCodes loginCodes,
                              com.freesia.system.iam.internal.security.service.SecurityProofs proofs,
                              com.freesia.system.iam.internal.verification.service.VerificationFailures failures) {
-        this.factors=factors; this.security=security; this.proofs=proofs; this.failures=failures;
+        this.factors=factors; this.loginCodes=loginCodes; this.proofs=proofs; this.failures=failures;
         this.login = login; this.sessions = sessions;
         this.origins = origins; this.events = events; this.browser = browser;
     }
@@ -83,7 +84,7 @@ class AuthenticationController {
         if (!"LOGIN".equals(proof.purpose())) throw new com.freesia.common.error.ApiException(
                 com.freesia.system.iam.internal.security.dto.SecurityError.PROOF_INVALID);
         failures.check("login-mfa",proof.account().toString(),origin.clientIp());
-        return R.ok(security.sendLoginFactorCode(request.challenge(),
+        return R.ok(loginCodes.sendLoginFactorCode(request.challenge(),
                 new com.freesia.system.notification.api.MailSource(null,origin.clientIp(),origin.traceId())));
     }
     @Operation(summary = "iam.message.openapi.authentication.send-direct")

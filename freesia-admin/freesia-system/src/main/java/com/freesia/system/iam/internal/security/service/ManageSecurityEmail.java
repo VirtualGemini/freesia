@@ -46,7 +46,7 @@ public class ManageSecurityEmail {
             var account = accounts.lock(actor, PERMISSION, List.of(target)).getFirst();
             var before = queries.managedEmail(target);
             if (version != before.version()) throw new ApiException(SecurityError.STATE_CHANGED);
-            String email = input == null ? null : PersonalSecurity.bindingEmail(input);
+            String email = input == null ? null : SecurityEmails.bindingEmail(input);
             if (Objects.equals(email, before.email())) return new Outcome(false, account.username(), before);
 
             writes.ensure(target, actions.creator(actor));
