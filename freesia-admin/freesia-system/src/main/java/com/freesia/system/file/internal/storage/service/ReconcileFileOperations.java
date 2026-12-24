@@ -1,5 +1,6 @@
 package com.freesia.system.file.internal.storage.service;
 
+import com.freesia.system.file.api.FileOperationRecovery;
 import com.freesia.system.file.internal.management.service.FileActions;
 import com.freesia.system.file.internal.storage.query.StorageQueries;
 import org.springframework.stereotype.Component;
@@ -8,7 +9,7 @@ import java.util.UUID;
 
 /** Run only with all writers stopped. Do not infer liveness from timestamps or replay a user's deletion. */
 @Component
-public final class ReconcileFileOperations {
+public final class ReconcileFileOperations implements FileOperationRecovery {
     private static final String CLEAN = "file:reconcile:cleanup";
     private static final String RETRY = "file:reconcile:interrupted-delete";
     private final FileActions actions;
@@ -21,8 +22,7 @@ public final class ReconcileFileOperations {
         this.objects = objects;
     }
 
-    public record Result(long cleaned, long retryable, long failed) {}
-
+    @Override
     public Result run(UUID config) {
         long cleaned = 0, retryable = 0, failed = 0;
         UUID cursor = new UUID(0, 0);

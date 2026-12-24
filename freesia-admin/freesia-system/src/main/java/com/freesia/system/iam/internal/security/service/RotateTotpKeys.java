@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.iam.api.TotpKeyRotation;
 import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -18,7 +19,7 @@ import java.util.UUID;
 
 /** Explicit operations entry point only; reads/login never opportunistically rewrite ciphertexts. */
 @Component
-public class RotateTotpKeys {
+public class RotateTotpKeys implements TotpKeyRotation {
     private final RuntimeLogMessages logs;
     private final SecurityQueries queries;
     private final AccountQueries accounts;
@@ -33,7 +34,7 @@ public class RotateTotpKeys {
         this.queries = queries; this.accounts = accounts; this.writes = writes; this.secrets = secrets; this.events = events;
         transaction = new TransactionTemplate(transactions);
     }
-    public record Result(long rotated, long remaining) {}
+    @Override
     public Result rotate(String fromVersion, String toVersion) {
         if (fromVersion == null || toVersion == null || fromVersion.equals(toVersion)
                 || !Objects.equals(toVersion, secrets.currentVersion())) throw new ApiException(CommonErrorCode.BAD_REQUEST);

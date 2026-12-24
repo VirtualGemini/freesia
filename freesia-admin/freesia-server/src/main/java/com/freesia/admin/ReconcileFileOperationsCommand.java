@@ -1,6 +1,6 @@
-package com.freesia.system.file.api;
+package com.freesia.admin;
 
-import com.freesia.system.file.internal.storage.service.ReconcileFileOperations;
+import com.freesia.system.file.api.FileOperationRecovery;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
@@ -8,10 +8,10 @@ import java.util.ArrayList;
 import java.util.UUID;
 
 /** Offline, explicitly scoped operator command. Elapsed time is not evidence of writer exit. */
-public final class ReconcileFileOperationsCommand {
+final class ReconcileFileOperationsCommand {
     private ReconcileFileOperationsCommand() {}
 
-    public static void run(Class<?> application, String[] arguments) {
+    static void run(Class<?> application, String[] arguments) {
         var configuration = new ArrayList<String>();
         String id = null;
         boolean stopped = false;
@@ -27,7 +27,7 @@ public final class ReconcileFileOperationsCommand {
         var app = new SpringApplication(application);
         app.setWebApplicationType(WebApplicationType.NONE);
         try (var context = app.run(configuration.toArray(String[]::new))) {
-            var result = context.getBean(ReconcileFileOperations.class).run(config);
+            var result = context.getBean(FileOperationRecovery.class).run(config);
             System.out.printf("File recovery: cleaned=%d retryable=%d failed=%d%n",
                     result.cleaned(), result.retryable(), result.failed());
             if (result.failed() > 0) throw new IllegalStateException("Check storage and audit records before retrying");

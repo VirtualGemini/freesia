@@ -2,6 +2,7 @@ package com.freesia.system.notification.internal.record.query;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.notification.api.MailAddressMask;
+import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.api.MailResult.Acceptance;
 import com.freesia.system.notification.api.MailResult.Result;
@@ -31,7 +32,7 @@ public final class MailRecordQueries {
 
     public MailRecord.Page page(int page, int size, Instant from, Instant to, MailPurpose purpose, UUID accountId, Result result) {
         if (page < 1 || size < 1 || size > 100 || (from != null && to != null && !from.isBefore(to))) {
-            throw new ApiException(MailErrorCode.INVALID_INPUT);
+            throw new ApiException(MailInputError.INVALID_INPUT);
         }
         var params = new HashMap<String,Object>();
         var where = new StringBuilder(" WHERE true");

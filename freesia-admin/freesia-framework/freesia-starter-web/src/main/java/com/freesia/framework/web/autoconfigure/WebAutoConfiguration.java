@@ -1,5 +1,7 @@
-package com.freesia.framework.web;
+package com.freesia.framework.web.autoconfigure;
 
+import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.framework.web.WebProperties;
 import com.freesia.framework.web.error.ErrorMessages;
 import com.freesia.framework.web.error.GlobalExceptionHandler;
 import com.freesia.framework.web.error.ServletErrorController;

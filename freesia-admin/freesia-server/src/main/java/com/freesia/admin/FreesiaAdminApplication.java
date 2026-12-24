@@ -5,9 +5,6 @@ import java.time.format.DateTimeFormatter;
 
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.FreesiaSystemConfiguration;
-import com.freesia.system.file.api.ReconcileFileOperationsCommand;
-import com.freesia.system.iam.api.BootstrapAdministratorCommand;
-import com.freesia.system.iam.api.RotateTotpKeysCommand;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.metrics.buffering.BufferingApplicationStartup;

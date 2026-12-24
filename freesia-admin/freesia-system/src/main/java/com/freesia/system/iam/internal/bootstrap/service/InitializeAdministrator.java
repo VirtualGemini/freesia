@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.bootstrap.service;
 
 import com.freesia.system.audit.api.Creator;
+import com.freesia.system.iam.api.AdministratorBootstrap;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.entity.AccountRow;
 import com.freesia.system.iam.internal.account.mapper.AccountWrites;
@@ -14,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 
 @Component
-public class InitializeAdministrator {
+public class InitializeAdministrator implements AdministratorBootstrap {
     private final JdbcClient jdbc;
     private final AccountWrites writes;
     private final BootstrapWrites bootstrap;
@@ -27,6 +28,7 @@ public class InitializeAdministrator {
         this.passwords = passwords;
     }
 
+    @Override
     @Transactional
     public UUID initialize(String username, char[] password) {
         if (username == null || !username.matches("[\\p{L}\\p{N}_.@-]{3,50}")) {

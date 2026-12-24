@@ -57,6 +57,10 @@ public enum FileError implements ErrorCode {
     @Override public String message() { return diagnostic; }
     public ApiException error() { return new ApiException(this); }
 
+    public static boolean unconfirmed(RuntimeException failure) {
+        return failure instanceof ApiException api && api.errorCode() == UNCERTAIN;
+    }
+
     /** Only the storage configuration test can tell an operator how to fix the connection. */
     public static ApiException uploadFailure(ApiException failure) {
         if (!(failure.errorCode() instanceof FileError code)) return failure;

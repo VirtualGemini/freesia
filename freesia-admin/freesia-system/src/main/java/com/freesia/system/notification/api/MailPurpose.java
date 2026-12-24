@@ -1,7 +1,6 @@
 package com.freesia.system.notification.api;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 
 /** Content classification, not an authorization to log in or to perform a security operation. */
 public enum MailPurpose {
@@ -17,6 +16,6 @@ public enum MailPurpose {
         if (code != null) {
             try { return valueOf(code); } catch (IllegalArgumentException ignored) { /* stable error below */ }
         }
-        throw new ApiException(MailErrorCode.INVALID_INPUT);
+        throw new ApiException(MailInputError.INVALID_INPUT);
     }
 }

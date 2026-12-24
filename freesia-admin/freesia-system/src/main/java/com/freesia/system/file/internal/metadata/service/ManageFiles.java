@@ -86,7 +86,7 @@ public final class ManageFiles {
                 return true;
             });
         } catch (RuntimeException failure) {
-            if (!(failure instanceof ApiException api && api.errorCode() == FileError.UNCERTAIN)) {
+            if (!FileError.unconfirmed(failure)) {
                 objects.transition(objectId, "DELETING", "DELETE_FAILED");
             }
             throw failure;

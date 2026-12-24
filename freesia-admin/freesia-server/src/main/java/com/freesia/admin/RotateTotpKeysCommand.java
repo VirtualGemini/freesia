@@ -1,16 +1,16 @@
-package com.freesia.system.iam.api;
+package com.freesia.admin;
 
-import com.freesia.system.iam.internal.security.service.RotateTotpKeys;
+import com.freesia.system.iam.api.TotpKeyRotation;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 
 import java.util.Arrays;
 
 /** Explicit operator command; key material comes from deployment secrets, never command arguments. */
-public final class RotateTotpKeysCommand {
+final class RotateTotpKeysCommand {
     private RotateTotpKeysCommand() {}
 
-    public static void run(Class<?> application, String[] arguments) {
+    static void run(Class<?> application, String[] arguments) {
         String from = option(arguments, "--from-version=");
         String to = option(arguments, "--to-version=");
         if (from == null || to == null || !from.matches("[a-z0-9]{1,80}") || !to.matches("[a-z0-9]{1,80}") || from.equals(to))
@@ -24,7 +24,7 @@ public final class RotateTotpKeysCommand {
         var app = new SpringApplication(application);
         app.setWebApplicationType(WebApplicationType.NONE);
         try (var context = app.run(configuration)) {
-            var result = context.getBean(RotateTotpKeys.class).rotate(from, to);
+            var result = context.getBean(TotpKeyRotation.class).rotate(from, to);
             System.out.printf("TOTP key rotation completed: rotated=%d remaining=%d.%n", result.rotated(), result.remaining());
             if (result.remaining() != 0) throw new IllegalStateException("Old-key bindings remain; retain the old key and repeat the command");
         }

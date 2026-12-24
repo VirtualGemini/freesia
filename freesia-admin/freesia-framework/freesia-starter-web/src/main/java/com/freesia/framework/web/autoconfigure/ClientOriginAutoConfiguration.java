@@ -1,4 +1,4 @@
-package com.freesia.framework.web;
+package com.freesia.framework.web.autoconfigure;
 
 import com.freesia.framework.web.servlet.ClientIpResolver;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
