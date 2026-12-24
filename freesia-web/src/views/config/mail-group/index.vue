@@ -126,6 +126,8 @@
         },
         {
           prop: 'operation',
+          available: () =>
+            ['update', 'delete'].some((action) => hasAuth(`system:mail-group:${action}`)),
           label: 'pages.config.mailAccount.group.columns.operation',
           width: 120,
           fixed: 'right' as const,

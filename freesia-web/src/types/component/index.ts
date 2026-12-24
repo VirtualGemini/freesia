@@ -46,6 +46,8 @@ export interface SearchChangeParams {
 
 // 表格列配置接口
 export interface ColumnOption<T = any> {
+  // 不可用的列同时从表格与列设置中移除
+  available?: () => boolean
   // 列类型
   type?: 'selection' | 'expand' | 'index' | 'globalIndex'
   // 列属性名

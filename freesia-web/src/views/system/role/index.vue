@@ -224,6 +224,10 @@
         },
         {
           prop: 'operation',
+          available: () =>
+            ['permission', 'update', 'status', 'delete'].some((action) =>
+              hasAuth(`system:role:${action}`)
+            ),
           label: 'pages.system.role.columns.operation',
           width: 120,
           fixed: 'right',

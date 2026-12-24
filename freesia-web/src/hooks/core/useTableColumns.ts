@@ -160,14 +160,24 @@ export function useTableColumns<T = any>(
   columnChecks: any
 } & DynamicColumnConfig<T> {
   const dynamicColumns = ref<ColumnOption<T>[]>(columnsFactory())
-  const columnChecks = ref<ColumnOption<T>[]>(getColumnChecks(dynamicColumns.value))
+  const allChecks = ref<ColumnOption<T>[]>(getColumnChecks(dynamicColumns.value))
+  // Exclude inaccessible columns from both the picker and the table without losing user choices.
+  const columnChecks = computed({
+    get: () => allChecks.value.filter((column) => column.available?.() !== false),
+    set: (ordered) => {
+      let index = 0
+      allChecks.value = allChecks.value.map((column) =>
+        column.available?.() === false ? column : ordered[index++]
+      )
+    }
+  })
 
   // 当 dynamicColumns 变动时，重新生成 columnChecks 且保留已存在的显示状态
   watch(
     [dynamicColumns, getCurrentLocale],
     ([newCols]) => {
       const visibilityMap = new Map(
-        columnChecks.value.map((c) => [getColumnKey(c), getColumnVisibility(c)])
+        allChecks.value.map((c) => [getColumnKey(c), getColumnVisibility(c)])
       )
       const newChecks = getColumnChecks(newCols).map((c) => {
         const key = getColumnKey(c)
@@ -178,7 +188,7 @@ export function useTableColumns<T = any>(
           visible: visibility
         }
       })
-      columnChecks.value = newChecks
+      allChecks.value = newChecks
     },
     { deep: true }
   )
