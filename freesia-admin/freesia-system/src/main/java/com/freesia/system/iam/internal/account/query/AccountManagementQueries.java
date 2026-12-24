@@ -6,6 +6,7 @@ import com.freesia.common.result.PageResult;
 import com.freesia.system.audit.api.LoginFailures;
 import com.freesia.system.iam.internal.account.dto.*;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
+import com.freesia.system.iam.internal.profile.query.CurrentAccountQueries;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import com.freesia.system.iam.internal.session.dto.PresenceAccount;
 import com.freesia.system.iam.internal.session.dto.PresenceStatus;
@@ -86,7 +87,7 @@ public class AccountManagementQueries {
                 .params(params).query((rs,row) -> {
                     return new ManagedAccount(rs.getObject("id",UUID.class),rs.getString("username"),rs.getString("remark"),
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),rs.getString("email"),rs.getString("nickname"),
-                            AccountQueries.avatar(rs.getObject("id", UUID.class), rs.getObject("avatar_file_id", UUID.class)),
+                            CurrentAccountQueries.avatar(rs.getObject("id", UUID.class), rs.getObject("avatar_file_id", UUID.class)),
                             rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",statuses.get(rs.getObject("id",UUID.class)).code(),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),rs.getBoolean("protected_account"));
                 }).list();
         activity.checkQueryBudget(asOf);
@@ -151,7 +152,7 @@ public class AccountManagementQueries {
                     var snapshot=new AccountDetailCard.Snapshot(id,rs.getString("username"),rs.getString("nickname"),
                             rs.getString("real_name"),rs.getString("remark"),
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),
-                            AccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",activeStatus,
+                            CurrentAccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",activeStatus,
                             rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),roles,
                             roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),summary.count(),summary.latest());
                     var profile = new AccountDetailCard.Profile(rs.getString("nickname"), rs.getString("real_name"),

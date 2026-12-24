@@ -4,12 +4,11 @@ import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.file.api.AvatarFiles;
-import com.freesia.system.iam.internal.account.mapper.AccountWrites;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.profile.mapper.ProfileWrites;
+import com.freesia.system.iam.internal.profile.query.CurrentAccountQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
 import org.springframework.stereotype.Component;
@@ -23,7 +22,6 @@ import java.util.UUID;
 public final class PersonalAvatars {
     private static final String EDIT = "system:account:update";
     private final ManagementActions actions;
-    private final AccountWrites accountWrites;
     private final Sessions sessions;
     private final IdentityQueries accounts;
     private final AuthorizationQueries permissions;
@@ -35,9 +33,8 @@ public final class PersonalAvatars {
 
     PersonalAvatars(Sessions sessions, IdentityQueries accounts, AuthorizationQueries permissions, GlobalResourceAccess access,
                     ProfileWrites writes, AvatarFiles files, ProfileQueries profiles, PlatformTransactionManager manager,
-                    ManagementActions actions, AccountWrites accountWrites) {
+                    ManagementActions actions) {
         this.actions = actions;
-        this.accountWrites = accountWrites;
         this.sessions = sessions; this.accounts = accounts; this.permissions = permissions; this.access = access;
         this.writes = writes; this.files = files; this.profiles = profiles; this.tx = new TransactionTemplate(manager);
     }
@@ -51,7 +48,7 @@ public final class PersonalAvatars {
                 throw new ApiException(CommonErrorCode.FORBIDDEN);
             }
         });
-        return AccountQueries.avatar(actor, saved);
+        return CurrentAccountQueries.avatar(actor, saved);
     }
     public String replace(String token, UUID target, InputStream png, long size, String trace) {
         UUID actor = sessions.authenticate(token);
@@ -68,12 +65,12 @@ public final class PersonalAvatars {
                 accounts.lock(actor);
                 sessions.recheckAfterTransfer(token, actor);
                 permissions.account(actor, EDIT, target);
-                if (accountWrites.touch(target) != 1 || writes.bindAvatar(target, file) != 1) {
+                if (writes.touchAccount(target) != 1 || writes.bindAvatar(target, file) != 1) {
                     throw new ApiException(CommonErrorCode.NOT_FOUND);
                 }
                 audit.succeeded(target.toString());
             });
-            return AccountQueries.avatar(target, saved);
+            return CurrentAccountQueries.avatar(target, saved);
         } catch (RuntimeException failure) {
             if (!files.unconfirmed(failure)) audit.failed(target.toString(), failure);
             throw failure;

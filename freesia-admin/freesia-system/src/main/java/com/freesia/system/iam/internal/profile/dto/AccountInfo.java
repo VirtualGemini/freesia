@@ -1,4 +1,4 @@
-package com.freesia.system.iam.internal.account.dto;
+package com.freesia.system.iam.internal.profile.dto;
 
 import java.util.List;
 import java.util.Set;

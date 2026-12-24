@@ -2,7 +2,6 @@ package com.freesia.system.iam.internal.profile.query;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.api.IamErrorCode;
-import com.freesia.system.iam.internal.account.query.AccountQueries;
 import com.freesia.system.iam.internal.profile.dto.PersonalProfile;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,10 +16,10 @@ import java.util.UUID;
 @Component
 public class ProfileQueries {
     private final JdbcClient jdbc;
-    private final AccountQueries accounts;
+    private final CurrentAccountQueries accounts;
     private final SecurityQueries security;
 
-    public ProfileQueries(JdbcClient jdbc, AccountQueries accounts, SecurityQueries security) {
+    public ProfileQueries(JdbcClient jdbc, CurrentAccountQueries accounts, SecurityQueries security) {
         this.jdbc = jdbc;
         this.accounts = accounts;
         this.security = security;

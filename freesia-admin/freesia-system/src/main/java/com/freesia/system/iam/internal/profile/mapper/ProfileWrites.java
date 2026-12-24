@@ -9,6 +9,9 @@ import java.util.UUID;
 
 @Mapper
 public interface ProfileWrites {
+    @Update("UPDATE freesia.sys_account SET updated_at=now() WHERE id=#{id} AND NOT deleted")
+    int touchAccount(UUID id);
+
     @Update("UPDATE freesia.sys_profile SET avatar_file_id=#{file} WHERE account_id=#{account}")
     int bindAvatar(UUID account, UUID file);
 

@@ -40,8 +40,6 @@ public interface AccountWrites extends BaseMapper<AccountRow> {
             WHERE p.account_id=#{id} AND a.id=p.account_id AND a.enabled AND NOT a.deleted
             """)
     int changeLanguage(@Param("id") UUID id, @Param("language") String language);
-    @Update("UPDATE freesia.sys_account SET updated_at=now() WHERE id=#{id} AND NOT deleted")
-    int touch(UUID id);
     @Update("UPDATE freesia.sys_account SET organization_id=#{organization},updated_at=now() WHERE id=#{id}")
     int moveOrganization(@Param("id")UUID id,@Param("organization")UUID organization);
     @Update("""

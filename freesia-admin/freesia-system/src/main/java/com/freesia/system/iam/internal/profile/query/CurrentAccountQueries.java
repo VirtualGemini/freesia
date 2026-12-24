@@ -1,8 +1,8 @@
-package com.freesia.system.iam.internal.account.query;
+package com.freesia.system.iam.internal.profile.query;
 
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.ApiException;
-import com.freesia.system.iam.internal.account.dto.AccountInfo;
+import com.freesia.system.iam.internal.profile.dto.AccountInfo;
 import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import com.freesia.system.iam.internal.role.query.RoleQueries;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -11,12 +11,12 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 
 @Component
-public class AccountQueries {
+public class CurrentAccountQueries {
     private final JdbcClient jdbc;
     private final RoleQueries roles;
     private final PermissionQueries permissions;
 
-    public AccountQueries(JdbcClient jdbc, RoleQueries roles, PermissionQueries permissions) {
+    public CurrentAccountQueries(JdbcClient jdbc, RoleQueries roles, PermissionQueries permissions) {
         this.jdbc = jdbc;
         this.roles = roles;
         this.permissions = permissions;
