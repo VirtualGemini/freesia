@@ -1,5 +1,5 @@
 <template>
-  <ElTag class="mail-result" effect="plain" :type="tone">
+  <ElTag v-if="result" class="mail-result" effect="plain" :type="tone">
     {{
       result === 'SMTP_ACCEPTED'
         ? t('mail.record.smtpAccepted')

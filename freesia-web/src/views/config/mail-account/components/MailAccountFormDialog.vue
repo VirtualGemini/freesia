@@ -12,7 +12,6 @@
     align-center
     class="mail-account-dialog"
     :before-close="beforeClose"
-    @close="clearPassword"
     @closed="handleDialogClosed"
   >
     <ElForm
@@ -313,7 +312,7 @@
     groupOptions: MailGroupOption[]
     providers: MailProvider[]
   }>()
-  const emit = defineEmits<{ saved: [] }>()
+  const emit = defineEmits<{ saved: []; closed: [] }>()
   const { hasAuth } = useAuth()
   const { t } = useI18n()
   const { width } = useWindowSize()
@@ -433,10 +432,9 @@
 
   watch(
     dialogVisible,
-    (open) => {
+    () => {
       generation++
       submitting.value = false
-      if (!open) clearPassword()
     },
     { flush: 'sync' }
   )
@@ -452,7 +450,10 @@
   watch(
     allowed,
     (ok) => {
-      if (!ok && dialogVisible.value) dialogVisible.value = false
+      if (!ok) {
+        clearPassword()
+        dialogVisible.value = false
+      }
     },
     { flush: 'sync' }
   )
@@ -474,8 +475,8 @@
     manual.tls = true
     formModel.sslEnabled = field === 'tls' ? value : opposite(value)
   }
-  function beforeClose(done: () => void) {
-    if (!submitting.value) done()
+  function beforeClose() {
+    if (!submitting.value) dialogVisible.value = false
   }
   function clearPassword() {
     formModel.password = ''
@@ -484,6 +485,7 @@
     if (dialogVisible.value) return
     Object.assign(formModel, accountForm())
     formRef.value?.clearValidate()
+    emit('closed')
   }
   onBeforeUnmount(clearPassword)
 
@@ -506,7 +508,6 @@
         await fetchMailAccountUpdate({ ...fields, id: props.detail.id })
       } else return
       if (generation !== current || !allowed.value) return
-      clearPassword()
       ElMessage.success(
         t(
           `pages.config.mailAccount.messages.${props.dialogMode === 'create' ? 'createSuccess' : 'updateSuccess'}`

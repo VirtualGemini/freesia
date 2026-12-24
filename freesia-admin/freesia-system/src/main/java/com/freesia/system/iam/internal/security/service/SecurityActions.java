@@ -60,7 +60,7 @@ public class SecurityActions {
                     ? new ApiException(SecurityError.STATE_CHANGED) : failure;
             try {
                 events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), false,
-                        error instanceof ApiException api ? "" + api.errorCode().code() : "INTERNAL_ERROR", trace, Instant.now()));
+                        OperationAudit.failure(error), trace, Instant.now()));
             } catch (RuntimeException ignored) {
                 LoggerFactory.getLogger(SecurityActions.class).error(
                         logs.resolve("iam.message.log.security-audit-failed", action));

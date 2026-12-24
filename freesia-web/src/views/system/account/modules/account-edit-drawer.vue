@@ -18,7 +18,7 @@
           <div class="hero-identity">
             <div class="hero-avatar relative">
               <AvatarEditor
-                v-if="visible && accountId && hasAuth('system:account:update')"
+                v-if="accountId && hasAuth('system:account:update')"
                 :key="accountId"
                 :account-id="accountId"
                 :disabled="!!pending"
@@ -33,10 +33,12 @@
             <div class="hero-copy">
               <div class="hero-title-row">
                 <h1 class="hero-title">{{ localDetail.header.username }}</h1>
-                <ElTag :type="accountStatusTag.type">{{ t(accountStatusTag.textKey) }}</ElTag>
+                <ElTag v-if="localDetail.header.status" :type="accountStatusTag.type">{{
+                  t(accountStatusTag.textKey)
+                }}</ElTag>
               </div>
-              <p class="hero-subtitle">
-                {{ localDetail.header.nickname || localDetail.header.realName || '-' }}
+              <p v-if="localDetail.profile.displayEmail?.trim()" class="hero-subtitle">
+                {{ localDetail.profile.displayEmail }}
               </p>
             </div>
           </div>
@@ -274,26 +276,17 @@
                   :label="t('pages.system.account.editDrawer.fields.organization')"
                   prop="organizationId"
                 >
-                  <ElSelect
+                  <OrganizationSelect
                     v-model="accountForm.organizationId"
-                    clearable
-                    filterable
-                    class="w-full"
+                    :nodes="organizations"
+                    :current="localDetail.account"
                     :loading="optionState.organizations === 'loading'"
                     :disabled="
                       optionState.organizations !== 'ready' ||
                       isSuperAccount ||
                       !hasAuth('system:account:transfer')
                     "
-                  >
-                    <ElOption
-                      v-for="node in organizationOptions"
-                      :key="node.id"
-                      :label="node.label"
-                      :value="node.id"
-                      :disabled="node.root"
-                    />
-                  </ElSelect>
+                  />
                   <ElButton
                     v-if="optionState.organizations === 'failed'"
                     type="primary"
@@ -530,7 +523,8 @@
     <ElDialog
       :close-on-press-escape="false"
       :close-on-click-modal="false"
-      :before-close="(done) => !pending && done()"
+      :before-close="() => !pending && (recoveryKind = null)"
+      @closed="resetRecovery"
       :model-value="recoveryKind !== null"
       :title="recoveryText.title"
       width="min(520px, 94vw)"
@@ -593,6 +587,8 @@
     fetchUpdateAccountProfile,
     fetchUpdateAccountRoles
   } from '@/api/system-manage'
+  import { organizationPath } from '../../organization/organization-path'
+  import OrganizationSelect from '../../organization/OrganizationSelect.vue'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
   import { useAccountStore } from '@/store/modules/user'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -605,6 +601,7 @@
   const emit = defineEmits<{
     (e: 'update:visible', value: boolean): void
     (e: 'saved'): void
+    (e: 'closed'): void
   }>()
 
   const { t, locale } = useI18n()
@@ -626,32 +623,6 @@
   const manageableRoleIds = ref<string[]>([])
   const originalRoleIds = ref<string[]>([])
   const organizations = ref<Organization[]>([])
-  const organizationOptions = computed(() => {
-    const options: Array<{ id: string; label: string; name: string; root: boolean }> = []
-    function visit(nodes: Organization[], depth: number) {
-      for (const node of nodes) {
-        options.push({
-          id: node.id,
-          name: node.name,
-          label: `${'　'.repeat(depth)}${node.name} (${node.code})`,
-          root: node.root
-        })
-        visit(node.children ?? [], depth + 1)
-      }
-    }
-    visit(organizations.value, 0)
-    const current = localDetail.value?.account
-    if (current?.organizationId && !options.some((node) => node.id === current.organizationId)) {
-      options.unshift({
-        id: current.organizationId,
-        name: current.organizationName || current.organizationId,
-        label: current.organizationName || current.organizationId,
-        root: true
-      })
-    }
-    return options
-  })
-
   const drawerVisible = computed({
     get: () => props.visible,
     set: (value) => emit('update:visible', value)
@@ -668,7 +639,7 @@
 
   const profileForm = reactive(profileDraft())
 
-  const accountForm = reactive({
+  const emptyAccount = () => ({
     username: '',
     roleIds: [] as string[],
     organizationId: null as string | null,
@@ -676,6 +647,7 @@
     remark: ''
   })
 
+  const accountForm = reactive(emptyAccount())
   const passwordValue = ref('')
   const isSuperAccount = computed(() => localDetail.value?.account.roleCodes.includes('R_SUPER'))
 
@@ -898,7 +870,6 @@
       onCleanup(() => {
         generation++
       })
-      passwordValue.value = ''
       if (visible && detail) {
         dirty.value = false
         localDetail.value = detail
@@ -921,17 +892,28 @@
     { immediate: true }
   )
 
-  const beforeClose = (done: () => void) => {
-    if (!pending.value) done()
+  const beforeClose = () => {
+    if (!pending.value) drawerVisible.value = false
   }
 
   const handleClosed = () => {
+    if (props.visible) return
+    passwordValue.value = ''
+    emailDraft.value = null
+    localDetail.value = undefined
+    Object.assign(profileForm, profileDraft())
+    Object.assign(accountForm, emptyAccount())
+    originalRoleIds.value = []
+    roleList.value = []
+    manageableRoleIds.value = []
+    organizations.value = []
     tabTransitionReady.value = false
     activeTab.value = 'profile'
     if (dirty.value) {
       dirty.value = false
       emit('saved')
     }
+    emit('closed')
   }
 
   watch(
@@ -993,7 +975,7 @@
       }
       if (organizationChanged) {
         await fetchTransferAccountOrganization(targetId, destination)
-        const next = organizationOptions.value.find((node) => node.id === destination)
+        const next = organizationPath(organizations.value, destination).at(-1)
         for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
           snapshot.organizationId = destination
           snapshot.organizationName = next?.name ?? null
@@ -1245,14 +1227,16 @@
     () => props.visible,
     () => {
       recoveryKind.value = null
-      recoveryReason.value = ''
-      identityVerified.value = false
     }
   )
-  watch(accountId, () => {
-    recoveryKind.value = null
+  function resetRecovery() {
+    if (recoveryKind.value) return
     recoveryReason.value = ''
     identityVerified.value = false
+  }
+  watch(accountId, () => {
+    recoveryKind.value = null
+    resetRecovery()
   })
   async function recoverFactor() {
     if (

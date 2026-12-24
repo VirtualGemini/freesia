@@ -31,7 +31,10 @@
       prop: 'requestMethod',
       label: 'pages.system.log.api.columns.requestMethod',
       minWidth: 100,
-      formatter: (row) => h(ElTag, { effect: 'plain' }, () => formatFallback(row.requestMethod))
+      formatter: (row) =>
+        !formatFallback(row.requestMethod)
+          ? ''
+          : h(ElTag, { effect: 'plain' }, () => formatFallback(row.requestMethod))
     },
     {
       prop: 'requestUri',
@@ -44,9 +47,11 @@
       label: 'pages.system.log.api.columns.httpStatus',
       minWidth: 110,
       formatter: (row) =>
-        h(ElTag, { type: getHttpStatusTagType(row.httpStatus as number) }, () =>
-          formatFallback(row.httpStatus)
-        )
+        !formatFallback(row.httpStatus)
+          ? ''
+          : h(ElTag, { type: getHttpStatusTagType(row.httpStatus as number) }, () =>
+              formatFallback(row.httpStatus)
+            )
     },
     { prop: 'businessCode', label: 'pages.system.log.api.columns.businessCode', minWidth: 110 },
     {

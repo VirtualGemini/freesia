@@ -11,9 +11,9 @@
     modal-class="log-drawer-modal"
     class="log-detail-drawer"
   >
-    <template #status
-      ><ElTag :type="resultTagType">{{ resultText }}</ElTag></template
-    >
+    <template #status>
+      <ElTag v-if="record.result != null" :type="resultTagType">{{ resultText }}</ElTag>
+    </template>
     <ElTabPane
       v-for="tab in detailTabs"
       :key="tab.name"

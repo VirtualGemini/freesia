@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.management.query;
 
+import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.cursor.Cursor;
@@ -78,8 +79,8 @@ public class LogQueries {
                 .exact("target_id", "target", target.toString())
                 .select(jdbc, "action,target_type,target_id,result,outcome_code,trace_id,occurred_at,correlation_id,source_ip",
                         " ORDER BY occurred_at DESC,id DESC LIMIT 100")
-                .query((rs,n) -> new OperationObservation(rs.getString("action"),rs.getString("target_type"),
-                        rs.getString("target_id"),rs.getInt("result")==1,rs.getString("outcome_code"),
+                .query((rs,n) -> new OperationObservation(rs.getString("action"), OperationAudit.target(rs.getString("target_type")),
+                        rs.getString("target_id"),rs.getInt("result")==1, LogCodes.outcome(rs.getString("outcome_code")),
                         rs.getString("trace_id"),rs.getTimestamp("occurred_at").toInstant(),
                         rs.getObject("correlation_id", UUID.class),rs.getString("source_ip"))).list();
     }
@@ -87,10 +88,14 @@ public class LogQueries {
     public LogOptions options(LogKind kind, DataRange scope) {
         var filter = new LogConditions(kind, scope);
         return switch (kind) {
-            case LOGIN -> new LogOptions(values(filter, "stage"), List.of(), values(filter, "outcome_code"));
-            case OPERATION -> new LogOptions(List.of(), values(filter, LogConditions.MODULE), values(filter, "outcome_code"));
+            case LOGIN -> new LogOptions(values(filter, "stage"), List.of(), outcomes(filter));
+            case OPERATION -> new LogOptions(List.of(), values(filter, LogConditions.MODULE), outcomes(filter));
             case API -> throw LogConditions.invalid();
         };
+    }
+
+    private List<String> outcomes(LogConditions filter) {
+        return values(filter, "outcome_code").stream().map(LogCodes::outcome).distinct().sorted().toList();
     }
 
     private List<String> values(LogConditions filter, String column) {
@@ -128,15 +133,21 @@ public class LogQueries {
 
     private LogRecord row(LogKind kind, ResultSet rs, boolean localize) throws SQLException {
         var time = rs.getTimestamp("event_at").toInstant();
+        String outcome = kind == LogKind.API ? null : rs.getString("outcome_code");
+        String target = kind == LogKind.OPERATION ? rs.getString("target_type") : null;
+        if (localize && outcome != null) {
+            outcome = LogCodes.outcome(outcome);
+            target = OperationAudit.target(target);
+        }
         LogRecord.Event event = switch (kind) {
             case API -> new LogRecord.Access(time, rs.getString("request_method"), rs.getString("request_uri"),
                     rs.getInt("http_status"), rs.getObject("business_code", Integer.class), rs.getLong("cost_time_ms"),
                     rs.getObject("request_size", Long.class), rs.getObject("response_size", Long.class));
             case LOGIN -> new LogRecord.Login(time, rs.getString("event_type"), rs.getString("login_method"),
-                    rs.getString("stage"), rs.getString("outcome_code"));
+                    rs.getString("stage"), outcome);
             case OPERATION -> new LogRecord.Operation(time, rs.getString("module_name"), rs.getString("action"),
-                    rs.getString("operation_type"), rs.getString("target_type"), rs.getString("target_id"),
-                    rs.getString("outcome_code"), rs.getObject("correlation_id", UUID.class),
+                    rs.getString("operation_type"), target, rs.getString("target_id"),
+                    outcome, rs.getObject("correlation_id", UUID.class),
                     rs.getObject("cost_time_ms", Long.class));
         };
         var agent = ClientAgent.read(rs.getString("user_agent"));

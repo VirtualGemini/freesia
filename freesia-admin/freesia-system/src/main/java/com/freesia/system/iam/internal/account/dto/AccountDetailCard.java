@@ -9,10 +9,10 @@ public record AccountDetailCard(Snapshot header, Profile profile, Snapshot accou
     public record Snapshot(UUID accountId, String username, String nickname, String realName, String remark, UUID organizationId,
                            String organizationName, String avatar, String status, String activeStatus,
                            Instant createTime, Instant updateTime, List<AssignedRole> roles,
-                           List<String> roleCodes, boolean pendingDeletion) {}
+                           List<String> roleCodes, long loginFailCount, Instant loginFailTime) {}
     public record Profile(String nickname, String realName, String displayEmail, String displayMobile,
                           Integer gender, String address, String introduction, String signature,
                           String position, String company, List<String> tags) {}
     public record Security(String securityEmail, Instant emailVerifiedAt, boolean emailMfaEnabled,
-                           boolean totpMfaEnabled, long securityVersion) {}
+                           boolean totpMfaEnabled, long securityVersion, Instant lastPasswordChangeAt) {}
 }

@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** Real HTTP and bootstrap command. No direct calls to file internals or IAM fixtures. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -149,7 +150,14 @@ class FileHttpTest extends FileHttpFixture {
         for (var viewer : List.of(colleague, li, zhang, solo)) expectFiles(viewer, four.path("id").asString(), three, two, one);
         assertThat(data(call("GET", "/api/file/get?id=" + one, colleague.token(), null)).path("organizationId").asString()).isEqualTo(a);
         data(call("GET", "/api/file/get?id=" + one, li.token(), null));
-        assertThat(call("GET", "/api/file/download?id=" + three, colleague.token(), null).body()).isEqualTo("same-content");
+        var download = call("GET", "/api/file/download?id=" + three, colleague.token(), null);
+        assertThat(download.body()).isEqualTo("same-content");
+        String trace = download.headers().firstValue("X-Trace-Id").orElseThrow();
+        var log = await().atMost(Duration.ofSeconds(5)).until(
+                () -> data(call("GET", "/api/log/api/list?traceId=" + trace, owner, null)).path("records"),
+                rows -> !rows.isEmpty());
+        assertThat(log.get(0).path("httpStatus").asInt()).isEqualTo(200);
+        assertThat(log.get(0).path("businessCode").isNull()).isTrue();
         data(call("GET", "/api/file-config/page", li.token(), null));
         error(call("DELETE", "/api/file/delete?id=" + three, li.token(), null), 403, 403);
 
@@ -395,7 +403,7 @@ class FileHttpTest extends FileHttpFixture {
         for (var event : events) {
             assertThat(event.path("action").asString()).isEqualTo("system:account:update");
             assertThat(event.path("success").asBoolean()).isFalse();
-            assertThat(event.path("outcomeCode").asString()).isEqualTo("403");
+            assertThat(event.path("outcomeCode").asString()).isEqualTo("FORBIDDEN");
         }
     }
 
@@ -803,7 +811,7 @@ class FileHttpTest extends FileHttpFixture {
         var failure = observations.get(0);
         assertThat(failure.path("success").asBoolean()).isFalse();
         assertThat(failure.path("targetType").asString()).isEqualTo("FILE_OBJECT");
-        assertThat(failure.path("outcomeCode").asString()).isEqualTo("13007");
+        assertThat(failure.path("outcomeCode").asString()).isEqualTo("FILE_CLEANUP");
         data(call("PUT", "/api/file-config/update-enabled?id=" + config + "&enabled=0", owner, null));
         error(call("DELETE", "/api/file-config/delete?id=" + config, owner, null), 409, 13003);
         assertThat(reconcile(config, true)).contains("cleaned=1", "failed=0");
@@ -1065,7 +1073,7 @@ class FileHttpTest extends FileHttpFixture {
             error(call("GET", link, owner, null), 409, 13009);
             var audit = data(call("GET", "/api/log/operation/observations?targetId=" + id, owner, null)).get(0);
             assertThat(audit.path("success").asBoolean()).isFalse();
-            assertThat(audit.path("outcomeCode").asString()).isEqualTo("13007");
+            assertThat(audit.path("outcomeCode").asString()).isEqualTo("FILE_CLEANUP");
             assertThat(hasContent(offline)).isTrue();
         } finally { Files.move(offline, volume); }
         data(call("DELETE", "/api/file/delete?id=" + id, owner, null));
@@ -1145,7 +1153,7 @@ class FileHttpTest extends FileHttpFixture {
             var events = data(call("GET", "/api/log/operation/observations?targetId=" + id, owner, null));
             assertThat(events.get(0).path("action").asString()).isEqualTo("system:file-config:delete");
             assertThat(events.get(0).path("success").asBoolean()).isFalse();
-            assertThat(events.get(0).path("outcomeCode").asString()).isEqualTo("503");
+            assertThat(events.get(0).path("outcomeCode").asString()).isEqualTo("SERVICE_UNAVAILABLE");
             assertThat(events.get(1).path("action").asString()).isEqualTo("system:file-config:create");
         }
     }
@@ -1160,7 +1168,7 @@ class FileHttpTest extends FileHttpFixture {
             data(call("GET", "/api/file-config/get?id=" + id, owner, null));
             var event = data(call("GET", "/api/log/operation/observations?targetId=" + id, owner, null)).get(0);
             assertThat(event.path("action").asString()).isEqualTo("system:file-config:delete");
-            assertThat(event.path("outcomeCode").asString()).isEqualTo("13003");
+            assertThat(event.path("outcomeCode").asString()).isEqualTo("FILE_REFERENCED");
         }
         data(call("PUT", "/api/file-config/update-enabled?id=" + second + "&enabled=0", owner, null));
         try {
@@ -1175,7 +1183,7 @@ class FileHttpTest extends FileHttpFixture {
             assertThat(events.get(0).path("action").asString()).isEqualTo("system:file-config:delete");
             assertThat(events.get(0).path("success").asBoolean()).isTrue();
             assertThat(events.get(1).path("success").asBoolean()).isFalse();
-            assertThat(events.get(1).path("outcomeCode").asString()).isEqualTo("503");
+            assertThat(events.get(1).path("outcomeCode").asString()).isEqualTo("SERVICE_UNAVAILABLE");
         }
     }
 

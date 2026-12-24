@@ -1,5 +1,6 @@
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue'
+  import { computed, reactive, ref } from 'vue'
+  import { useSecurityDialog } from './useSecurityDialog'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
   import { fetchSendMfaEmailCode } from '@/api/security'
@@ -105,32 +106,33 @@
     }, 1000)
   }
 
-  watch(
+  const lifetime = useSecurityDialog(
     () => props.visible,
-    (visible) => {
-      if (visible) {
-        step.value = 'verify'
-        form.currentPassword = ''
-        form.emailCode = ''
-        form.username = ''
-        verifyFormRef.value?.clearValidate()
-        confirmFormRef.value?.clearValidate()
-        return
-      }
-      clearCooldown()
+    () => {
+      step.value = 'verify'
+      form.currentPassword = ''
+      form.emailCode = ''
+      form.username = ''
+      sendingCode.value = false
       cooldown.value = 0
-    }
+      verifyFormRef.value?.clearValidate()
+      confirmFormRef.value?.clearValidate()
+    },
+    () => emit('update:visible', false),
+    clearCooldown
   )
 
   const sendCode = async () => {
     if (sendingCode.value || cooldown.value > 0) return
+    const owner = lifetime.capture()
     sendingCode.value = true
     try {
       await fetchSendMfaEmailCode()
+      if (!lifetime.current(owner)) return
       ElMessage.success(t('pages.system.accountCenter.account.deletion.codeSent'))
       startCooldown()
     } finally {
-      sendingCode.value = false
+      if (lifetime.current(owner)) sendingCode.value = false
     }
   }
 
@@ -139,8 +141,9 @@
       ElMessage.warning(t('pages.system.accountCenter.account.deletion.mfaBlocking'))
       return
     }
+    const owner = lifetime.capture()
     const valid = await verifyFormRef.value?.validate().catch(() => false)
-    if (!valid) return
+    if (!valid || !lifetime.current(owner)) return
     step.value = 'confirm'
     confirmFormRef.value?.clearValidate()
   }
@@ -173,7 +176,8 @@
 
 <template>
   <ElDialog
-    :before-close="(done) => !submitting && done()"
+    :before-close="() => !submitting && (dialogVisible = false)"
+    @closed="lifetime.closed"
     :close-on-press-escape="false"
     :close-on-click-modal="false"
     v-model="dialogVisible"

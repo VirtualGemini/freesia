@@ -118,7 +118,7 @@ public final class MailManagement {
             }) :
                     failure instanceof DataAccessException || failure instanceof TransactionException ? new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE) : failure;
             try {
-                String code = rejected instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
+                String code = OperationAudit.failure(rejected);
                 events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(MailManagement.class).warn(

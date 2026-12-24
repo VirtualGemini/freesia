@@ -423,11 +423,9 @@
           label: 'pages.system.fileManage.columns.type',
           minWidth: 180,
           formatter: (row: FileRecord) =>
-            h(
-              ElTag,
-              { type: getContentTypeTagType(row.type), size: 'small' },
-              () => row.type || '-'
-            )
+            row.type?.trim()
+              ? h(ElTag, { type: getContentTypeTagType(row.type), size: 'small' }, () => row.type)
+              : ''
         },
         {
           prop: 'size',
@@ -479,7 +477,7 @@
   }
 
   function formatFileSize(size?: number) {
-    if (!size) return '-'
+    if (size == null) return ''
     if (size < 1024) return `${size} B`
     if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`
     if (size < 1024 * 1024 * 1024) return `${(size / 1024 / 1024).toFixed(1)} MB`

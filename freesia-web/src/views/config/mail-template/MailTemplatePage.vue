@@ -567,7 +567,7 @@
           label: 'pages.config.mailTemplate.columns.subject',
           minWidth: 320,
           showOverflowTooltip: true,
-          formatter: (row: MailTemplate) => row.subject || '-'
+          formatter: (row: MailTemplate) => row.subject ?? ''
         },
         {
           prop: 'enabled',
@@ -585,7 +585,7 @@
           label: 'pages.config.mailTemplate.columns.remark',
           minWidth: 160,
           showOverflowTooltip: true,
-          formatter: (row: MailTemplate) => row.remark || '-'
+          formatter: (row: MailTemplate) => row.remark ?? ''
         },
         {
           prop: 'createTime',

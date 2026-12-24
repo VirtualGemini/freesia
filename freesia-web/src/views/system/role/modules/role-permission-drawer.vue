@@ -110,8 +110,8 @@
       menuIds: [...source.menuIds]
     }
   })
-  function beforeClose(done: () => void) {
-    if (!saving.value) done()
+  function beforeClose() {
+    if (!saving.value) visible.value = false
   }
   watch([() => account.info.accountId, () => account.info.buttons?.join()], () => {
     visible.value = false
@@ -159,6 +159,8 @@
   }
   defineExpose({ prepare })
   function handleClosed() {
+    if (visible.value) return
+    rights.value = { dataScope: 'SELF', customOrganizationIds: [], menuIds: [] }
     tabTransitionReady.value = false
     if (saved) {
       saved = false

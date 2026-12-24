@@ -10,7 +10,7 @@
     <div class="mail-preview">
       <div class="mail-preview__client">
         <div class="mail-preview__meta">
-          <div class="mail-preview__subject">{{ example?.subject || '—' }}</div>
+          <div class="mail-preview__subject">{{ example?.subject ?? '' }}</div>
           <div class="mail-preview__row">
             <span class="mail-preview__label">{{
               t('pages.config.mailTemplate.preview.from')

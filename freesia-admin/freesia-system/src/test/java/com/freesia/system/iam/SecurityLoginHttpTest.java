@@ -589,7 +589,7 @@ class SecurityLoginHttpTest {
         assertThat(failedAudits).hasSize(1);
         assertThat(failedAudits.getFirst().path("action").asString()).isEqualTo("system:account:reset-password");
         assertThat(failedAudits.getFirst().path("success").asBoolean()).isFalse();
-        assertThat(failedAudits.getFirst().path("outcomeCode").asString()).isEqualTo("503");
+        assertThat(failedAudits.getFirst().path("outcomeCode").asString()).isEqualTo("SERVICE_UNAVAILABLE");
         data(call("PUT",endpoint,owner,Map.of("newPassword","replacement password ")));
         assertSessionRevoked(first); assertSessionRevoked(second); assertSessionRevoked(recovered);
         data(recoverySession("mfa-reset-rollback","replacement password ",codes.get(3)));

@@ -72,10 +72,15 @@
         :batch="lifecycleBatch"
         @completed="handleLifecycleCompleted"
       />
-      <AccountDetailDrawer v-model:visible="detailVisible" :detail="currentAccountDetail" />
+      <AccountDetailDrawer
+        v-model:visible="detailVisible"
+        :detail="currentAccountDetail"
+        @closed="releaseDetail"
+      />
       <AccountEditDrawer
         v-model:visible="editVisible"
         :detail="currentAccountDetail"
+        @closed="releaseDetail"
         @saved="handleAccountSaved"
       />
     </ElCard>
@@ -238,7 +243,9 @@
               }),
               h('div', { class: 'ml-2 min-w-0' }, [
                 h(FreesiaOverflowTooltip, { class: 'user-name', text: row.username }),
-                h(FreesiaOverflowTooltip, { class: 'email', text: row.email || '-' })
+                row.email?.trim()
+                  ? h(FreesiaOverflowTooltip, { class: 'email', text: row.email })
+                  : null
               ])
             ])
         },
@@ -247,6 +254,7 @@
           label: 'pages.system.account.columns.accountStatus',
           minWidth: 150,
           formatter: (row: AccountListItem) => {
+            if (!row.status) return ''
             const statusConfig = getAccountStatusConfig(row.status)
             return h(ElTag, { type: statusConfig.type }, () => t(statusConfig.textKey))
           }
@@ -256,6 +264,7 @@
           label: 'pages.system.account.columns.activeStatus',
           minWidth: 150,
           formatter: (row: AccountListItem) => {
+            if (!row.activeStatus) return ''
             const activeConfig = getActiveStatusConfig(row.activeStatus)
             return h(ElTag, { type: activeConfig.type, effect: 'plain' }, () =>
               t(activeConfig.textKey)
@@ -267,7 +276,7 @@
           label: 'pages.system.account.columns.remark',
           minWidth: 260,
           showOverflowTooltip: true,
-          formatter: (row: AccountListItem) => row.remark || '-'
+          formatter: (row: AccountListItem) => row.remark ?? ''
         },
         {
           prop: 'createTime',
@@ -423,6 +432,10 @@
     await refreshData()
   }
 
+  function releaseDetail() {
+    if (!detailVisible.value && !editVisible.value) currentAccountDetail.value = undefined
+  }
+
   const handleAccountSaved = async () => {
     if (currentAccountDetail.value?.account.accountId === account.activeUserId) {
       await refreshDynamicNavigation(router)
@@ -465,7 +478,9 @@
 
 <style scoped>
   .user {
+    align-items: center;
     min-width: 0;
+    min-height: 3em;
   }
 
   .user-name,
@@ -484,10 +499,6 @@
   }
 
   @media (width <= 768px) {
-    .user {
-      align-items: flex-start;
-    }
-
     .user-name,
     .email {
       white-space: normal;

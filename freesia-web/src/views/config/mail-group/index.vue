@@ -106,7 +106,7 @@
           label: 'pages.config.mailAccount.group.columns.remark',
           minWidth: 160,
           showOverflowTooltip: true,
-          formatter: (row: MailGroup) => row.remark || '-'
+          formatter: (row: MailGroup) => row.remark ?? ''
         },
         {
           prop: 'createTime',
@@ -202,7 +202,8 @@
   const formMode = ref<'create' | 'edit'>('create')
   const submitting = ref(false)
   const formRef = ref<FormInstance>()
-  const formModel = reactive({ id: '', name: '', active: true, sort: 1, remark: '' })
+  const emptyGroup = { id: '', name: '', active: true, sort: 1, remark: '' }
+  const formModel = reactive({ ...emptyGroup })
   const canSave = computed(() =>
     hasAuth(`system:mail-group:${formMode.value === 'create' ? 'create' : 'update'}`)
   )
@@ -254,7 +255,7 @@
   function openCreate() {
     if (!owner.value || !hasAuth('system:mail-group:create')) return
     formMode.value = 'create'
-    Object.assign(formModel, { id: '', name: '', active: true, sort: 1, remark: '' })
+    Object.assign(formModel, emptyGroup)
     formVisible.value = true
   }
   function openEdit(row: MailGroup) {
@@ -277,11 +278,13 @@
       hasAuth(`system:mail-group:${action}`)
     )
   }
-  function beforeFormClose(done: () => void) {
-    if (!submitting.value) done()
+  function beforeFormClose() {
+    if (!submitting.value) formVisible.value = false
   }
   function handleFormClosed() {
-    if (!formVisible.value) formRef.value?.clearValidate()
+    if (formVisible.value) return
+    formRef.value?.clearValidate()
+    Object.assign(formModel, emptyGroup)
   }
   async function handleSubmit() {
     if (!formRef.value || !formVisible.value || !owner.value || !canSave.value || submitting.value)

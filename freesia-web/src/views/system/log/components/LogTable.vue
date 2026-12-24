@@ -71,6 +71,7 @@
   import {
     formatFallback,
     formatClient,
+    formatLocation,
     getLogResultTagType,
     getResultLabelKey,
     formatCostTime,
@@ -134,9 +135,11 @@
           label: 'pages.system.log.common.columns.result',
           minWidth: 100,
           formatter: (row: LogRecord) =>
-            h(ElTag, { type: getLogResultTagType(row.result) }, () =>
-              t(getResultLabelKey(row.result))
-            )
+            row.result == null
+              ? ''
+              : h(ElTag, { type: getLogResultTagType(row.result) }, () =>
+                  t(getResultLabelKey(row.result))
+                )
         },
         {
           prop: props.timeField,
@@ -212,23 +215,17 @@
   function loginTitle(row?: Record<string, unknown>) {
     return enumText('eventTypes', row?.eventType)
   }
-  function clientLabel(value: unknown) {
-    return formatClient(value, t('pages.system.log.common.unknown'))
-  }
   const formats: Record<string, DetailField['formatter']> = {
     eventType: loginTitle,
-    browser: (row) => clientLabel(row?.browser),
-    os: (row) => clientLabel(row?.os),
-    deviceType: (row) => clientLabel(row?.deviceType),
+    browser: (row) => formatClient(row?.browser),
+    os: (row) => formatClient(row?.os),
+    deviceType: (row) => formatClient(row?.deviceType),
     loginMethod: (row) => enumText('methods', row?.loginMethod),
     operationType: (row) => enumText('types', row?.operationType),
     costTimeMs: (row) => formatCostTime(row?.costTimeMs as number),
     requestSize: (row) => formatBytes(row?.requestSize as number),
     responseSize: (row) => formatBytes(row?.responseSize as number),
-    location: (row) =>
-      [row?.countryName, row?.provinceName, row?.cityName]
-        .filter((value) => value && value !== 'unknown')
-        .join(' / ') || t('pages.system.log.common.unknown')
+    location: (row) => formatLocation(row?.countryName, row?.provinceName, row?.cityName)
   }
   function fields(section: string, names: string[], area = 'common'): DetailField[] {
     return names.map((prop) => ({

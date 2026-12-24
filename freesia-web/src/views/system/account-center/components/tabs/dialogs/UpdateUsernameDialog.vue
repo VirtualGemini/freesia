@@ -53,6 +53,12 @@
     ]
   }))
 
+  function clearForm() {
+    if (props.visible) return
+    form.username = ''
+    formRef.value?.clearValidate()
+  }
+
   const submit = async () => {
     if (submitting.value) return
     submitting.value = true
@@ -72,7 +78,8 @@
 
 <template>
   <ElDialog
-    :before-close="(done) => !submitting && done()"
+    :before-close="() => !submitting && (dialogVisible = false)"
+    @closed="clearForm"
     :close-on-press-escape="false"
     :close-on-click-modal="false"
     v-model="dialogVisible"

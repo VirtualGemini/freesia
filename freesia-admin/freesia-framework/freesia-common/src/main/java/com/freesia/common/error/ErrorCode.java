@@ -4,6 +4,9 @@ package com.freesia.common.error;
 public interface ErrorCode {
     int code();
 
+    /** Optional namespace for module-specific audit reasons, independent of the HTTP response. */
+    default String auditPrefix() { return ""; }
+
     /** Locale-independent diagnostic fallback, a {@link java.text.MessageFormat} pattern. */
     String message();
 

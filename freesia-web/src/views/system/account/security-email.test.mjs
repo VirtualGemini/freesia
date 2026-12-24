@@ -468,6 +468,69 @@ test('security email alone does not grant password or account edits', async (t) 
   assert.ok(button('email.save'))
 })
 
+test('security dialogs invalidate requests on close but discard drafts only after leave', () => {
+  const visible = ref(true)
+  const draft = ref('password')
+  let lifetime, sessionChange
+  let stopped = 0,
+    notifications = 0
+  const { useSecurityDialog } = load(
+    source('../account-center/components/tabs/dialogs/useSecurityDialog.ts'),
+    {
+      vue,
+      '@/utils/http/browser-session': {
+        subscribeBrowserSession(fn) {
+          sessionChange = fn
+          return () => {}
+        }
+      }
+    }
+  )
+  const app = createApp({
+    setup() {
+      lifetime = useSecurityDialog(
+        () => visible.value,
+        () => {
+          draft.value = ''
+        },
+        () => {
+          visible.value = false
+        },
+        () => {
+          stopped++
+        }
+      )
+      return () => null
+    }
+  })
+  app.mount(document.createElement('div'))
+  const owner = lifetime.capture()
+  sessionChange({ type: 'credentials' })
+  assert.ok(lifetime.current(owner))
+  lifetime.finish(() => {
+    notifications++
+  })
+  assert.equal(stopped, 1)
+  assert.equal(lifetime.current(owner), false)
+  assert.equal(draft.value, 'password')
+  assert.equal(notifications, 0)
+  lifetime.closed()
+  assert.equal(draft.value, '')
+  assert.equal(notifications, 1)
+  visible.value = true
+  draft.value = 'cancelled'
+  visible.value = false
+  assert.equal(draft.value, 'cancelled')
+  visible.value = true
+  draft.value = 'next'
+  lifetime.closed()
+  assert.equal(draft.value, 'next')
+  sessionChange({ type: 'logout' })
+  assert.equal(draft.value, '')
+  assert.equal(visible.value, false)
+  app.unmount()
+})
+
 test('TOTP setup leaves on its own step and revoked sessions cannot dismiss the saved-code prompt', async (t) => {
   const dir = '../account-center/components/tabs/dialogs/'
   const pendingRecovery = vue.shallowRef()

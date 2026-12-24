@@ -37,6 +37,7 @@
     window.removeEventListener('focus', refresh)
   })
   function resetEditor() {
+    if (visible.value) return
     pending.value = undefined
     saving.value = false
   }
@@ -93,7 +94,7 @@
     class="avatar-editor-dialog"
     width="584px"
     :title="t('pages.system.fileManage.editAvatar')"
-    :before-close="(done) => !saving && done()"
+    :before-close="() => !saving && (visible = false)"
     @closed="resetEditor"
   >
     <FreesiaCutterImg

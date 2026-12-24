@@ -1,31 +1,47 @@
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 import { subscribeBrowserSession } from '@/utils/http/browser-session'
 
-/** A dialog belongs to one stable browser session; refresh rotation does not clear its input. */
-export function useSecurityDialog(visible: () => boolean, reset: () => void, close: () => void) {
-  const generation = ref(0)
-  const dispose = watch(
-    visible,
-    () => {
-      generation.value++
-      reset()
-    },
-    { flush: 'sync' }
-  )
+/** Invalidate requests immediately, but keep the last frame intact until the dialog has left. */
+export function useSecurityDialog(
+  visible: () => boolean,
+  reset: () => void,
+  close: () => void,
+  stopTimers?: () => void
+) {
+  let generation = 0
+  let afterLeave: (() => void) | undefined
+  const invalidate = () => {
+    generation++
+    stopTimers?.()
+  }
+  const clear = () => {
+    invalidate()
+    afterLeave = undefined
+    reset()
+  }
+  const dispose = watch(visible, (open) => (open ? clear() : invalidate()), { flush: 'sync' })
   const unsubscribe = subscribeBrowserSession(({ type }) => {
     if (type === 'credentials') return
-    generation.value++
-    reset()
+    clear()
     if (visible()) close()
   })
   onBeforeUnmount(() => {
-    generation.value++
-    reset()
     dispose()
     unsubscribe()
+    clear()
   })
   return {
-    capture: () => generation.value,
-    current: (value: number) => value === generation.value && visible()
+    capture: () => generation,
+    current: (value: number) => value === generation && visible(),
+    finish(notify: () => void) {
+      afterLeave = notify
+      close()
+    },
+    closed() {
+      if (visible()) return
+      const notify = afterLeave
+      clear()
+      notify?.()
+    }
   }
 }

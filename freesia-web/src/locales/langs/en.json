@@ -443,9 +443,6 @@
             "remark": "Remark",
             "status": "Account Status",
             "activeStatus": "Active Status",
-            "pendingDeletion": "Pending Deletion",
-            "deletionRequestedAt": "Deletion Requested At",
-            "deletionExpiresAt": "Deletion Expires At",
             "loginFailCount": "Login Failure Count",
             "loginFailTime": "Last Failure At"
           },

@@ -33,9 +33,10 @@ export function formatDisplayTime(
   value: string | number | Date | null | undefined,
   options: Intl.DateTimeFormatOptions = {}
 ): string {
-  if (value === null || value === undefined || value === '') return '-'
+  if (value === null || value === undefined || (typeof value === 'string' && !value.trim()))
+    return ''
   const instant = value instanceof Date ? value : new Date(value)
-  if (Number.isNaN(instant.getTime())) return '-'
+  if (Number.isNaN(instant.getTime())) return ''
   const defaults: Intl.DateTimeFormatOptions =
     options.dateStyle || options.timeStyle
       ? {}

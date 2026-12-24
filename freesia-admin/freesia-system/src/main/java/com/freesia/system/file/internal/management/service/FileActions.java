@@ -108,10 +108,10 @@ public final class FileActions {
     }
 
     public void failed(UUID actor, String permission, UUID target, RuntimeException failure) {
-        String code = failure instanceof ApiException api ? String.valueOf(api.errorCode().code()) : "INTERNAL_ERROR";
+        String code = OperationAudit.failure(failure);
         if (failure instanceof ApiException api && api.errorCode() instanceof FileError error && error.httpStatus() >= 500) {
             LoggerFactory.getLogger(FileActions.class).warn(logs.resolve("file.message.log.operation-failed",
-                    permission, code, error.name()));
+                    permission, error.code(), error.name()));
         }
         try { events.publishEvent(event(actor, permission, target, code, null)); }
         catch (RuntimeException unavailable) {

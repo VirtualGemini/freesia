@@ -248,8 +248,8 @@ declare namespace Api {
       status: string
       activeStatus: string | null
       username: string
-      email: string
-      remark: string
+      email: string | null
+      remark: string | null
       createTime: string
       updateTime: string
       organizationId?: string | null
@@ -271,11 +271,8 @@ declare namespace Api {
       updateTime: string
       roles: RoleOption[]
       roleCodes: string[]
-      pendingDeletion: boolean
-      deletionRequestedAt?: string
-      deletionExpiresAt?: string
-      loginFailCount?: number
-      loginFailTime?: string
+      loginFailCount: number
+      loginFailTime: string | null
     }
 
     interface AccountDetailCard {
@@ -291,7 +288,7 @@ declare namespace Api {
         emailMfaEnabled: boolean
         totpMfaEnabled: boolean
         emailVerifiedAt: string | null
-        lastPasswordChangeAt?: string
+        lastPasswordChangeAt: string | null
       }
     }
 

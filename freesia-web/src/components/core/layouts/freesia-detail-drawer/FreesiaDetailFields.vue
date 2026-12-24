@@ -7,13 +7,17 @@
       :class="{ 'detail-field--full': row.full, 'detail-field--id': row.id }"
     >
       <span class="detail-label">{{ row.label }}</span>
-      <ElScrollbar v-if="row.code" max-height="240px">
+      <span
+        v-if="row.value == null || (typeof row.value === 'string' && !row.value.trim())"
+        class="detail-value"
+      />
+      <ElScrollbar v-else-if="row.code" max-height="240px">
         <pre class="detail-value detail-code">{{ row.value }}</pre>
       </ElScrollbar>
       <ElTag v-else-if="row.tag" class="detail-tag" :type="row.tag" effect="plain">{{
         row.value
       }}</ElTag>
-      <div v-else-if="row.copyable && row.value" class="detail-id">
+      <div v-else-if="row.copyable" class="detail-id">
         <span class="detail-value">{{ row.value }}</span>
         <ElButton
           link
@@ -25,7 +29,7 @@
         </ElButton>
       </div>
       <span v-else class="detail-value" :class="{ 'detail-value--long': row.full }">{{
-        row.value ?? '—'
+        row.value
       }}</span>
     </div>
   </div>

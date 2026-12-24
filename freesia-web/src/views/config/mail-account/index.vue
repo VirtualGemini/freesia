@@ -61,6 +61,7 @@
       :group-options="formGroups"
       :providers="formProviders"
       @saved="refreshAccounts"
+      @closed="releaseForm"
     />
   </div>
 </template>
@@ -116,6 +117,12 @@
   const showSearchBar = ref(false)
   const selectedRows = ref<MailAccount[]>([])
   const searchGroups = ref<MailGroupOption[]>([])
+  function releaseForm() {
+    if (dialogVisible.value) return
+    editDetail.value = undefined
+    formGroups.value = []
+    formProviders.value = []
+  }
   const dialogVisible = ref(false)
   const dialogMode = ref<DialogMode>('create')
   const editDetail = ref<MailAccount>()

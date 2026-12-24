@@ -43,7 +43,8 @@
     </ElCard>
 
     <ElDialog
-      :before-close="(done) => !saving && done()"
+      :before-close="() => !saving && (visible = false)"
+      @closed="releaseForm"
       :close-on-press-escape="false"
       :close-on-click-modal="false"
       v-model="visible"
@@ -68,7 +69,18 @@
         :show-reset="false"
         :show-submit="false"
         @submit.prevent="save"
-      />
+      >
+        <template #parentId>
+          <OrganizationSelect
+            v-model="form.parentId"
+            :nodes="organizations"
+            :loading="loading && !organizations.length"
+            :disabled="editingRoot"
+            :exclude="editing"
+            allow-root
+          />
+        </template>
+      </FreesiaForm>
       <template #footer>
         <ElButton :disabled="saving" @click="visible = false">{{ t('common.cancel') }}</ElButton>
         <ElButton
@@ -85,6 +97,7 @@
 </template>
 
 <script setup lang="ts">
+  import OrganizationSelect from './OrganizationSelect.vue'
   import { fitTextColumn } from '@/utils/table/column-width'
   import { confirmAction } from '@/utils/ui/confirm'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
@@ -264,26 +277,21 @@
     if (!allowed) visible.value = false
   })
   const formRef = ref()
-  const form = ref<OrganizationInput>({
+  const emptyOrganization = (): OrganizationInput => ({
     parentId: null,
     code: '',
     name: '',
     remark: null,
     sort: 0
   })
+  const form = ref(emptyOrganization())
+  function releaseForm() {
+    if (visible.value) return
+    form.value = emptyOrganization()
+    editing.value = undefined
+    editingRoot.value = false
+  }
   const parentReady = computed(() => editingRoot.value || !!form.value.parentId)
-  const organizationOptions = computed(() => {
-    const options: Array<{ id: string; label: string }> = []
-    function visit(nodes: Organization[], depth: number) {
-      for (const node of nodes) {
-        options.push({ id: node.id, label: `${'　'.repeat(depth)}${node.name} (${node.code})` })
-        visit(node.children ?? [], depth + 1)
-      }
-    }
-    visit(organizations.value, 0)
-    return options
-  })
-
   const rules = computed(() => ({
     name: [
       {
@@ -305,18 +313,7 @@
   const formItemsForDialog = computed(() => [
     {
       label: t('pages.system.organization.fields.parent'),
-      key: 'parentId',
-      type: 'select',
-      props: {
-        filterable: true,
-        loading: loading.value && !organizations.value.length,
-        disabled: editingRoot.value,
-        options: organizationOptions.value.map(({ id, label }) => ({
-          label,
-          value: id,
-          disabled: id === editing.value
-        }))
-      }
+      key: 'parentId'
     },
     {
       label: t('pages.system.organization.fields.name'),
@@ -410,22 +407,17 @@
             remark: row.remark,
             sort: row.sort
           }
-        : {
-            parentId: parent?.id ?? organizations.value[0]?.id ?? null,
-            code: '',
-            name: '',
-            remark: null,
-            sort: 0
-          }
+        : { ...emptyOrganization(), parentId: parent?.id ?? organizations.value[0]?.id ?? null }
     )
     visible.value = true
     if (!row && !loading.value && !organizations.value.length) void load()
   }
   async function save() {
     if (!canSave.value || !parentReady.value || saving.value) return
-    if (!(await formRef.value?.validate().catch(() => false))) return
     saving.value = true
     try {
+      if (!(await formRef.value?.validate().catch(() => false)) || !visible.value || !canSave.value)
+        return
       if (editing.value) await updateOrganization(editing.value, { ...form.value })
       else await createOrganization({ ...form.value })
       visible.value = false

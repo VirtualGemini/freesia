@@ -1374,7 +1374,7 @@ class PersonalSecurityMailHttpTest {
                         .filter(row->trace.equals(row.path("traceId").asString())).toList();
                 assertThat(audits).hasSize(1);
                 assertThat(audits.getFirst().path("success").asBoolean()).isFalse();
-                assertThat(audits.getFirst().path("outcomeCode").asString()).isEqualTo("503");
+                assertThat(audits.getFirst().path("outcomeCode").asString()).isEqualTo("SERVICE_UNAVAILABLE");
                 assertThat(call("GET","/api/account/info",owner,null).statusCode()).isEqualTo(200);
                 peer.await();
                 assertThat(peer.submissions).isEqualTo(3);

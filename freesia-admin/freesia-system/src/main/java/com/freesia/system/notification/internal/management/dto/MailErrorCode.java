@@ -27,6 +27,8 @@ public enum MailErrorCode implements ErrorCode {
     DELETE_UNCONFIRMED(PERSISTENCE_UNCONFIRMED, "notification.error.delete-unconfirmed"),
     SAVE_UNCONFIRMED(PERSISTENCE_UNCONFIRMED, "notification.error.save-unconfirmed");
 
+    @Override public String auditPrefix() { return "MAIL_"; }
+
     private final int code;
     private final int status;
     private final String key;

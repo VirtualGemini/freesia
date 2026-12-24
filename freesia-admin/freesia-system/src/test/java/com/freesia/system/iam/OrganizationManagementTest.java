@@ -559,7 +559,7 @@ class OrganizationManagementTest {
         assertThat(call("GET","/api/organization/tree",token,null).body()).contains("\"name\":\"Before\"").doesNotContain("Must roll back");
         var observations=call("GET","/api/log/operation/observations?targetId="+organization,token,null);
         assertThat(observations.statusCode()).isEqualTo(200);
-        assertThat(observations.body()).contains("system:organization:update","\"success\":false","503");
+        assertThat(observations.body()).contains("system:organization:update","\"success\":false","SERVICE_UNAVAILABLE");
         try {
             AuditFault.failFailure=true;
             assertThat(call("DELETE","/api/organization/"+root,token,null).statusCode()).isEqualTo(403);

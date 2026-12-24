@@ -123,7 +123,7 @@
   const creator = (row: ArchiveJob) => row.username || label('system')
   const period = (row: ArchiveJob) =>
     `${formatDisplayTime(row.startAt)} – ${formatDisplayTime(Date.parse(row.endAt) - 1)}`
-  const finished = (row: ArchiveJob) => (row.finishedAt ? formatDisplayTime(row.finishedAt) : '—')
+  const finished = (row: ArchiveJob) => (row.finishedAt ? formatDisplayTime(row.finishedAt) : '')
   const detail = ref<ArchiveDetail>()
   const visible = ref(false)
   const pending = ref('')

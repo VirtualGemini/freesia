@@ -9,7 +9,8 @@
     destroy-on-close
     :close-on-click-modal="false"
     :close-on-press-escape="false"
-    :before-close="(done) => !saving && done()"
+    :before-close="() => !saving && (visible = false)"
+    @closed="releaseForm"
   >
     <ElForm label-position="top" :inert="saving || undefined" :aria-busy="saving">
       <ElFormItem :label="label('recordDate')">
@@ -78,6 +79,19 @@
   })
   let requestId = 0
   let today = 0
+  watch(
+    visible,
+    (open) => {
+      if (!open) requestId++
+    },
+    { flush: 'sync' }
+  )
+  function releaseForm() {
+    if (visible.value) return
+    range.value = null
+    preview.value = undefined
+    loading.value = false
+  }
   function disableDate(day: Date) {
     const value = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate())
     return value >= today
@@ -104,7 +118,7 @@
     }
   }
   async function submit() {
-    if (!canConfirm.value || !range.value || !preview.value) return
+    if (!visible.value || !canConfirm.value || !range.value || !preview.value) return
     if (!preview.value.configured) return ElMessage.warning(label('notConfigured'))
     if (!preview.value.destination) return
     saving.value = true
@@ -113,7 +127,7 @@
       visible.value = false
       ElMessage.success(label('queued'))
     } catch {
-      void estimate()
+      if (visible.value) void estimate()
     } finally {
       saving.value = false
     }

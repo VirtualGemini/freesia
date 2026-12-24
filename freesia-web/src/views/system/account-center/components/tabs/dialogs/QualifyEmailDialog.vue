@@ -30,15 +30,14 @@
       sending.value = false
       saving.value = false
       cooldown.value = 0
-      clearInterval(timer)
     },
-    () => emit('update:visible', false)
+    () => emit('update:visible', false),
+    () => clearInterval(timer)
   )
   // Other business errors are displayed by the HTTP client; preserve the code for correction.
   const onFailure = (owner: number, error: unknown) => {
     if (lifetime.current(owner) && error instanceof HttpError && error.code === 10104) {
-      emit('update:visible', false)
-      emit('refresh')
+      lifetime.finish(() => emit('refresh'))
     }
   }
   const send = async () => {
@@ -68,9 +67,8 @@
     try {
       await fetchQualifySecurityEmail(code.value, props.securityVersion)
       if (!lifetime.current(owner)) return
-      emit('update:visible', false)
       ElMessage.success(t('security.activated'))
-      emit('refresh')
+      lifetime.finish(() => emit('refresh'))
     } catch (error) {
       onFailure(owner, error)
     } finally {
@@ -87,7 +85,8 @@
     width="min(480px, 92vw)"
     align-center
     :lock-scroll="false"
-    :before-close="(done) => !saving && done()"
+    :before-close="() => (visible = false)"
+    @closed="lifetime.closed"
   >
     <p class="text-sm text-g-600">{{ t('security.qualifyHint') }}</p>
     <p class="mb-4 text-sm break-all">{{ email }}</p>

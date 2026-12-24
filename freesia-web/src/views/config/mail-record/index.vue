@@ -121,7 +121,7 @@
           label: 'mail.record.account',
           minWidth: 145,
           showOverflowTooltip: true,
-          formatter: (row: MailRecord) => row.accountName ?? '—'
+          formatter: (row: MailRecord) => row.accountName ?? ''
         },
         {
           prop: 'acceptance',
@@ -148,7 +148,7 @@
           minWidth: 110,
           sortable: true,
           sortBy: (row: MailRecord) => row.attemptCount ?? -1,
-          formatter: (row: MailRecord) => row.attemptCount ?? t('common.status.unknown')
+          formatter: (row: MailRecord) => row.attemptCount ?? ''
         },
         {
           prop: 'targets',

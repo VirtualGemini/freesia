@@ -93,8 +93,7 @@ public final class LogManagement {
     }
 
     private void record(UUID actor, LogKind kind, String permission, List<UUID> targets, RuntimeException failure) {
-        String code = failure == null ? "OK" : failure instanceof ApiException api
-                ? Integer.toString(api.errorCode().code()) : "INTERNAL_ERROR";
+        String code = failure == null ? "OK" : OperationAudit.failure(failure);
         // A collection query has no individual row id. Keep its stable scope, never the raw filter values.
         var ids = targets.isEmpty() ? List.of("QUERY") : targets.stream().map(UUID::toString).toList();
         for (String id : ids) {

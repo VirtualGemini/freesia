@@ -160,13 +160,13 @@
     mfaForm.totpCode = ''
     passwordFormRef.value?.clearValidate()
     mfaFormRef.value?.clearValidate()
-    clearCooldownTimer()
   }
 
   const lifetime = useSecurityDialog(
     () => props.visible,
     resetForms,
-    () => emit('update:visible', false)
+    () => emit('update:visible', false),
+    clearCooldownTimer
   )
 
   const sendEmailCode = async () => {
@@ -222,9 +222,10 @@
       )
       if (feedback.type === 'warning') logger.error('noticeFailed', feedback.reason)
       ElMessage[feedback.type](t(feedback.key))
-      emit('update:visible', false)
-      if (result.requiresLogin) await account.logOut({ remote: false })
-      else emit('success')
+      if (result.requiresLogin) {
+        emit('update:visible', false)
+        await account.logOut({ remote: false })
+      } else lifetime.finish(() => emit('success'))
     } finally {
       if (lifetime.current(owner)) submitting.value = false
     }
@@ -240,7 +241,8 @@
     width="520px"
     align-center
     :lock-scroll="false"
-    :before-close="(done) => !submitting && done()"
+    :before-close="() => (dialogVisible = false)"
+    @closed="lifetime.closed"
   >
     <ElTabs v-if="hasMfa" v-model="activeTab" class="mb-4">
       <ElTabPane

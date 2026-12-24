@@ -463,7 +463,7 @@ class MenuManagementTest {
         assertThat(unchanged.path("meta").path("title").asString()).isEqualTo("Before fault");
         assertThat(named(data(call("GET", "/api/v3/system/menus/simple", token, null)), "AuditPage")).isNotNull();
         assertThat(data(call("GET", "/api/log/operation/observations?targetId=" + id, token, null)).toString())
-                .contains("system:menu:create", "system:menu:update").doesNotContain("\"action\":\"system:menu:delete\",\"targetType\":\"menu\",\"targetId\":\"" + id + "\",\"success\":true");
+                .contains("system:menu:create", "system:menu:update").doesNotContain("\"action\":\"system:menu:delete\",\"targetType\":\"MENU\",\"targetId\":\"" + id + "\",\"success\":true");
     }
 
     @Test

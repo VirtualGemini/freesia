@@ -1,6 +1,5 @@
 <template>
-  <ElText v-if="traceId" class="trace-id" truncated :title="traceId">{{ traceId }}</ElText>
-  <span v-else>-</span>
+  <ElText v-if="traceId?.trim()" class="trace-id" truncated :title="traceId">{{ traceId }}</ElText>
 </template>
 
 <script setup lang="ts">

@@ -490,7 +490,7 @@ class RemoteStorageIT extends FileHttpFixture {
             assertThat(data(call("GET", "/api/file/page", owner, null)).path("total")).isEqualTo(before);
             var audit = data(call("GET", "/api/log/operation/observations?targetId=" + id, owner, null)).get(0);
             assertThat(audit.path("action").asString()).isEqualTo("system:file-config:test");
-            assertThat(audit.path("outcomeCode").asString()).isEqualTo("13007");
+            assertThat(audit.path("outcomeCode").asString()).isEqualTo("FILE_PROBE_CLEANUP");
             use(id);
             var saved = data(upload(owner, "retained-" + type + ".txt", "retained".getBytes()));
             String file = saved.path("id").asString();
@@ -511,7 +511,7 @@ class RemoteStorageIT extends FileHttpFixture {
         assertThat(json.readTree(incomplete.body()).path("msg").asString()).isEqualTo("Upload failed.");
         var audit = data(call("GET", "/api/log/operation/observations?targetId=" + pending, owner, null)).get(0);
         assertThat(audit.path("targetType").asString()).isEqualTo("FILE_OBJECT");
-        assertThat(audit.path("outcomeCode").asString()).isEqualTo("13017");
+        assertThat(audit.path("outcomeCode").asString()).isEqualTo("FILE_INCOMPLETE");
         error(call("GET", "/api/file/get?id=" + pending, owner, null), 404, 13002);
         assertThat(put(ticket.path("url").asString(), "first").statusCode()).isEqualTo(200);
         var result = data(call("POST", COMPLETE + pending, owner, null));

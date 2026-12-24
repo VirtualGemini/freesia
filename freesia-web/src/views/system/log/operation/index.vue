@@ -40,14 +40,16 @@
       label: 'pages.system.log.operation.columns.actionName',
       minWidth: 270,
       formatter: (row) =>
-        h(
-          ElTag,
-          {
-            effect: 'plain',
-            type: actionTagType(row.actionName)
-          },
-          () => formatFallback(row.actionName)
-        )
+        !formatFallback(row.actionName)
+          ? ''
+          : h(
+              ElTag,
+              {
+                effect: 'plain',
+                type: actionTagType(row.actionName)
+              },
+              () => formatFallback(row.actionName)
+            )
     },
     {
       prop: 'operationType',

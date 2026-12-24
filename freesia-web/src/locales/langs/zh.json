@@ -443,9 +443,6 @@
             "remark": "备注",
             "status": "账号状态",
             "activeStatus": "活跃状态",
-            "pendingDeletion": "注销中",
-            "deletionRequestedAt": "注销申请时间",
-            "deletionExpiresAt": "冷静期截止时间",
             "loginFailCount": "登录失败次数",
             "loginFailTime": "最近失败时间"
           },

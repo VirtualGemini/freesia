@@ -57,10 +57,7 @@
   }
   const lifetime = useSecurityDialog(
     () => props.visible,
-    // Keep the setup step mounted throughout the leave transition.
-    () => {
-      if (props.visible) reset()
-    },
+    reset,
     () => emit('update:visible', false)
   )
   const showRecovery = (result: Api.SecurityV2.Recovery) => {
@@ -187,7 +184,7 @@
     :model-value="visible"
     :title="title"
     :before-close="close"
-    @closed="!visible && reset()"
+    @closed="lifetime.closed"
     width="520px"
     align-center
     :lock-scroll="false"

@@ -5,9 +5,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useI18n } from 'vue-i18n'
-  const { t } = useI18n()
-  const UNKNOWN_TEXT = 'unknown'
+  import { formatLocation } from '../utils'
 
   const props = defineProps<{
     countryName?: string
@@ -15,19 +13,9 @@
     cityName?: string
   }>()
 
-  const locationText = computed(() => {
-    const parts = [props.countryName, props.provinceName, props.cityName]
-      .map(normalizeLocationPart)
-      .filter((part): part is string => !!part && part !== UNKNOWN_TEXT)
-
-    return parts.length > 0 ? parts.join(' / ') : t('pages.system.log.common.unknown')
-  })
-
-  function normalizeLocationPart(value?: string) {
-    const text = value?.trim()
-    if (!text) return undefined
-    return text.toLowerCase() === UNKNOWN_TEXT ? UNKNOWN_TEXT : text
-  }
+  const locationText = computed(() =>
+    formatLocation(props.countryName, props.provinceName, props.cityName)
+  )
 </script>
 
 <style scoped>
