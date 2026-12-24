@@ -1,6 +1,8 @@
 package com.freesia.system.notification.internal.management.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.AuditAuthority;
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.AuthenticatedSessionSource;
@@ -29,6 +31,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Runs local configuration operations, never SMTP, inside the authoritative access boundary. */
 @Component
 public final class MailManagement {
+    private final AuditAuthority authority;
     private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
@@ -39,7 +42,8 @@ public final class MailManagement {
 
     public MailManagement(AuthenticatedSessionSource sessions, GlobalResourceAccess access,
                           ApplicationEventPublisher events, OperationReceipts receipts, PlatformTransactionManager transactions,
-                          RuntimeLogMessages logs) {
+                          AuditAuthority authority, RuntimeLogMessages logs) {
+        this.authority = authority;
         this.logs = logs;
         this.sessions = sessions;
         this.access = access;
@@ -49,6 +53,8 @@ public final class MailManagement {
         this.configuration = new TransactionTemplate(transactions);
         configuration.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
+
+    public Creator creator(UUID actor) { return Creator.forActor(authority, actor); }
 
     public UUID actor(String token) { return sessions.authenticate(token, false); }
     public void require(UUID actor, String permission) { access.requirePermission(actor, permission); }

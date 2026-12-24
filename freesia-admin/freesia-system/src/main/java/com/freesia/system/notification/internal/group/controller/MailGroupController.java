@@ -1,6 +1,5 @@
 package com.freesia.system.notification.internal.group.controller;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.result.R;
 import com.freesia.framework.security.RequireAuthenticated;
@@ -46,10 +45,11 @@ class MailGroupController {
     }
     @Operation(summary = "notification.message.openapi.mail-group.create")
     @PostMapping("/create") R<UUID> create(@RequestHeader("Authorization") String token,@RequestBody Input in){
-        return R.ok(access.write(access.actor(token),PERM+"create","MAIL_GROUP",null,MDC.get("traceId"),()->{
+        var actor = access.actor(token);
+        return R.ok(access.write(actor,PERM+"create","MAIL_GROUP",null,MDC.get("traceId"),()->{
             if (in.id() != null) throw invalid();
             return writes.create(text(in.name(),120,true), integer(in.active(),1,0,1) == 1,
-                    integer(in.sort(),0,Integer.MIN_VALUE,Integer.MAX_VALUE), text(in.remark(),500,false), Creator.current());
+                    integer(in.sort(),0,Integer.MIN_VALUE,Integer.MAX_VALUE), text(in.remark(),500,false), access.creator(actor));
         }));
     }
     @Operation(summary = "notification.message.openapi.mail-group.edit")

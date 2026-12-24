@@ -1,7 +1,6 @@
 package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailResult.Acceptance;
@@ -23,7 +22,6 @@ import java.util.function.Supplier;
 /** Transaction boundaries for the non-replayable facts. Never executes the transport inside one. */
 @Component
 final class DeliveryLedger {
-    private final AuditAuthority authority;
     private final MailManagement management;
     private final DeliveryWrites writes;
     private final MailHealthWrites health;
@@ -32,8 +30,7 @@ final class DeliveryLedger {
     private final RecordExitedMailOwner exits;
 
     DeliveryLedger(MailManagement management, DeliveryWrites writes, MailHealthWrites health, JdbcClient jdbc,
-                   MailExecutionOwner owner, RecordExitedMailOwner exits, AuditAuthority authority) {
-        this.authority = authority;
+                   MailExecutionOwner owner, RecordExitedMailOwner exits) {
         this.management = management; this.writes = writes; this.health = health; this.jdbc = jdbc;
         this.owner = owner; this.exits = exits;
     }
@@ -44,8 +41,7 @@ final class DeliveryLedger {
                 .toList();
         Supplier<UUID> open = () -> {
             // The sender API also accepts jobs outside an HTTP request. Persist the source before queuing.
-            var creator = actor == null ? Creator.SYSTEM : Creator.current();
-            if (actor != null && !actor.equals(creator.id())) creator = Creator.from(authority.snapshot(actor));
+            var creator = actor == null ? Creator.SYSTEM : management.creator(actor);
             UUID id = writes.open(purpose, language, owner.id(), creator);
             require(writes.targets(id, masks, creator) == masks.size());
             return id;

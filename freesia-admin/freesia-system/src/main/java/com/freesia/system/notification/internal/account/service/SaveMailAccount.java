@@ -1,6 +1,5 @@
 package com.freesia.system.notification.internal.account.service;
 
-import com.freesia.system.audit.api.Creator;
 import com.freesia.system.notification.internal.account.dto.*;
 import com.freesia.system.notification.internal.account.mapper.MailAccountWrites;
 import com.freesia.system.notification.internal.account.query.MailAccountQueries;
@@ -52,7 +51,7 @@ public final class SaveMailAccount {
             var sealed=replace?credentials.encrypt(id,in.password()):new MailCredentials.Sealed(old.secretKeyVersion(),old.secretCipher());
             var a=new SenderAccount(id,in.groupId(),name,username,sealed.cipher(),sealed.version(),from,display,reply,host,port,
                     tlsMode,priority,enabled==1,true,1,null);
-            if((create?writes.create(a,remark,Creator.current()):writes.change(a,remark))!=1) throw notFound();
+            if((create?writes.create(a,remark,management.creator(actor)):writes.change(a,remark))!=1) throw notFound();
             writes.fence(id);
             return id;
         });
