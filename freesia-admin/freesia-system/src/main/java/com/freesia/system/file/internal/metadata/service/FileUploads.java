@@ -78,7 +78,7 @@ public final class FileUploads implements AvatarFiles {
                 // Readiness is checked outside the lock. Recheck current grants before any bytes are written.
                 requireUpload(actor, avatar);
                 if (!target.equals(storage.current().orElseThrow(FileError.NO_TARGET::error))) throw FileError.BUSY.error();
-                return objects.start(target, avatar ? "AVATAR" : "FILE");
+                return objects.start(target, avatar ? "AVATAR" : "FILE", actions.creator(actor));
             });
         } catch (RuntimeException failure) {
             actions.failed(actor, action, null, failure);

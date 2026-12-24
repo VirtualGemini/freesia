@@ -14,6 +14,7 @@ import com.freesia.system.file.internal.storage.query.StorageQueries;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Component
@@ -68,12 +69,12 @@ public final class StorageSettings {
             return work.get();
         });
     }
-    private <T> T change(String token, String operation, UUID id, Supplier<T> work) {
+    private <T> T change(String token, String operation, UUID id, Function<UUID, T> work) {
         UUID actor = actions.actor(token);
         return actions.change(actor, PREFIX + operation, id, () -> {
             // A single shared write target, not a collection owned by individual creators or departments.
             actions.shared(actor, PREFIX + operation);
-            return work.get();
+            return work.apply(actor);
         });
     }
     private Location parse(Input input, UUID id, Location old) {
@@ -84,25 +85,26 @@ public final class StorageSettings {
         return settings.parse(id, objects.client(input.storage), input.config, old);
     }
 
-    private void saveLocation(Location location, Location old, boolean newRevision) {
+    private void saveLocation(Location location, Location old, boolean newRevision, Creator creator) {
         var id = location.configId();
         String authority = location.target().authority();
         if (location.access() != null && (old == null || !location.access().equals(old.access()))
-                && writes.access(id, authority, location.access(), Creator.current()) != 1) {
+                && writes.access(id, authority, location.access(), creator) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
-        if (newRevision && writes.revision(id, authority, location.target(), Creator.current()) != 1) {
+        if (newRevision && writes.revision(id, authority, location.target(), creator) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
     }
     public UUID create(String token, Input input) {
-        return change(token, "create", input.id, () -> {
+        return change(token, "create", input.id, actor -> {
+            var creator = actions.creator(actor);
             UUID id = queries.allocate();
             var location = parse(input, id, null);
-            if (writes.create(id, input.name.strip(), input.storage, input.remark, Creator.current()) != 1) {
+            if (writes.create(id, input.name.strip(), input.storage, input.remark, creator) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
-            saveLocation(location, null, true);
+            saveLocation(location, null, true, creator);
             return id;
         });
     }
@@ -136,7 +138,7 @@ public final class StorageSettings {
             if (writes.edit(input.id, input.name.strip(), input.hasRemark, input.remark, moved) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
-            saveLocation(candidate, previous, moved);
+            saveLocation(candidate, previous, moved, actions.creator(actor));
             return true;
         });
     }
@@ -148,7 +150,7 @@ public final class StorageSettings {
     }
 
     public boolean enabled(String token, UUID id, int enabled) {
-        return change(token, "enable", id, () -> {
+        return change(token, "enable", id, actor -> {
             if (enabled != 0 && enabled != 1) throw FileError.INVALID.error();
             if (enabled == 1) configured(id);
             if (writes.enable(id, enabled == 1) != 1) throw FileError.SETTINGS_MISSING.error();
@@ -197,7 +199,7 @@ public final class StorageSettings {
         try {
             object = actions.inspect(() -> {
                 actions.shared(actor, permission);
-                return objects.start(configured(id), "PROBE");
+                return objects.start(configured(id), "PROBE", actions.creator(actor));
             });
             objects.probe(object);
         } catch (RuntimeException failure) {

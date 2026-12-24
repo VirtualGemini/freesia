@@ -37,13 +37,10 @@ public final class ObjectsOnStorage {
         Storage storage = clients.get(location.storage());
         return storage != null && storage.writable(location);
     }
-    public StoredObject start(Location location, String purpose) {
-        return start(queries.allocate(), location, purpose);
+    public StoredObject start(Location location, String purpose, Creator creator) {
+        return start(queries.allocate(), location, purpose, creator);
     }
-    public StoredObject start(UUID id, Location location, String purpose) {
-        return start(id, location, purpose, Creator.current());
-    }
-    StoredObject start(UUID id, Location location, String purpose, Creator creator) {
+    public StoredObject start(UUID id, Location location, String purpose, Creator creator) {
         var object = new StoredObject(id, location);
         if (writes.start(object.id(), location.revisionId(), purpose, creator) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);

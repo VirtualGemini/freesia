@@ -74,7 +74,7 @@ public final class DirectTransfers {
             if (input.size() <= 0) throw FileError.UPLOAD_INVALID.error();
             if (input.size() > limit) throw new ApiException(CommonErrorCode.PAYLOAD_TOO_LARGE);
             Location target = storage.current().filter(l -> l.storage() == 20).orElseThrow(FileError.NO_TARGET::error);
-            var stage = objects.start(id, target, "DIRECT");
+            var stage = objects.start(id, target, "DIRECT", actions.creator(actor));
             var link = s3.signUpload(stage, input.size(), ttl);
             if (writes.reserve(id, actor, input.name(), input.size(), link.expiresAt()) != 1) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
@@ -101,7 +101,8 @@ public final class DirectTransfers {
                 var pending = files.direct(id, actor);
                 if (pending.file() != null) return new Attempt(pending, null, null, files.get(pending.file(), scope).file());
                 requireCurrent(pending);
-                return new Attempt(pending, objects.start(pending.object().location(), "FILE"), storage.allocate(), null);
+                var copy = objects.start(pending.object().location(), "FILE", actions.creator(actor));
+                return new Attempt(pending, copy, storage.allocate(), null);
             });
         } catch (RuntimeException failure) {
             actions.failed(actor, "file:direct:complete", id, failure);
