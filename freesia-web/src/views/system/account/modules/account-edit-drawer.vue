@@ -18,7 +18,7 @@
           <div class="hero-identity">
             <div class="hero-avatar relative">
               <AvatarEditor
-                v-if="visible && accountId && hasAuth('system:account:update')"
+                v-if="accountId && hasAuth('system:account:update')"
                 :key="accountId"
                 :account-id="accountId"
                 :disabled="!!pending"
@@ -521,7 +521,8 @@
     <ElDialog
       :close-on-press-escape="false"
       :close-on-click-modal="false"
-      :before-close="(done) => !pending && done()"
+      :before-close="() => !pending && (recoveryKind = null)"
+      @closed="resetRecovery"
       :model-value="recoveryKind !== null"
       :title="recoveryText.title"
       width="min(520px, 94vw)"
@@ -598,6 +599,7 @@
   const emit = defineEmits<{
     (e: 'update:visible', value: boolean): void
     (e: 'saved'): void
+    (e: 'closed'): void
   }>()
 
   const { t, locale } = useI18n()
@@ -635,7 +637,7 @@
 
   const profileForm = reactive(profileDraft())
 
-  const accountForm = reactive({
+  const emptyAccount = () => ({
     username: '',
     roleIds: [] as string[],
     organizationId: null as string | null,
@@ -643,6 +645,7 @@
     remark: ''
   })
 
+  const accountForm = reactive(emptyAccount())
   const passwordValue = ref('')
   const isSuperAccount = computed(() => localDetail.value?.account.roleCodes.includes('R_SUPER'))
 
@@ -865,7 +868,6 @@
       onCleanup(() => {
         generation++
       })
-      passwordValue.value = ''
       if (visible && detail) {
         dirty.value = false
         localDetail.value = detail
@@ -888,17 +890,28 @@
     { immediate: true }
   )
 
-  const beforeClose = (done: () => void) => {
-    if (!pending.value) done()
+  const beforeClose = () => {
+    if (!pending.value) drawerVisible.value = false
   }
 
   const handleClosed = () => {
+    if (props.visible) return
+    passwordValue.value = ''
+    emailDraft.value = null
+    localDetail.value = undefined
+    Object.assign(profileForm, profileDraft())
+    Object.assign(accountForm, emptyAccount())
+    originalRoleIds.value = []
+    roleList.value = []
+    manageableRoleIds.value = []
+    organizations.value = []
     tabTransitionReady.value = false
     activeTab.value = 'profile'
     if (dirty.value) {
       dirty.value = false
       emit('saved')
     }
+    emit('closed')
   }
 
   watch(
@@ -1212,14 +1225,16 @@
     () => props.visible,
     () => {
       recoveryKind.value = null
-      recoveryReason.value = ''
-      identityVerified.value = false
     }
   )
-  watch(accountId, () => {
-    recoveryKind.value = null
+  function resetRecovery() {
+    if (recoveryKind.value) return
     recoveryReason.value = ''
     identityVerified.value = false
+  }
+  watch(accountId, () => {
+    recoveryKind.value = null
+    resetRecovery()
   })
   async function recoverFactor() {
     if (

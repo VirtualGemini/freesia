@@ -11,7 +11,7 @@
     width="520px"
     align-center
     :before-close="beforeClose"
-    @closed="emit('closed')"
+    @closed="handleClosed"
   >
     <ElForm
       :disabled="!canSubmit"
@@ -132,13 +132,14 @@
   const dialogType = computed(() => props.type)
   const formRef = ref<FormInstance>()
 
-  const formData = reactive({
+  const emptyForm = () => ({
     username: '',
     password: '',
     remark: '',
     roleCodes: [] as string[],
     organizationId: null as string | null
   })
+  const formData = reactive(emptyForm())
   const rules = computed<FormRules>(() => ({
     username: [
       {
@@ -185,32 +186,51 @@
     })
   }
 
-  const loadRoleList = async () => {
-    if (canAssign.value) {
-      roleList.value = await request.get<Api.SystemManage.RoleOption[]>({
-        url: '/api/role/options'
-      })
-    }
-    organizations.value = await getOrganizationOptions('system:account:create')
-  }
-
   watch(
-    () => [props.visible, props.type, props.accountData],
-    ([visible]) => {
-      if (visible && canSubmit.value) {
-        loadRoleList()
-        initFormData()
-        nextTick(() => {
-          formRef.value?.clearValidate()
-        })
+    [() => props.visible, () => props.type, () => props.accountData, canSubmit, canAssign],
+    ([visible], _, onCleanup) => {
+      if (!canSubmit.value) {
+        formData.password = ''
+        if (visible) dialogVisible.value = false
+        return
       }
+      if (!visible) return
+      let current = true
+      onCleanup(() => {
+        current = false
+      })
+      initFormData()
+      roleList.value = []
+      organizations.value = []
+      if (canAssign.value) {
+        void request
+          .get<Api.SystemManage.RoleOption[]>({ url: '/api/role/options' })
+          .then((roles) => {
+            if (current) roleList.value = roles
+          })
+          .catch(() => {})
+      }
+      void getOrganizationOptions('system:account:create')
+        .then((nodes) => {
+          if (current) organizations.value = nodes
+        })
+        .catch(() => {})
+      nextTick(() => formRef.value?.clearValidate())
     },
     { immediate: true }
   )
 
   const validating = ref(false)
-  const beforeClose = (done: () => void) => {
-    if (!props.submitting && !validating.value) done()
+  const beforeClose = () => {
+    if (!props.submitting && !validating.value) dialogVisible.value = false
+  }
+  const handleClosed = () => {
+    if (props.visible) return
+    formRef.value?.clearValidate()
+    Object.assign(formData, emptyForm())
+    roleList.value = []
+    organizations.value = []
+    emit('closed')
   }
   const handleSubmit = async () => {
     if (!formRef.value || validating.value || props.submitting) return

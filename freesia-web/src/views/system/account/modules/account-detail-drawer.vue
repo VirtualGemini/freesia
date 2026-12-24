@@ -8,6 +8,7 @@
     modal-class="account-drawer-modal"
     class="account-detail-drawer"
     @opened="tabTransitionReady = true"
+    @closed="handleClosed"
   >
     <ElScrollbar v-if="detail">
       <div class="account-detail-page">
@@ -220,6 +221,7 @@
 
   const emit = defineEmits<{
     (e: 'update:visible', value: boolean): void
+    (e: 'closed'): void
   }>()
 
   const { t } = useI18n()
@@ -251,16 +253,13 @@
     set: (value) => emit('update:visible', value)
   })
 
-  // 关闭时即把 tab 复位到第一个，并关闭切换动画；下次打开滑入期间不会重放上次选中 tab 的颜色渐变。
-  watch(
-    () => props.visible,
-    (visible) => {
-      if (!visible) {
-        activeTab.value = 'profile'
-        tabTransitionReady.value = false
-      }
-    }
-  )
+  const handleClosed = async () => {
+    await nextTick()
+    if (props.visible) return
+    activeTab.value = 'profile'
+    tabTransitionReady.value = false
+    emit('closed')
+  }
 
   const updateRoleScrollState = () => {
     const roleList = roleListRef.value

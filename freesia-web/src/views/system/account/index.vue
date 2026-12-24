@@ -72,10 +72,15 @@
         :batch="lifecycleBatch"
         @completed="handleLifecycleCompleted"
       />
-      <AccountDetailDrawer v-model:visible="detailVisible" :detail="currentAccountDetail" />
+      <AccountDetailDrawer
+        v-model:visible="detailVisible"
+        :detail="currentAccountDetail"
+        @closed="releaseDetail"
+      />
       <AccountEditDrawer
         v-model:visible="editVisible"
         :detail="currentAccountDetail"
+        @closed="releaseDetail"
         @saved="handleAccountSaved"
       />
     </ElCard>
@@ -424,6 +429,10 @@
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
     await refreshData()
+  }
+
+  function releaseDetail() {
+    if (!detailVisible.value && !editVisible.value) currentAccountDetail.value = undefined
   }
 
   const handleAccountSaved = async () => {
