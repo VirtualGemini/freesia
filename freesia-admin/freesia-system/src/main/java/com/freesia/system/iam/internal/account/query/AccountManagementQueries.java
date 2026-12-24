@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.account.query;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.common.result.PageResult;
+import com.freesia.system.audit.api.LoginFailures;
 import com.freesia.system.iam.internal.account.dto.*;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.profile.query.ProfileQueries;
@@ -26,7 +27,10 @@ public class AccountManagementQueries {
     private final JdbcClient jdbc;
     private final AuthorizationQueries authorization;
     private final SessionActivity activity;
-    public AccountManagementQueries(JdbcClient jdbc, AuthorizationQueries authorization, SessionActivity activity) {
+    private final LoginFailures failures;
+    public AccountManagementQueries(JdbcClient jdbc, AuthorizationQueries authorization, SessionActivity activity,
+                                    LoginFailures failures) {
+        this.failures = failures;
         this.activity = activity;
         this.jdbc = jdbc; this.authorization = authorization;
     }
@@ -130,12 +134,13 @@ public class AccountManagementQueries {
                 SELECT r.id,r.role_code,r.role_name FROM freesia.sys_account_role ar JOIN freesia.sys_role r ON r.id=ar.role_id
                 WHERE ar.account_id=:id AND NOT r.deleted ORDER BY r.role_code
                 """).param("id",id).query((rs,n)->new AccountDetailCard.AssignedRole(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3))).list();
+        var summary = failures.forAccount(id);
         var card = jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
                 p.nickname,p.real_name,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 p.gender,p.address,p.introduction,p.signature,p.position,p.company,
                 ARRAY(SELECT jsonb_array_elements_text(p.tags)) tags,
-                a.session_version,sec.security_email,sec.email_verified_at,COALESCE(sec.security_version,0) security_version,
+                a.session_version,a.password_changed_at,sec.security_email,sec.email_verified_at,COALESCE(sec.security_version,0) security_version,
                 COALESCE(sec.email_mfa,false) email_mfa,sec.binding_id
                 FROM freesia.sys_account a
                 LEFT JOIN freesia.sys_account_security sec ON sec.account_id=a.id
@@ -148,14 +153,16 @@ public class AccountManagementQueries {
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),
                             AccountQueries.avatar(id,rs.getObject("avatar_file_id",UUID.class)),rs.getBoolean("enabled")?(rs.getBoolean("abnormal")?"3":"1"):"2",activeStatus,
                             rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("updated_at").toInstant(),roles,
-                            roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),false);
+                            roles.stream().map(AccountDetailCard.AssignedRole::roleCode).toList(),summary.count(),summary.latest());
                     var profile = new AccountDetailCard.Profile(rs.getString("nickname"), rs.getString("real_name"),
                             rs.getString("email"), rs.getString("phone"), rs.getObject("gender", Integer.class),
                             rs.getString("address"), rs.getString("introduction"), rs.getString("signature"),
                             rs.getString("position"), rs.getString("company"), ProfileQueries.tags(rs));
+                    var changed=rs.getTimestamp("password_changed_at");
                     var verified=rs.getTimestamp("email_verified_at");
                     var security=new AccountDetailCard.Security(rs.getString("security_email"),verified==null?null:verified.toInstant(),
-                            rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,rs.getLong("security_version"));
+                            rs.getBoolean("email_mfa"),rs.getObject("binding_id")!=null,rs.getLong("security_version"),
+                            changed==null?null:changed.toInstant());
                     return new AccountDetailCard(snapshot,profile,snapshot,security);
                 }).optional().orElseThrow(()->new ApiException(CommonErrorCode.NOT_FOUND));
         activity.checkQueryBudget(asOf);

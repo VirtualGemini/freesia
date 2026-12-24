@@ -106,6 +106,11 @@ class AdminPasswordResetTest {
     @Test
     void directResetChangesTheNormalPasswordAndRevokesEveryOldDeviceButNotOtherAccounts() throws Exception {
         String id = account("reset-devices", null, List.of());
+        String detailPath = "/api/account/" + id + "/detail-card";
+        var initial = data(call("GET", detailPath, owner, null));
+        assertThat(initial.at("/account/loginFailCount").asLong(-1)).isZero();
+        assertThat(initial.at("/account/loginFailTime").isNull()).isTrue();
+        assertThat(initial.at("/security/lastPasswordChangeAt").isNull()).isTrue();
         var first = login("reset-devices", "original-password");
         var second = login("reset-devices", "original-password");
         account("reset-unrelated", null, List.of());
@@ -123,10 +128,19 @@ class AdminPasswordResetTest {
         var detail = call("GET", "/api/account/" + id + "/detail-card", owner, null);
         var audit = call("GET", "/api/log/operation/observations?targetId=" + id, owner, null);
         assertThat(detail.body()).doesNotContain(secret);
+        var snapshot = data(detail);
+        assertThat(snapshot.at("/account/loginFailCount").asLong()).isOne();
+        var failedAt = java.time.Instant.parse(snapshot.at("/account/loginFailTime").asString());
+        var changedAt = java.time.Instant.parse(snapshot.at("/security/lastPasswordChangeAt").asString());
+        assertThat(failedAt).isAfterOrEqualTo(changedAt);
         assertThat(audit.body()).contains("system:account:reset-password").doesNotContain(secret, "original-password");
         assertThat(login("reset-devices", secret.trim()).statusCode()).isEqualTo(400);
         var normal = login("reset-devices", secret);
         assertThat(data(normal).has("token")).isTrue();
+        var again = data(call("GET", detailPath, owner, null));
+        assertThat(again.at("/account/loginFailCount").asLong()).isEqualTo(2);
+        assertThat(java.time.Instant.parse(again.at("/account/loginFailTime").asString())).isAfterOrEqualTo(failedAt);
+        assertThat(java.time.Instant.parse(again.at("/security/lastPasswordChangeAt").asString())).isEqualTo(changedAt);
         assertThat(call("GET", "/api/account/info", token(normal), null).statusCode()).isEqualTo(200);
         assertThat(normal.headers().firstValue("Set-Cookie")).isPresent();
     }
