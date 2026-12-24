@@ -976,7 +976,7 @@ class MailDeliveryS3Test {
 
     @Test void selectionWaitsForAnInFlightConfigurationWriteThenUsesTheNewPrimary() throws Exception {
         // While the higher-priority account is still disabled, pause its real HTTP enable after acquiring the
-        // exclusive grant lock. An unordered read-before-lock selector could submit to the old primary here.
+        // exclusive mail configuration lock. An unordered read-before-lock selector could submit to the old primary here.
         try (var peer = new LoopbackSmtp(identity, true)) {
             UUID old = account(9, 100), preferred = account(peer.port(), 0);
             String enable = "/api/mail-account/update-enabled?id=" + preferred + "&enabled=";

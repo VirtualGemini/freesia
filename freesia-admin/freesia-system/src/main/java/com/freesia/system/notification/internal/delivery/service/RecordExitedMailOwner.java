@@ -1,7 +1,6 @@
 package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import com.freesia.system.notification.internal.management.service.MailManagement;
 import com.freesia.system.notification.internal.record.mapper.ExitedOwnerWrites;
@@ -18,14 +17,13 @@ import java.util.concurrent.locks.ReentrantLock;
 final class RecordExitedMailOwner {
     private final MailExecutionOwner current;
     private final MailManagement management;
-    private final GlobalResourceAccess access;
     private final JdbcClient jdbc;
     private final ExitedOwnerWrites writes;
     private final ReentrantLock scanning = new ReentrantLock();
     private String afterOwner;
-    RecordExitedMailOwner(MailExecutionOwner current, MailManagement management, GlobalResourceAccess access,
+    RecordExitedMailOwner(MailExecutionOwner current, MailManagement management,
                           JdbcClient jdbc, ExitedOwnerWrites writes) {
-        this.current = current; this.management = management; this.access = access; this.jdbc = jdbc; this.writes = writes;
+        this.current = current; this.management = management; this.jdbc = jdbc; this.writes = writes;
     }
     private record Candidate(UUID id, String owner) {}
 
@@ -53,7 +51,7 @@ final class RecordExitedMailOwner {
                         SELECT id FROM freesia.mail_message WHERE execution_owner COLLATE "C"=:owner AND acceptance='ACCEPTED'
                             AND finished_at IS NULL ORDER BY id LIMIT 16
                         """).param("owner", owner).query(UUID.class).list());
-                for (UUID id : messages) management.transaction(() -> { reconcile(new Candidate(id, owner)); return null; });
+                for (UUID id : messages) management.withStableConfiguration(() -> { reconcile(new Candidate(id, owner)); return null; });
             }
             if (owners.size()<4) afterOwner = null;
         } catch (RuntimeException unavailable) {
@@ -63,7 +61,6 @@ final class RecordExitedMailOwner {
     }
 
     private void reconcile(Candidate row) {
-        access.stabilizeGrants(); // the same ordering as config/health changes; no external I/O inside
         boolean unfinished = !jdbc.sql("""
                 SELECT id FROM freesia.mail_message WHERE id=:id AND execution_owner=:owner
                     AND acceptance='ACCEPTED' AND finished_at IS NULL FOR UPDATE SKIP LOCKED
