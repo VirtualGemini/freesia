@@ -3,8 +3,6 @@ package com.freesia.system.iam.internal.security.service;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
-import com.freesia.system.iam.internal.password.mapper.PasswordWrites;
-import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
@@ -25,8 +23,6 @@ public class PersonalSecurity {
     private final SecurityActions actions;
     private final SecurityQueries queries;
     private final SecurityWrites writes;
-    private final PasswordWrites accounts;
-    private final Passwords passwords;
     private final Sessions sessions;
     private final SecuritySessions revocations;
     private final Factors factors;
@@ -37,13 +33,13 @@ public class PersonalSecurity {
     private final SecurityNotices notices;
 
     public PersonalSecurity(SecurityActions actions, SecurityQueries queries, SecurityWrites writes,
-                            PasswordWrites accounts, Passwords passwords, Sessions sessions, Factors factors,
+                            Sessions sessions, Factors factors,
                             Totp totp, TotpSecrets secrets, SecurityProofs proofs, EmailCodes codes, SecurityNotices notices,
                             SecuritySessions revocations) {
         this.revocations = revocations;
         this.notices = notices;
-        this.actions = actions; this.queries = queries; this.writes = writes; this.accounts = accounts;
-        this.passwords = passwords; this.sessions = sessions; this.factors = factors; this.totp = totp;
+        this.actions = actions; this.queries = queries; this.writes = writes;
+        this.sessions = sessions; this.factors = factors; this.totp = totp;
         this.secrets = secrets; this.proofs = proofs; this.codes = codes;
     }
     public record ProofResult(String proofTicket, int expiresInSeconds) {
@@ -62,7 +58,7 @@ public class PersonalSecurity {
         return actions.run(owner, access, "iam:security:totp-provision", trace, current -> {
             if (input.mode() != null && !"enable".equals(input.mode())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
             if (current.state().totpEnabled()) throw changed();
-            password(current, input.currentPassword());
+            factors.requirePassword(current, input.currentPassword());
             if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "TOTP_ENABLE");
             String secret = totp.secret();
             var sealed = secrets.encrypt(owner, secret);
@@ -93,7 +89,7 @@ public class PersonalSecurity {
     }
     public SecurityChange disableTotp(UUID owner, String access, SecurityInputs.Proof input, String trace) {
         return actions.run(owner, access, "iam:security:totp-disable", trace, current -> {
-            password(current, input.currentPassword());
+            factors.requirePassword(current, input.currentPassword());
             factors.verify(owner, "totp", input.code(), "TOTP_DISABLE");
             writes.clearRecovery(owner);
             writes.clearTotp(owner);
@@ -103,7 +99,7 @@ public class PersonalSecurity {
     }
     public RecoveryResult regenerate(UUID owner, String access, SecurityInputs.Proof input, String trace) {
         return actions.run(owner, access, "iam:security:recovery-regenerate", trace, current -> {
-            password(current, input.currentPassword());
+            factors.requirePassword(current, input.currentPassword());
             factors.verify(owner, "totp", input.code(), "RECOVERY_REGENERATE");
             List<String> recovery = replaceRecovery(owner, current.state().bindingId(), new Creator(owner, current.username()));
             writes.advance(owner);
@@ -120,7 +116,7 @@ public class PersonalSecurity {
         return actions.run(owner, access, "iam:security:identity-proof", trace, current -> {
             String purpose = input.purpose() == null ? "EMAIL_BIND" : input.purpose();
             if (!List.of("EMAIL_BIND", "PASSWORD_CHANGE").contains(purpose)) throw invalid();
-            if ("PASSWORD_CHANGE".equals(purpose) || !current.state().hasFactor()) password(current, input.currentPassword());
+            if ("PASSWORD_CHANGE".equals(purpose) || !current.state().hasFactor()) factors.requirePassword(current, input.currentPassword());
             if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), purpose);
             return new ProofResult(proofs.issue(current, purpose, null, null), SecurityProofs.TTL);
         });
@@ -182,7 +178,7 @@ public class PersonalSecurity {
     }
     public SecurityChange emailFactor(UUID owner, String access, SecurityInputs.EmailFactor input, String trace) {
         return actions.run(owner, access, "iam:security:email-factor", trace, current -> {
-            password(current, input.currentPassword());
+            factors.requirePassword(current, input.currentPassword());
             if (input.enabled() == current.state().emailMfa()) throw changed();
             if (input.enabled()) {
                 if (current.state().emailVerifiedAt() == null) throw unavailable();
@@ -191,51 +187,6 @@ public class PersonalSecurity {
             writes.emailFactor(owner, input.enabled()); revocations.revokeGeneration(owner);
             return new SecurityChange(true, true, "NOT_REQUIRED");
         });
-    }
-    public SecurityChange changePassword(UUID owner, String access, SecurityInputs.ChangePassword input, MailSource source) {
-        validatePassword(input.newPassword(), input.confirmPassword());
-        var account = actions.run(owner, access, "iam:security:password-change", source.traceId(), current -> {
-            if (input.proofTicket() != null) {
-                var proof = proofs.require(input.proofTicket(), current, "PASSWORD_CHANGE");
-                proofs.consume(input.proofTicket(), proof);
-            } else {
-                password(current, input.currentPassword());
-                if (current.state().hasFactor()) factors.verify(owner, input.factor(), input.code(), "PASSWORD_CHANGE");
-            }
-            replacePassword(owner, input.newPassword(), new Creator(owner, current.username()));
-            return current;
-        });
-        return passwordChanged(account, source);
-    }
-
-    static void validatePassword(String password, String confirmation) {
-        if (password == null || password.isBlank() || !password.equals(confirmation))
-            throw new ApiException(CommonErrorCode.BAD_REQUEST);
-    }
-
-    SecurityChange passwordChanged(SecurityRecord account, MailSource source) {
-        var email = account.state().emailVerifiedAt() == null ? null : account.state().securityEmail();
-        return new SecurityChange(true, true, notices.notify(account, email, MailPurpose.PASSWORD_CHANGED_NOTICE, source));
-    }
-
-    void replaceRecoveredPassword(SecurityRecord current, String password) {
-        if (passwords.verifyAndUpgrade(password, current.passwordHash()) != null)
-            throw new ApiException(SecurityError.PASSWORD_UNCHANGED);
-        replacePassword(current.accountId(), password, Creator.SYSTEM);
-    }
-
-    /** Caller has verified identity under the account lock. Never restore revoked sessions on rollback. */
-    private void replacePassword(UUID owner, String password, Creator creator) {
-        String hash = passwords.hash(password);
-        sessions.revokeAll(owner);
-        writes.ensure(owner, creator);
-        if (accounts.resetPassword(owner, hash) != 1 || writes.advance(owner) != 1)
-            throw new ApiException(SecurityError.STATE_CHANGED);
-    }
-
-    private void password(SecurityRecord current, String supplied) {
-        if (supplied == null || supplied.isBlank() || passwords.verifyAndUpgrade(supplied, current.passwordHash()) == null)
-            throw new ApiException(SecurityError.VERIFICATION_FAILED);
     }
     private List<String> replaceRecovery(UUID owner, UUID binding, Creator creator) {
         var unique = new LinkedHashSet<String>();

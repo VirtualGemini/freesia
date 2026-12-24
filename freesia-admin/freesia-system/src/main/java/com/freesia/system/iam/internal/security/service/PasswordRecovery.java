@@ -25,17 +25,17 @@ public class PasswordRecovery {
     private final SecurityQueries queries;
     private final SecurityActions actions;
     private final EmailCodes codes;
-    private final PersonalSecurity security;
+    private final PasswordChanges changes;
 
     public PasswordRecovery(AccessPolicy policy, MailAvailability mail, ValkeyAvailability valkey, SecurityQueries queries,
-                            SecurityActions actions, EmailCodes codes, PersonalSecurity security) {
+                            SecurityActions actions, EmailCodes codes, PasswordChanges changes) {
         this.policy = policy;
         this.mail = mail;
         this.valkey = valkey;
         this.queries = queries;
         this.actions = actions;
         this.codes = codes;
-        this.security = security;
+        this.changes = changes;
     }
 
     private String availableEmail(String input) {
@@ -72,13 +72,13 @@ public class PasswordRecovery {
 
     public SecurityChange reset(SecurityInputs.Reset input, MailSource source) {
         String email = availableEmail(input.email());
-        PersonalSecurity.validatePassword(input.newPassword(), input.confirmPassword());
+        PasswordChanges.validatePassword(input.newPassword(), input.confirmPassword());
         var owner = queries.recoveryAccount(email).orElseThrow(PasswordRecovery::invalid);
         SecurityRecord account;
         try {
             account = actions.runAnonymous(owner, "iam:security:password-recovery", source.traceId(), current -> {
                 codes.verifyRecovery(current, email, input.code(), lockRecoveryGeneration(current, email));
-                security.replaceRecoveredPassword(current, input.newPassword());
+                changes.replaceRecoveredPassword(current, input.newPassword());
                 return current;
             });
         } catch (ApiException failure) {
@@ -91,7 +91,7 @@ public class PasswordRecovery {
             // The one-time proof and any revoked sessions stay spent, including after an unknown commit result.
             throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
         }
-        return security.passwordChanged(account, source);
+        return changes.passwordChanged(account, source);
     }
 
     private static ApiException invalid() { return new ApiException(SecurityError.VERIFICATION_FAILED); }

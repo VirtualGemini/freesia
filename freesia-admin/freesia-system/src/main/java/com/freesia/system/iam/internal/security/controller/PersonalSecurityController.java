@@ -7,6 +7,7 @@ import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.iam.internal.origin.service.ClientOrigins;
 import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
+import com.freesia.system.iam.internal.security.service.PasswordChanges;
 import com.freesia.system.iam.internal.security.service.PersonalSecurity;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
@@ -29,10 +30,12 @@ class PersonalSecurityController {
     private final Sessions sessions;
     private final SecurityQueries queries;
     private final PersonalSecurity security;
+    private final PasswordChanges passwords;
     private final ClientOrigins origins;
     private final VerificationFailures failures;
     PersonalSecurityController(Sessions sessions, SecurityQueries queries, PersonalSecurity security,
-                               ClientOrigins origins, VerificationFailures failures) {
+                               ClientOrigins origins, VerificationFailures failures, PasswordChanges passwords) {
+        this.passwords = passwords;
         this.sessions = sessions; this.queries = queries; this.security = security;
         this.origins = origins; this.failures = failures;
     }
@@ -165,7 +168,7 @@ class PersonalSecurityController {
     R<SecurityChange> password(@RequestHeader("Authorization") String token,
             @RequestBody SecurityInputs.ChangePassword input, HttpServletRequest request) {
         UUID owner = sessions.authenticate(token); var source = origins.from(request);
-        return R.ok(verify(owner, source, () -> security.changePassword(owner, token, input, mailSource(owner, source))));
+        return R.ok(verify(owner, source, () -> passwords.changePassword(owner, token, input, mailSource(owner, source))));
     }
     private <T> T verify(UUID owner, ClientOrigin source, Supplier<T> operation) {
         failures.check("login-mfa", owner.toString(), source.clientIp());

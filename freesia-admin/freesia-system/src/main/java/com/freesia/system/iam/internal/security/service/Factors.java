@@ -2,7 +2,9 @@ package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.audit.api.Creator;
+import com.freesia.system.iam.internal.password.service.Passwords;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
+import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.token.service.TokenDigests;
@@ -20,9 +22,19 @@ public class Factors {
     private final Totp totp;
     private final TotpSecrets secrets;
     private final EmailCodes codes;
-    public Factors(SecurityQueries queries, SecurityWrites writes, Totp totp, TotpSecrets secrets, EmailCodes codes) {
+    private final Passwords passwords;
+
+    public Factors(SecurityQueries queries, SecurityWrites writes, Totp totp, TotpSecrets secrets, EmailCodes codes,
+                   Passwords passwords) {
+        this.passwords = passwords;
         this.queries = queries; this.writes = writes; this.totp = totp; this.secrets = secrets; this.codes = codes;
     }
+
+    void requirePassword(SecurityRecord current, String supplied) {
+        if (supplied == null || supplied.isBlank() || passwords.verifyAndUpgrade(supplied, current.passwordHash()) == null)
+            throw new ApiException(SecurityError.VERIFICATION_FAILED);
+    }
+
     public long verify(UUID account, String factor, String code, String purpose) {
         if (!TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("Factor verification requires the caller's account-locked transaction");
