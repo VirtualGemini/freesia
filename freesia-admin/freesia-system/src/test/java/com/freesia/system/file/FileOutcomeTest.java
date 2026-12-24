@@ -6,6 +6,7 @@ import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.file.api.AvatarFiles;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.management.service.FileActions;
+import com.freesia.system.file.internal.management.service.FileLocks;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionSystemException;
@@ -17,6 +18,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,8 +26,8 @@ class FileOutcomeTest {
     @Test void aLostCommitAcknowledgementDoesNotReplayTheBinding() {
         var grants = new GlobalResourceAccess() {
             public void requirePermission(UUID account, String permission) { throw new AssertionError(); }
-            public void stabilizeGrants() { throw new AssertionError(); }
-            public void lockGrantChanges() {}
+            public void stabilizeGrants() {}
+            public void lockGrantChanges() { throw new AssertionError(); }
         };
         var manager = new AbstractPlatformTransactionManager() {
             protected Object doGetTransaction() { return new Object(); }
@@ -35,7 +37,7 @@ class FileOutcomeTest {
         };
         var checks = new AtomicInteger();
         var actions = new FileActions(null, grants, manager, event -> {},
-                (receipt, action, outcome) -> checks.incrementAndGet() == 1, null, null);
+                (receipt, action, outcome) -> checks.incrementAndGet() == 1, null, null, mock(FileLocks.class));
         var calls = new AtomicInteger();
         AvatarFiles.Binding binding = file -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();

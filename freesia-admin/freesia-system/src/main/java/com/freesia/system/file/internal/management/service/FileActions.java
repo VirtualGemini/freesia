@@ -31,6 +31,7 @@ import java.util.function.Supplier;
 /** Short authoritative sections only. Object I/O runs outside these transactions. */
 @Component
 public final class FileActions {
+    private final FileLocks files;
     private final AuditAuthority authority;
     private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
@@ -41,7 +42,8 @@ public final class FileActions {
 
     public FileActions(AuthenticatedSessionSource sessions, GlobalResourceAccess access, PlatformTransactionManager manager,
                        ApplicationEventPublisher events, OperationReceipts receipts, AuditAuthority authority,
-                       RuntimeLogMessages logs) {
+                       RuntimeLogMessages logs, FileLocks files) {
+        this.files = files;
         this.authority = authority;
         this.logs = logs;
         this.sessions = sessions; this.access = access; this.tx = new TransactionTemplate(manager);
@@ -56,6 +58,7 @@ public final class FileActions {
     public <T> T inspect(Supplier<T> work) {
         return tx.execute(status -> {
             access.stabilizeGrants();
+            files.stabilize();
             return work.get();
         });
     }
@@ -80,7 +83,8 @@ public final class FileActions {
         try {
             return tx.execute(status -> {
                 TransactionSynchronizationManager.registerSynchronization(outcome);
-                access.lockGrantChanges();
+                access.stabilizeGrants();
+                files.change();
                 outcome.value = work.get();
                 if (!changed.test(outcome.value)) return outcome.value;
                 // Distinct receipts per target; the first proves the outcome of the whole transaction.
