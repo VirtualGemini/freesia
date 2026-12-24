@@ -151,7 +151,7 @@
         <div v-if="detail.pendingDeletion" class="mt-2 text-sm text-danger">
           {{
             t('pages.system.accountCenter.account.deletion.pendingStatus', {
-              time: detail.deletionExpiresAt || '-'
+              time: detail.deletionExpiresAt ?? ''
             })
           }}
         </div>
