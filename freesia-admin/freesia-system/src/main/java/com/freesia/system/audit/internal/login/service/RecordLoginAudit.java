@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.login.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.AuditAuthority.Subject;
@@ -25,7 +26,9 @@ public class RecordLoginAudit {
         var identity = event.accountId() == null ? null : authority.snapshot(event.accountId());
         var subject = new Subject(event.accountId(), identity == null ? null : identity.username(),
                 identity == null ? null : identity.organizationId(), event.sessionId());
-        int rows = writes.insertLogin(event, subject);
+        // A failed credential check identifies a target, not an authenticated creator.
+        var creator = event.success() ? Creator.from(subject) : Creator.current();
+        int rows = writes.insertLogin(event, subject, creator);
         if (rows != 1 && !"LOGOUT".equals(event.eventType())) {
             throw new IllegalStateException("Missing login audit");
         }

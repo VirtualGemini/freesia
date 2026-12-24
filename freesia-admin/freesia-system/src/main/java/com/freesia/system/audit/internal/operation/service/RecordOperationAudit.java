@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.operation.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.AuditOrigins;
@@ -52,7 +53,7 @@ public class RecordOperationAudit {
         else if (subject == null || !event.actorId().equals(subject.accountId())) {
             subject = authority.snapshot(event.actorId());
         }
-        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request), elapsed);
+        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request), elapsed, Creator.from(subject));
         if (rows != 1 && event.correlationId() == null) throw new IllegalStateException("Missing operation audit");
     }
 }
