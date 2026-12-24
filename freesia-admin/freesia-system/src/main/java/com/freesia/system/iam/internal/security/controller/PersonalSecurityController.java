@@ -9,6 +9,7 @@ import com.freesia.system.iam.internal.security.dto.*;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.security.service.PersonalSecurity;
 import com.freesia.system.iam.internal.session.service.Sessions;
+import com.freesia.system.iam.internal.session.service.RecentDevices;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailResult;
@@ -20,6 +21,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -28,12 +30,14 @@ import java.util.function.Supplier;
 @RequestMapping("/api/account/security")
 class PersonalSecurityController {
     private final Sessions sessions;
+    private final RecentDevices devices;
     private final SecurityQueries queries;
     private final PersonalSecurity security;
     private final ClientOrigins origins;
     private final VerificationFailures failures;
     PersonalSecurityController(Sessions sessions, SecurityQueries queries, PersonalSecurity security,
-                               ClientOrigins origins, VerificationFailures failures) {
+                               ClientOrigins origins, VerificationFailures failures, RecentDevices devices) {
+        this.devices = devices;
         this.sessions = sessions; this.queries = queries; this.security = security;
         this.origins = origins; this.failures = failures;
     }
@@ -50,6 +54,32 @@ class PersonalSecurityController {
         return R.ok(new Status(state.securityEmail(), MailAddressMask.format(state.securityEmail()), state.emailVerifiedAt(), state.lastPasswordChangeAt(),
                 new Mfa(state.emailMfa(), state.totpEnabled()), state.emailLoginEligible(), state.recoveryRemaining(),
                 state.securityVersion()));
+    }
+
+    @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.devices")
+    @GetMapping("/devices")
+    R<List<RecentDevices.Device>> devices(@RequestHeader("Authorization") String token) {
+        return R.ok(devices.list(sessions.current(token)));
+    }
+
+    record Selection(String sessionId) {}
+
+    @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.sign-out")
+    @PostMapping("/devices/sign-out")
+    R<Void> signOut(@RequestHeader("Authorization") String token, @RequestBody Selection input,
+                    HttpServletRequest request) {
+        security.signOut(sessions.authenticate(token), token, input.sessionId(), origins.from(request).traceId());
+        return R.ok();
+    }
+
+    @RequireAuthenticated
+    @Operation(summary = "iam.message.openapi.personal-security.sign-out-all")
+    @PostMapping("/devices/sign-out-all")
+    R<Void> signOutAll(@RequestHeader("Authorization") String token, HttpServletRequest request) {
+        security.signOutAll(sessions.authenticate(token), token, origins.from(request).traceId());
+        return R.ok();
     }
 
     @RequireAuthenticated

@@ -58,6 +58,21 @@ public class SessionActivity {
             return result
             """, List.class);
 
+    // Use the same account index as presence. Only return live IDs and activity, never credential digests.
+    private static final DefaultRedisScript<List> DEVICES = new DefaultRedisScript<>("""
+            local batch = redis.call('sscan', KEYS[1], ARGV[4], 'COUNT', 64)
+            local result = {batch[1]}
+            local now = tonumber(redis.call('time')[1])
+            for _, sid in ipairs(batch[2]) do
+                local s = redis.call('hmget', ARGV[1]..sid, 'active', 'account', 'version', 'deadline', 'lastActiveAt')
+                if s[1]=='1' and s[2]==ARGV[2] and s[3]==ARGV[3] and s[4] and tonumber(s[4])>now then
+                    table.insert(result, sid)
+                    table.insert(result, s[5] or '0')
+                end
+            end
+            return result
+            """, List.class);
+
     private final StringRedisTemplate valkey;
     private final Clock clock;
 
@@ -71,6 +86,24 @@ public class SessionActivity {
                 session.accountId().toString(), Long.toString(clock.millis()), Long.toString(REPORT_INTERVAL_MS));
         if (accepted == null) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         if (accepted == 0) throw new ApiException(IamErrorCode.SESSION_INVALID);
+    }
+
+    public Map<String, Instant> devices(Sessions.Session current) {
+        Instant started = now();
+        var result = new HashMap<String, Instant>();
+        String cursor = "0";
+        do {
+            checkQueryBudget(started);
+            List<?> batch = valkey.execute(DEVICES, List.of(Sessions.accountSessions(current.accountId())),
+                    Sessions.key(""), current.accountId().toString(), Long.toString(current.version()), cursor);
+            if (batch == null || batch.isEmpty()) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+            cursor = (String) batch.getFirst();
+            for (int i = 1; i < batch.size(); i += 2) {
+                result.put((String) batch.get(i), Instant.ofEpochMilli(Long.parseLong((String) batch.get(i + 1))));
+            }
+        } while (!"0".equals(cursor));
+        if (!result.containsKey(current.sessionId())) throw new ApiException(IamErrorCode.SESSION_INVALID);
+        return result;
     }
 
     public Instant now() { return clock.instant(); }

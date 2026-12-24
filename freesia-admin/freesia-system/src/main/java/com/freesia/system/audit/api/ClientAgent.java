@@ -44,7 +44,7 @@ public record ClientAgent(String browser, String os, String device) {
 
     private static String browser(String ua) {
         if (ua.contains("edg/") || ua.contains("edga/") || ua.contains("edgios/")) return "Edge";
-        if (ua.contains("firefox/")) return "Firefox";
+        if (ua.contains("firefox/") || ua.contains("fxios/")) return "Firefox";
         if (ua.contains("chrome/") || ua.contains("crios/")) return "Chrome";
         if (ua.contains("safari/") && !ua.contains("chrome/")) return "Safari";
         if (ua.contains("msie") || ua.contains("trident")) return "IE";
@@ -61,8 +61,8 @@ public record ClientAgent(String browser, String os, String device) {
     }
 
     private static String device(String ua) {
-        if (ua.contains("mobile") || ua.contains("iphone") || ua.contains("android")) return "Mobile";
-        if (ua.contains("ipad") || ua.contains("tablet")) return "Tablet";
+        if (ua.contains("ipad") || ua.contains("tablet") || ua.contains("android") && !ua.contains("mobile")) return "Tablet";
+        if (ua.contains("mobile") || ua.contains("iphone")) return "Mobile";
         return ua.contains("mozilla/") ? "Desktop" : "Unknown";
     }
 }
