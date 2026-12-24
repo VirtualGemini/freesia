@@ -4,7 +4,7 @@
 
 ## Run locally
 
-Use Node.js 24 and pnpm 11. Start the backend as described in the [project README](../README.md), then run these commands in `freesia-web/`:
+Use Node.js 26.15.1 and pnpm 11.29.1. Start the backend as described in the [project README](../README.md), then run these commands in `freesia-web/`:
 
 ```sh
 pnpm install --frozen-lockfile

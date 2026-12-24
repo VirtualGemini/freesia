@@ -4,7 +4,7 @@
 
 ## 本地启动
 
-使用 Node.js 24 和 pnpm 11。先按[项目说明](../README.zh-CN.md)启动后端，再在 `freesia-web/` 下运行：
+使用 Node.js 26.15.1 和 pnpm 11.29.1。先按[项目说明](../README.zh-CN.md)启动后端，再在 `freesia-web/` 下运行：
 
 ```sh
 pnpm install --frozen-lockfile

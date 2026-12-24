@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
-FROM node:24-alpine AS build
+FROM node:26.15.1-alpine AS build
 WORKDIR /app
 ENV HUSKY=0
-RUN npm install --global pnpm@11.8.0
+RUN npm install --global pnpm@11.29.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY . .
