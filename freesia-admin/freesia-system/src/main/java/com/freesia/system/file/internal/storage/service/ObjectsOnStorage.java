@@ -1,5 +1,6 @@
 package com.freesia.system.file.internal.storage.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.file.internal.management.dto.FileError;
@@ -40,8 +41,11 @@ public final class ObjectsOnStorage {
         return start(queries.allocate(), location, purpose);
     }
     public StoredObject start(UUID id, Location location, String purpose) {
+        return start(id, location, purpose, Creator.current());
+    }
+    StoredObject start(UUID id, Location location, String purpose, Creator creator) {
         var object = new StoredObject(id, location);
-        if (writes.start(object.id(), location.revisionId(), purpose) != 1) {
+        if (writes.start(object.id(), location.revisionId(), purpose, creator) != 1) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
         return object;

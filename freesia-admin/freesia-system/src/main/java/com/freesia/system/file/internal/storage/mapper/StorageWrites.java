@@ -1,30 +1,34 @@
 package com.freesia.system.file.internal.storage.mapper;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.file.internal.storage.dto.Location;
 import org.apache.ibatis.annotations.*;
 import java.util.UUID;
 
 @Mapper
 public interface StorageWrites {
-    @Insert("INSERT INTO freesia.sys_file_config(id,name,storage,remark) VALUES(#{id},#{name},#{storage},#{remark})")
-    int create(UUID id, String name, int storage, String remark);
+    @Insert("""
+            INSERT INTO freesia.sys_file_config(creator_id,creator_name,id,name,storage,remark)
+            VALUES(#{creator.id},#{creator.name},#{id},#{name},#{storage},#{remark})
+            """)
+    int create(UUID id, String name, int storage, String remark, Creator creator);
 
     @Insert("""
-            INSERT INTO freesia.sys_file_access(config_id,authority,key_version,secret_cipher,host_key)
-            VALUES(#{id},#{authority},#{access.version},#{access.cipher},#{access.hostKey})
+            INSERT INTO freesia.sys_file_access(creator_id,creator_name,config_id,authority,key_version,secret_cipher,host_key)
+            VALUES(#{creator.id},#{creator.name},#{id},#{authority},#{access.version},#{access.cipher},#{access.hostKey})
             ON CONFLICT(config_id,authority) DO UPDATE SET key_version=excluded.key_version,
                 secret_cipher=excluded.secret_cipher,host_key=excluded.host_key
             """)
-    int access(UUID id, String authority, Location.Access access);
+    int access(UUID id, String authority, Location.Access access, Creator creator);
 
     @Insert("""
-            INSERT INTO freesia.sys_file_config_revision(config_id,revision,base_path,authority,endpoint,port,
+            INSERT INTO freesia.sys_file_config_revision(creator_id,creator_name,config_id,revision,base_path,authority,endpoint,port,
                 ftp_mode,bucket,region,path_style)
-            SELECT id,revision,#{target.basePath},#{authority},#{target.endpoint},#{target.port},#{target.mode},
+            SELECT #{creator.id},#{creator.name},id,revision,#{target.basePath},#{authority},#{target.endpoint},#{target.port},#{target.mode},
                 #{target.bucket},#{target.region},#{target.pathStyle}
             FROM freesia.sys_file_config WHERE id=#{id} AND NOT deleted
             """)
-    int revision(UUID id, String authority, Location.Target target);
+    int revision(UUID id, String authority, Location.Target target, Creator creator);
 
     @Update("""
             UPDATE freesia.sys_file_config SET name=#{name},updated_at=now(),
@@ -53,8 +57,11 @@ public interface StorageWrites {
             """)
     int delete(UUID id);
 
-    @Insert("INSERT INTO freesia.sys_file_object(id,revision_id,purpose,state) VALUES(#{id},#{revision},#{purpose},'WRITING')")
-    int start(UUID id, UUID revision, String purpose);
+    @Insert("""
+            INSERT INTO freesia.sys_file_object(creator_id,creator_name,id,revision_id,purpose,state)
+            VALUES(#{creator.id},#{creator.name},#{id},#{revision},#{purpose},'WRITING')
+            """)
+    int start(UUID id, UUID revision, String purpose, Creator creator);
 
     @Update("""
             UPDATE freesia.sys_file_object SET state='READY',size_bytes=#{size},content_type='application/zip',updated_at=now()
