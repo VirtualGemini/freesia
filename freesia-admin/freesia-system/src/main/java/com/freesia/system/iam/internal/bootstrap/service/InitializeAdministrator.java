@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.bootstrap.service;
 
+import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.account.entity.AccountRow;
 import com.freesia.system.iam.internal.account.mapper.AccountWrites;
@@ -46,7 +47,7 @@ public class InitializeAdministrator {
                 .query(UUID.class).single());
         account.setPasswordHash(passwords.hash(java.nio.CharBuffer.wrap(password)));
         writes.insertSelective(account);
-        writes.createProfile(account.getId());
+        writes.createProfile(account.getId(), Creator.SYSTEM);
         if (bootstrap.bindFirstSuper(account.getId()) != 1 || bootstrap.completeBootstrap(account.getId()) != 1) {
             throw new IllegalStateException("Administrator initialization could not complete");
         }
