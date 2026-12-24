@@ -367,6 +367,18 @@ class FileHttpTest extends FileHttpFixture {
         String file = path.substring(path.lastIndexOf('/') + 1);
         var metadata = data(call("GET", "/api/file/get?id=" + file, owner, null));
         assertThat(metadata.path("createBy").asString()).isEqualTo(editor.id());
+        try (var db = faultConnection(); var query = db.prepareStatement("""
+                SELECT f.creator_id=? AND f.creator_name='photo-editor'
+                    AND (f.creator_id,f.creator_name) IS NOT DISTINCT FROM (o.creator_id,o.creator_name)
+                FROM freesia.sys_file f JOIN freesia.sys_file_object o ON o.id=f.object_id WHERE f.id=?
+                """)) {
+            query.setObject(1, UUID.fromString(editor.id()));
+            query.setObject(2, UUID.fromString(file));
+            try (var result = query.executeQuery()) {
+                assertThat(result.next()).isTrue();
+                assertThat(result.getBoolean(1)).isTrue();
+            }
+        }
         assertThat(metadata.path("visibility").asString()).isEqualTo("private");
         error(call("GET", "/api/file/download?id=" + file, member.token(), null), 403, 403);
         var audit = data(call("GET", "/api/log/operation/observations?targetId=" + member.id(), editor.token(), null));
