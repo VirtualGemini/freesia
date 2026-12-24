@@ -64,6 +64,14 @@ class LocalizedInitializationTest {
         assertThat(flyway.info().all()).extracting(migration -> migration.getScript())
                 .containsExactly("V1__create_product_schema.sql");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
+        var tables = jdbc.sql("SELECT tablename FROM pg_tables WHERE schemaname='freesia'").query(String.class).list();
+        assertThat(tables).isNotEmpty();
+        for (String table : tables) {
+            assertThat(table).matches("[a-z_]+");
+            assertThat(jdbc.sql("SELECT count(*) FROM freesia." + table
+                    + " WHERE creator_name IS DISTINCT FROM 'System' OR creator_id IS NOT NULL")
+                    .query(Long.class).single()).as("seed creators in %s", table).isZero();
+        }
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_account").query(Long.class).single()).isZero();
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_bootstrap WHERE purpose='first-super' AND completed_at IS NULL")
                 .query(Long.class).single()).isEqualTo(1);
@@ -142,7 +150,7 @@ class LocalizedInitializationTest {
                 WHERE n.nspname='freesia' AND c.relkind='r' ORDER BY c.relname, a.attnum
                 """).query(String.class).list();
         assertThat(tableComments).hasSize(38).allSatisfy(comment -> assertThat(comment).isNotBlank());
-        assertThat(columnComments).hasSize(354).allSatisfy(comment -> assertThat(comment).isNotBlank());
+        assertThat(columnComments).hasSize(430).allSatisfy(comment -> assertThat(comment).isNotBlank());
         if (language.equals("en")) {
             assertThat(tableComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());
             assertThat(columnComments).allSatisfy(comment -> assertThat(comment.chars().allMatch(value -> value < 128)).isTrue());

@@ -19,8 +19,13 @@ CREATE TABLE freesia.sys_organization (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK (id IS DISTINCT FROM parent_id),
     CHECK (length(btrim(code)) BETWEEN 1 AND 80 AND length(btrim(name)) BETWEEN 1 AND 100),
-    CHECK (is_root = (parent_id IS NULL))
+    CHECK (is_root = (parent_id IS NULL)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_organization.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_organization.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_organization IS '组织树与数据权限承载；不设启停状态，根仅供初始化超管使用。';
 COMMENT ON COLUMN freesia.sys_organization.id IS '组织主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_organization.parent_id IS '父组织；仅唯一根为空，禁止自身引用及循环。';
@@ -51,8 +56,13 @@ CREATE TABLE freesia.sys_account (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK (username = btrim(username) AND length(username) BETWEEN 3 AND 50),
-    CHECK (password_hash LIKE '$argon2id$%')
+    CHECK (password_hash LIKE '$argon2id$%'),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_account.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_account.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_account IS '账号与密码凭据；不预置管理员，bootstrap-admin 显式创建首位超管，默认用户名为 Freesia。';
 COMMENT ON COLUMN freesia.sys_account.id IS '账号主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_account.username IS '登录名，必须无首尾空白且为 3–50 字符；未删除账号内唯一。';
@@ -86,8 +96,13 @@ CREATE TABLE freesia.sys_profile (
     signature varchar(255),
     position varchar(50),
     company varchar(100),
-    tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags)='array' AND jsonb_array_length(tags)<=10)
+    tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags)='array' AND jsonb_array_length(tags)<=10),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_profile.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_profile.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON COLUMN freesia.sys_profile.real_name IS '可空真实姓名。';
 COMMENT ON COLUMN freesia.sys_profile.gender IS '可空性别：0 未知、1 男、2 女、3 其他。';
 COMMENT ON COLUMN freesia.sys_profile.address IS '可空联系地址。';
@@ -120,20 +135,35 @@ CREATE TABLE freesia.sys_account_security (
     CHECK ((email_login_verified_at IS NULL) = (email_verified_at IS NULL)),
     CHECK (NOT email_mfa OR email_verified_at IS NOT NULL),
     CHECK ((binding_id IS NULL AND totp_cipher IS NULL AND key_version IS NULL)
-        OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL))
+        OR (binding_id IS NOT NULL AND totp_cipher IS NOT NULL AND key_version IS NOT NULL)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_account_security.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_account_security.creator_id IS '创建人账号 ID；系统创建时为空。';
 CREATE TABLE freesia.sys_totp_recovery_code (
     account_id uuid NOT NULL REFERENCES freesia.sys_account(id),
     binding_id uuid NOT NULL,
     code_digest char(64) NOT NULL,
     used_at timestamptz,
-    PRIMARY KEY (binding_id, code_digest)
+    PRIMARY KEY (binding_id, code_digest),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_totp_recovery_code.creator_id IS '创建人账号 ID；系统创建时为空。';
 CREATE TABLE freesia.sys_totp_used_step (
     binding_id uuid NOT NULL,
     time_step bigint NOT NULL CHECK (time_step >= 0),
-    PRIMARY KEY (binding_id,time_step)
+    PRIMARY KEY (binding_id,time_step),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_totp_used_step.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_totp_used_step.creator_id IS '创建人账号 ID；系统创建时为空。';
 CREATE TABLE freesia.sys_security_recovery_audit (
     id uuid PRIMARY KEY DEFAULT uuidv7(),
     actor_id uuid NOT NULL REFERENCES freesia.sys_account(id),
@@ -141,8 +171,13 @@ CREATE TABLE freesia.sys_security_recovery_audit (
     action varchar(64) NOT NULL CHECK (action IN ('system:account:reset-totp','system:account:disable-email-mfa')),
     reason varchar(1000) NOT NULL CHECK (length(trim(reason)) > 0),
     identity_verified boolean NOT NULL CHECK (identity_verified),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_security_recovery_audit.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_account_security IS '账号安全身份与因素；与资料联系邮箱独立。';
 COMMENT ON COLUMN freesia.sys_account_security.account_id IS '账号主键与安全状态所有者。';
 COMMENT ON COLUMN freesia.sys_account_security.security_email IS '安全邮箱，规范化后全局唯一；空表示未绑定，有地址未验证时仅可配合密码登录。';
@@ -180,8 +215,13 @@ CREATE TABLE freesia.sys_role (
     enabled boolean NOT NULL DEFAULT true,
     deleted boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
-    updated_at timestamptz NOT NULL DEFAULT now()
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_role.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_role.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_role IS '角色定义；只有一个内置超管，无等级或所属组织，数据范围仅用于主动接入的功能。';
 COMMENT ON COLUMN freesia.sys_role.id IS '角色主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_role.role_code IS '稳定角色编码；仅内置 R_SUPER，不随语言改变。';
@@ -202,8 +242,13 @@ INSERT INTO freesia.sys_role(role_code, role_name, built_in, data_scope) VALUES 
 CREATE TABLE freesia.sys_account_role (
     account_id uuid NOT NULL REFERENCES freesia.sys_account(id),
     role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
-    PRIMARY KEY (account_id, role_id)
+    PRIMARY KEY (account_id, role_id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_account_role.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_account_role.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_account_role IS '账号与角色关联；复合主键防止同一角色重复分配。';
 COMMENT ON COLUMN freesia.sys_account_role.account_id IS '账号主键，引用 sys_account。';
 COMMENT ON COLUMN freesia.sys_account_role.role_id IS '角色主键，引用 sys_role。';
@@ -238,8 +283,13 @@ CREATE TABLE freesia.sys_menu (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK (id IS DISTINCT FROM parent_id),
     CHECK (auth_mark IS NULL OR length(btrim(auth_mark)) > 0),
-    CHECK (NOT is_iframe OR link IS NOT NULL)
+    CHECK (NOT is_iframe OR link IS NOT NULL),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_menu.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_menu.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_menu IS '菜单与按钮权限定义；菜单隐藏只控制展示，不能代替后端鉴权。';
 COMMENT ON COLUMN freesia.sys_menu.id IS '菜单或按钮主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_menu.parent_id IS '父菜单主键；空值表示根节点，不能引用自身。';
@@ -276,8 +326,13 @@ COMMENT ON INDEX freesia.uk_menu_auth_active IS '仅对未删除且配置权限�
 CREATE TABLE freesia.sys_role_menu_permission (
     role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
     menu_id uuid NOT NULL REFERENCES freesia.sys_menu(id),
-    PRIMARY KEY (role_id, menu_id)
+    PRIMARY KEY (role_id, menu_id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_role_menu_permission.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_role_menu_permission.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_role_menu_permission IS '角色与菜单/按钮授权关联；授权结果始终结合账号、角色及节点状态判断。';
 COMMENT ON COLUMN freesia.sys_role_menu_permission.role_id IS '被授予权限的角色主键，引用 sys_role。';
 COMMENT ON COLUMN freesia.sys_role_menu_permission.menu_id IS '被授予的菜单或按钮主键，引用 sys_menu。';
@@ -285,8 +340,13 @@ COMMENT ON COLUMN freesia.sys_role_menu_permission.menu_id IS '被授予的菜�
 CREATE TABLE freesia.sys_role_scope_organization (
     role_id uuid NOT NULL REFERENCES freesia.sys_role(id),
     organization_id uuid NOT NULL REFERENCES freesia.sys_organization(id),
-    PRIMARY KEY (role_id,organization_id)
+    PRIMARY KEY (role_id,organization_id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_role_scope_organization.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_role_scope_organization.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_role_scope_organization IS '指定组织范围明确勾选的节点，不自动包含未来子节点。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.role_id IS '角色主键。';
 COMMENT ON COLUMN freesia.sys_role_scope_organization.organization_id IS '明确选中的组织主键。';
@@ -302,8 +362,13 @@ CREATE TABLE freesia.sys_access_control (
     forgot_password_enabled boolean NOT NULL DEFAULT true,
     recovery_generation bigint NOT NULL DEFAULT 0 CHECK (recovery_generation >= 0),
     access_seconds integer NOT NULL DEFAULT 1800 CHECK (access_seconds > 0),
-    refresh_seconds integer NOT NULL DEFAULT 1209600 CHECK (refresh_seconds >= access_seconds)
+    refresh_seconds integer NOT NULL DEFAULT 1209600 CHECK (refresh_seconds >= access_seconds),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_access_control.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_access_control.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_access_control IS '全局认证与会话策略；当前仅支持一条 global 配置。';
 COMMENT ON COLUMN freesia.sys_access_control.id IS '策略主键，由 PostgreSQL uuidv7() 生成。';
 COMMENT ON COLUMN freesia.sys_access_control.scope_key IS '策略范围固定为 global，唯一约束保证只有一条全局配置。';
@@ -325,8 +390,13 @@ CREATE TABLE freesia.sys_verification_policy (
     window_seconds integer NOT NULL DEFAULT 900 CHECK (window_seconds BETWEEN 1 AND 86400),
     pause_seconds integer NOT NULL DEFAULT 900 CHECK (pause_seconds BETWEEN 1 AND 86400),
     version bigint NOT NULL DEFAULT 0 CHECK (version>=0),
-    changes jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(changes)='array')
+    changes jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(changes)='array'),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_verification_policy.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_verification_policy.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON COLUMN freesia.sys_verification_policy.version IS '规则版本，每次成功保存递增，防止在途旧判定覆盖。';
 COMMENT ON COLUMN freesia.sys_verification_policy.changes IS '最近两天的规则变更时刻及参数，用于重算仍有效的失败事实；自然到期记录不复活。';
 COMMENT ON TABLE freesia.sys_verification_policy IS '按认证场景保存验证失败阈值；原子计数与暂停状态存于 Valkey。';
@@ -344,8 +414,13 @@ CREATE TABLE freesia.sys_login_ip_policy (
     scope_key varchar(20) PRIMARY KEY CHECK (scope_key='global'),
     max_requests integer CHECK (max_requests>0),
     window_seconds integer NOT NULL DEFAULT 60 CHECK (window_seconds BETWEEN 1 AND 86400),
-    version bigint NOT NULL DEFAULT 0 CHECK (version>=0)
+    version bigint NOT NULL DEFAULT 0 CHECK (version>=0),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_login_ip_policy.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_login_ip_policy.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_login_ip_policy IS '可选来源 IP 密码请求总量限制，不替代必要的账号组合防刷。';
 COMMENT ON COLUMN freesia.sys_login_ip_policy.scope_key IS '全局唯一设置。';
 COMMENT ON COLUMN freesia.sys_login_ip_policy.max_requests IS '窗口内最多请求数；null 表示不限制。';
@@ -357,8 +432,13 @@ CREATE TABLE freesia.sys_bootstrap (
     purpose varchar(32) PRIMARY KEY CHECK (purpose = 'first-super'),
     account_id uuid REFERENCES freesia.sys_account(id),
     completed_at timestamptz,
-    CHECK ((account_id IS NULL) = (completed_at IS NULL))
+    CHECK ((account_id IS NULL) = (completed_at IS NULL)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_bootstrap.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_bootstrap.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_bootstrap IS '首位超管的一次性初始化标记；命令通过行锁保证并发执行只能完成一次。';
 COMMENT ON COLUMN freesia.sys_bootstrap.purpose IS '初始化用途主键，固定为 first-super。';
 COMMENT ON COLUMN freesia.sys_bootstrap.account_id IS '初始化成功的超管账号主键；尚未完成时为空，引用 sys_account。';
@@ -494,8 +574,13 @@ CREATE TABLE freesia.sys_login_log (
     country_code varchar(8),
     event_time timestamptz NOT NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
-    organization_id uuid
+    organization_id uuid,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_login_log.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_login_log.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_login_log IS '登录与退出审计快照；不关联账号外键，不保存密码或 Access/Refresh 凭据。';
 COMMENT ON COLUMN freesia.sys_login_log.organization_id IS '事件发生时主体所在组织的快照，可空，不随调动重算。';
 COMMENT ON COLUMN freesia.sys_login_log.id IS '审计主键，由 PostgreSQL uuidv7() 生成。';
@@ -545,8 +630,13 @@ CREATE TABLE freesia.sys_operation_log (
     city_name varchar(120),
     isp varchar(160),
     country_code varchar(8),
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_operation_log.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_operation_log.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_operation_log IS '管理操作审计快照；账号与目标保留标识，不建立跨模块外键。';
 COMMENT ON COLUMN freesia.sys_operation_log.cost_time_ms IS '操作开始至审计事件的耗时（毫秒），没有计时信息时为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.username IS '已识别账号的登录名快照，可空。';
@@ -617,8 +707,13 @@ CREATE TABLE freesia.sys_api_log (
     cost_time_ms bigint NOT NULL CHECK (cost_time_ms >= 0),
     request_size bigint,
     response_size bigint,
-    api_time timestamptz NOT NULL
+    api_time timestamptz NOT NULL,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_api_log.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_api_log.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_api_log IS '异步采集的 API 访问快照，无请求或响应正文。';
 COMMENT ON COLUMN freesia.sys_api_log.id IS '数据库生成的 UUIDv7。';
 COMMENT ON COLUMN freesia.sys_api_log.account_id IS '可空账号标识，匿名请求不指定归属。';
@@ -662,8 +757,13 @@ CREATE TABLE freesia.mail_group (
     remark varchar(500),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    deleted boolean NOT NULL DEFAULT false
+    deleted boolean NOT NULL DEFAULT false,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_group.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_group.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_group IS '发件分组；停用整组阻止正常投递，不妨碍授权试发。';
 COMMENT ON COLUMN freesia.mail_group.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_group.name IS '管理员设置的显示名称。';
@@ -695,8 +795,13 @@ CREATE TABLE freesia.mail_account (
     config_version bigint NOT NULL DEFAULT 1 CHECK (config_version > 0),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    deleted boolean NOT NULL DEFAULT false
+    deleted boolean NOT NULL DEFAULT false,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_account.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_account.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_account IS 'SMTP 发件配置；凭据密钥只由部署端提供。';
 COMMENT ON COLUMN freesia.mail_account.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_account.group_id IS '每个账号所属的唯一分组。';
@@ -727,8 +832,13 @@ CREATE TABLE freesia.mail_health (
     trial_id uuid,
     trial_owner varchar(100),
     trial_started_at timestamptz,
-    CHECK ((trial_id IS NULL) = (trial_owner IS NULL) AND (trial_id IS NULL) = (trial_started_at IS NULL))
+    CHECK ((trial_id IS NULL) = (trial_owner IS NULL) AND (trial_id IS NULL) = (trial_started_at IS NULL)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_health.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_health.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_health IS '共享发件账号健康状态；不通过 TTL 解除试用占用。';
 COMMENT ON COLUMN freesia.mail_health.account_id IS '每个发件账号唯一健康记录。';
 COMMENT ON COLUMN freesia.mail_health.config_version IS '当前有效配置代数。';
@@ -751,8 +861,13 @@ CREATE TABLE freesia.mail_template (
     remark varchar(500),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    deleted boolean NOT NULL DEFAULT false
+    deleted boolean NOT NULL DEFAULT false,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_template.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_template.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_template IS '按用途和语言覆盖的自定义模板；只读内置文案不入此表。';
 COMMENT ON COLUMN freesia.mail_template.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_template.name IS '管理员设置的显示名称。';
@@ -777,8 +892,13 @@ CREATE TABLE freesia.mail_message (
     acceptance varchar(30) NOT NULL,
     record_confirmed boolean NOT NULL DEFAULT true,
     execution_owner varchar(100),
-    attempt_count integer DEFAULT 0 CHECK (attempt_count >= 0)
+    attempt_count integer DEFAULT 0 CHECK (attempt_count >= 0),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_message.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_message.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_message IS '一封逻辑邮件一行的运行摘要，不存内容、不作为补投队列。';
 COMMENT ON COLUMN freesia.mail_message.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_message.purpose IS '发送时的用途分类。';
@@ -798,8 +918,13 @@ CREATE TABLE freesia.mail_target (
     role varchar(3) NOT NULL CHECK (role IN ('TO','CC','BCC')),
     masked_address varchar(320) NOT NULL,
     result varchar(40) NOT NULL DEFAULT 'NOT_ATTEMPTED',
-    UNIQUE (message_id,display_code)
+    UNIQUE (message_id,display_code),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_target.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_target.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_target IS '本封邮件脱敏目标；没有完整收件地址或可跨封关联的指纹。';
 COMMENT ON COLUMN freesia.mail_target.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_target.message_id IS '所属逻辑邮件。';
@@ -820,8 +945,13 @@ CREATE TABLE freesia.mail_attempt (
     finished_at timestamptz,
     result varchar(40) NOT NULL,
     safe_reason varchar(40),
-    execution_owner varchar(100) NOT NULL
+    execution_owner varchar(100) NOT NULL,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_attempt.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_attempt.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_attempt IS '一次发送的最小前置记录及真实结果；准备不表示已经 SMTP 接收。';
 COMMENT ON COLUMN freesia.mail_attempt.id IS '实体主键，由数据库生成 UUIDv7。';
 COMMENT ON COLUMN freesia.mail_attempt.message_id IS '多次尝试归属同一封逻辑邮件。';
@@ -840,8 +970,13 @@ CREATE TABLE freesia.mail_attempt_target (
     attempt_id uuid NOT NULL REFERENCES freesia.mail_attempt(id),
     target_id uuid NOT NULL REFERENCES freesia.mail_target(id),
     result varchar(40) NOT NULL,
-    PRIMARY KEY (attempt_id,target_id)
+    PRIMARY KEY (attempt_id,target_id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.mail_attempt_target.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.mail_attempt_target.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.mail_attempt_target IS '逐次尝试的目标事实；不将获得 RCPT 许可误报为正文已被接收。';
 COMMENT ON COLUMN freesia.mail_attempt_target.attempt_id IS '该目标事实所属的尝试。';
 COMMENT ON COLUMN freesia.mail_attempt_target.target_id IS '同封内跨尝试稳定的目标。';
@@ -921,8 +1056,13 @@ CREATE TABLE freesia.sys_file_config (
     deleted boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (NOT is_default OR (enabled AND NOT deleted))
+    CHECK (NOT is_default OR (enabled AND NOT deleted)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_config.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_config.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_config IS '系统共享存储目标，创建者不是授权范围。';
 COMMENT ON COLUMN freesia.sys_file_config.id IS '配置 UUIDv7。';
 COMMENT ON COLUMN freesia.sys_file_config.name IS '管理页显示名称。';
@@ -943,8 +1083,13 @@ CREATE TABLE freesia.sys_file_access (
     key_version varchar(80) NOT NULL,
     secret_cipher text NOT NULL,
     host_key text,
-    PRIMARY KEY(config_id,authority)
+    PRIMARY KEY(config_id,authority),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_access.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_access.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_access IS '按配置和远端分别维护现行凭据。';
 COMMENT ON COLUMN freesia.sys_file_access.config_id IS '所属存储配置。';
 COMMENT ON COLUMN freesia.sys_file_access.authority IS '认证端点；禁止跨端点复用凭据。';
@@ -966,8 +1111,13 @@ CREATE TABLE freesia.sys_file_config_revision (
     path_style boolean NOT NULL DEFAULT false,
     FOREIGN KEY (config_id,authority) REFERENCES freesia.sys_file_access(config_id,authority),
     created_at timestamptz NOT NULL DEFAULT now(),
-    UNIQUE(config_id,revision)
+    UNIQUE(config_id,revision),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_config_revision.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_config_revision.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_config_revision IS '只追加的物理定位，凭据不进入位置。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.id IS '定位 UUIDv7，供对象引用。';
 COMMENT ON COLUMN freesia.sys_file_config_revision.config_id IS '对应共享配置。';
@@ -1010,8 +1160,13 @@ CREATE TABLE freesia.sys_file_object (
     size_bytes bigint CHECK (size_bytes>=0),
     content_type varchar(128),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR','ARCHIVE') AND size_bytes IS NOT NULL AND content_type IS NOT NULL))
+    CHECK (state<>'READY' OR (purpose IN ('FILE','AVATAR','ARCHIVE') AND size_bytes IS NOT NULL AND content_type IS NOT NULL)),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_object.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_object.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_object IS '存储操作台账；只有完整登记的普通文件才允许读取。';
 COMMENT ON COLUMN freesia.sys_file_object.id IS '对象 UUIDv7，唯一受控存储键。';
 COMMENT ON COLUMN freesia.sys_file_object.revision_id IS '不可变物理位置。';
@@ -1044,8 +1199,13 @@ CREATE TABLE freesia.sys_file (
     organization_id uuid,
     visibility varchar(8) NOT NULL DEFAULT 'private' CHECK (visibility IN ('private','public')),
     uploaded_at timestamptz NOT NULL DEFAULT now(),
-    deleted_at timestamptz
+    deleted_at timestamptz,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file IS '独立的普通文件登记；内容相同不共享记录。';
 COMMENT ON COLUMN freesia.sys_file.id IS '对外文件 UUIDv7，非存储键。';
 COMMENT ON COLUMN freesia.sys_file.object_id IS '已完成存储对象的独占引用。';
@@ -1062,8 +1222,13 @@ CREATE TABLE freesia.sys_file_direct (
     name varchar(255) NOT NULL,
     expected_size bigint NOT NULL CHECK (expected_size>0),
     expires_at timestamptz NOT NULL,
-    file_id uuid UNIQUE REFERENCES freesia.sys_file(id)
+    file_id uuid UNIQUE REFERENCES freesia.sys_file(id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_direct.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_direct.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_direct IS '直传申请，不存签名地址或凭据。';
 COMMENT ON COLUMN freesia.sys_file_direct.object_id IS '暂存对象，不能直接作为已登记文件。';
 COMMENT ON COLUMN freesia.sys_file_direct.uploader_id IS '唯一允许完成上传的申请账号。';
@@ -1094,8 +1259,13 @@ CREATE TABLE freesia.sys_file_content (
     object_id uuid NOT NULL REFERENCES freesia.sys_file_object(id),
     chunk_no integer NOT NULL CHECK (chunk_no>=0),
     content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 262144),
-    PRIMARY KEY(object_id,chunk_no)
+    PRIMARY KEY(object_id,chunk_no),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_file_content.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_file_content.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_file_content IS '仅数据库介质使用，分块提交，未登记对象不可见。';
 COMMENT ON COLUMN freesia.sys_file_content.object_id IS '受控对象，每次上传独立。';
 COMMENT ON COLUMN freesia.sys_file_content.chunk_no IS '从零开始连续编号。';
@@ -1111,8 +1281,13 @@ CREATE TABLE freesia.sys_log_policy (
     cleanup_days integer NOT NULL DEFAULT 181 CHECK (cleanup_days>retention_days AND cleanup_days<=365000),
     config_id uuid,
     auto_archive boolean NOT NULL DEFAULT false CHECK (NOT auto_archive OR config_id IS NOT NULL),
-    last_run date
+    last_run date,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_log_policy.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_log_policy.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_log_policy IS '全局日志保留与归档设置。';
 COMMENT ON COLUMN freesia.sys_log_policy.scope_key IS '全局策略。';
 COMMENT ON COLUMN freesia.sys_log_policy.retention_days IS '最低在线保留天数。';
@@ -1141,8 +1316,13 @@ CREATE TABLE freesia.sys_log_archive (
     finished_at timestamptz,
     lease uuid,
     lease_until timestamptz,
-    failure text
+    failure text,
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_log_archive.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_log_archive.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_log_archive IS '持久化日志归档任务。';
 COMMENT ON COLUMN freesia.sys_log_archive.id IS '归档编号。';
 COMMENT ON COLUMN freesia.sys_log_archive.kind IS '日志类别。';
@@ -1173,8 +1353,13 @@ CREATE TABLE freesia.sys_log_volume (
     size_bytes bigint NOT NULL CHECK (size_bytes>0),
     sha256 text NOT NULL CHECK (length(sha256)=64),
     valid boolean NOT NULL DEFAULT true,
-    UNIQUE(archive_id,part)
+    UNIQUE(archive_id,part),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_log_volume.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_log_volume.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_log_volume IS '私有归档分卷，校验后登记。';
 COMMENT ON COLUMN freesia.sys_log_volume.object_id IS '存储对象标识。';
 COMMENT ON COLUMN freesia.sys_log_volume.archive_id IS '所属任务。';
@@ -1188,8 +1373,13 @@ CREATE TABLE freesia.sys_log_coverage (
     kind text NOT NULL,
     log_id uuid NOT NULL,
     object_id uuid NOT NULL REFERENCES freesia.sys_log_volume(object_id),
-    PRIMARY KEY(kind,log_id)
+    PRIMARY KEY(kind,log_id),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
 );
+COMMENT ON COLUMN freesia.sys_log_coverage.creator_name IS '创建时的账号名快照；系统创建时为 System。';
+COMMENT ON COLUMN freesia.sys_log_coverage.creator_id IS '创建人账号 ID；系统创建时为空。';
 COMMENT ON TABLE freesia.sys_log_coverage IS '在线日志与已校验分卷的精确对应，清理在线行时一并移除。';
 COMMENT ON COLUMN freesia.sys_log_coverage.kind IS '日志类别。';
 COMMENT ON COLUMN freesia.sys_log_coverage.log_id IS '在线日志标识。';
