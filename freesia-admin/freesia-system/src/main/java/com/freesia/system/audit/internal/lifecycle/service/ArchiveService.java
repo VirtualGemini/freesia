@@ -47,7 +47,7 @@ public final class ArchiveService {
     }
     public LogSettings settings(String token) {
         return execute(token, SETTINGS + "query", null, actor -> new LogSettings(
-                queries.policy(false), storage.destinations(), ArchiveWorker.nextCleanup(Instant.now())));
+                queries.policy(false), storage.destinations(), ArchiveSchedule.nextCleanup(Instant.now())));
     }
     public boolean retention(String token, Integer days) {
         return execute(token, SETTINGS + "retention", "global", actor -> {
