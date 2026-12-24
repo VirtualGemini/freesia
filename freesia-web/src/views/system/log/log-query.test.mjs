@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { actionTagType, stageTagType, formatClient, formatCostTime } from './utils.ts'
+import {
+  actionTagType,
+  stageTagType,
+  formatClient,
+  formatCostTime,
+  formatLocation,
+  formatBytes,
+  formatFallback
+} from './utils.ts'
 import { adjacentPages, linkedQuery } from './log-query.ts'
 
 test('only single, nonempty session and trace values are accepted from a related page', () => {
@@ -54,11 +62,19 @@ test('operation colors, missing durations and unidentified browsers retain their
     query: 'info'
   }))
     assert.equal(actionTagType(`system:log:${action}`), color)
-  assert.equal(formatCostTime(null), '-')
+  assert.equal(formatCostTime(null), '')
   assert.equal(formatCostTime(0), '0 ms')
-  assert.equal(formatClient('Unknown', '未知'), '未知')
-  assert.equal(formatClient(null, 'Unknown'), 'Unknown')
-  assert.equal(formatClient('Chrome', '未知'), 'Chrome')
+  assert.equal(formatClient('Unknown'), '')
+  assert.equal(formatClient(null), '')
+  assert.equal(formatClient('Chrome'), 'Chrome')
+  assert.equal(formatLocation(' ', 'unknown', null), '')
+  assert.equal(formatLocation('中国', null, '广州'), '中国 / 广州')
+  assert.equal(formatBytes(0), '0 B')
+  assert.equal(formatBytes(undefined), '')
+  assert.equal(formatFallback('  '), '')
+  assert.equal(formatFallback(false), 'false')
+  assert.equal(formatFallback(0), '0')
+  assert.equal(formatFallback('-'), '-')
 })
 
 test('login stages use distinct plain tag colors and tolerate unknown stages', () => {

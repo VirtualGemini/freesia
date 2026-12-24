@@ -1,7 +1,7 @@
 <template>
   <div class="account-cell">
-    <span class="account-name">{{ formatFallback(username) }}</span>
-    <span class="account-id">{{ formatFallback(accountId) }}</span>
+    <span v-if="username?.trim()" class="account-name">{{ formatFallback(username) }}</span>
+    <span v-if="accountId?.trim()" class="account-id">{{ formatFallback(accountId) }}</span>
   </div>
 </template>
 

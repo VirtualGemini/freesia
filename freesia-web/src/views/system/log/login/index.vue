@@ -19,9 +19,6 @@
   import { formatClient, formatFallback, stageTagType } from '../utils'
   import { useI18n } from 'vue-i18n'
   const { t, te } = useI18n()
-  function client(value: unknown) {
-    return formatClient(value, t('pages.system.log.common.unknown'))
-  }
   function label(group: string, value: unknown) {
     const key = `pages.system.log.login.${group}.${value}`
     return te(key) ? t(key) : formatFallback(value)
@@ -54,7 +51,7 @@
       prop: 'browser',
       label: 'pages.system.log.login.columns.browserOs',
       minWidth: 170,
-      formatter: (row) => `${client(row.browser)} / ${client(row.os)}`
+      formatter: (row) => [row.browser, row.os].map(formatClient).filter(Boolean).join(' / ')
     }
   ]
 </script>

@@ -4,13 +4,19 @@ import type { LogResult } from '@/api/log'
 export type LogTagType = TagProps['type']
 
 export function formatFallback(value: unknown): string {
-  if (value === null || value === undefined || value === '') return '-'
+  if (value === null || value === undefined || (typeof value === 'string' && !value.trim()))
+    return ''
   if (typeof value === 'object') return JSON.stringify(value, null, 2)
   return String(value)
 }
 
-export function formatClient(value: unknown, unknownText: string) {
-  return !value || value === 'Unknown' ? unknownText : String(value)
+export function formatClient(value: unknown) {
+  const text = formatFallback(value).trim()
+  return text.toLowerCase() === 'unknown' ? '' : text
+}
+
+export function formatLocation(country?: unknown, province?: unknown, city?: unknown) {
+  return [country, province, city].map(formatClient).filter(Boolean).join(' / ')
 }
 
 export function stageTagType(value: unknown): LogTagType {
@@ -38,12 +44,12 @@ export function actionTagType(value: unknown): LogTagType {
 }
 
 export function formatCostTime(value?: number | null): string {
-  if (value === null || value === undefined) return '-'
+  if (value === null || value === undefined) return ''
   return `${value} ms`
 }
 
 export function formatBytes(value?: number): string {
-  if (value === null || value === undefined) return '-'
+  if (value === null || value === undefined) return ''
   if (value < 1024) return `${value} B`
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`
   return `${(value / 1024 / 1024).toFixed(1)} MB`
