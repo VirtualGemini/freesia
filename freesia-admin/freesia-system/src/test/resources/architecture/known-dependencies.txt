@@ -28,8 +28,6 @@ capability iam.session -> iam.account
 capability iam.verification -> iam.authorization
 capability iam.verification -> iam.security
 capability iam.verification -> iam.session
-capability notification.account -> notification.credential
-capability notification.credential -> notification.account
 package framework.web -> framework.web.error
 package framework.web -> framework.web.servlet
 package framework.web.error -> framework.web
