@@ -43,6 +43,7 @@ public final class FileUploads implements AvatarFiles {
         return upload(actions.actor(token), token, name, input, length, null);
     }
     @Override public boolean available() { return limit > 0 && storage.current().filter(objects::writable).isPresent(); }
+    @Override public boolean unconfirmed(RuntimeException failure) { return FileError.unconfirmed(failure); }
     @Override public InputStream openAvatar(UUID fileId) {
         return reads.open(queries.avatar(fileId));
     }
@@ -122,7 +123,7 @@ public final class FileUploads implements AvatarFiles {
                 return queries.get(id, scope).file();
             });
         } catch (RuntimeException failure) {
-            if (!AvatarFiles.unconfirmed(failure)) discard(actor, object);
+            if (!FileError.unconfirmed(failure)) discard(actor, object);
             throw failure;
         }
     }

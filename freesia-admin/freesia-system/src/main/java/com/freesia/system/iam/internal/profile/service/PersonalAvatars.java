@@ -74,7 +74,7 @@ public final class PersonalAvatars {
             });
             return AccountQueries.avatar(target, saved);
         } catch (RuntimeException failure) {
-            if (!AvatarFiles.unconfirmed(failure)) audit.failed(target.toString(), failure);
+            if (!files.unconfirmed(failure)) audit.failed(target.toString(), failure);
             throw failure;
         }
     }

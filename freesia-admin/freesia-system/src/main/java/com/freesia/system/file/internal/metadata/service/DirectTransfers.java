@@ -139,7 +139,7 @@ public final class DirectTransfers {
                 return new Registration(files.get(fileId, scope).file(), true);
             }, Registration::won);
         } catch (RuntimeException failure) {
-            if (!(failure instanceof ApiException api && api.errorCode() == FileError.UNCERTAIN)) uploads.discard(actor, copy);
+            if (!FileError.unconfirmed(failure)) uploads.discard(actor, copy);
             throw failure;
         }
         if (!result.won()) uploads.discard(actor, copy);

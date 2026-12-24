@@ -1,8 +1,5 @@
 package com.freesia.system.file.api;
 
-import com.freesia.common.error.ApiException;
-import com.freesia.system.file.internal.management.dto.FileError;
-
 import java.io.InputStream;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -16,7 +13,5 @@ public interface AvatarFiles {
     InputStream openAvatar(UUID boundFile);
 
     /** A lost commit acknowledgment is not evidence of a failed binding. */
-    static boolean unconfirmed(RuntimeException failure) {
-        return failure instanceof ApiException api && api.errorCode() == FileError.UNCERTAIN;
-    }
+    boolean unconfirmed(RuntimeException failure);
 }

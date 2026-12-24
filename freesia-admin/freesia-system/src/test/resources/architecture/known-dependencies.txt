@@ -1,4 +1,3 @@
-api system.file.api.AvatarFiles -> system.file.internal.management.dto.FileError
 api system.file.api.ReconcileFileOperationsCommand -> system.file.internal.storage.service.ReconcileFileOperations
 api system.iam.api.BootstrapAdministratorCommand -> system.iam.internal.bootstrap.service.InitializeAdministrator
 api system.iam.api.RotateTotpKeysCommand -> system.iam.internal.security.service.RotateTotpKeys
