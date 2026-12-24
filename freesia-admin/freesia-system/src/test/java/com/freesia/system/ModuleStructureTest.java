@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import static com.freesia.system.ProductionClasses.production;
+import static com.tngtech.archunit.base.DescribedPredicate.not;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -58,6 +59,18 @@ class ModuleStructureTest {
                         ROOT + ".*.internal.entity..", ROOT + ".*.internal.dto..",
                         ROOT + ".*.internal.filter..", ROOT + ".*.internal.impl..")
                 .check(production);
+    }
+
+    @Test
+    void identityAndTokenPrimitivesStayIndependentOfHigherLevelIamCapabilities() {
+        String iam = ROOT + ".iam.internal";
+        for (String capability : new String[]{"identity", "token"}) {
+            String own = iam + "." + capability + "..";
+            noClasses().that().resideInAPackage(own)
+                    .should().dependOnClassesThat(resideInAPackage(iam + "..")
+                            .and(not(resideInAPackage(own))))
+                    .check(production);
+        }
     }
 
     @Test

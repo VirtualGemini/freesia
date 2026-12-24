@@ -3,10 +3,7 @@ package com.freesia.system;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.io.ClassPathResource;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -38,7 +35,17 @@ class DependencyCyclesTest {
     }
 
     @Test
-    void existingCyclesAndApiBackReferencesCanOnlyBeRetired() throws IOException {
+    void capabilitiesCanFormACycleEvenWithOneWayPackageDependencies() {
+        var edges = Set.of(
+                new Edge("system.iam.internal.session.service.Sessions", "system.iam.internal.account.query.AccountQueries"),
+                new Edge("system.iam.internal.account.controller.AccountController", "system.iam.internal.session.service.Sessions"));
+        assertThat(cyclicEdges(edges, DependencyCyclesTest::packageOf)).isEmpty();
+        assertThat(cyclicEdges(edges, DependencyCyclesTest::capability))
+                .containsExactlyInAnyOrder("iam.account -> iam.session", "iam.session -> iam.account");
+    }
+
+    @Test
+    void productionHasNoDependencyCyclesOrApiBackReferences() {
         Set<Edge> dependencies = projectDependencies(ProductionClasses.production);
         var violations = new TreeSet<String>();
         cyclicEdges(dependencies, Function.identity()).forEach(edge -> violations.add("class " + edge));
@@ -49,11 +56,7 @@ class DependencyCyclesTest {
                 violations.add("api " + edge);
             }
         }
-        // Compare both ways: retiring a cycle must also delete its allowance in the same change.
-        var baseline = new ClassPathResource("architecture/known-dependencies.txt")
-                .getContentAsString(StandardCharsets.UTF_8);
-        assertThat(violations).as("Unexpected edges are regressions; delete retired edges from known-dependencies.txt")
-                .containsExactlyInAnyOrderElementsOf(baseline.lines().filter(line -> !line.isBlank()).toList());
+        assertThat(violations).as("Dependency cycles and API back-references").isEmpty();
     }
 
     private static Set<Edge> projectDependencies(JavaClasses production) {
