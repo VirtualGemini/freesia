@@ -6,6 +6,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.identity.dto.AccountCredential;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
@@ -31,14 +32,16 @@ public class PasswordLogin {
     private final IdentityQueries accounts;
     private final PasswordWrites writes;
     private final Passwords passwords;
+    private final LoginAudits logins;
     private final ApplicationEventPublisher events;
     private final PasswordFailures failures;
     private final PasswordRequestLimit requestLimit;
     private final LoginCompletion completion;
     private final SecurityProofs proofs;
     public PasswordLogin(IdentityQueries accounts, PasswordWrites writes, Passwords passwords,
-                         ApplicationEventPublisher events, PasswordFailures failures, PasswordRequestLimit requestLimit,
+                         LoginAudits logins, ApplicationEventPublisher events, PasswordFailures failures, PasswordRequestLimit requestLimit,
                          LoginCompletion completion, SecurityProofs proofs, RuntimeLogMessages logs) {
+        this.logins = logins;
         this.logs = logs;
         this.accounts=accounts; this.writes=writes; this.passwords=passwords; this.events=events;
         this.failures=failures; this.requestLimit=requestLimit; this.completion=completion;
@@ -124,7 +127,7 @@ public class PasswordLogin {
         }
     }
     private void failure(UUID account, String username, ClientOrigin origin, String outcome) {
-        try { events.publishEvent(new LoginAudit(account, username, null, "LOGIN",
+        try { logins.recordIndependently(new LoginAudit(account, username, null, "LOGIN",
                 "password", "password", false, outcome, origin, Instant.now())); }
         catch (RuntimeException auditFailure) {
             org.slf4j.LoggerFactory.getLogger(PasswordLogin.class).error(

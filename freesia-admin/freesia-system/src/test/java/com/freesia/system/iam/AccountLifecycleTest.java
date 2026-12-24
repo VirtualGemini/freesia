@@ -4,6 +4,7 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.LoginAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -61,8 +62,9 @@ class AccountLifecycleTest {
     final JsonMapper json = JsonMapper.builder().build();
     String owner;
 
+    @Import(LoginAuditProbe.Configuration.class)
     @TestConfiguration
-    static class AuditFault {
+    static class AuditFault implements LoginAuditProbe {
         static volatile String failedTarget;
         static volatile String heldTarget;
         static volatile String heldLogin;
@@ -76,8 +78,7 @@ class AccountLifecycleTest {
             }
             if (event.targetId() != null && event.targetId().equals(heldTarget)) hold();
         }
-        @EventListener
-        void login(LoginAudit event) {
+        @Override public void beforeLogin(LoginAudit event) {
             if (event.success() && event.username().equals(heldLogin)) hold();
         }
         private void hold() {

@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.auth.service;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import com.freesia.common.error.CommonErrorCode;
@@ -14,7 +15,6 @@ import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.session.dto.SessionCredentials;
 import com.freesia.system.iam.internal.session.query.SessionPolicyQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,14 +32,14 @@ public class LoginCompletion {
     private final SecurityQueries security;
     private final Sessions sessions;
     private final SessionPolicyQueries policy;
-    private final ApplicationEventPublisher events;
+    private final LoginAudits logins;
     private final TransactionTemplate transaction;
     public LoginCompletion(IdentityQueries accounts, SecurityQueries security, Sessions sessions,
-                           SessionPolicyQueries policy, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                           SessionPolicyQueries policy, LoginAudits logins, PlatformTransactionManager transactions,
                            RuntimeLogMessages logs, VerificationPolicies policies) {
         this.policies = policies;
         this.logs = logs;
-        this.accounts=accounts; this.security=security; this.sessions=sessions; this.policy=policy; this.events=events;
+        this.accounts=accounts; this.security=security; this.sessions=sessions; this.policy=policy; this.logins=logins;
         transaction=new TransactionTemplate(transactions);
     }
     private record Prepared(SecurityRecord current, LoginResult result, long generation) {}
@@ -60,7 +60,7 @@ public class LoginCompletion {
             });
             if (prepared.result().challenge()!=null) return prepared.result();
             var credentials=prepared.result().credentials();
-            events.publishEvent(new LoginAudit(owner,prepared.current().username(),credentials.sessionId(),"LOGIN",
+            logins.recordIndependently(new LoginAudit(owner,prepared.current().username(),credentials.sessionId(),"LOGIN",
                     method,stage,true,"SUCCESS",origin,Instant.now()));
             return transaction.execute(status -> {
                 var locked=accounts.lock(owner);

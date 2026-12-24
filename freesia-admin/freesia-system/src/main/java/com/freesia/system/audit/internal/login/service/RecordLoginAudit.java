@@ -5,14 +5,14 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.AuditAuthority.Subject;
 import com.freesia.system.audit.api.AuditRequest;
+import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.audit.internal.login.mapper.LoginAuditWrites;
-import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
-public class RecordLoginAudit {
+public class RecordLoginAudit implements LoginAudits {
     private final LoginAuditWrites writes;
     private final AuditAuthority authority;
     public RecordLoginAudit(LoginAuditWrites writes, AuditAuthority authority) {
@@ -20,9 +20,9 @@ public class RecordLoginAudit {
         this.writes = writes;
     }
 
-    @EventListener
+    @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void login(LoginAudit event) {
+    public void recordIndependently(LoginAudit event) {
         var identity = event.accountId() == null ? null : authority.snapshot(event.accountId());
         var subject = new Subject(event.accountId(), identity == null ? null : identity.username(),
                 identity == null ? null : identity.organizationId(), event.sessionId());

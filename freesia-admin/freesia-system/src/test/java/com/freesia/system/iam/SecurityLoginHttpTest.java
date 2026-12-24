@@ -4,6 +4,7 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.LoginAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -59,14 +60,15 @@ class SecurityLoginHttpTest {
     @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) {
         ENV.register(registry);
     }
-    @TestConfiguration static class Vector {
+    @Import(LoginAuditProbe.Configuration.class)
+    @TestConfiguration static class Vector implements LoginAuditProbe {
         static volatile String failedTarget;
         static volatile String failedAction = "iam:security:totp-disable";
         static volatile String failedLogin;
         static volatile String heldLogin;
         static volatile java.util.concurrent.CountDownLatch entered;
         static volatile java.util.concurrent.CountDownLatch release;
-        @EventListener void loginBarrier(LoginAudit audit) throws InterruptedException {
+        @Override public void beforeLogin(LoginAudit audit) throws InterruptedException {
             if (!audit.success()) return;
             if (audit.username().equals(failedLogin)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             if (audit.username().equals(heldLogin)) {

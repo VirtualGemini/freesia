@@ -4,6 +4,7 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.LoginAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -60,8 +61,9 @@ class AdminPasswordResetTest {
     final JsonMapper json = JsonMapper.builder().build();
     String owner;
 
+    @Import(LoginAuditProbe.Configuration.class)
     @TestConfiguration
-    static class Faults {
+    static class Faults implements LoginAuditProbe {
         static volatile String failedTarget;
         static volatile String heldLogin;
         static volatile String heldTarget;
@@ -71,7 +73,7 @@ class AdminPasswordResetTest {
             if (event.success() && event.targetId().equals(failedTarget)) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             if (event.success() && event.targetId().equals(heldTarget)) hold();
         }
-        @EventListener void login(LoginAudit event) {
+        @Override public void beforeLogin(LoginAudit event) {
             if (!event.success() || !event.username().equals(heldLogin)) return;
             hold();
         }
