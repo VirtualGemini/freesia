@@ -182,7 +182,7 @@ final class DeliveryLedger {
         return new Saved(false, false);
     }
 
-    static void require(boolean recorded) {
+    private static void require(boolean recorded) {
         if (!recorded) throw new ApiException(MailErrorCode.PERSISTENCE_UNCONFIRMED);
     }
 }

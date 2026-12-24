@@ -30,8 +30,6 @@ capability iam.verification -> iam.security
 capability iam.verification -> iam.session
 capability notification.account -> notification.credential
 capability notification.credential -> notification.account
-class system.notification.internal.delivery.service.DeliveryLedger -> system.notification.internal.delivery.service.RecordExitedMailOwner
-class system.notification.internal.delivery.service.RecordExitedMailOwner -> system.notification.internal.delivery.service.DeliveryLedger
 package framework.web -> framework.web.error
 package framework.web -> framework.web.servlet
 package framework.web.error -> framework.web
