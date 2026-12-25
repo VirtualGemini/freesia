@@ -2,11 +2,14 @@
 <template>
   <canvas
     ref="canvasRef"
+    width="0"
+    height="0"
     class="fixed top-0 left-0 z-[9999] w-full h-full pointer-events-none"
   ></canvas>
 </template>
 
 <script setup lang="ts">
+  import { onMounted, onBeforeUnmount, ref } from 'vue'
   import { logger } from '@/utils/sys/logger'
   import { useEventListener } from '@vueuse/core'
   import { mittBus } from '@/utils/sys'
@@ -186,9 +189,9 @@
     /** 对象池索引指针 - 用于循环分配粒子 */
     private poolIndex = 0
     /** 图片资源缓存 */
-    private imageCache: ImageCache = {}
+    private imageCache: ImageCache = Object.create(null)
     /** 动画帧ID - 用于取消动画 */
-    private animationId = 0
+    private animationId?: number
     /** 画布宽度缓存 */
     private canvasWidth = 0
     /** 画布高度缓存 */
@@ -271,19 +274,6 @@
     }
 
     /**
-     * 预加载所有需要的图片资源
-     * 在组件初始化时调用，确保图片ready
-     */
-    async preloadAllImages(): Promise<void> {
-      const imageUrls = [bp, sd, yd]
-      try {
-        await Promise.all(imageUrls.map((url) => this.preloadImage(url)))
-      } catch (error) {
-        logger.error('preload', error)
-      }
-    }
-
-    /**
      * 创建烟花爆炸效果
      * @param imageUrl 可选的图片URL，如果提供则使用图片粒子
      */
@@ -328,6 +318,7 @@
 
       // 批量添加到活动粒子数组，减少多次数组操作
       this.activeParticles.push(...particles)
+      if (this.animationId === undefined) this.animationId = requestAnimationFrame(this.animate)
     }
 
     /**
@@ -514,7 +505,13 @@
     private animate = (): void => {
       this.updateParticles() // 更新粒子状态
       this.render() // 渲染粒子
-      this.animationId = requestAnimationFrame(this.animate) // 请求下一帧
+      if (this.activeParticles.length) {
+        this.animationId = requestAnimationFrame(this.animate)
+      } else {
+        this.animationId = undefined
+        // Release the full-screen backing store between bursts.
+        if (canvasRef.value) canvasRef.value.width = 0
+      }
     }
 
     /**
@@ -528,36 +525,35 @@
       this.canvasHeight = height
     }
 
-    /**
-     * 启动动画循环
-     */
-    start(): void {
-      this.animate()
-    }
-
-    /**
-     * 停止动画循环
-     * 在组件卸载时调用，避免内存泄漏
-     */
     stop(): void {
-      if (this.animationId) {
-        cancelAnimationFrame(this.animationId)
-        this.animationId = 0
-      }
-    }
-
-    /**
-     * 获取当前活动粒子数量
-     * 用于调试和性能监控
-     * @returns 活动粒子数量
-     */
-    getActiveParticleCount(): number {
-      return this.activeParticles.length
+      if (this.animationId !== undefined) cancelAnimationFrame(this.animationId)
+      this.animationId = undefined
     }
   }
 
-  /** 烟花系统实例 */
-  const fireworkSystem = new FireworkSystem()
+  let fireworkSystem: FireworkSystem | undefined
+
+  async function launch(imageUrl?: string) {
+    if (!canvasRef.value) return
+    if (!fireworkSystem) {
+      ctx.value = canvasRef.value.getContext('2d')
+      if (!ctx.value) return
+      fireworkSystem = new FireworkSystem()
+    }
+
+    const system = fireworkSystem
+    // Only load bundled artwork, and only when a celebration actually uses it.
+    if (imageUrl && [bp, sd, yd].includes(imageUrl)) {
+      try {
+        await system.preloadImage(imageUrl)
+      } catch (error) {
+        logger.error('preload', error)
+      }
+      if (system !== fireworkSystem) return
+    }
+    if (!canvasRef.value.width) resizeCanvas()
+    system.createFirework(imageUrl)
+  }
 
   /**
    * 处理键盘快捷键
@@ -571,7 +567,7 @@
 
     if (isFireworkShortcut) {
       event.preventDefault()
-      fireworkSystem.createFirework()
+      void launch()
     }
   }
 
@@ -580,7 +576,7 @@
    * 响应窗口大小变化，确保画布始终覆盖整个视口
    */
   const resizeCanvas = (): void => {
-    if (!canvasRef.value) return
+    if (!canvasRef.value || !fireworkSystem) return
 
     const { innerWidth, innerHeight } = window
     canvasRef.value.width = innerWidth
@@ -594,41 +590,17 @@
    * @param event 事件数据，可能包含图片URL
    */
   const handleFireworkTrigger: Handler<unknown> = (event: unknown) => {
-    const imageUrl = event as string | undefined
-    fireworkSystem.createFirework(imageUrl)
+    void launch(typeof event === 'string' ? event : undefined)
   }
 
-  /**
-   * 组件挂载时的初始化逻辑
-   */
-  onMounted(async () => {
-    if (!canvasRef.value) return
-
-    // 获取Canvas 2D绘制上下文
-    ctx.value = canvasRef.value.getContext('2d')
-    if (!ctx.value) return
-
-    // 设置初始画布大小
-    resizeCanvas()
-
-    // 预加载所有图片资源
-    await fireworkSystem.preloadAllImages()
-
-    // 启动动画循环
-    fireworkSystem.start()
-
-    // 注册事件监听器
-    useEventListener(window, 'keydown', handleKeyPress) // 键盘快捷键
-    useEventListener(window, 'resize', resizeCanvas) // 窗口大小变化
-    mittBus.on('triggerFireworks', handleFireworkTrigger) // 外部触发事件
+  useEventListener(window, 'keydown', handleKeyPress)
+  useEventListener(window, 'resize', () => {
+    if (canvasRef.value?.width) resizeCanvas()
   })
-
-  /**
-   * 组件卸载时的清理逻辑
-   * 停止动画循环并移除事件监听器，防止内存泄漏
-   */
-  onUnmounted(() => {
-    fireworkSystem.stop()
+  onMounted(() => mittBus.on('triggerFireworks', handleFireworkTrigger))
+  onBeforeUnmount(() => {
     mittBus.off('triggerFireworks', handleFireworkTrigger)
+    fireworkSystem?.stop()
+    fireworkSystem = undefined
   })
 </script>
