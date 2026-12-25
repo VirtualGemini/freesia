@@ -17,7 +17,7 @@ public interface LoginAuditWrites {
                 #{event.eventType},#{event.loginMethod},#{event.stage},#{event.success}::boolean::int,#{event.outcomeCode},
                 #{event.origin.clientIp}::inet,#{event.origin.traceId},#{event.origin.userAgent},#{event.origin.location.countryName},
                 #{event.origin.location.provinceName},#{event.origin.location.cityName},#{event.origin.location.isp},#{event.origin.location.countryCode},#{event.occurredAt})
-            ON CONFLICT DO NOTHING
+            ON CONFLICT (session_id) WHERE event_type='LOGOUT' AND session_id IS NOT NULL DO NOTHING
             """)
     int insertLogin(@Param("event") LoginAudit event, @Param("subject") Subject subject, @Param("creator") Creator creator);
 }

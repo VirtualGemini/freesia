@@ -66,7 +66,7 @@ public interface ArchiveWrites {
             """)
     int damaged(ArchiveVolume volume);
     @Delete("DELETE FROM freesia.sys_log_coverage WHERE object_id=#{object}")
-    void uncover(UUID object);
+    int uncover(UUID object);
     @Delete("""
             <script>DELETE FROM freesia.sys_log_coverage WHERE kind=#{kind} AND log_id IN
             <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach></script>

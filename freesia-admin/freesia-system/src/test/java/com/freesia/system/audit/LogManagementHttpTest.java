@@ -374,6 +374,28 @@ class LogManagementHttpTest {
     }
 
     @Test
+    void suppressedPolicyWritesCannotProduceSuccessfulSettingsAudits() throws Exception {
+        jdbc.sql("CREATE FUNCTION skip_policy() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
+        jdbc.sql("CREATE TRIGGER skip_policy BEFORE UPDATE ON freesia.sys_log_policy FOR EACH ROW EXECUTE FUNCTION skip_policy()").update();
+        try {
+            for (var change : Map.of("retention", "{\"retentionDays\":180}",
+                    "cleanup", "{\"cleanupDays\":200,\"cleanupEnabled\":false}",
+                    "archive", "{\"autoArchive\":false}").entrySet()) {
+                var response = call("PUT", "/api/settings/log/" + change.getKey(), token, change.getValue());
+                assertWriteRejected(response);
+            }
+        } finally {
+            jdbc.sql("DROP FUNCTION skip_policy() CASCADE").update();
+        }
+    }
+
+    private void assertWriteRejected(HttpResponse<String> response) {
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE trace_id=?")
+                .param(trace(response)).query(String.class).list()).containsExactly("FAILED");
+    }
+
+    @Test
     void privateArchiveMustPassReadBackBeforeExpiredRowsCanBeRemoved() throws Exception {
         String settings = "/api/settings/log";
         String archives = "/api/log/archives";
@@ -404,6 +426,14 @@ class LogManagementHttpTest {
         assertThat(data(call("GET", query, token, null)).path("count").asInt()).isOne();
         String body = json.writeValueAsString(Map.of("kind", "login", "from", local, "to", local,
                 "deviceTimeZone", "UTC", "configId", config));
+        jdbc.sql("CREATE FUNCTION skip_job() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
+        jdbc.sql("CREATE TRIGGER skip_job BEFORE INSERT ON freesia.sys_log_archive FOR EACH ROW EXECUTE FUNCTION skip_job()").update();
+        try {
+            assertWriteRejected(call("POST", archives, token, body));
+            assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_log_archive").query(Integer.class).single()).isZero();
+        } finally {
+            jdbc.sql("DROP FUNCTION skip_job() CASCADE").update();
+        }
         String job = archives + "/" + data(call("POST", archives, token, body)).asString();
         var submitted = data(call("GET", job, token, null)).path("job");
         assertThat(submitted.path("startAt").asString()).isEqualTo(old + "T00:00:00Z");

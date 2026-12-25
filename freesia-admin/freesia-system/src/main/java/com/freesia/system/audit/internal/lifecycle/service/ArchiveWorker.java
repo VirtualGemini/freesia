@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ArchiveWorker {
     private static final int BATCH = 1000;
     private final AtomicBoolean running = new AtomicBoolean();
+    private final CleanupRetry retry = new CleanupRetry();
     private final ArchiveQueries queries;
     private final ArchiveWrites writes;
     private final LogQueries logs;
@@ -60,9 +61,7 @@ public final class ArchiveWorker {
         Thread.startVirtualThread(() -> {
             try {
                 runNext();
-                LocalDate date = ArchiveSchedule.lastScheduledDate(Instant.now());
-                var last = queries.policy(false).lastRun();
-                if (last == null || last.isBefore(date)) scheduled(date);
+                pollCleanup(Instant.now());
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(ArchiveWorker.class).error(messages.resolve("audit.message.log.worker"));
             } finally { running.set(false); }
@@ -82,8 +81,8 @@ public final class ArchiveWorker {
                 cursor = rows.getLast().summary();
             }
             commands.execute(tx, job.type().permission("archive-complete"), command -> {
-                if (writes.finish(job.id(), lease, "DONE", null) == 1)
-                    audit(job.type(), "archive-complete", job.id().toString(), command);
+                if (writes.finish(job.id(), lease, "DONE", null) != 1) throw ArchiveError.BUSY.error();
+                audit(job.type(), "archive-complete", job.id().toString(), command);
                 return null;
             }, failure -> failure);
         } catch (IOException | RuntimeException failure) {
@@ -94,30 +93,51 @@ public final class ArchiveWorker {
         }
     }
 
+    // Only the single polling thread manages backoff. It never delays the durable archive queue.
+    void pollCleanup(Instant now) {
+        if (!retry.due(now)) return;
+        LocalDate date = ArchiveSchedule.lastScheduledDate(now);
+        try {
+            var last = queries.policy(false).lastRun();
+            if ((last == null || last.isBefore(date)) && cleanup(date) == Result.BLOCKED) {
+                retry.defer(now);
+                return;
+            }
+            retry.reset();
+        } catch (RuntimeException unavailable) {
+            // Includes missing failure audits, uncertain commits and failed watermark updates.
+            retry.defer(now);
+            throw unavailable;
+        }
+    }
+
     /** Daily 03:00 UTC cutoff, including one catch-up after downtime. Never exposed as an HTTP operation. */
     public void scheduled(LocalDate date) {
+        if (!ArchiveSchedule.scheduledAt(date).isAfter(Instant.now())) cleanup(date);
+    }
+
+    private Result cleanup(LocalDate date) {
         Instant run = ArchiveSchedule.scheduledAt(date);
-        if (run.isAfter(Instant.now())) return;
-        boolean settled = true;
+        Result outcome = Result.FINISHED;
         for (var kind : LogKind.values()) {
             try {
-                // Limit each turn so pending archives, other log types and other nodes can make progress.
-                for (int n = 0; n < 16; n++) {
-                    var result = batch(kind, run);
-                    if (result == Result.FINISHED) break;
-                    if (result == Result.WAITING || n == 15) { settled = false; break; }
-                }
+                Result result = Result.MORE;
+                for (int n = 0; n < 16 && result == Result.MORE; n++) result = batch(kind, run);
+                if (result == Result.BLOCKED) outcome = Result.BLOCKED;
+                else if (result != Result.FINISHED && outcome == Result.FINISHED) outcome = Result.WAITING;
             } catch (RuntimeException failed) {
                 if (failed instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
+                outcome = Result.BLOCKED;
                 audit(kind, "cleanup", date.toString(), null);
             }
         }
-        if (settled) tx.executeWithoutResult(status -> {
+        if (outcome == Result.FINISHED) tx.executeWithoutResult(status -> {
             var last = queries.policy(true).lastRun();
-            if (last == null || last.isBefore(date)) writes.completed(date);
+            if ((last == null || last.isBefore(date)) && writes.completed(date) != 1) throw ArchiveError.BUSY.error();
         });
+        return outcome;
     }
-    private enum Result { FINISHED, WAITING, MORE }
+    private enum Result { FINISHED, WAITING, MORE, BLOCKED }
     private Result batch(LogKind kind, Instant run) {
         LogPolicy policy = queries.policy(false);
         if (!policy.cleanupEnabled()) return Result.FINISHED;
@@ -129,12 +149,12 @@ public final class ArchiveWorker {
             var failed = queries.failedAutomatic(kind, end);
             if (failed.isPresent()) {
                 var job = failed.get();
-                if (!job.finishedAt().isBefore(run)) return Result.FINISHED;
+                if (!job.finishedAt().isBefore(run)) return Result.BLOCKED;
                 return tx.execute(status -> {
                     if (!policy.equals(queries.policy(true)) || queries.active(kind, job.window())) return Result.WAITING;
                     var target = storage.enabled(policy.configId());
                     if (target == null) throw ArchiveError.DESTINATION.error();
-                    writes.retry(job.id(), target.id(), target.name(), null);
+                    if (writes.retry(job.id(), target.id(), target.name(), null) != 1) throw ArchiveError.BUSY.error();
                     return Result.WAITING;
                 });
             }
@@ -152,7 +172,7 @@ public final class ArchiveWorker {
             for (var object : rows.stream().map(Candidate::objectId).distinct().toList()) {
                 var volume = queries.volume(object);
                 var job = queries.job(volume.archiveId());
-                if ("FAILED".equals(job.state())) return Result.FINISHED;
+                if ("FAILED".equals(job.state())) return Result.BLOCKED;
                 if (!"DONE".equals(job.state())) return Result.WAITING;
                 files.verified(volume);
             }
@@ -166,7 +186,8 @@ public final class ArchiveWorker {
             var ids = rows.stream().map(Candidate::id).toList();
             int count = writes.expire(kind, ids, end);
             if (count != ids.size()) throw ArchiveError.BUSY.error();
-            writes.forget(kind.key, ids);
+            long covered = rows.stream().filter(row -> row.objectId() != null).count();
+            if (writes.forget(kind.key, ids) != covered) throw ArchiveError.INTEGRITY.error();
             audit(kind, "cleanup", Integer.toString(count), command);
             return count < BATCH ? Result.FINISHED : Result.MORE;
         }, failure -> failure);
