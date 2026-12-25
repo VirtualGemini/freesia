@@ -456,7 +456,14 @@ class LogManagementHttpTest {
         assertThat(data(call("GET", job, token, null)).path("job").path("state").asString()).isEqualTo("FAILED");
         data(call("POST", job + "/retry", token, null));
         worker.runNext();
-        worker.scheduled(day);
+        String cleanup = "system:log:login:cleanup";
+        int failures = cleanupFailures(cleanup);
+        AuditFault.injected = false;
+        AuditFault.loseCommit = cleanup;
+        try { worker.scheduled(day); }
+        finally { AuditFault.loseCommit = null; }
+        assertThat(AuditFault.injected).isTrue();
+        assertThat(cleanupFailures(cleanup)).isEqualTo(failures);
         assertThat(jdbc.sql(exists).param(id).query(Integer.class).single()).isZero();
         assertThat(jdbc.sql(exists).param(safe).query(Integer.class).single()).isOne();
         // A late arrival with the same ingestion date is not covered by the previous ZIP.
@@ -480,6 +487,11 @@ class LogManagementHttpTest {
         var parts = data(call("GET", archives + "/" + automatic.path("id").asString(), token, null)).path("volumes");
         assertThat(parts.size()).isEqualTo(2);
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log WHERE outcome_code='LATE'").query(Integer.class).single()).isZero();
+    }
+
+    private int cleanupFailures(String action) {
+        return jdbc.sql("SELECT count(*) FROM freesia.sys_operation_log WHERE action=? AND result=0")
+                .param(action).query(Integer.class).single();
     }
 
     @Test
