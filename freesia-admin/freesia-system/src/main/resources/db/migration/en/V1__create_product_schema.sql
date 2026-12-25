@@ -619,6 +619,7 @@ CREATE TABLE freesia.sys_operation_log (
     trace_id varchar(64),
     source_ip varchar(45),
     correlation_id uuid,
+    operation_context jsonb CHECK (jsonb_typeof(operation_context) = 'object' AND octet_length(operation_context::text) <= 2048),
     occurred_at timestamptz NOT NULL,
     cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
@@ -666,6 +667,7 @@ COMMENT ON INDEX freesia.uk_login_log_logout_session IS 'Allows at most one LOGO
 
 COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS 'Trusted client address, null for background tasks.';
 COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS 'Optional business fact correlation, independent of reusable request traces.';
+COMMENT ON COLUMN freesia.sys_operation_log.operation_context IS 'Optional allowlisted snapshot without requests, credentials or exception messages.';
 
 CREATE INDEX ix_login_log_trace ON freesia.sys_login_log(trace_id,event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_trace IS 'Descending event and UUID order for a given trace_id.';

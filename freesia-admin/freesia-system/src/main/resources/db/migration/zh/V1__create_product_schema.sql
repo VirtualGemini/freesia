@@ -619,6 +619,7 @@ CREATE TABLE freesia.sys_operation_log (
     trace_id varchar(64),
     source_ip varchar(45),
     correlation_id uuid,
+    operation_context jsonb CHECK (jsonb_typeof(operation_context) = 'object' AND octet_length(operation_context::text) <= 2048),
     occurred_at timestamptz NOT NULL,
     cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
@@ -666,6 +667,7 @@ COMMENT ON INDEX freesia.uk_login_log_logout_session IS '同一非空 session_id
 
 COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS '可信客户端来源，系统任务为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS '可空业务事实关联，独立于可复用的请求 Trace。';
+COMMENT ON COLUMN freesia.sys_operation_log.operation_context IS '可选的白名单业务快照，不记录请求、凭据或异常消息。';
 
 CREATE INDEX ix_login_log_trace ON freesia.sys_login_log(trace_id,event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_trace IS 'trace_id 等值筛选后按事件时间、UUID 倒序翻页。';
