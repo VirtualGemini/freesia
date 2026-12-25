@@ -84,7 +84,6 @@
   import { fitTextColumn } from '@/utils/table/column-width'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
   import { useRouter } from 'vue-router'
-  import { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime } from '@/utils/time'
   import {
@@ -95,7 +94,10 @@
     fetchUpdateRole,
     type RoleDeletionImpact
   } from '@/api/system-manage'
-  import FreesiaButtonMore from '@/components/core/forms/freesia-button-more/index.vue'
+  import FreesiaButtonMore, {
+    type ButtonMoreItem
+  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import RoleSearch from './modules/role-search.vue'
@@ -250,13 +252,7 @@
           label: 'pages.system.role.columns.operation',
           width: 120,
           fixed: 'right',
-          formatter: (row) =>
-            h('div', [
-              h(FreesiaButtonMore, {
-                list: buildActionList(row),
-                onClick: (item: ButtonMoreItem) => buttonMoreClick(item, row)
-              })
-            ])
+          formatter: (row: RoleListItem) => h(FreesiaButtonMore, { list: buildActionList(row) })
         }
       ]
     },
@@ -352,20 +348,6 @@
     getData(undefined, { operationLogQuery: true })
   }
 
-  const buttonMoreClick = (item: ButtonMoreItem, row: RoleListItem) => {
-    switch (item.key) {
-      case 'permission':
-        void showPermissionDrawer(row)
-        break
-      case 'edit':
-        showDialog('edit', row)
-        break
-      case 'delete':
-        deleteRole(row)
-        break
-    }
-  }
-
   const showPermissionDrawer = (row: RoleListItem) =>
     prepare('permission', async (current) => {
       try {
@@ -378,33 +360,31 @@
       }
     })
 
-  const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
-    const items: ButtonMoreItem[] = []
-    if (!isSystemRole(row)) {
-      items.push({
+  function buildActionList(row: RoleListItem): ButtonMoreItem[] {
+    if (isSystemRole(row)) return []
+    return [
+      {
         key: 'permission',
         label: 'pages.system.role.actions.permission',
         icon: 'ri:user-3-line',
-        auth: 'system:role:permission'
-      })
-
-      items.push({
-        key: 'edit',
+        auth: 'system:role:permission',
+        onSelect: () => void showPermissionDrawer(row)
+      },
+      {
+        ...editAction,
         label: 'pages.system.role.actions.editRole',
-        icon: 'ri:edit-2-line',
-        auth: hasAuth('system:role:update') ? 'system:role:update' : 'system:role:status'
-      })
-      items.push({
-        key: 'delete',
+        auth: hasAuth('system:role:update') ? 'system:role:update' : 'system:role:status',
+        onSelect: () => showDialog('edit', row)
+      },
+      {
+        ...deleteAction,
         label: 'pages.system.role.actions.deleteRole',
-        icon: 'ri:delete-bin-line',
         auth: 'system:role:delete',
-        color: 'var(--el-color-danger)'
-      })
-    }
-
-    return items
+        onSelect: () => deleteRole(row)
+      }
+    ]
   }
+
   const deleteRole = (row: RoleListItem) => {
     if (isSystemRole(row)) {
       ElMessage.warning(t('pages.system.role.messages.systemRoleCannotDelete'))
