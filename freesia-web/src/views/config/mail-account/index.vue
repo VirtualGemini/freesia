@@ -9,7 +9,10 @@
       @reset="resetSearchParams"
     />
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"
@@ -71,6 +74,7 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElMessageBox, ElSwitch, ElTag } from 'element-plus'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { useAccountStore } from '@/store/modules/user'
@@ -114,7 +118,7 @@
   const owner = computed(() => (active.value ? user.info.accountId : undefined))
   const canQuery = computed(() => hasAuth('system:mail-account:query'))
   const searchForm = ref<SearchForm>({})
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const selectedRows = ref<MailAccount[]>([])
   const searchGroups = ref<MailGroupOption[]>([])
   function releaseForm() {

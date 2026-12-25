@@ -9,7 +9,10 @@
       @reset="handleReset"
     />
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"
@@ -508,6 +511,7 @@
   import { useWindowSize } from '@vueuse/core'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime, pickerInstant } from '@/utils/time'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { browserSessionId } from '@/utils/http/browser-session'
   import FreesiaButtonMore, {
@@ -612,7 +616,7 @@
     createTimeRange: undefined,
     updateTimeRange: undefined
   })
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
 
   const searchItems = computed(() => [
     {

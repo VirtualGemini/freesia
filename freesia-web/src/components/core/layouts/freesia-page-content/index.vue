@@ -54,6 +54,7 @@
 <script setup lang="ts">
   import { provide, type CSSProperties, type FunctionalComponent } from 'vue'
   import { useRoute } from 'vue-router'
+  import { provideSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useAutoLayoutHeight } from '@/hooks/core/useLayoutHeight'
   import { useSettingStore } from '@/store/modules/setting'
@@ -68,7 +69,8 @@
   const { scrollToTop } = useCommon()
   const { containerMinHeight } = useAutoLayoutHeight()
   const { pageTransition, containerWidth, refresh } = storeToRefs(useSettingStore())
-  const { keepAliveExclude } = storeToRefs(useWorktabStore())
+  const { keepAliveExclude, opened } = storeToRefs(useWorktabStore())
+  provideSearchBarVisibility(() => opened.value.map((tab) => tab.path))
 
   // KeepAlive deactivates the page before its last visible frame.
   const leavingPage = shallowRef<Element>()

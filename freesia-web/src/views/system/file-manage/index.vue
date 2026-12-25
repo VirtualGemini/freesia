@@ -45,7 +45,10 @@
       </template>
     </FreesiaSearchBar>
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"
@@ -206,6 +209,7 @@
   import { useI18n } from 'vue-i18n'
   import { useTable } from '@/hooks/core/useTable'
   import { mittBus } from '@/utils/sys'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
@@ -318,7 +322,7 @@
   })
 
   const searchForm = ref<FileSearchForm>(createDefaultSearchForm())
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const freesiaTableRef = ref()
   const selectedRows = ref<FileRecord[]>([])
 

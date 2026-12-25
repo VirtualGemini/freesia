@@ -65,6 +65,7 @@
   import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import type { AppRouteRecord } from '@/types/router'
@@ -96,7 +97,7 @@
 
   // 状态管理
   const loading = ref(false)
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
 
   // 弹窗相关
   const dialogVisible = ref(false)

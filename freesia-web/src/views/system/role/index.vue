@@ -8,7 +8,10 @@
       @reset="resetSearchParams"
     ></RoleSearch>
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         v-model:showSearchBar="showSearchBar"
@@ -91,6 +94,7 @@
     type RoleDeletionImpact
   } from '@/api/system-manage'
   import FreesiaButtonMore from '@/components/core/forms/freesia-button-more/index.vue'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import RoleSearch from './modules/role-search.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
@@ -121,7 +125,7 @@
     updateTimeRange: undefined as [string, string] | undefined
   })
 
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
 
   const dialogVisible = ref(false)
   const saving = ref(false)

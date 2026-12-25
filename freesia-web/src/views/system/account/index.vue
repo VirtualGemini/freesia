@@ -7,7 +7,10 @@
       @reset="resetSearchParams"
     />
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         v-model:showSearchBar="showSearchBar"
@@ -100,6 +103,7 @@
     deleteAction
   } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useTable } from '@/hooks/core/useTable'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     fetchCreateAccount,
@@ -161,7 +165,7 @@
   const currentAccountDetail = ref<Api.SystemManage.AccountDetailCard>()
   const freesiaTableRef = ref()
   const selectedRows = ref<AccountListItem[]>([])
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const lifecycleVisible = ref(false)
   const lifecycleAction = ref<'disable' | 'delete'>('disable')
   const lifecycleTargets = ref<AccountListItem[]>([])

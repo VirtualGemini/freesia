@@ -42,7 +42,9 @@ async function settle(inspect = () => {}) {
 }
 
 // Exercise the layout with Vue Router, Transition and KeepAlive all mounted together.
+const visibility = require('../../../../../hooks/core/useSearchBarVisibility.ts')
 function loadLayout(settings, worktabs) {
+  worktabs.opened ??= ref([])
   const url = new URL('../index.vue', import.meta.url)
   const source = readFileSync(url, 'utf8').replace('import.meta.env.VITE_OPEN_ROUTE_INFO', 'false')
   const { descriptor } = parse(source, { filename: url.pathname })
@@ -51,6 +53,7 @@ function loadLayout(settings, worktabs) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS }
   })
   const mocks = {
+    '@/hooks/core/useSearchBarVisibility': visibility,
     '@/hooks/core/useCommon': {
       useCommon: () => ({ scrollToTop: () => (document.querySelector('main').scrollTop = 0) })
     },
@@ -70,6 +73,52 @@ function loadLayout(settings, worktabs) {
   )
   return exports.default
 }
+
+test('search visibility follows open tabs, not page instances or route queries', async (t) => {
+  const paths = ['/archive', '/role', '/login']
+  const worktabs = { opened: ref(paths.map((path) => ({ path }))), keepAliveExclude: ref([]) }
+  const settings = { pageTransition: ref('fade'), containerWidth: ref('100%'), refresh: ref(false) }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: paths.map((path) => ({
+      path,
+      meta: { keepAlive: path === '/login' },
+      component: {
+        setup() {
+          const visible = visibility.useSearchBarVisibility()
+          return () =>
+            h('button', { onClick: () => (visible.value = !visible.value) }, String(visible.value))
+        }
+      }
+    }))
+  })
+  await router.push('/archive')
+  const app = createApp(loadLayout(settings, worktabs))
+  app
+    .use(router)
+    .component('FreesiaFestivalTextScroll', () => null)
+    .mount('main')
+  t.after(() => app.unmount())
+  const button = () => document.querySelector('main button')
+  async function visit(path, expected) {
+    await router.push(path)
+    await settle()
+    assert.equal(button().textContent, String(expected))
+  }
+  await settle()
+  button().click()
+  await visit('/role', false)
+  button().click()
+  await visit('/login', false)
+  await visit('/archive?page=2', true)
+  await visit('/role', true)
+  await visit('/login', false)
+  worktabs.opened.value = [{ path: '/login' }]
+  await nextTick()
+  worktabs.opened.value.push({ path: '/archive' }, { path: '/role' })
+  await visit('/archive', false)
+  await visit('/role', false)
+})
 
 test('a menu switch lays out one page at a time and preserves only cached tabs', async (t) => {
   const settings = {
@@ -140,6 +189,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   const labels = { useMailLabels: () => ({}) }
   const metadata = () => ({ languages: [], sendTypes: [], templateTypes: [] })
   const mocks = {
+    '@/hooks/core/useSearchBarVisibility': visibility,
     'vue-i18n': { useI18n: () => ({ t: tKey, te: () => true, locale: ref('zh') }) },
     pinia: { storeToRefs: (value) => value },
     '@/store/modules/table': {
