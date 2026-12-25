@@ -520,7 +520,6 @@
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileConfig,
-    type FileConfigSaveCommand,
     fetchFileConfigCreate,
     fetchFileConfigDelete,
     fetchFileConfigDeleteBatch,
@@ -533,39 +532,18 @@
     fetchSupportedFileStorages
   } from '@/api/file'
 
+  import {
+    STORAGE_TYPES,
+    createDefaultForm,
+    storageForm,
+    storagePayload,
+    storageValidationError,
+    type StorageType,
+    type DialogMode,
+    type FileConfigFormModel
+  } from './storage-form'
+
   defineOptions({ name: 'FileConfig' })
-
-  const STORAGE_TYPES = {
-    DB: 1,
-    LOCAL: 10,
-    FTP: 11,
-    SFTP: 12,
-    S3: 20
-  } as const
-
-  type StorageType = (typeof STORAGE_TYPES)[keyof typeof STORAGE_TYPES]
-  type DialogMode = 'create' | 'edit'
-
-  interface FileConfigFormModel {
-    name: string
-    storage: StorageType
-    remark: string
-    basePath: string
-    host: string
-    hostKey: string
-    port: number
-    username: string
-    password: string
-    ftpMode: string
-    endpoint: string
-    bucket: string
-    accessKey: string
-    accessSecret: string
-    sessionToken: string
-    clearSessionToken: boolean
-    region: string
-    enablePathStyleAccess: boolean
-  }
 
   type FileConfigSearchForm = {
     name?: string
@@ -859,34 +837,6 @@
     resetColumns?.()
   })
 
-  function createDefaultForm(storage: StorageType = STORAGE_TYPES.LOCAL): FileConfigFormModel {
-    return {
-      name: '',
-      storage,
-      remark: '',
-      basePath:
-        storage === STORAGE_TYPES.LOCAL
-          ? 'uploads'
-          : storage === STORAGE_TYPES.FTP || storage === STORAGE_TYPES.SFTP
-            ? '/uploads'
-            : '',
-      host: '',
-      hostKey: '',
-      port: storage === STORAGE_TYPES.SFTP ? 22 : 21,
-      username: '',
-      password: '',
-      ftpMode: 'Passive',
-      endpoint: '',
-      bucket: '',
-      accessKey: '',
-      accessSecret: '',
-      sessionToken: '',
-      clearSessionToken: false,
-      region: '',
-      enablePathStyleAccess: false
-    }
-  }
-
   function isSupportedStorage(storage: number): storage is StorageType {
     return supportedStorageTypes.value.includes(storage as StorageType)
   }
@@ -973,41 +923,11 @@
     return configId
   }
 
-  function fillForm(config?: FileConfig) {
-    Object.assign(formModel, createDefaultForm())
-
-    if (!config) {
-      return
-    }
-
-    Object.assign(formModel, {
-      name: config.name || '',
-      storage: (config.storage || STORAGE_TYPES.LOCAL) as StorageType,
-      remark: config.remark || ''
-    })
-
-    // Only non-secret fields from the detail response may enter the form. The write-only
-    // inputs were cleared above; never copy a credential or an entire legacy JSON value.
-    const settings = config.config
-    formModel.basePath = settings.basePath || ''
-    if (config.storage === STORAGE_TYPES.FTP || config.storage === STORAGE_TYPES.SFTP) {
-      formModel.host = settings.host || ''
-      formModel.hostKey = settings.hostKey || ''
-      formModel.port = settings.port ?? (config.storage === STORAGE_TYPES.FTP ? 21 : 22)
-      formModel.ftpMode = settings.mode || 'Passive'
-    } else if (config.storage === STORAGE_TYPES.S3) {
-      formModel.endpoint = settings.endpoint || ''
-      formModel.bucket = settings.bucket || ''
-      formModel.region = settings.region || ''
-      formModel.enablePathStyleAccess = settings.enablePathStyleAccess === true
-    }
-  }
-
   function openCreateDialog() {
     dialogVersion++
     dialogMode.value = 'create'
     currentEditId.value = ''
-    fillForm()
+    Object.assign(formModel, createDefaultForm())
     dialogVisible.value = true
   }
 
@@ -1031,7 +951,7 @@
     }
     dialogMode.value = 'edit'
     currentEditId.value = configId
-    fillForm(detail)
+    Object.assign(formModel, storageForm(detail))
     dialogVisible.value = true
   }
 
@@ -1045,7 +965,7 @@
   function handleDialogClosed() {
     if (dialogVisible.value) return
     formRef.value?.resetFields()
-    fillForm()
+    Object.assign(formModel, createDefaultForm())
   }
 
   function handleStorageChange(storage: StorageType) {
@@ -1058,114 +978,6 @@
     Object.assign(formModel, nextForm, preserved)
   }
 
-  function validateStorageConfig() {
-    if (!isSupportedStorage(formModel.storage)) {
-      ElMessage.error(t('pages.config.fileConfig.messages.unavailableDetail'))
-      return false
-    }
-    if (formModel.storage === STORAGE_TYPES.DB) {
-      return true
-    }
-
-    if (formModel.storage === STORAGE_TYPES.LOCAL) {
-      if (!formModel.basePath.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.enterBasePath'))
-        return false
-      }
-      return true
-    }
-
-    if (formModel.storage === STORAGE_TYPES.FTP || formModel.storage === STORAGE_TYPES.SFTP) {
-      if (!formModel.host.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.enterHost'))
-        return false
-      }
-      if (!formModel.port || formModel.port < 1 || formModel.port > 65535) {
-        ElMessage.error(t('pages.config.fileConfig.messages.enterValidPort'))
-        return false
-      }
-      if (formModel.storage === STORAGE_TYPES.SFTP && !formModel.hostKey.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.enterHostKey'))
-        return false
-      }
-      const replacing = dialogMode.value === 'create' || formModel.username || formModel.password
-      if (replacing && (!formModel.username.trim() || !formModel.password)) {
-        ElMessage.error(t('pages.config.fileConfig.messages.completeUsernameAndPassword'))
-        return false
-      }
-      if (!formModel.basePath.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.enterBasePath'))
-        return false
-      }
-      if (formModel.storage === STORAGE_TYPES.FTP && !formModel.ftpMode.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.selectTransferMode'))
-        return false
-      }
-      return true
-    }
-
-    if (formModel.storage === STORAGE_TYPES.S3) {
-      if (!formModel.endpoint.trim() || !formModel.bucket.trim()) {
-        ElMessage.error(t('pages.config.fileConfig.messages.completeEndpointAndBucket'))
-        return false
-      }
-      const replacing =
-        dialogMode.value === 'create' || formModel.accessKey || formModel.accessSecret
-      if (replacing && (!formModel.accessKey.trim() || !formModel.accessSecret)) {
-        ElMessage.error(t('pages.config.fileConfig.messages.completeAccessKeyAndSecret'))
-        return false
-      }
-      return true
-    }
-
-    return false
-  }
-
-  function buildPayload(): FileConfigSaveCommand {
-    const payload: FileConfigSaveCommand = {
-      name: formModel.name.trim(),
-      storage: formModel.storage,
-      remark: formModel.remark.trim(),
-      config: '{}'
-    }
-
-    if (formModel.storage === STORAGE_TYPES.DB) {
-      return payload
-    }
-
-    if (formModel.storage === STORAGE_TYPES.LOCAL) {
-      payload.config = JSON.stringify({
-        basePath: formModel.basePath.trim()
-      })
-      return payload
-    }
-
-    if (formModel.storage === STORAGE_TYPES.FTP || formModel.storage === STORAGE_TYPES.SFTP) {
-      payload.config = JSON.stringify({
-        host: formModel.host.trim(),
-        hostKey: formModel.storage === STORAGE_TYPES.SFTP ? formModel.hostKey.trim() : undefined,
-        port: formModel.port,
-        username: formModel.username.trim() || undefined,
-        password: formModel.password || undefined,
-        mode: formModel.storage === STORAGE_TYPES.FTP ? formModel.ftpMode : undefined,
-        basePath: formModel.basePath.trim()
-      })
-    } else if (formModel.storage === STORAGE_TYPES.S3) {
-      payload.config = JSON.stringify({
-        endpoint: formModel.endpoint.trim(),
-        bucket: formModel.bucket.trim(),
-        accessKey: formModel.accessKey.trim() || undefined,
-        accessSecret: formModel.accessSecret || undefined,
-        basePath: formModel.basePath.trim(),
-        sessionToken: formModel.sessionToken || undefined,
-        clearSessionToken: formModel.clearSessionToken || undefined,
-        region: formModel.region.trim() || undefined,
-        enablePathStyleAccess: formModel.enablePathStyleAccess
-      })
-    }
-    return payload
-  }
-
   async function handleSubmit() {
     if (!formRef.value || submitLoading.value || !canSave.value) return
     const version = dialogVersion
@@ -1176,17 +988,18 @@
       return
     }
 
-    if (
-      version !== dialogVersion ||
-      !canSave.value ||
-      submitLoading.value ||
-      !validateStorageConfig()
-    )
+    if (version !== dialogVersion || !canSave.value || submitLoading.value) return
+    const error = isSupportedStorage(formModel.storage)
+      ? storageValidationError(formModel, dialogMode.value)
+      : 'pages.config.fileConfig.messages.unavailableDetail'
+    if (error) {
+      ElMessage.error(t(error))
       return
+    }
 
     submitLoading.value = true
     try {
-      const payload = buildPayload()
+      const payload = storagePayload(formModel)
       const creating = dialogMode.value === 'create'
       if (creating) await fetchFileConfigCreate(payload)
       else await fetchFileConfigUpdate({ ...payload, id: currentEditId.value })
