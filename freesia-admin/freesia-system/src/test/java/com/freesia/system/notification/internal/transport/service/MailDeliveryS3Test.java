@@ -5,6 +5,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.api.*;
@@ -24,7 +25,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.*;
-import org.springframework.context.event.EventListener;
 import org.springframework.core.io.InputStreamSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
@@ -78,9 +78,10 @@ class MailDeliveryS3Test {
         p.add("freesia.mail.credentials.current", () -> "v1"); p.add("freesia.mail.credentials.keys.v1", () -> KEY);
     }
 
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration(proxyBeanMethods = false)
     @org.springframework.boot.autoconfigure.condition.ConditionalOnProperty(name="freesia.s3.in-process-peer", havingValue="true")
-    static class LocalTrust {
+    static class LocalTrust implements OperationAuditProbe {
         @Bean @Primary MailTransport trustedPeer() {
             return (account, password, envelope) -> {
                 assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
@@ -90,7 +91,7 @@ class MailDeliveryS3Test {
                 catch (GeneralSecurityException invalidFixture) { throw new AssertionError(invalidFixture); }
             };
         }
-        @EventListener void committedButUnacknowledged(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.action().equals("mail:send:trigger") && loseAuditReceipt.getAndSet(false)) {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void afterCommit() { throw new IllegalStateException("fixture lost audit commit receipt"); }
@@ -215,8 +216,10 @@ class MailDeliveryS3Test {
                             + "JOIN freesia.mail_account c ON c.id=a.account_id JOIN freesia.mail_health h ON h.account_id=c.id "
                             + "JOIN freesia.sys_operation_log l ON l.correlation_id=m.id WHERE m.id=:id FOR UPDATE NOWAIT")
                             .param("id", id).query(UUID.class).single();
-                    assertThat(jdbc.sql("SELECT purpose FROM freesia.sys_bootstrap WHERE purpose='first-super' FOR UPDATE NOWAIT")
-                            .query(String.class).single()).isEqualTo("first-super");
+                    assertThat(jdbc.sql("""
+                            SELECT count(*) FROM pg_locks WHERE locktype='advisory' AND granted
+                            AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                            """).query(Integer.class).single()).isZero();
                     assertThat(jdbc.sql("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND state='idle in transaction'")
                             .query(Integer.class).single()).isZero();
                 });
@@ -974,7 +977,7 @@ class MailDeliveryS3Test {
 
     @Test void selectionWaitsForAnInFlightConfigurationWriteThenUsesTheNewPrimary() throws Exception {
         // While the higher-priority account is still disabled, pause its real HTTP enable after acquiring the
-        // exclusive grant lock. An unordered read-before-lock selector could submit to the old primary here.
+        // exclusive mail configuration lock. An unordered read-before-lock selector could submit to the old primary here.
         try (var peer = new LoopbackSmtp(identity, true)) {
             UUID old = account(9, 100), preferred = account(peer.port(), 0);
             String enable = "/api/mail-account/update-enabled?id=" + preferred + "&enabled=";
@@ -995,7 +998,7 @@ class MailDeliveryS3Test {
                     waitForLock("SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND objid=904602 AND NOT granted)");
                     submission = sender.sendAsync(ordinary()).toCompletableFuture();
                     waitForLock("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND "
-                            + "wait_event_type='Lock' AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%FOR SHARE%')");
+                            + "wait_event_type='Lock' AND query LIKE 'SELECT pg_advisory_xact_lock_shared(%')");
                     assertThat(calls.get()).isZero();
                 } finally { blocker.rollback(); }
                 assertThat(edit.get(5, TimeUnit.SECONDS).asBoolean()).isTrue();

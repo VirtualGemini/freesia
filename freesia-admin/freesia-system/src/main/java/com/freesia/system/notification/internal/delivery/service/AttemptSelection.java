@@ -1,7 +1,6 @@
 package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.account.dto.SenderAccount;
 import com.freesia.system.notification.internal.account.query.MailAccounts;
 import com.freesia.system.notification.internal.credential.service.MailCredentials;
@@ -17,7 +16,6 @@ import java.util.function.Consumer;
 @Component
 final class AttemptSelection implements com.freesia.system.notification.api.MailAvailability {
     private final MailManagement management;
-    private final GlobalResourceAccess access;
     private final MailAccounts accounts;
     private final MailCredentials credentials;
     private final DeliveryQueries queries;
@@ -25,9 +23,9 @@ final class AttemptSelection implements com.freesia.system.notification.api.Mail
     private final DeliveryLedger ledger;
     private final String owner;
 
-    AttemptSelection(MailManagement management, GlobalResourceAccess access, MailAccounts accounts, MailCredentials credentials,
+    AttemptSelection(MailManagement management, MailAccounts accounts, MailCredentials credentials,
                      DeliveryQueries queries, MailHealthWrites health, DeliveryLedger ledger, MailExecutionOwner owner) {
-        this.management = management; this.access = access; this.accounts = accounts; this.credentials = credentials;
+        this.management = management; this.accounts = accounts; this.credentials = credentials;
         this.queries = queries; this.health = health; this.ledger = ledger; this.owner = owner.id();
     }
 
@@ -53,10 +51,7 @@ final class AttemptSelection implements com.freesia.system.notification.api.Mail
 
     Prepared next(UUID message, UUID specified, UUID testActor, UUID sticky, Set<UUID> tried, int targetCount,
                   Consumer<DeliveryLedger.Attempt> beforeCommit) {
-        // The whole selection, including the candidate order, takes the same shared lock as authorization
-        // reads. Configuration/grant writers take its exclusive counterpart. No caller holds it over SMTP.
-        return management.transaction(() -> {
-            access.lockGrants(false);
+        return management.withStableConfiguration(() -> {
             boolean test = specified != null;
             if (test) management.require(testActor, "system:mail-account:test");
             List<UUID> ids = test ? List.of(specified) : sticky != null ? List.of(sticky)

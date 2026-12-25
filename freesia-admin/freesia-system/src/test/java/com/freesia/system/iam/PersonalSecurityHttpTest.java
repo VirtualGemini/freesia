@@ -3,6 +3,7 @@ package com.freesia.system.iam;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,7 +15,6 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -51,9 +51,10 @@ class PersonalSecurityHttpTest {
     @DynamicPropertySource static void infrastructure(DynamicPropertyRegistry registry) {
         ENV.register(registry);
     }
-    @TestConfiguration static class Vector {
+    @Import(OperationAuditProbe.Configuration.class)
+    @TestConfiguration static class Vector implements OperationAuditProbe {
         static volatile String failedTarget;
-        @EventListener void failSuccessfulBindingAudit(OperationAudit audit) {
+        @Override public void beforeOperation(OperationAudit audit) {
             if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals("iam:security:totp-bind"))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }

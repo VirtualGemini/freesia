@@ -3,6 +3,7 @@ package com.freesia.system.audit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.audit.api.ClientAgent;
@@ -18,7 +19,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -69,11 +69,11 @@ class LogManagementHttpTest {
     final HttpClient client = HttpClient.newHttpClient();
     final JsonMapper json = JsonMapper.builder().build();
     String token;
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration
-    static class AuditFault {
+    static class AuditFault implements OperationAuditProbe {
         static volatile boolean failCreation;
-        @EventListener
-        void audit(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.success() && failCreation && event.action().equals("system:organization:create")) {
                 throw new IllegalStateException("test-only-secret");
             }

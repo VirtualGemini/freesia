@@ -3,6 +3,7 @@ package com.freesia.system.iam;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -53,16 +53,16 @@ class MenuManagementTest {
     final JsonMapper json = JsonMapper.builder().build();
     String token;
 
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration
-    static class AuditFault {
+    static class AuditFault implements OperationAuditProbe {
         static volatile String failedTarget;
         static volatile boolean failFailure;
         static volatile String heldTarget;
         static volatile java.util.concurrent.CountDownLatch entered;
         static volatile java.util.concurrent.CountDownLatch release;
 
-        @EventListener
-        void audit(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.targetId() != null && event.targetId().equals(failedTarget) && (event.success() || failFailure)) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }

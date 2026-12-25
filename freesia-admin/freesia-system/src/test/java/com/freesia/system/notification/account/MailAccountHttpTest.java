@@ -1,6 +1,7 @@
 package com.freesia.system.notification.account;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.transport.LoopbackSmtp;
@@ -13,7 +14,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -242,14 +242,15 @@ class MailAccountHttpTest {
         assertThat(data(call("GET", "/api/mail-group/get?id=" + group, owner, null)).path("active").asInt()).isZero();
     }
 
-    @Test void pendingRevocationIsRecheckedBeforeConfigurationWritesCandidatesAndRecordReads() throws Exception {
+    @Test void pendingRevocationIsRecheckedBeforeFileAndMailChangesAndReads() throws Exception {
         String group = group(), account = create(sender(group)), template = template();
-        String role = role("ALL", List.of("system:mail-group:enable", "system:mail-account:update",
+        String role = role("ALL", List.of("system:file-config:enable", "system:mail-group:enable", "system:mail-account:update",
                 "system:mail-account:create", "system:mail-template:enable", "system:mail-record:query"));
         String operator = operator(List.of(role));
         var oldAccount = data(call("GET", "/api/mail-account/get?id=" + account, owner, null));
         var edit = sender(group); edit.put("id", account); edit.put("password", ""); edit.put("name", "must not commit");
         var operations = List.of(
+                new Operation("file-config:enable", "PUT", "/file-config/update-enabled?id=" + UUID.randomUUID() + "&enabled=1", null),
                 new Operation("mail-group:enable", "PUT", "/mail-group/update-enabled?id=" + group + "&active=0", null),
                 new Operation("mail-account:update", "PUT", "/mail-account/update", edit),
                 new Operation("mail-template:enable", "PUT", "/mail-template/update-enabled?id=" + template + "&enabled=1", null),
@@ -269,7 +270,7 @@ class MailAccountHttpTest {
                 do {
                     waiting = jdbc.sql("""
                             SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'
-                            AND query LIKE 'SELECT purpose FROM freesia.sys_bootstrap%'
+                            AND query LIKE 'SELECT pg_advisory_xact_lock%'
                             """).query(Integer.class).single();
                     if (waiting >= operations.size()) break;
                     Thread.sleep(10);
@@ -285,11 +286,12 @@ class MailAccountHttpTest {
         assertThat(data(call("GET", "/api/mail-template/get?id=" + template, owner, null)).path("enabled").asInt()).isZero();
     }
 
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration(proxyBeanMethods = false)
-    static class RevocationBarrier {
+    static class RevocationBarrier implements OperationAuditProbe {
         static volatile String target;
         static volatile CountDownLatch entered, release;
-        @EventListener void beforeCommit(OperationAudit event) throws InterruptedException {
+        @Override public void beforeOperation(OperationAudit event) throws InterruptedException {
             if (event.success() && event.action().equals("system:role:status") && event.targetId().equals(target)) {
                 entered.countDown();
                 if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("Revocation fixture timed out");

@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.auth.service;
 import com.freesia.common.audit.ClientOrigin;
 import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.iam.internal.security.service.SecurityEmails;
 import com.freesia.system.iam.internal.verification.dto.AccessPolicyError;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
@@ -17,7 +18,6 @@ import com.freesia.system.iam.internal.security.service.LoginCodes;
 import com.freesia.system.iam.internal.security.service.SecurityProofs;
 import com.freesia.system.iam.internal.verification.service.VerificationFailures;
 import com.freesia.system.notification.api.MailSource;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.dao.DataAccessException;
 import org.springframework.transaction.TransactionException;
@@ -35,15 +35,15 @@ public class FactorLogin {
     private final Factors factors;
     private final LoginCodes loginCodes;
     private final VerificationFailures failures;
-    private final ApplicationEventPublisher events;
+    private final LoginAudits logins;
     private final ValkeyAvailability availability;
     public FactorLogin(LoginCompletion completion, SecurityProofs proofs, SecurityQueries queries, Factors factors,
-                       LoginCodes loginCodes, VerificationFailures failures, ApplicationEventPublisher events,
+                       LoginCodes loginCodes, VerificationFailures failures, LoginAudits logins,
                        ValkeyAvailability availability, RuntimeLogMessages logs, VerificationPolicies policies) {
         this.policies = policies;
         this.logs = logs;
         this.completion=completion; this.proofs=proofs; this.queries=queries; this.factors=factors;
-        this.loginCodes=loginCodes; this.failures=failures; this.events=events;
+        this.loginCodes=loginCodes; this.failures=failures; this.logins=logins;
         this.availability=availability;
     }
     public LoginResult verify(String challenge, String factor, String code, ClientOrigin origin) {
@@ -118,7 +118,7 @@ public class FactorLogin {
                 failures.failed("login-mfa",owner.toString(),origin.clientIp());
         } finally {
             String outcome=invalid.errorCode() instanceof Enum<?> error ? error.name() : "VERIFICATION_FAILED";
-            try { events.publishEvent(new LoginAudit(owner,null,null,"LOGIN",method,stage,false,outcome,origin,Instant.now())); }
+            try { logins.recordIndependently(new LoginAudit(owner,null,null,"LOGIN",method,stage,false,outcome,origin,Instant.now())); }
             catch (RuntimeException audit) {
                 org.slf4j.LoggerFactory.getLogger(FactorLogin.class).error(
                         logs.resolve("iam.message.log.factor-audit-failed"));

@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.auth.controller;
 
 import com.freesia.common.result.R;
+import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.iam.internal.auth.config.BrowserCredentials;
 import com.freesia.system.iam.internal.auth.dto.LoginRequest;
 import com.freesia.system.iam.internal.auth.dto.LoginResult;
@@ -21,7 +22,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -30,20 +30,20 @@ class AuthenticationController {
     private final PasswordLogin login;
     private final Sessions sessions;
     private final ClientOrigins origins;
-    private final ApplicationEventPublisher events;
+    private final LoginAudits logins;
     private final BrowserSessions browser;
     private final com.freesia.system.iam.internal.auth.service.FactorLogin factors;
     private final LoginCodes loginCodes;
     private final com.freesia.system.iam.internal.security.service.SecurityProofs proofs;
     private final com.freesia.system.iam.internal.verification.service.VerificationFailures failures;
-    AuthenticationController(PasswordLogin login, Sessions sessions, ClientOrigins origins, ApplicationEventPublisher events,
+    AuthenticationController(PasswordLogin login, Sessions sessions, ClientOrigins origins, LoginAudits logins,
                              BrowserSessions browser, com.freesia.system.iam.internal.auth.service.FactorLogin factors,
                              LoginCodes loginCodes,
                              com.freesia.system.iam.internal.security.service.SecurityProofs proofs,
                              com.freesia.system.iam.internal.verification.service.VerificationFailures failures) {
         this.factors=factors; this.loginCodes=loginCodes; this.proofs=proofs; this.failures=failures;
         this.login = login; this.sessions = sessions;
-        this.origins = origins; this.events = events; this.browser = browser;
+        this.origins = origins; this.logins = logins; this.browser = browser;
     }
     // Only the public access view can leave the server, never SessionCredentials itself.
     private record PasswordLoginResponse(int code, String msg,
@@ -121,7 +121,7 @@ class AuthenticationController {
     R<Void> logout(@RequestHeader(value = "Authorization", required = false) String token, HttpServletRequest http,
                    HttpServletResponse response) {
         var logout = sessions.beginLogout(token, browser.refresh(http), browser.expectedSession(http), origins.from(http));
-        events.publishEvent(logout.audit());
+        logins.recordIndependently(logout.audit());
         if (logout.clearCookie()) browser.clear(response);
         return R.ok();
     }

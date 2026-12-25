@@ -3,6 +3,7 @@ package com.freesia.system.iam.internal.security.service;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
@@ -10,7 +11,6 @@ import com.freesia.system.iam.internal.security.dto.SecurityRecord;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
 import com.freesia.system.iam.internal.session.service.Sessions;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -27,13 +27,13 @@ public class SecurityActions {
     private final IdentityQueries accounts;
     private final SecurityQueries security;
     private final Sessions sessions;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final TransactionTemplate transaction;
     public SecurityActions(IdentityQueries accounts, SecurityQueries security, Sessions sessions,
-                           ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                           OperationAudits operations, PlatformTransactionManager transactions,
                            RuntimeLogMessages logs) {
         this.logs = logs;
-        this.accounts = accounts; this.security = security; this.sessions = sessions; this.events = events;
+        this.accounts = accounts; this.security = security; this.sessions = sessions; this.operations = operations;
         transaction = new TransactionTemplate(transactions);
     }
     public <T> T run(UUID owner, String access, String action, String trace, Function<SecurityRecord, T> work) {
@@ -54,14 +54,14 @@ public class SecurityActions {
                     throw new ApiException(IamErrorCode.SESSION_INVALID);
                 }
                 T result = work.apply(security.record(owner));
-                events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
+                operations.inTransaction(new OperationAudit(actor, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
                 return result;
             });
         } catch (RuntimeException failure) {
             RuntimeException error = failure instanceof DataIntegrityViolationException
                     ? new ApiException(SecurityError.STATE_CHANGED) : failure;
             try {
-                events.publishEvent(new OperationAudit(actor, action, "account", owner.toString(), false,
+                operations.failureIndependently(new OperationAudit(actor, action, "account", owner.toString(), false,
                         OperationAudit.failure(error), trace, Instant.now()));
             } catch (RuntimeException ignored) {
                 LoggerFactory.getLogger(SecurityActions.class).error(

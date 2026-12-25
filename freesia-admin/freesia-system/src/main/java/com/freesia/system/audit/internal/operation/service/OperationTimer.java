@@ -6,7 +6,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.util.concurrent.TimeUnit;
 
-/** Duration up to the synchronous audit event. Background work has no controller start time. */
+/** Duration up to the synchronous audit write. Background work has no controller start time. */
 public final class OperationTimer implements HandlerInterceptor {
     private static final String START = OperationTimer.class.getName() + ".start";
 

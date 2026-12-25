@@ -4,11 +4,11 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.iam.api.TotpKeyRotation;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.security.mapper.SecurityWrites;
 import com.freesia.system.iam.internal.security.query.SecurityQueries;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,13 +25,13 @@ public class RotateTotpKeys implements TotpKeyRotation {
     private final IdentityQueries accounts;
     private final SecurityWrites writes;
     private final TotpSecrets secrets;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final TransactionTemplate transaction;
     public RotateTotpKeys(SecurityQueries queries, IdentityQueries accounts, SecurityWrites writes,
-                          TotpSecrets secrets, ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                          TotpSecrets secrets, OperationAudits operations, PlatformTransactionManager transactions,
                           RuntimeLogMessages logs) {
         this.logs = logs;
-        this.queries = queries; this.accounts = accounts; this.writes = writes; this.secrets = secrets; this.events = events;
+        this.queries = queries; this.accounts = accounts; this.writes = writes; this.secrets = secrets; this.operations = operations;
         transaction = new TransactionTemplate(transactions);
     }
     @Override
@@ -56,15 +56,15 @@ public class RotateTotpKeys implements TotpKeyRotation {
                         if (!toVersion.equals(replacement.version())
                                 || writes.rotateKey(account, binding.binding(), fromVersion, toVersion, replacement.cipher()) != 1)
                             throw new ApiException(CommonErrorCode.CONFLICT);
-                        events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
+                        operations.inTransaction(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
                                 account.toString(), true, "OK", null, Instant.now()));
                         return true;
                     });
                     if (Boolean.TRUE.equals(changed)) rotated++;
                 } catch (RuntimeException failure) {
-                    // The failure listener persists independently after this account's transaction has ended.
+                    // Record failure independently after this account's transaction has ended.
                     try {
-                        events.publishEvent(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
+                        operations.failureIndependently(new OperationAudit(null, "iam:security:rotate-totp-key", "account",
                                 account.toString(), false,
                                 OperationAudit.failure(failure),
                                 null, Instant.now()));

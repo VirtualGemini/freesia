@@ -56,7 +56,7 @@ public final class PersonalAvatars {
         try {
             // Do not hold the grants lock while transferring the image.
             tx.executeWithoutResult(status -> {
-                access.lockGrants(false);
+                access.stabilizeGrants();
                 permissions.account(actor, EDIT, target);
             });
             UUID saved = files.saveAvatar(actor, png, size, file -> {
@@ -80,7 +80,7 @@ public final class PersonalAvatars {
     public InputStream read(String token, UUID account, UUID file) {
         UUID actor = sessions.authenticate(token);
         tx.executeWithoutResult(status -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
             if (!actor.equals(account)) permissions.account(actor, "system:account:query", account);
             if (!profiles.hasAvatar(account, file)) throw new ApiException(CommonErrorCode.NOT_FOUND);
         });

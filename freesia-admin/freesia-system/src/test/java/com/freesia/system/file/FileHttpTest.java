@@ -1,11 +1,11 @@
 package com.freesia.system.file;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -1035,14 +1035,15 @@ class FileHttpTest extends FileHttpFixture {
         assertThat(data(upload(owner, "winner.bin", new byte[] {42})).path("configId").asString()).isEqualTo(masters.getFirst());
     }
 
+    @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration
-    static class AuditFault {
+    static class AuditFault implements OperationAuditProbe {
         static volatile String action;
         static volatile String pausedTarget;
         static final CountDownLatch reserved = new CountDownLatch(1);
         static final CountDownLatch resume = new CountDownLatch(1);
 
-        @EventListener void fail(OperationAudit event) throws InterruptedException {
+        @Override public void beforeOperation(OperationAudit event) throws InterruptedException {
             if (event.success() && event.action().equals("system:file:delete") && event.targetId().equals(pausedTarget)) {
                 reserved.countDown();
                 if (!resume.await(12, TimeUnit.SECONDS)) throw new IllegalStateException("Timed out waiting for logout");

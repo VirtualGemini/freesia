@@ -68,7 +68,7 @@ final class ArchiveFiles {
     private void authorize(ArchiveJob job) {
         var actor = job.retryActor() != null ? job.retryActor() : job.actorId();
         if (actor != null) {
-            grants.lockGrants(false);
+            grants.stabilizeGrants();
             grants.requirePermission(actor, job.type().permission("query"));
             grants.requirePermission(actor, job.type().permission("archive"));
             if (job.retryActor() != null) {

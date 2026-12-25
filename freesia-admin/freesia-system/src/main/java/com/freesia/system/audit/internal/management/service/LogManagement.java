@@ -6,6 +6,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.AuthenticatedSessionSource;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.framework.web.RuntimeLogMessages;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.dto.LogOptions;
@@ -15,7 +16,6 @@ import com.freesia.system.audit.internal.management.query.LogQueries;
 import com.freesia.system.audit.internal.operation.dto.OperationObservation;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,18 +31,18 @@ public final class LogManagement {
     private final GlobalResourceAccess grants;
     private final LogQueries queries;
     private final TransactionTemplate tx;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final RuntimeLogMessages messages;
 
     public LogManagement(AuthenticatedSessionSource sessions, AuditAuthority authority, GlobalResourceAccess grants,
-                         LogQueries queries, PlatformTransactionManager manager, ApplicationEventPublisher events,
+                         LogQueries queries, PlatformTransactionManager manager, OperationAudits operations,
                          RuntimeLogMessages messages) {
         this.sessions = sessions;
         this.authority = authority;
         this.grants = grants;
         this.queries = queries;
         this.tx = new TransactionTemplate(manager);
-        this.events = events;
+        this.operations = operations;
         this.messages = messages;
     }
 
@@ -74,7 +74,7 @@ public final class LogManagement {
         UUID actor = sessions.authenticate(token, false);
         try {
             return tx.execute(status -> {
-                grants.lockGrants(false);
+                grants.stabilizeGrants();
                 if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
                 var scope = authority.require(actor, permission);
                 T result = work.apply(scope);
@@ -97,8 +97,10 @@ public final class LogManagement {
         // A collection query has no individual row id. Keep its stable scope, never the raw filter values.
         var ids = targets.isEmpty() ? List.of("QUERY") : targets.stream().map(UUID::toString).toList();
         for (String id : ids) {
-            events.publishEvent(new OperationAudit(actor, permission, kind.name() + "_LOG",
-                    id, failure == null, code, MDC.get("traceId"), Instant.now()));
+            var fact = new OperationAudit(actor, permission, kind.name() + "_LOG",
+                    id, failure == null, code, MDC.get("traceId"), Instant.now());
+            if (failure == null) operations.inTransaction(fact);
+            else operations.failureIndependently(fact);
         }
     }
 }

@@ -3,13 +3,13 @@ package com.freesia.system.notification.template;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInstance;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import tools.jackson.databind.JsonNode;
@@ -151,10 +151,11 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         error(get("/get?id=" + copy), 404, 12002);
     }
 
-    @TestConfiguration static class AuditFault {
+    @Import(OperationAuditProbe.Configuration.class)
+    @TestConfiguration static class AuditFault implements OperationAuditProbe {
         static volatile String failTarget;
         static volatile String loseEnableReceipt;
-        @EventListener void audit(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (event.success() && event.targetId() != null && event.targetId().equals(loseEnableReceipt)
                     && event.action().equals("system:mail-template:enable")) {
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
@@ -190,6 +191,30 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         assertThat(selected.path("total").asInt()).isOne();
         assertThat(selected.path("records").get(0).path("id").asString()).isIn(a, b);
         assertThat(data(get("/get?id=" + c)).path("enabled").asInt()).isOne();
+    }
+
+    @Test void suppressedAuditInsertRollsBackTheTemplateSwitch() throws Exception {
+        String first = createDefault("PASSWORD_RESET_CODE", "zh", 1);
+        String second = createDefault("PASSWORD_RESET_CODE", "zh", 0);
+        try (var db = ENV.connect(); var sql = db.createStatement()) {
+            sql.execute("""
+                    CREATE FUNCTION freesia.ignore_switch() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN RETURN NULL; END $$;
+                    CREATE TRIGGER ignore_switch BEFORE INSERT ON freesia.sys_operation_log
+                    FOR EACH ROW WHEN (NEW.result=1 AND NEW.action='system:mail-template:enable')
+                    EXECUTE FUNCTION freesia.ignore_switch()
+                    """);
+            try {
+                assertThat(command("PUT", "/update-enabled?id=" + second + "&enabled=1", null).statusCode()).isEqualTo(503);
+            } finally {
+                sql.execute("DROP TRIGGER ignore_switch ON freesia.sys_operation_log; DROP FUNCTION freesia.ignore_switch()");
+            }
+        }
+        assertThat(data(get("/get?id=" + first)).path("enabled").asInt()).isOne();
+        assertThat(data(get("/get?id=" + second)).path("enabled").asInt()).isZero();
+        var facts = data(call("GET", "/api/log/operation/observations?targetId=" + second, token, null));
+        assertThat(facts.valueStream().filter(n -> n.path("action").asString().equals("system:mail-template:enable"))
+                .map(n -> n.path("success").asBoolean()).toList()).containsExactly(false);
     }
 
     @Test void lostCommitAcknowledgmentIsConfirmedWithoutDoubleAuditOrSwitchReplay() throws Exception {

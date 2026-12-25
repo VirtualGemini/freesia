@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
@@ -15,7 +16,6 @@ import com.freesia.system.audit.internal.lifecycle.mapper.ArchiveWrites;
 import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import org.slf4j.MDC;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -32,7 +32,7 @@ public final class ArchiveService {
     private final AuthorizationSource rights;
     private final GlobalResourceAccess grants;
     private final AuditAuthority authority;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final ArchiveQueries queries;
     private final ArchiveWrites writes;
     private final ArchiveStorage storage;
@@ -40,10 +40,10 @@ public final class ArchiveService {
     private final TransactionTemplate transaction;
 
     public ArchiveService(AuthenticatedSessionSource sessions, AuthorizationSource rights, GlobalResourceAccess grants,
-                          AuditAuthority authority, ApplicationEventPublisher events, ArchiveQueries queries,
+                          AuditAuthority authority, OperationAudits operations, ArchiveQueries queries,
                           ArchiveWrites writes, ArchiveStorage storage, ArchiveFiles files, PlatformTransactionManager manager) {
         this.sessions = sessions; this.rights = rights; this.grants = grants; this.authority = authority;
-        this.events = events; this.queries = queries; this.writes = writes; this.storage = storage; this.files = files;
+        this.operations = operations; this.queries = queries; this.writes = writes; this.storage = storage; this.files = files;
         transaction = new TransactionTemplate(manager);
     }
     public LogSettings settings(String token) {
@@ -150,7 +150,7 @@ public final class ArchiveService {
         var actor = sessions.authenticate(token, false);
         try {
             return transaction.execute(status -> {
-                grants.lockGrants(false);
+                grants.stabilizeGrants();
                 if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
                 grants.requirePermission(actor, permission);
                 T result = action.apply(actor);
@@ -163,7 +163,9 @@ public final class ArchiveService {
         }
     }
     private void audit(UUID actor, String operation, String target, boolean success) {
-        events.publishEvent(new OperationAudit(actor, operation, operation.startsWith(SETTINGS) ? "LOG_SETTINGS" : "LOG_ARCHIVE",
-                target, success, success ? "OK" : "FAILED", MDC.get("traceId"), Instant.now()));
+        var fact = new OperationAudit(actor, operation, operation.startsWith(SETTINGS) ? "LOG_SETTINGS" : "LOG_ARCHIVE",
+                target, success, success ? "OK" : "FAILED", MDC.get("traceId"), Instant.now());
+        if (success) operations.inTransaction(fact);
+        else operations.failureIndependently(fact);
     }
 }

@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.bootstrap.service;
 
+import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.api.AdministratorBootstrap;
 import com.freesia.system.iam.api.IamErrorCode;
@@ -16,12 +17,15 @@ import java.util.UUID;
 
 @Component
 public class InitializeAdministrator implements AdministratorBootstrap {
+    private final GlobalResourceAccess access;
     private final JdbcClient jdbc;
     private final AccountWrites writes;
     private final BootstrapWrites bootstrap;
     private final Passwords passwords;
 
-    public InitializeAdministrator(JdbcClient jdbc, AccountWrites writes, BootstrapWrites bootstrap, Passwords passwords) {
+    public InitializeAdministrator(JdbcClient jdbc, AccountWrites writes, BootstrapWrites bootstrap, Passwords passwords,
+                                   GlobalResourceAccess access) {
+        this.access = access;
         this.jdbc = jdbc;
         this.writes = writes;
         this.bootstrap = bootstrap;
@@ -38,6 +42,7 @@ public class InitializeAdministrator implements AdministratorBootstrap {
                 || java.nio.CharBuffer.wrap(password).chars().allMatch(Character::isWhitespace)) {
             throw new IllegalArgumentException("Password must not be empty or whitespace.");
         }
+        access.lockGrantChanges();
         boolean complete = jdbc.sql("SELECT completed_at IS NOT NULL FROM freesia.sys_bootstrap WHERE purpose='first-super' FOR UPDATE")
                 .query(Boolean.class).single();
         if (complete || jdbc.sql("SELECT EXISTS(SELECT 1 FROM freesia.sys_account)").query(Boolean.class).single()) {

@@ -3,6 +3,7 @@ package com.freesia.system.iam;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.notification.transport.LoopbackSmtp;
@@ -25,7 +26,6 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -79,10 +79,11 @@ class PersonalSecurityMailHttpTest {
         ENV.register(registry);
         registry.add("spring.datasource.url", () -> ENV.url() + "?connectTimeout=1&socketTimeout=1");
     }
-    @TestConfiguration static class Faults {
+    @Import(OperationAuditProbe.Configuration.class)
+    @TestConfiguration static class Faults implements OperationAuditProbe {
         static volatile String target;
         static volatile String action = "iam:security:email-send";
-        @EventListener void failAudit(OperationAudit audit) {
+        @Override public void beforeOperation(OperationAudit audit) {
             if (audit.success() && audit.targetId().equals(target) && audit.action().equals(action))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }

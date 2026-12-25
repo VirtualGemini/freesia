@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.authorization.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
@@ -9,7 +10,6 @@ import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import com.freesia.framework.security.GlobalResourceAccess;
@@ -30,14 +30,14 @@ public class ManagementActions {
     private final RuntimeLogMessages logs;
     private final GlobalResourceAccess access;
     private final PermissionQueries permissions;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final TransactionTemplate transaction;
 
-    public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, ApplicationEventPublisher events,
+    public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, OperationAudits operations,
                              PlatformTransactionManager transactions, AuditAuthority authority, RuntimeLogMessages logs) {
         this.authority = authority;
         this.logs = logs;
-        this.access = access; this.permissions = permissions; this.events = events;
+        this.access = access; this.permissions = permissions; this.operations = operations;
         transaction = new TransactionTemplate(transactions);
     }
 
@@ -99,13 +99,13 @@ public class ManagementActions {
         }
 
         public void succeeded(String target) {
-            events.publishEvent(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now()));
+            operations.inTransaction(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now()));
         }
 
         public void failed(String target, RuntimeException error) {
             try {
                 String code = OperationAudit.failure(error);
-                events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
+                operations.failureIndependently(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(ManagementActions.class).error(logs.resolve("iam.message.log.management-audit-failed", permission));
             }
@@ -113,7 +113,7 @@ public class ManagementActions {
     }
 
     private void lockAndAuthorize(UUID actor, String permission) {
-        access.lockGrants(true);
+        access.lockGrantChanges();
         if (!permissions.permissionsOf(actor).contains(permission)) throw new ApiException(CommonErrorCode.FORBIDDEN);
     }
 }

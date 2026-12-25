@@ -1,19 +1,21 @@
 package com.freesia.system.notification.internal.management.service;
 
 import com.freesia.common.audit.OperationAudit;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.data.TransactionLock;
 import com.freesia.framework.security.AuthenticatedSessionSource;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.audit.api.OperationReceipts;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.slf4j.LoggerFactory;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
@@ -31,23 +33,26 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /** Runs local configuration operations, never SMTP, inside the authoritative access boundary. */
 @Component
 public final class MailManagement {
+    private static final TransactionLock CONFIGURATION = new TransactionLock(2);
+    private final JdbcClient jdbc;
     private final AuditAuthority authority;
     private final RuntimeLogMessages logs;
     private final AuthenticatedSessionSource sessions;
     private final GlobalResourceAccess access;
-    private final ApplicationEventPublisher events;
+    private final OperationAudits operations;
     private final TransactionTemplate tx;
     private final TransactionTemplate configuration;
     private final OperationReceipts receipts;
 
     public MailManagement(AuthenticatedSessionSource sessions, GlobalResourceAccess access,
-                          ApplicationEventPublisher events, OperationReceipts receipts, PlatformTransactionManager transactions,
-                          AuditAuthority authority, RuntimeLogMessages logs) {
+                          OperationAudits operations, OperationReceipts receipts, PlatformTransactionManager transactions,
+                          AuditAuthority authority, RuntimeLogMessages logs, JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.authority = authority;
         this.logs = logs;
         this.sessions = sessions;
         this.access = access;
-        this.events = events;
+        this.operations = operations;
         this.tx = new TransactionTemplate(transactions);
         this.receipts = receipts;
         this.configuration = new TransactionTemplate(transactions);
@@ -68,17 +73,24 @@ public final class MailManagement {
         }
     }
 
-    public <T> T read(UUID actor, String permission, Supplier<T> work) {
+    /** Take both locks before selecting candidates or touching health rows, never across SMTP. */
+    public <T> T withStableConfiguration(Supplier<T> work) {
         return transaction(() -> {
-            access.lockGrants(false);
+            access.stabilizeGrants();
+            CONFIGURATION.shared(jdbc);
+            return work.get();
+        });
+    }
+
+    public <T> T read(UUID actor, String permission, Supplier<T> work) {
+        return withStableConfiguration(() -> {
             require(actor, permission);
             return work.get();
         });
     }
 
     public <T> T readAny(UUID actor, java.util.List<String> permissions, Supplier<T> work) {
-        return transaction(() -> {
-            access.lockGrants(false);
+        return withStableConfiguration(() -> {
             for (String permission : permissions) {
                 try { require(actor, permission); }
                 catch (ApiException denial) {
@@ -100,11 +112,12 @@ public final class MailManagement {
                 TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                     @Override public void afterCompletion(int state) { completion.set(state); }
                 });
-                access.lockGrants(true);
+                access.stabilizeGrants();
+                CONFIGURATION.exclusive(jdbc);
                 require(actor, permission);
                 T result = work.get();
                 String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;
-                events.publishEvent(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
+                operations.inTransaction(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
                 saved.set(result);
                 return result;
             });
@@ -125,7 +138,7 @@ public final class MailManagement {
                     failure instanceof DataAccessException || failure instanceof TransactionException ? new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE) : failure;
             try {
                 String code = OperationAudit.failure(rejected);
-                events.publishEvent(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
+                operations.failureIndependently(new OperationAudit(actor, permission, type, target, false, code, trace, Instant.now()));
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(MailManagement.class).warn(
                         logs.resolve("notification.message.log.audit-failed", permission));

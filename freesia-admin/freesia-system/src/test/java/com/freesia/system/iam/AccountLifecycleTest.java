@@ -4,6 +4,8 @@ import com.freesia.common.audit.LoginAudit;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.OperationAuditProbe;
+import com.freesia.system.LoginAuditProbe;
 import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,7 +16,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
-import org.springframework.context.event.EventListener;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -61,23 +62,22 @@ class AccountLifecycleTest {
     final JsonMapper json = JsonMapper.builder().build();
     String owner;
 
+    @Import({LoginAuditProbe.Configuration.class, OperationAuditProbe.Configuration.class})
     @TestConfiguration
-    static class AuditFault {
+    static class AuditFault implements LoginAuditProbe, OperationAuditProbe {
         static volatile String failedTarget;
         static volatile String heldTarget;
         static volatile String heldLogin;
         static volatile java.util.concurrent.CountDownLatch entered;
         static volatile java.util.concurrent.CountDownLatch release;
-        @EventListener
-        void operation(OperationAudit event) {
+        @Override public void beforeOperation(OperationAudit event) {
             if (!event.success()) return;
             if (event.targetId() != null && event.targetId().equals(failedTarget)) {
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             }
             if (event.targetId() != null && event.targetId().equals(heldTarget)) hold();
         }
-        @EventListener
-        void login(LoginAudit event) {
+        @Override public void beforeLogin(LoginAudit event) {
             if (event.success() && event.username().equals(heldLogin)) hold();
         }
         private void hold() {
@@ -456,7 +456,7 @@ class AccountLifecycleTest {
                     json.writeValueAsString(Map.of("username", current.path("username").asString(), "remark", "held write"))));
             assertThat(AuditFault.entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
             var disabling = executor.submit(() -> status(owner, id, false));
-            awaitLockWait("SELECT purpose FROM freesia.sys_bootstrap%FOR UPDATE%", 1);
+            awaitLockWait("SELECT pg_advisory_xact_lock(%", 1);
             VALKEY.getDockerClient().pauseContainerCmd(VALKEY.getContainerId()).exec();
             paused = true;
             AuditFault.release.countDown();
