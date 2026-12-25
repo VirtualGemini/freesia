@@ -1,21 +1,23 @@
 <template>
   <ElDialog
-    :before-close="() => !saving && handleCancel()"
+    :before-close="() => !busy && handleCancel()"
     :close-on-press-escape="false"
     :close-on-click-modal="false"
     :title="dialogTitle"
     :model-value="visible"
-    @update:model-value="handleCancel"
     :width="width > 892 ? '860px' : 'calc(100vw - 32px)'"
     align-center
     class="menu-dialog"
     @closed="resetForm"
   >
     <FreesiaForm
+      :key="opening"
+      :inert="busy || undefined"
+      :aria-busy="busy"
       ref="formRef"
       v-model="form"
       :items="formItems"
-      :rules="rules"
+      :rules="activeRules"
       :validate-on-rule-change="false"
       :span="width > 640 ? 12 : 24"
       :gutter="20"
@@ -33,7 +35,6 @@
 
       <template #name>
         <MenuTitleField
-          :key="opening"
           v-model="form.name"
           v-model:translations="form.titleI18n"
           :placeholder="t('pages.system.menu.dialog.placeholders.name', { type: typeName })"
@@ -41,7 +42,6 @@
       </template>
       <template #authName>
         <MenuTitleField
-          :key="opening"
           v-model="form.authName"
           v-model:translations="form.titleI18n"
           :placeholder="t('pages.system.menu.dialog.placeholders.authName')"
@@ -56,8 +56,8 @@
 
     <template #footer>
       <span class="dialog-footer">
-        <ElButton :disabled="saving" @click="handleCancel">{{ t('common.cancel') }}</ElButton>
-        <ElButton type="primary" :aria-busy="saving" :disabled="saving" @click="handleSubmit">{{
+        <ElButton :disabled="busy" @click="handleCancel">{{ t('common.cancel') }}</ElButton>
+        <ElButton type="primary" :aria-busy="busy" :disabled="busy" @click="handleSubmit">{{
           t('common.confirm')
         }}</ElButton>
       </span>
@@ -66,6 +66,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import type { FormRules } from 'element-plus'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import MenuTitleField from './menu-title-field.vue'
@@ -208,6 +210,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => props.visible, rules)
 
   /**
    * 表单项配置
@@ -438,26 +441,28 @@
   /**
    * 提交表单
    */
-  const handleSubmit = async (): Promise<void> => {
-    if (!formRef.value) return
-
-    if (!(await formRef.value.validate().catch(() => false))) return
-    if (
-      form.menuType === 'menu' &&
-      !props.editData?.redirect &&
-      !form.link?.trim() &&
-      (!form.component?.trim() || form.component.trim() === '/index/index')
-    ) {
-      ElMessage.error(t('pages.system.menu.dialog.validation.destinationRequired'))
-      return
-    }
-    // Never send a previous page draft's destination when creating a directory.
-    if (form.menuType === 'directory' && !isEdit.value) {
-      emit('submit', { ...form, component: '', link: '', isIframe: false })
-      return
-    }
-    emit('submit', { ...form }, initial)
-  }
+  const { pending: validating, submit: validate } = useFormSubmission(toRef(() => props.visible))
+  const busy = computed(() => validating.value || props.saving)
+  const handleSubmit = () =>
+    validate(async (current) => {
+      if (!formRef.value || props.saving) return
+      if (!(await formRef.value.validate().catch(() => false)) || !current() || props.saving) return
+      if (
+        form.menuType === 'menu' &&
+        !props.editData?.redirect &&
+        !form.link?.trim() &&
+        (!form.component?.trim() || form.component.trim() === '/index/index')
+      ) {
+        ElMessage.error(t('pages.system.menu.dialog.validation.destinationRequired'))
+        return
+      }
+      // Never send a previous page draft's destination when creating a directory.
+      if (form.menuType === 'directory' && !isEdit.value) {
+        emit('submit', { ...form, component: '', link: '', isIframe: false })
+        return
+      }
+      emit('submit', { ...form }, initial)
+    })
 
   /**
    * 取消操作
@@ -482,9 +487,10 @@
             ? 'button'
             : 'menu'
         form.parentId = props.parentData?.id || ''
-        if (props.editData) nextTick(loadFormData)
+        if (props.editData) loadFormData()
       }
-    }
+    },
+    { immediate: true }
   )
 
   watch(

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { computed, reactive, ref } from 'vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
@@ -105,6 +106,7 @@
       }
     ]
   }
+  const activePasswordRules = useOverlayRules(() => props.visible, passwordRules)
 
   const mfaRules = computed<FormRules>(() => ({
     emailCode: [
@@ -124,6 +126,7 @@
       }
     ]
   }))
+  const activeMfaRules = useOverlayRules(() => props.visible, mfaRules)
 
   let cooldownTimer: number | undefined
 
@@ -259,7 +262,8 @@
       v-show="activeTab === 'password'"
       ref="passwordFormRef"
       :model="passwordForm"
-      :rules="passwordRules"
+      :rules="activePasswordRules"
+      :validate-on-rule-change="false"
       label-position="top"
     >
       <ElFormItem
@@ -283,7 +287,13 @@
     </ElForm>
 
     <div v-if="hasMfa" v-show="activeTab === 'mfa'" class="mfa-verification">
-      <ElForm ref="mfaFormRef" :model="mfaForm" :rules="mfaRules" label-position="top">
+      <ElForm
+        ref="mfaFormRef"
+        :model="mfaForm"
+        :rules="activeMfaRules"
+        :validate-on-rule-change="false"
+        label-position="top"
+      >
         <ElFormItem
           v-if="mfaOptions.length > 1"
           :label="t('pages.system.accountCenter.security.passwordReset.mfa.type')"

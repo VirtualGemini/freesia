@@ -10,15 +10,16 @@
     "
     width="30%"
     align-center
-    :before-close="() => !saving && handleClose()"
+    :before-close="() => !busy && handleClose()"
     @closed="handleClosed"
   >
     <ElForm
-      :inert="saving || undefined"
-      :aria-busy="saving"
+      :validate-on-rule-change="false"
+      :inert="busy || undefined"
+      :aria-busy="busy"
       ref="formRef"
       :model="form"
-      :rules="rules"
+      :rules="activeRules"
       label-width="auto"
     >
       <ElFormItem v-if="dialogType === 'edit'" :label="t('pages.system.role.dialog.fields.type')">
@@ -58,11 +59,11 @@
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="saving" @click="handleClose">{{ t('common.cancel') }}</ElButton>
+      <ElButton :disabled="busy" @click="handleClose">{{ t('common.cancel') }}</ElButton>
       <ElButton
         type="primary"
-        :disabled="saving || !canSubmit"
-        :aria-busy="saving"
+        :disabled="busy || !canSubmit"
+        :aria-busy="busy"
         @click="handleSubmit"
         >{{ t('table.form.submit') }}</ElButton
       >
@@ -71,6 +72,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { logger } from '@/utils/sys/logger'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -162,49 +165,33 @@
       }
     ]
   })
+  const activeRules = useOverlayRules(() => visible.value, rules)
 
   /**
    * 表单数据
    */
-  const form = reactive<Api.SystemManage.RoleSaveCommand>({
-    roleName: '',
-    roleCode: '',
-    description: '',
-    enabled: true
-  })
+  const emptyRole = () => ({ roleName: '', roleCode: '', description: '', enabled: true })
+  const form = reactive<Api.SystemManage.RoleSaveCommand>(emptyRole())
 
-  /**
-   * 监听弹窗打开，初始化表单数据
-   */
   watch(
-    () => props.modelValue,
-    (newVal) => {
-      if (newVal) initForm()
-    }
-  )
-
-  /**
-   * 监听角色数据变化，更新表单
-   */
-  watch(
-    () => props.roleData,
-    (newData) => {
-      if (newData && props.modelValue) initForm()
+    visible,
+    (open) => {
+      if (!open) return
+      const role = props.dialogType === 'edit' ? props.roleData : undefined
+      Object.assign(
+        form,
+        emptyRole(),
+        role && {
+          roleName: role.roleName,
+          roleCode: role.roleCode,
+          description: role.description ?? '',
+          enabled: role.enabled
+        }
+      )
+      formRef.value?.clearValidate()
     },
-    { deep: true }
+    { immediate: true }
   )
-
-  /**
-   * 初始化表单数据
-   * 根据弹窗类型填充表单或重置表单
-   */
-  const initForm = () => {
-    const role = props.dialogType === 'edit' ? props.roleData : undefined
-    form.roleName = role?.roleName ?? ''
-    form.roleCode = role?.roleCode ?? ''
-    form.description = role?.description ?? ''
-    form.enabled = role?.enabled ?? true
-  }
 
   /**
    * 关闭弹窗
@@ -219,27 +206,31 @@
    */
   const handleClosed = () => {
     if (visible.value) return
-    formRef.value?.resetFields()
+    formRef.value?.clearValidate()
+    Object.assign(form, emptyRole())
   }
 
   /**
    * 提交表单
    * 验证通过后调用接口保存数据
    */
-  const handleSubmit = async () => {
-    if (!formRef.value || !canSubmit.value) return
+  const { pending: validating, submit: validate } = useFormSubmission(visible)
+  const busy = computed(() => validating.value || props.saving)
+  const handleSubmit = () =>
+    validate(async (current) => {
+      if (!formRef.value || props.saving || !canSubmit.value) return
 
-    try {
-      if (canEditDetails.value) await formRef.value.validate()
-      if (!visible.value || !canSubmit.value) return
-      emit('submit', {
-        roleName: form.roleName.trim(),
-        roleCode: form.roleCode.trim(),
-        description: form.description.trim(),
-        enabled: form.enabled
-      })
-    } catch (error) {
-      logger.debug('roleValidation', error instanceof Error ? error.name : undefined)
-    }
-  }
+      try {
+        if (canEditDetails.value && !(await formRef.value.validate())) return
+        if (!current() || props.saving || !canSubmit.value) return
+        emit('submit', {
+          roleName: form.roleName.trim(),
+          roleCode: form.roleCode.trim(),
+          description: form.description.trim(),
+          enabled: form.enabled
+        })
+      } catch (error) {
+        logger.debug('roleValidation', error instanceof Error ? error.name : undefined)
+      }
+    })
 </script>

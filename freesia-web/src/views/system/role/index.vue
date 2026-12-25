@@ -65,7 +65,7 @@
     <RolePermissionDrawer
       ref="permissionDrawerRef"
       v-model="permissionDrawer"
-      :role-data="currentRoleData"
+      :role-data="permissionRole"
       @success="refreshAccess"
     />
     <RoleDeleteDialog
@@ -79,6 +79,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayPreparation } from '@/hooks/core/useOverlayPreparation'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { fitTextColumn } from '@/utils/table/column-width'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
   import { useRouter } from 'vue-router'
@@ -128,16 +130,29 @@
   const showSearchBar = useSearchBarVisibility()
 
   const dialogVisible = ref(false)
-  const saving = ref(false)
+  const { pending: saving, submit: saveForm } = useFormSubmission(dialogVisible)
   const permissionDrawerRef = ref<InstanceType<typeof RolePermissionDrawer>>()
   const permissionDrawer = ref(false)
+  const permissionRole = ref<RoleListItem>()
+  const { preparing, prepare, cancel } = useOverlayPreparation<'permission' | 'delete'>()
+  onDeactivated(() => {
+    dialogVisible.value = false
+    permissionDrawer.value = false
+  })
+  watch(canQuery, (allowed) => {
+    if (!allowed) {
+      cancel()
+      dialogVisible.value = false
+      permissionDrawer.value = false
+    }
+  })
   const currentRoleData = ref<RoleListItem | undefined>(undefined)
   const freesiaTableRef = ref()
   const selectedRows = ref<RoleListItem[]>([])
   const deleteVisible = ref(false)
   const deletionPreview = ref<RoleDeletionImpact>()
   const deletionBatch = ref(false)
-  const preparingDeletion = ref(false)
+  const preparingDeletion = computed(() => preparing.value === 'delete')
 
   const isSystemRole = (row?: RoleListItem) => row?.type === 0
   const getRoleTypeTagType = (type?: number) => (type === 0 ? 'danger' : 'info')
@@ -290,6 +305,7 @@
       ElMessage.warning(t('pages.system.role.messages.superRoleCannotEdit'))
       return
     }
+    cancel()
     dialogVisible.value = true
     dialogType.value = type
     currentRoleData.value = row
@@ -300,13 +316,13 @@
     if (canQuery.value) await refreshData()
   }
 
-  const handleRoleSubmit = async (payload: Api.SystemManage.RoleSaveCommand) => {
-    if (!canQuery.value || saving.value || !dialogVisible.value) return
-    saving.value = true
-    try {
+  const handleRoleSubmit = (payload: Api.SystemManage.RoleSaveCommand) =>
+    saveForm(async (current) => {
+      if (!canQuery.value) return
       if (dialogType.value === 'add') {
         if (!hasAuth('system:role:create')) return
         await fetchCreateRole(payload)
+        if (!current()) return
         ElMessage.success(t('pages.system.role.messages.createSuccess'))
       } else {
         const roleId = resolveRoleId(currentRoleData.value)
@@ -319,15 +335,13 @@
           if (!hasAuth('system:role:status') || payload.enabled === role.enabled) return
           await fetchChangeRoleStatus(roleId, payload.enabled)
         }
+        if (!current()) return
         ElMessage.success(t('pages.system.role.messages.updateSuccess'))
       }
       dialogVisible.value = false
       if (dialogType.value === 'edit') await refreshAccess()
       else await refreshData()
-    } finally {
-      saving.value = false
-    }
-  }
+    })
 
   /**
    * 搜索处理
@@ -352,15 +366,17 @@
     }
   }
 
-  const showPermissionDrawer = async (row: RoleListItem) => {
-    try {
-      if (!(await permissionDrawerRef.value?.prepare())) return
-      currentRoleData.value = row
-      permissionDrawer.value = true
-    } catch {
-      // Do not open an empty editor when its options could not be loaded.
-    }
-  }
+  const showPermissionDrawer = (row: RoleListItem) =>
+    prepare('permission', async (current) => {
+      try {
+        if (!(await permissionDrawerRef.value?.prepare())) return
+        if (!current() || !canQuery.value || !hasAuth('system:role:permission')) return
+        permissionRole.value = row
+        permissionDrawer.value = true
+      } catch {
+        // Do not open an empty editor when its options could not be loaded.
+      }
+    })
 
   const buildActionList = (row: RoleListItem): ButtonMoreItem[] => {
     const items: ButtonMoreItem[] = []
@@ -417,20 +433,22 @@
 
   async function openDeletion(ids: string[], batch: boolean) {
     if (preparingDeletion.value || deleteVisible.value) return
-    preparingDeletion.value = true
-    try {
-      deletionPreview.value = await fetchRoleBoundAccounts(ids)
-      deletionBatch.value = batch
-      deleteVisible.value = true
-    } catch (failure) {
-      ElMessage.error(
-        failure instanceof HttpError
-          ? failure.message
-          : t('pages.system.role.deletion.previewFailed')
-      )
-    } finally {
-      preparingDeletion.value = false
-    }
+    await prepare('delete', async (current) => {
+      try {
+        const preview = await fetchRoleBoundAccounts(ids)
+        if (!current() || !canQuery.value || !hasAuth('system:role:delete')) return
+        deletionPreview.value = preview
+        deletionBatch.value = batch
+        deleteVisible.value = true
+      } catch (failure) {
+        if (!current()) return
+        ElMessage.error(
+          failure instanceof HttpError
+            ? failure.message
+            : t('pages.system.role.deletion.previewFailed')
+        )
+      }
+    })
   }
 
   const handleDeleted = async () => {

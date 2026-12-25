@@ -17,7 +17,8 @@
     <ElForm
       ref="formRef"
       :model="formModel"
-      :rules="formRules"
+      :rules="activeFormRules"
+      :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
       class="mail-account-form"
@@ -290,6 +291,8 @@
 </style>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import { useWindowSize } from '@vueuse/core'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
@@ -322,7 +325,7 @@
   )
   const formHalfSpan = computed(() => (isMobile.value ? 24 : 12))
   const formLabelWidth = computed(() => (isMobile.value ? '140px' : 'auto'))
-  const submitting = ref(false)
+  const { pending: submitting, submit } = useFormSubmission(dialogVisible)
   const formRef = ref<FormInstance>()
   const formModel = reactive(accountForm())
   const manual = reactive({ host: false, port: false, tls: false })
@@ -330,7 +333,6 @@
   const allowed = computed(() =>
     hasAuth(`system:mail-account:${props.dialogMode === 'create' ? 'create' : 'update'}`)
   )
-  let generation = 0
 
   // Match SaveMailAccount: changing the sender's display details is not a login change.
   const loginChanged = computed(() => {
@@ -429,15 +431,8 @@
       }
     ]
   }))
+  const activeFormRules = useOverlayRules(() => dialogVisible.value, formRules)
 
-  watch(
-    dialogVisible,
-    () => {
-      generation++
-      submitting.value = false
-    },
-    { flush: 'sync' }
-  )
   // Wait for all props from the parent's opening render before reading detail and options.
   watch(dialogVisible, (open) => {
     if (!open) return
@@ -489,36 +484,33 @@
   }
   onBeforeUnmount(clearPassword)
 
-  async function handleSubmit() {
-    if (!dialogVisible.value || !allowed.value || !formRef.value || submitting.value) return
-    const current = generation
-    submitting.value = true
-    try {
-      if (
-        !(await formRef.value.validate().catch(() => false)) ||
-        generation !== current ||
-        !allowed.value ||
-        formModel.port == null
-      )
-        return
-      const fields = accountFields(formModel, formModel.port)
-      if (props.dialogMode === 'create') {
-        await fetchMailAccountCreate({ ...fields, enabled: formModel.enabled ? 1 : 0 })
-      } else if (props.detail) {
-        await fetchMailAccountUpdate({ ...fields, id: props.detail.id })
-      } else return
-      if (generation !== current || !allowed.value) return
-      ElMessage.success(
-        t(
-          `pages.config.mailAccount.messages.${props.dialogMode === 'create' ? 'createSuccess' : 'updateSuccess'}`
+  const handleSubmit = () =>
+    submit(async (current) => {
+      if (!allowed.value || !formRef.value) return
+      try {
+        if (
+          !(await formRef.value.validate().catch(() => false)) ||
+          !current() ||
+          !allowed.value ||
+          formModel.port == null
         )
-      )
-      dialogVisible.value = false
-      emit('saved')
-    } catch {
-      // HTTP presents the safe server error; the current form, including this password, stays in memory.
-    } finally {
-      if (generation === current) submitting.value = false
-    }
-  }
+          return
+        const fields = accountFields(formModel, formModel.port)
+        if (props.dialogMode === 'create') {
+          await fetchMailAccountCreate({ ...fields, enabled: formModel.enabled ? 1 : 0 })
+        } else if (props.detail) {
+          await fetchMailAccountUpdate({ ...fields, id: props.detail.id })
+        } else return
+        if (!current() || !allowed.value) return
+        ElMessage.success(
+          t(
+            `pages.config.mailAccount.messages.${props.dialogMode === 'create' ? 'createSuccess' : 'updateSuccess'}`
+          )
+        )
+        dialogVisible.value = false
+        emit('saved')
+      } catch {
+        // HTTP presents the safe server error; the current form, including this password, stays in memory.
+      }
+    })
 </script>

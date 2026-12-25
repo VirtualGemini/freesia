@@ -77,6 +77,7 @@ async function mountDrawer(
         }
       }
     },
+    '@/hooks/core/useOverlayRules': require('../../../hooks/core/useOverlayRules.ts'),
     '@/hooks/core/useAuth': {
       useAuth: () => ({ hasAuth: (permission) => permissions.includes(permission) })
     },
@@ -125,10 +126,9 @@ async function mountDrawer(
       imports
     )
   }
-  const app = createApp(loadComponent('./modules/account-edit-drawer.vue', imports), {
-    visible: true,
-    detail
-  })
+  const Drawer = loadComponent('./modules/account-edit-drawer.vue', imports)
+  const visible = ref(true)
+  const app = createApp(() => h(Drawer, { visible: visible.value, detail }))
   const box = (_, { slots }) => h('section', [slots.default?.(), slots.footer?.()])
   for (const name of ['ElTabs', 'ElDrawer', 'ElScrollbar', 'ElFormItem', 'ElTabPane', 'ElTag'])
     app.component(name, box)
@@ -177,6 +177,8 @@ async function mountDrawer(
     await nextTick()
   }
   return {
+    visible,
+    api: imports['@/api/system-manage'],
     input,
     nickname: root.querySelector('input'),
     button,
@@ -188,6 +190,36 @@ async function mountDrawer(
     type
   }
 }
+
+test('a late profile response cannot replace a reopened draft or unlock another save', async (t) => {
+  const { visible, api, button, nickname, type } = await mountDrawer(t)
+  const writes = []
+  api.fetchUpdateAccountProfile = () => {
+    const job = Promise.withResolvers()
+    writes.push(job)
+    return job.promise
+  }
+  await type(nickname, 'Old')
+  button('editDrawer.save').click()
+  await flush()
+  assert.equal(writes.length, 1)
+  visible.value = false
+  await nextTick()
+  assert.equal(nickname.value, 'Old')
+  visible.value = true
+  await nextTick()
+  await type(nickname, 'Reopened')
+  button('editDrawer.save').click()
+  await flush()
+  assert.equal(writes.length, 2)
+  writes[0].resolve(true)
+  await flush()
+  assert.equal(nickname.value, 'Reopened')
+  assert.equal(button('editDrawer.save').disabled, true)
+  writes[1].resolve(true)
+  await flush()
+  assert.equal(button('editDrawer.save').disabled, false)
+})
 
 test('inline save never submits a profile draft and the footer never submits an email draft', async (t) => {
   const { input, nickname, button, security, calls, errors, type } = await mountDrawer(t)

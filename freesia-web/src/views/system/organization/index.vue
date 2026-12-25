@@ -62,9 +62,11 @@
     >
       <FreesiaForm
         ref="formRef"
+        :inert="saving || undefined"
+        :aria-busy="saving"
         v-model="form"
         :items="formItemsForDialog"
-        :rules="rules"
+        :rules="activeRules"
         :validate-on-rule-change="false"
         :span="width > 640 ? 12 : 24"
         :gutter="20"
@@ -100,6 +102,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import OrganizationSelect from './OrganizationSelect.vue'
   import { fitTextColumn } from '@/utils/table/column-width'
   import { confirmAction } from '@/utils/ui/confirm'
@@ -269,8 +273,11 @@
     useTreeExpansion(sortedRows)
 
   const loading = ref(true)
-  const saving = ref(false)
   const visible = ref(false)
+  const { pending: saving, submit } = useFormSubmission(visible)
+  onDeactivated(() => {
+    visible.value = false
+  })
   const editing = ref<string>()
   const editingRoot = ref(false)
   const canSave = computed(() =>
@@ -315,6 +322,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => visible.value, rules)
   const formItemsForDialog = computed(() => [
     {
       label: t('pages.system.organization.fields.parent'),
@@ -417,21 +425,23 @@
     visible.value = true
     if (!row && !loading.value && !organizations.value.length) void load()
   }
-  async function save() {
-    if (!canSave.value || !parentReady.value || saving.value) return
-    saving.value = true
-    try {
-      if (!(await formRef.value?.validate().catch(() => false)) || !visible.value || !canSave.value)
+  const save = () =>
+    submit(async (current) => {
+      if (!canSave.value || !parentReady.value) return
+      if (
+        !(await formRef.value?.validate().catch(() => false)) ||
+        !current() ||
+        !canSave.value ||
+        !parentReady.value
+      )
         return
       if (editing.value) await updateOrganization(editing.value, { ...form.value })
       else await createOrganization({ ...form.value })
+      if (!current()) return
       visible.value = false
       ElMessage.success(t('pages.system.organization.messages.saveSuccess'))
       await load()
-    } finally {
-      saving.value = false
-    }
-  }
+    })
   async function remove(row: Organization) {
     try {
       await confirmAction(

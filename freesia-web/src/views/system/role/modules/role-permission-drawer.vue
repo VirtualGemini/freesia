@@ -58,6 +58,7 @@
   </ElDrawer>
 </template>
 <script setup lang="ts">
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { useWindowSize } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
@@ -98,12 +99,14 @@
     get: () => props.modelValue,
     set: (value) => emit('update:modelValue', value)
   })
-  const saving = ref(false)
+  const { pending: saving, submit } = useFormSubmission(visible)
   let saved = false
   const rights = ref<RoleRights>({ dataScope: 'SELF', customOrganizationIds: [], menuIds: [] })
   watch(visible, (open) => {
     const source = props.roleData
     if (!open || !source) return
+    saved = false
+    tabTransitionReady.value = false
     rights.value = {
       dataScope: source.dataScope,
       customOrganizationIds: [...source.customOrganizationIds],
@@ -115,6 +118,7 @@
   }
   watch([() => account.info.accountId, () => account.info.buttons?.join()], () => {
     visible.value = false
+    saved = false
     optionsGeneration++
     optionsReady.value = false
     optionsFlight = undefined
@@ -167,33 +171,35 @@
       emit('success')
     }
   }
-  async function save() {
-    if (saving.value || !optionsReady.value || !hasAuth('system:role:permission')) return
-    const role = props.roleData
-    const { dataScope, menuIds, customOrganizationIds } = rights.value
-    if (dataScope === 'CUSTOM_ORGS' && !customOrganizationIds.length) {
-      ElMessage.warning(t('pages.system.role.permissions.required'))
-      return
-    }
-    const payload = {
-      dataScope,
-      menuIds,
-      customOrganizationIds: dataScope === 'CUSTOM_ORGS' ? customOrganizationIds : []
-    }
-    if (!role) return
-    saving.value = true
-    try {
+  const save = () =>
+    submit(async (current) => {
+      if (!optionsReady.value || !hasAuth('system:role:permission')) return
+      const role = props.roleData
+      const { dataScope, menuIds, customOrganizationIds } = rights.value
+      if (dataScope === 'CUSTOM_ORGS' && !customOrganizationIds.length) {
+        ElMessage.warning(t('pages.system.role.permissions.required'))
+        return
+      }
+      const payload = {
+        dataScope,
+        menuIds,
+        customOrganizationIds: dataScope === 'CUSTOM_ORGS' ? customOrganizationIds : []
+      }
+      if (!role) return
       await request.put({
         url: `/api/role/${role.roleId}/permissions`,
         data: payload
       })
+      if (
+        !current() ||
+        role.roleId !== props.roleData?.roleId ||
+        !hasAuth('system:role:permission')
+      )
+        return
       ElMessage.success(t('pages.system.role.permissions.saved'))
       saved = true
       visible.value = false
-    } finally {
-      saving.value = false
-    }
-  }
+    })
 </script>
 
 <style scoped>

@@ -20,7 +20,8 @@
           <ElForm
             ref="formRef"
             :model="formData"
-            :rules="rules"
+            :rules="activeRules"
+            :validate-on-rule-change="false"
             class="w-[90%]"
             @submit.prevent="handleLock"
           >
@@ -114,6 +115,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useAccountAvatar } from '@/hooks/core/useAvatarImage'
   import { logger } from '@/utils/sys/logger'
   import { Lock, Unlock } from '@element-plus/icons-vue'
@@ -160,6 +162,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => visible.value, rules)
 
   // 事件处理函数
   const handleKeydown = (event: KeyboardEvent) => {

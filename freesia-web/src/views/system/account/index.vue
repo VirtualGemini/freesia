@@ -91,6 +91,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayPreparation } from '@/hooks/core/useOverlayPreparation'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
   import { useRouter } from 'vue-router'
   import { getActiveStatusConfig } from './active-status'
@@ -158,7 +160,7 @@
 
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
-  const savingAccount = ref(false)
+  const { pending: savingAccount, submit: saveForm } = useFormSubmission(dialogVisible)
   const currentAccountData = ref<Partial<AccountListItem>>({})
   const detailVisible = ref(false)
   const editVisible = ref(false)
@@ -171,7 +173,8 @@
   const lifecycleTargets = ref<AccountListItem[]>([])
   const lifecyclePreview = ref<AccountDeletionPreview | AccountStatusPreview>()
   const lifecycleBatch = ref(true)
-  const preparingLifecycle = ref(false)
+  const { preparing, prepare, cancel } = useOverlayPreparation<'detail' | 'edit' | 'lifecycle'>()
+  const preparingLifecycle = computed(() => preparing.value === 'lifecycle')
 
   const searchForm = ref({
     username: undefined,
@@ -339,12 +342,23 @@
   }
 
   // Keep the filter/page UI, not presence data, while a cached work tab is inactive.
-  const loadingDetail = ref(false)
-  let drawerRequest = 0
+  const loadingDetail = computed(() => preparing.value === 'detail' || preparing.value === 'edit')
+  function closeEditors() {
+    cancel()
+    dialogVisible.value = false
+    editVisible.value = false
+    detailVisible.value = false
+  }
+  watch(canQuery, (allowed) => {
+    if (!allowed) {
+      closeEditors()
+      currentAccountDetail.value = undefined
+      currentAccountData.value = {}
+    }
+  })
   let reentering = false
   onDeactivated(() => {
-    drawerRequest++
-    loadingDetail.value = false
+    closeEditors()
     reentering = true
     cancelRequest()
     clearData()
@@ -361,30 +375,26 @@
   }
 
   const showDialog = (type: DialogType, row?: AccountListItem): void => {
+    cancel()
     dialogType.value = type
     currentAccountData.value = row || {}
-    nextTick(() => {
-      dialogVisible.value = true
-    })
+    dialogVisible.value = true
   }
 
-  const openDrawer = async (row: AccountListItem, mode: 'detail' | 'edit') => {
-    const request = ++drawerRequest
-    loadingDetail.value = true
-    try {
-      const detail = await fetchGetAccountDetailCard(row.accountId)
-      if (request !== drawerRequest) return
-      currentAccountDetail.value = detail
-      if (mode === 'edit') editVisible.value = true
-      else detailVisible.value = true
-    } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('accountDetail', error)
+  const openDrawer = (row: AccountListItem, mode: 'detail' | 'edit') =>
+    prepare(mode, async (current) => {
+      try {
+        const detail = await fetchGetAccountDetailCard(row.accountId)
+        if (!current() || !canQuery.value || (mode === 'edit' && !canOpenEditor(row))) return
+        currentAccountDetail.value = detail
+        if (mode === 'edit') editVisible.value = true
+        else detailVisible.value = true
+      } catch (error) {
+        if (!(error instanceof HttpError)) {
+          logger.error('accountDetail', error)
+        }
       }
-    } finally {
-      if (request === drawerRequest) loadingDetail.value = false
-    }
-  }
+    })
 
   const openLifecycle = async (
     action: 'disable' | 'delete',
@@ -393,32 +403,33 @@
   ) => {
     if (accounts.length === 0 || preparingLifecycle.value || lifecycleVisible.value) return
     const selected = [...accounts]
-    preparingLifecycle.value = true
-    try {
-      const ids = selected.map((account) => account.accountId)
-      const preview =
-        action === 'delete'
-          ? await fetchAccountDeletionPreview(ids)
-          : await fetchAccountStatusPreview(ids, action)
-      if (!batch && 'blockedAccounts' in preview && preview.blockedAccounts.length) {
-        ElMessage.warning(t('pages.system.account.lifecycle.disableBeforeDelete'))
-        return
+    await prepare('lifecycle', async (current) => {
+      try {
+        const ids = selected.map((account) => account.accountId)
+        const preview =
+          action === 'delete'
+            ? await fetchAccountDeletionPreview(ids)
+            : await fetchAccountStatusPreview(ids, action)
+        if (!current() || !canQuery.value || !hasAuth(`system:account:${action}`)) return
+        if (!batch && 'blockedAccounts' in preview && preview.blockedAccounts.length) {
+          ElMessage.warning(t('pages.system.account.lifecycle.disableBeforeDelete'))
+          return
+        }
+        // Open with a complete authoritative snapshot, never an empty dialog that grows later.
+        lifecycleAction.value = action
+        lifecycleTargets.value = selected
+        lifecyclePreview.value = preview
+        lifecycleBatch.value = batch
+        lifecycleVisible.value = true
+      } catch (failure) {
+        if (!current()) return
+        ElMessage.error(
+          failure instanceof HttpError
+            ? failure.message
+            : t('pages.system.account.lifecycle.previewFailed')
+        )
       }
-      // Open with a complete authoritative snapshot, never an empty dialog that grows later.
-      lifecycleAction.value = action
-      lifecycleTargets.value = selected
-      lifecyclePreview.value = preview
-      lifecycleBatch.value = batch
-      lifecycleVisible.value = true
-    } catch (failure) {
-      ElMessage.error(
-        failure instanceof HttpError
-          ? failure.message
-          : t('pages.system.account.lifecycle.previewFailed')
-      )
-    } finally {
-      preparingLifecycle.value = false
-    }
+    })
   }
 
   const deleteAccount = (account: AccountListItem) => {
@@ -447,33 +458,32 @@
     if (canQuery.value) await refreshData()
   }
 
-  const handleDialogSubmit = async (payload: Api.SystemManage.AccountSaveCommand) => {
-    if (
-      savingAccount.value ||
-      !canQuery.value ||
-      !hasAuth(`system:account:${dialogType.value === 'add' ? 'create' : 'update'}`)
-    )
-      return
-    savingAccount.value = true
-    try {
-      if (dialogType.value === 'add') {
-        await fetchCreateAccount(payload)
-        ElMessage.success(t('pages.system.account.messages.createSuccess'))
-      } else if (currentAccountData.value.accountId) {
-        await fetchUpdateAccount(currentAccountData.value.accountId, payload)
-        ElMessage.success(t('pages.system.account.messages.updateSuccess'))
+  const handleDialogSubmit = (payload: Api.SystemManage.AccountSaveCommand) =>
+    saveForm(async (current) => {
+      if (
+        !canQuery.value ||
+        !hasAuth(`system:account:${dialogType.value === 'add' ? 'create' : 'update'}`)
+      )
+        return
+      try {
+        if (dialogType.value === 'add') {
+          await fetchCreateAccount(payload)
+          if (!current()) return
+          ElMessage.success(t('pages.system.account.messages.createSuccess'))
+        } else if (currentAccountData.value.accountId) {
+          await fetchUpdateAccount(currentAccountData.value.accountId, payload)
+          if (!current()) return
+          ElMessage.success(t('pages.system.account.messages.updateSuccess'))
+        }
+        dialogVisible.value = false
+        // currentAccountData 在 @closed 事件中清空，避免关闭动画期间表单闪烁
+        refreshData()
+      } catch (error) {
+        if (!(error instanceof HttpError)) {
+          logger.error('accountSave', error)
+        }
       }
-      dialogVisible.value = false
-      // currentAccountData 在 @closed 事件中清空，避免关闭动画期间表单闪烁
-      refreshData()
-    } catch (error) {
-      if (!(error instanceof HttpError)) {
-        logger.error('accountSave', error)
-      }
-    } finally {
-      savingAccount.value = false
-    }
-  }
+    })
 
   const handleSelectionChange = (selection: AccountListItem[]): void => {
     selectedRows.value = selection

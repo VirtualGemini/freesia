@@ -38,6 +38,7 @@
   </ElDialog>
 </template>
 <script setup lang="ts">
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { ElMessage } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { deviceTimeZone, displayCalendarDate, previousDisplayMonth } from '@/utils/time'
@@ -47,13 +48,12 @@
   const { t } = useI18n()
   const label = (key: string) => t(`pages.system.log.archive.${key}`)
   const visible = ref(false)
-  const saving = ref(false)
+  const { pending: saving, submit: run } = useFormSubmission(visible)
   const range = ref<[string, string] | null>(null)
   const defaultTime: [Date, Date] = [new Date(2000, 0, 1), new Date(2000, 0, 1, 23, 59, 59)]
   const popperOptions = {
     modifiers: [{ name: 'preventOverflow', options: { altAxis: true, padding: 12, tether: false } }]
   }
-  let requestId = 0
   let today = 0
   function releaseForm() {
     if (!visible.value) range.value = null
@@ -71,31 +71,27 @@
   function period([from, to]: [string, string]) {
     return { kind, from, to, deviceTimeZone: deviceTimeZone() }
   }
-  async function submit() {
-    if (!visible.value || saving.value || !range.value) return
-    const id = ++requestId
-    const selection = period(range.value)
-    saving.value = true
-    try {
-      const result = await previewArchive(selection)
-      if (!visible.value || id !== requestId) return
-      if (!result.configured) return ElMessage.warning(label('notConfigured'))
-      if (!result.destination) return ElMessage.warning(label('unavailable'))
-      if (!result.count) return ElMessage.warning(label('empty'))
-      if (result.busy) return ElMessage.warning(label('busy'))
-      await createArchive({ ...selection, configId: result.destination.id })
-      if (id !== requestId) return
-      visible.value = false
-      ElMessage.success(label('queued'))
-    } catch {
-      // The HTTP client reports errors. Keep the selected range for retry.
-    } finally {
-      saving.value = false
-    }
-  }
+  const submit = () =>
+    run(async (current) => {
+      if (!range.value) return
+      const selection = period(range.value)
+      try {
+        const result = await previewArchive(selection)
+        if (!current()) return
+        if (!result.configured) return void ElMessage.warning(label('notConfigured'))
+        if (!result.destination) return void ElMessage.warning(label('unavailable'))
+        if (!result.count) return void ElMessage.warning(label('empty'))
+        if (result.busy) return void ElMessage.warning(label('busy'))
+        await createArchive({ ...selection, configId: result.destination.id })
+        if (!current()) return
+        visible.value = false
+        ElMessage.success(label('queued'))
+      } catch {
+        // The HTTP client reports errors. Keep the selected range for retry.
+      }
+    })
   onDeactivated(() => {
     visible.value = false
-    requestId++
   })
 </script>
 <style lang="scss">

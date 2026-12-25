@@ -1,4 +1,6 @@
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { confirmAction } from '@/utils/ui/confirm'
   import { computed, reactive, ref, watch, h } from 'vue'
   import { ElMessage, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
@@ -203,7 +205,7 @@
   let deleting = false
   const formVisible = ref(false)
   const formMode = ref<'create' | 'edit'>('create')
-  const submitting = ref(false)
+  const { pending: submitting, submit } = useFormSubmission(formVisible)
   const formRef = ref<FormInstance>()
   const emptyGroup = { id: '', name: '', active: true, sort: 1, remark: '' }
   const formModel = reactive({ ...emptyGroup })
@@ -220,6 +222,7 @@
       }
     ]
   }))
+  const activeFormRules = useOverlayRules(() => formVisible.value, formRules)
   function refreshGroups() {
     if (owner.value && canQuery.value) void refreshData()
   }
@@ -289,48 +292,39 @@
     formRef.value?.clearValidate()
     Object.assign(formModel, emptyGroup)
   }
-  async function handleSubmit() {
-    if (!formRef.value || !formVisible.value || !owner.value || !canSave.value || submitting.value)
-      return
-    const current = viewVersion
-    submitting.value = true
-    try {
-      if (
-        !(await formRef.value.validate().catch(() => false)) ||
-        current !== viewVersion ||
-        !canSave.value ||
-        !formVisible.value
-      )
-        return
-      const payload = {
-        name: formModel.name.trim(),
-        active: formModel.active ? (1 as const) : (0 as const),
-        sort: formModel.sort,
-        remark: formModel.remark.trim() || null
-      }
-      if (formMode.value === 'create') await fetchMailGroupCreate(payload)
-      else {
-        const { active, ...fields } = payload
-        await fetchMailGroupUpdate({
-          ...fields,
-          ...(hasAuth('system:mail-group:enable') ? { active } : {}),
-          id: formModel.id
-        })
-      }
-      if (current !== viewVersion || !canSave.value) return
-      ElMessage.success(
-        t(
-          `pages.config.mailAccount.group.messages.${formMode.value === 'create' ? 'createSuccess' : 'updateSuccess'}`
+  const handleSubmit = () =>
+    submit(async (current) => {
+      if (!formRef.value || !owner.value || !canSave.value) return
+      try {
+        if (!(await formRef.value.validate().catch(() => false)) || !current() || !canSave.value)
+          return
+        const payload = {
+          name: formModel.name.trim(),
+          active: formModel.active ? (1 as const) : (0 as const),
+          sort: formModel.sort,
+          remark: formModel.remark.trim() || null
+        }
+        if (formMode.value === 'create') await fetchMailGroupCreate(payload)
+        else {
+          const { active, ...fields } = payload
+          await fetchMailGroupUpdate({
+            ...fields,
+            ...(hasAuth('system:mail-group:enable') ? { active } : {}),
+            id: formModel.id
+          })
+        }
+        if (!current() || !canSave.value) return
+        ElMessage.success(
+          t(
+            `pages.config.mailAccount.group.messages.${formMode.value === 'create' ? 'createSuccess' : 'updateSuccess'}`
+          )
         )
-      )
-      formVisible.value = false
-      refreshGroups()
-    } catch {
-      /* Keep the form and its input on rejection. */
-    } finally {
-      submitting.value = false
-    }
-  }
+        formVisible.value = false
+        refreshGroups()
+      } catch {
+        /* Keep the form and its input on rejection. */
+      }
+    })
   async function handleToggleActive(row: MailGroup, value: boolean) {
     if (!canAct('enable') || switching.has(row.id)) return
     const current = viewVersion
@@ -461,7 +455,8 @@
       <ElForm
         ref="formRef"
         :model="formModel"
-        :rules="formRules"
+        :rules="activeFormRules"
+        :validate-on-rule-change="false"
         label-width="auto"
         :inert="submitting || undefined"
         :aria-busy="submitting"

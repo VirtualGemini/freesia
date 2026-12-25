@@ -11,8 +11,7 @@
     :width="dialogWidth"
     align-center
     class="file-config-dialog"
-    :before-close="(done) => !submitLoading && done()"
-    @close="handleDialogClose"
+    :before-close="() => !submitLoading && handleDialogClose()"
     @closed="handleDialogClosed"
   >
     <ElForm
@@ -21,7 +20,8 @@
       :disabled="!canSave"
       :inert="submitLoading || undefined"
       :aria-busy="submitLoading"
-      :rules="formRules"
+      :rules="activeFormRules"
+      :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
       class="file-config-form"
@@ -435,6 +435,8 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { fetchFileConfigCreate, fetchFileConfigUpdate, type FileConfig } from '@/api/file'
@@ -483,12 +485,10 @@
 
   const dialogVisible = ref(false)
   const dialogMode = ref<DialogMode>('create')
-  const submitLoading = ref(false)
+  const { pending: submitLoading, submit } = useFormSubmission(dialogVisible)
   const currentEditId = ref('')
   const formRef = ref<FormInstance>()
   const formModel = reactive(createDefaultForm())
-
-  let dialogVersion = 0
 
   const canSave = computed(() =>
     dialogMode.value === 'create' ? props.canCreate : props.canUpdate
@@ -532,9 +532,11 @@
       }
     ]
   })
+  const activeFormRules = useOverlayRules(() => dialogVisible.value, formRules)
 
   function open(detail?: FileConfig) {
-    dialogVersion++
+    if (dialogVisible.value) return
+    formRef.value?.clearValidate()
     dialogMode.value = detail ? 'edit' : 'create'
     currentEditId.value = detail?.id ?? ''
     Object.assign(formModel, detail ? storageForm(detail) : createDefaultForm())
@@ -542,15 +544,14 @@
   }
 
   function handleDialogClose() {
-    dialogVersion++
     dialogVisible.value = false
-    submitLoading.value = false
   }
 
   // 关闭动画结束后再重置表单，避免关闭过程中清空内容导致闪烁（取消已输入内容的新增表单同理）。
   function handleDialogClosed() {
     if (dialogVisible.value) return
-    formRef.value?.resetFields()
+    currentEditId.value = ''
+    formRef.value?.clearValidate()
     Object.assign(formModel, createDefaultForm())
   }
 
@@ -564,46 +565,40 @@
     Object.assign(formModel, nextForm, preserved)
   }
 
-  async function handleSubmit() {
-    if (!formRef.value || submitLoading.value || !canSave.value) return
-    const version = dialogVersion
+  const handleSubmit = () =>
+    submit(async (current) => {
+      if (!formRef.value || !canSave.value) return
+      if (!(await formRef.value.validate().catch(() => false)) || !current() || !canSave.value)
+        return
+      const error = props.supportedStorageTypes.includes(formModel.storage)
+        ? storageValidationError(formModel, dialogMode.value)
+        : 'pages.config.fileConfig.messages.unavailableDetail'
+      if (error) {
+        ElMessage.error(t(error))
+        return
+      }
 
-    try {
-      await formRef.value.validate()
-    } catch {
-      return
-    }
+      try {
+        const payload = storagePayload(formModel)
+        const creating = dialogMode.value === 'create'
+        if (creating) await fetchFileConfigCreate(payload)
+        else await fetchFileConfigUpdate({ ...payload, id: currentEditId.value })
+        if (!current() || !canSave.value) return
+        ElMessage.success(
+          creating
+            ? t('pages.config.fileConfig.messages.createSuccess')
+            : t('pages.config.fileConfig.messages.updateSuccess')
+        )
+        handleDialogClose()
+        emit('saved', dialogMode.value)
+      } catch {
+        // Keep the current form and edits intact; the request wrapper displays the error.
+      }
+    })
 
-    if (version !== dialogVersion || !canSave.value || submitLoading.value) return
-    const error = props.supportedStorageTypes.includes(formModel.storage)
-      ? storageValidationError(formModel, dialogMode.value)
-      : 'pages.config.fileConfig.messages.unavailableDetail'
-    if (error) {
-      ElMessage.error(t(error))
-      return
-    }
-
-    submitLoading.value = true
-    try {
-      const payload = storagePayload(formModel)
-      const creating = dialogMode.value === 'create'
-      if (creating) await fetchFileConfigCreate(payload)
-      else await fetchFileConfigUpdate({ ...payload, id: currentEditId.value })
-      if (version !== dialogVersion) return
-      ElMessage.success(
-        creating
-          ? t('pages.config.fileConfig.messages.createSuccess')
-          : t('pages.config.fileConfig.messages.updateSuccess')
-      )
-      handleDialogClose()
-      emit('saved', dialogMode.value)
-    } catch {
-      // Keep the current form and edits intact; the request wrapper displays the error.
-    } finally {
-      if (version === dialogVersion) submitLoading.value = false
-    }
-  }
-
+  watch(canSave, (allowed) => {
+    if (!allowed) handleDialogClose()
+  })
   defineExpose({ open, close: handleDialogClose })
 </script>
 
