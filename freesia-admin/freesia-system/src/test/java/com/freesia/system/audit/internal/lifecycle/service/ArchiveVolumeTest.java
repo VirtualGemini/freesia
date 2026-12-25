@@ -1,0 +1,103 @@
+package com.freesia.system.audit.internal.lifecycle.service;
+
+import com.freesia.system.TestInfrastructure;
+import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@SpringBootTest(properties = "freesia.audit.worker-delay=600000")
+@DirtiesContext
+class ArchiveVolumeTest {
+    private static final TestInfrastructure ENV = TestInfrastructure.isolated();
+    @DynamicPropertySource static void config(DynamicPropertyRegistry registry) { ENV.register(registry); }
+    @Autowired ArchiveWorker worker;
+    @Autowired ArchiveQueries queries;
+    @Autowired JdbcClient jdbc;
+    private final LocalDate day = LocalDate.now(ZoneOffset.UTC).minusDays(1);
+    private UUID job;
+
+    @BeforeEach void enqueue() {
+        jdbc.sql("TRUNCATE freesia.sys_operation_log, freesia.sys_log_coverage, freesia.sys_log_volume, freesia.sys_log_archive, freesia.sys_login_log").update();
+        jdbc.sql("""
+                UPDATE freesia.sys_log_policy SET auto_archive=true, last_run=NULL,
+                    config_id=(SELECT id FROM freesia.sys_file_config WHERE storage=1)
+                """).update();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_login_log(event_type,result,outcome_code,client_ip,event_time,created_at)
+                VALUES ('LOGIN',1,'EXPIRED','127.0.0.1',now(),now()-interval '365 days')
+                """).update();
+        worker.scheduled(day);
+        job = jdbc.sql("SELECT id FROM freesia.sys_log_archive WHERE state='QUEUED'").query(UUID.class).single();
+    }
+
+    @Test void missingVolumeRegistrationRollsBackProgressAndDiscardsTheUpload() {
+        suppress("INSERT ON freesia.sys_log_volume FOR EACH ROW", worker::runNext);
+        assertThat(queries.job(job).state()).isEqualTo("FAILED");
+        assertThat(queries.job(job).processed()).isZero();
+        assertThat(queries.volumes(job)).isEmpty();
+        assertThat(jdbc.sql("SELECT state FROM freesia.sys_file_object WHERE purpose='ARCHIVE' ORDER BY id DESC LIMIT 1")
+                .query(String.class).single()).isEqualTo("DELETED");
+        assertOnline(0);
+    }
+
+    @Test void suppressedCompletionDoesNotLeaveAnOwnedJobRunningOrAuditItAsDone() {
+        suppress("UPDATE OF state ON freesia.sys_log_archive FOR EACH ROW WHEN (NEW.state='DONE')", worker::runNext);
+        assertThat(queries.job(job).state()).isEqualTo("FAILED");
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE target_id=?")
+                .param(job.toString()).query(String.class).list()).containsExactly("FAILED");
+        assertOnline(1);
+    }
+
+    @Test void damagedVolumeAndCoverageAreInvalidatedTogether() {
+        worker.runNext();
+        var object = queries.volumes(job).getFirst().objectId();
+        jdbc.sql("UPDATE freesia.sys_file_content SET content=set_byte(content,0,0) WHERE object_id=?").param(object).update();
+        for (var write : new String[]{"DELETE ON freesia.sys_log_coverage FOR EACH ROW", "UPDATE ON freesia.sys_log_archive FOR EACH ROW"}) {
+            suppress(write, () -> worker.scheduled(day));
+            assertThat(queries.job(job).state()).isEqualTo("DONE");
+            assertThat(queries.volume(object).valid()).isTrue();
+            assertOnline(1);
+        }
+        worker.scheduled(day);
+        assertThat(queries.job(job).state()).isEqualTo("FAILED");
+        assertThat(queries.job(job).processed()).isZero();
+        assertOnline(0);
+    }
+
+    @Test void missingCoverageDeletionRollsBackExpirationAndItsSuccessAudit() {
+        worker.runNext();
+        suppress("DELETE ON freesia.sys_log_coverage FOR EACH ROW", () -> worker.scheduled(day));
+        assertOnline(1);
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:login:cleanup'")
+                .query(String.class).list()).containsExactly("FAILED");
+        worker.scheduled(day);
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isZero();
+    }
+
+    private void assertOnline(int covered) {
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isOne();
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_log_coverage").query(Integer.class).single()).isEqualTo(covered);
+    }
+
+    private void suppress(String write, Runnable operation) {
+        jdbc.sql("CREATE FUNCTION suppress_write() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
+        try {
+            jdbc.sql("CREATE TRIGGER suppress_write BEFORE " + write + " EXECUTE FUNCTION suppress_write()").update();
+            operation.run();
+        } finally {
+            jdbc.sql("DROP FUNCTION suppress_write() CASCADE").update();
+        }
+    }
+}

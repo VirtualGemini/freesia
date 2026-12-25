@@ -82,8 +82,8 @@ public final class ArchiveWorker {
                 cursor = rows.getLast().summary();
             }
             commands.execute(tx, job.type().permission("archive-complete"), command -> {
-                if (writes.finish(job.id(), lease, "DONE", null) == 1)
-                    audit(job.type(), "archive-complete", job.id().toString(), command);
+                if (writes.finish(job.id(), lease, "DONE", null) != 1) throw ArchiveError.BUSY.error();
+                audit(job.type(), "archive-complete", job.id().toString(), command);
                 return null;
             }, failure -> failure);
         } catch (IOException | RuntimeException failure) {
@@ -166,7 +166,8 @@ public final class ArchiveWorker {
             var ids = rows.stream().map(Candidate::id).toList();
             int count = writes.expire(kind, ids, end);
             if (count != ids.size()) throw ArchiveError.BUSY.error();
-            writes.forget(kind.key, ids);
+            long covered = rows.stream().filter(row -> row.objectId() != null).count();
+            if (writes.forget(kind.key, ids) != covered) throw ArchiveError.INTEGRITY.error();
             audit(kind, "cleanup", Integer.toString(count), command);
             return count < BATCH ? Result.FINISHED : Result.MORE;
         }, failure -> failure);

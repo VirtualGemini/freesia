@@ -64,6 +64,10 @@ public class ArchiveQueries {
         return jdbc.sql("SELECT * FROM freesia.sys_log_volume WHERE object_id=:object AND valid")
                 .param("object", object).query(ArchiveVolume.class).optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
+    public int coverage(UUID object) {
+        return jdbc.sql("SELECT count(*) FROM freesia.sys_log_coverage WHERE object_id=:object")
+                .param("object", object).query(Integer.class).single();
+    }
     public long remaining(LogKind kind, Window window) {
         return jdbc.sql("SELECT count(*) FROM " + kind.table + " l WHERE l.created_at>=:start AND l.created_at<:end"
                 + " AND NOT EXISTS (SELECT 1 FROM freesia.sys_log_coverage c WHERE c.kind=:kind AND c.log_id=l.id)")

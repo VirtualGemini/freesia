@@ -100,7 +100,7 @@ final class ArchiveFiles {
                 authorize(job);
                 if (writes.advance(job.id(), lease, ids.size(), data.length) != 1) throw ArchiveError.BUSY.error();
                 storage.register(object, data.length);
-                writes.register(volume, creator);
+                if (writes.register(volume, creator) != 1) throw ArchiveError.INTEGRITY.error();
                 if (writes.cover(job.kind(), object, ids, creator) != ids.size()) throw ArchiveError.INTEGRITY.error();
             });
         } catch (IOException | RuntimeException failure) {
@@ -120,8 +120,10 @@ final class ArchiveFiles {
         tx.executeWithoutResult(status -> {
             queries.policy(true);
             if (writes.invalidate(volume.objectId()) == 1) {
-                writes.uncover(volume.objectId());
-                writes.damaged(volume);
+                // Earlier cleanup may already have removed some or all of the volume's online rows.
+                int remaining = queries.coverage(volume.objectId());
+                if (writes.uncover(volume.objectId()) != remaining || writes.damaged(volume) != 1)
+                    throw ArchiveError.INTEGRITY.error();
             }
         });
         throw ArchiveError.INTEGRITY.error();
