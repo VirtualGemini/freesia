@@ -1,10 +1,12 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.framework.security.AuthenticatedSessionSource;
 import com.freesia.framework.security.AuthorizationSource;
 import com.freesia.framework.security.GlobalResourceAccess;
@@ -15,6 +17,7 @@ import com.freesia.system.audit.internal.lifecycle.dto.Archives.*;
 import com.freesia.system.audit.internal.lifecycle.mapper.ArchiveWrites;
 import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
 import com.freesia.system.audit.internal.management.dto.LogKind;
+import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 @Component
 public final class ArchiveService {
@@ -33,17 +37,22 @@ public final class ArchiveService {
     private final GlobalResourceAccess grants;
     private final AuditAuthority authority;
     private final OperationAudits operations;
+    private final OperationTransactions commands;
     private final ArchiveQueries queries;
     private final ArchiveWrites writes;
     private final ArchiveStorage storage;
     private final ArchiveFiles files;
     private final TransactionTemplate transaction;
+    private final RuntimeLogMessages messages;
 
     public ArchiveService(AuthenticatedSessionSource sessions, AuthorizationSource rights, GlobalResourceAccess grants,
-                          AuditAuthority authority, OperationAudits operations, ArchiveQueries queries,
+                          AuditAuthority authority, OperationAudits operations, OperationTransactions commands,
+                          RuntimeLogMessages messages, ArchiveQueries queries,
                           ArchiveWrites writes, ArchiveStorage storage, ArchiveFiles files, PlatformTransactionManager manager) {
         this.sessions = sessions; this.rights = rights; this.grants = grants; this.authority = authority;
-        this.operations = operations; this.queries = queries; this.writes = writes; this.storage = storage; this.files = files;
+        this.operations = operations;
+        this.commands = commands;
+        this.messages = messages; this.queries = queries; this.writes = writes; this.storage = storage; this.files = files;
         transaction = new TransactionTemplate(manager);
     }
     public LogSettings settings(String token) {
@@ -132,7 +141,7 @@ public final class ArchiveService {
         byte[] data;
         try { data = files.verified(volume); }
         catch (RuntimeException failed) {
-            audit(sessions.authenticate(token, false), RECORDS + "download", id + ":" + part, false);
+            recordFailure(sessions.authenticate(token, false), RECORDS + "download", id + ":" + part);
             throw failed;
         }
         return execute(token, RECORDS + "download", id + ":" + part, actor -> {
@@ -148,24 +157,34 @@ public final class ArchiveService {
     }
     private <T> T execute(String token, String permission, String target, Function<UUID,T> action) {
         var actor = sessions.authenticate(token, false);
+        Supplier<T> authorized = () -> {
+            grants.stabilizeGrants();
+            if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
+            grants.requirePermission(actor, permission);
+            return action.apply(actor);
+        };
+        if (target == null) return transaction.execute(status -> authorized.get());
+        return commands.execute(transaction, permission, command -> {
+            T result = authorized.get();
+            operations.inTransaction(new OperationAudit(actor, permission, targetType(permission), target,
+                    true, "OK", MDC.get("traceId"), Instant.now(), command, null));
+            return result;
+        }, failure -> {
+            recordFailure(actor, permission, target);
+            return failure;
+        });
+    }
+
+    private void recordFailure(UUID actor, String permission, String target) {
         try {
-            return transaction.execute(status -> {
-                grants.stabilizeGrants();
-                if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
-                grants.requirePermission(actor, permission);
-                T result = action.apply(actor);
-                if (target != null) audit(actor, permission, target, true);
-                return result;
-            });
-        } catch (RuntimeException failure) {
-            if (target != null) audit(actor, permission, target, false);
-            throw failure;
+            operations.failureIndependently(new OperationAudit(actor, permission, targetType(permission), target,
+                    false, "FAILED", MDC.get("traceId"), Instant.now()));
+        } catch (RuntimeException unavailable) {
+            LoggerFactory.getLogger(ArchiveService.class).warn(messages.resolve("audit.message.log.failure", permission));
         }
     }
-    private void audit(UUID actor, String operation, String target, boolean success) {
-        var fact = new OperationAudit(actor, operation, operation.startsWith(SETTINGS) ? "LOG_SETTINGS" : "LOG_ARCHIVE",
-                target, success, success ? "OK" : "FAILED", MDC.get("traceId"), Instant.now());
-        if (success) operations.inTransaction(fact);
-        else operations.failureIndependently(fact);
+
+    private static String targetType(String permission) {
+        return permission.startsWith(SETTINGS) ? "LOG_SETTINGS" : "LOG_ARCHIVE";
     }
 }

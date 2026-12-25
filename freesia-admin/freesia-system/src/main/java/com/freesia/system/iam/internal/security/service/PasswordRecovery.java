@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.system.audit.api.OperationError;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.availability.service.ValkeyAvailability;
 import com.freesia.system.iam.internal.security.dto.SecurityChange;
@@ -63,7 +64,8 @@ public class PasswordRecovery {
             codes.deliver(pending, source);
         } catch (ApiException failure) {
             // A public response cannot disclose mailbox eligibility, cooldown or provider outcome.
-            if (failure.errorCode() == AccessPolicyError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE)
+            if (failure.errorCode() == AccessPolicyError.RECOVERY_DISABLED || failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE
+                    || failure.errorCode() == OperationError.UNCONFIRMED)
                 throw failure;
         } catch (DataAccessException | TransactionException unavailable) {
             throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
@@ -84,7 +86,8 @@ public class PasswordRecovery {
         } catch (ApiException failure) {
             if (failure.errorCode() == IamErrorCode.SESSION_INVALID || failure.errorCode() == SecurityError.CODE_EXHAUSTED
                     || failure.errorCode() == SecurityError.VERIFICATION_FAILED) throw invalid();
-            if (failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE || failure.errorCode() == SecurityError.STATE_CHANGED)
+            if (failure.errorCode() == CommonErrorCode.SERVICE_UNAVAILABLE || failure.errorCode() == SecurityError.STATE_CHANGED
+                    || failure.errorCode() == OperationError.UNCONFIRMED)
                 throw new ApiException(SecurityError.RECOVERY_UNCERTAIN);
             throw failure;
         } catch (RuntimeException uncertain) {

@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.OperationTransactions.RequiresConfirmedCommit;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
@@ -59,7 +60,7 @@ public class EmailCodes {
         this.valkey = valkey; this.mail = mail; this.policies = policies;
     }
     public record Pending(UUID account, String email, String purpose, String generation, String digest,
-                          String code, String language, String username, MailPurpose mailPurpose) {
+                          String code, String language, String username, MailPurpose mailPurpose) implements RequiresConfirmedCommit {
         @Override public String toString() { return "PendingEmailCode[redacted]"; }
     }
     /** Called within the short account-locked transaction; SMTP only starts in deliver after it commits. */

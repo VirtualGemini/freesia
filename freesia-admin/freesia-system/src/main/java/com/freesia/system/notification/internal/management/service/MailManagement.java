@@ -9,7 +9,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.TransactionLock;
 import com.freesia.framework.security.AuthenticatedSessionSource;
 import com.freesia.framework.web.RuntimeLogMessages;
-import com.freesia.system.audit.api.OperationReceipts;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.slf4j.LoggerFactory;
@@ -18,17 +18,13 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Runs local configuration operations, never SMTP, inside the authoritative access boundary. */
 @Component
@@ -42,10 +38,10 @@ public final class MailManagement {
     private final OperationAudits operations;
     private final TransactionTemplate tx;
     private final TransactionTemplate configuration;
-    private final OperationReceipts receipts;
+    private final OperationTransactions commands;
 
     public MailManagement(AuthenticatedSessionSource sessions, GlobalResourceAccess access,
-                          OperationAudits operations, OperationReceipts receipts, PlatformTransactionManager transactions,
+                          OperationAudits operations, OperationTransactions commands, PlatformTransactionManager transactions,
                           AuditAuthority authority, RuntimeLogMessages logs, JdbcClient jdbc) {
         this.jdbc = jdbc;
         this.authority = authority;
@@ -54,7 +50,7 @@ public final class MailManagement {
         this.access = access;
         this.operations = operations;
         this.tx = new TransactionTemplate(transactions);
-        this.receipts = receipts;
+        this.commands = commands;
         this.configuration = new TransactionTemplate(transactions);
         configuration.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -104,32 +100,15 @@ public final class MailManagement {
     }
 
     public <T> T write(UUID actor, String permission, String type, String target, String trace, Supplier<T> work) {
-        UUID command = UUID.randomUUID();
-        var completion = new AtomicInteger(TransactionSynchronization.STATUS_UNKNOWN);
-        var saved = new AtomicReference<T>();
-        try {
-            return configuration.execute(status -> {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void afterCompletion(int state) { completion.set(state); }
-                });
-                access.stabilizeGrants();
-                CONFIGURATION.exclusive(jdbc);
-                require(actor, permission);
-                T result = work.get();
-                String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;
-                operations.inTransaction(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
-                saved.set(result);
-                return result;
-            });
-        } catch (RuntimeException failure) {
-            if (completion.get() != TransactionSynchronization.STATUS_ROLLED_BACK) {
-                // A lost commit acknowledgement is not failure. Recover only from a correlated fact,
-                // never by replaying a command (in particular, a template enable or batch deletion).
-                try { if (receipts.confirms(command, permission, "OK")) return saved.get(); }
-                catch (RuntimeException unavailable) { /* no positive evidence */ }
-                throw new ApiException(permission.endsWith(":delete") ? MailErrorCode.DELETE_UNCONFIRMED
-                        : MailErrorCode.SAVE_UNCONFIRMED);
-            }
+        return commands.execute(configuration, permission, command -> {
+            access.stabilizeGrants();
+            CONFIGURATION.exclusive(jdbc);
+            require(actor, permission);
+            T result = work.get();
+            String id = target == null && result instanceof UUID uuid ? uuid.toString() : target;
+            operations.inTransaction(new OperationAudit(actor, permission, type, id, true, "OK", trace, Instant.now(), command, null));
+            return result;
+        }, failure -> {
             RuntimeException rejected = failure instanceof DuplicateKeyException ? new ApiException(switch (type) {
                 case "MAIL_GROUP" -> MailErrorCode.GROUP_TAKEN;
                 case "MAIL_ACCOUNT" -> MailErrorCode.ACCOUNT_TAKEN;
@@ -143,7 +122,7 @@ public final class MailManagement {
                 LoggerFactory.getLogger(MailManagement.class).warn(
                         logs.resolve("notification.message.log.audit-failed", permission));
             }
-            throw rejected;
-        }
+            return rejected;
+        }, permission.endsWith(":delete") ? MailErrorCode.DELETE_UNCONFIRMED : MailErrorCode.SAVE_UNCONFIRMED);
     }
 }

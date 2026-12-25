@@ -9,7 +9,7 @@ import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.security.AuthenticatedSessionSource;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.framework.web.RuntimeLogMessages;
-import com.freesia.system.audit.api.OperationReceipts;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.file.internal.management.dto.FileError;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -17,8 +17,6 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionException;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
@@ -38,16 +36,16 @@ public final class FileActions {
     private final GlobalResourceAccess access;
     private final TransactionTemplate tx;
     private final OperationAudits operations;
-    private final OperationReceipts receipts;
+    private final OperationTransactions commands;
 
     public FileActions(AuthenticatedSessionSource sessions, GlobalResourceAccess access, PlatformTransactionManager manager,
-                       OperationAudits operations, OperationReceipts receipts, AuditAuthority authority,
+                       OperationAudits operations, OperationTransactions commands, AuditAuthority authority,
                        RuntimeLogMessages logs, FileLocks files) {
         this.files = files;
         this.authority = authority;
         this.logs = logs;
         this.sessions = sessions; this.access = access; this.tx = new TransactionTemplate(manager);
-        this.operations = operations; this.receipts = receipts;
+        this.operations = operations; this.commands = commands;
     }
 
     public Creator creator(UUID actor) { return Creator.forActor(authority, actor); }
@@ -78,36 +76,25 @@ public final class FileActions {
 
     private <T> T transact(UUID actor, String permission, List<UUID> targets, Supplier<T> work, Predicate<T> changed) {
         if (targets.isEmpty()) throw FileError.INVALID.error();
-        var outcome = new Outcome<T>();
-        UUID correlation = UUID.randomUUID();
-        try {
-            return tx.execute(status -> {
-                TransactionSynchronizationManager.registerSynchronization(outcome);
-                access.stabilizeGrants();
-                files.change();
-                outcome.value = work.get();
-                if (!changed.test(outcome.value)) return outcome.value;
-                // Distinct receipts per target; the first proves the outcome of the whole transaction.
-                for (int i = 0; i < targets.size(); i++) {
-                    UUID target = targets.get(i);
-                    UUID id = target == null && outcome.value instanceof UUID generated ? generated : target;
-                    UUID receipt = i == 0 ? correlation : UUID.randomUUID();
-                    operations.inTransaction(event(actor, permission, id, "OK", receipt));
-                }
-                return outcome.value;
-            });
-        } catch (RuntimeException failure) {
-            if (outcome.state != TransactionSynchronization.STATUS_ROLLED_BACK) {
-                // Never compensate a possibly committed upload or replay a write on a lost acknowledgement.
-                try { if (receipts.confirms(correlation, permission, "OK")) return outcome.value; }
-                catch (RuntimeException unavailable) { /* no positive evidence */ }
-                throw FileError.UNCERTAIN.error();
+        return commands.execute(tx, permission, command -> {
+            access.stabilizeGrants();
+            files.change();
+            T result = work.get();
+            if (!changed.test(result)) return result;
+            // Distinct receipts per target; the first proves the outcome of the whole transaction.
+            for (int i = 0; i < targets.size(); i++) {
+                UUID target = targets.get(i);
+                UUID id = target == null && result instanceof UUID generated ? generated : target;
+                UUID receipt = i == 0 ? command : UUID.randomUUID();
+                operations.inTransaction(event(actor, permission, id, "OK", receipt));
             }
+            return result;
+        }, failure -> {
             var rejected = failure instanceof DataAccessException || failure instanceof TransactionException
                     ? new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE) : failure;
             for (UUID target : targets) failed(actor, permission, target, rejected);
-            throw rejected;
-        }
+            return rejected;
+        }, FileError.UNCERTAIN);
     }
 
     public void logBatchFailure(UUID id, ApiException failure) {
@@ -135,11 +122,5 @@ public final class FileActions {
         };
         return new OperationAudit(actor, action, type, target == null ? null : target.toString(), correlation != null,
                 code, MDC.get("traceId"), Instant.now(), correlation, null);
-    }
-
-    private static final class Outcome<T> implements TransactionSynchronization {
-        private int state = STATUS_UNKNOWN;
-        private T value;
-        @Override public void afterCompletion(int status) { state = status; }
     }
 }

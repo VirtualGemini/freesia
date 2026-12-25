@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.OperationTransactions.RequiresConfirmedCommit;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.system.iam.internal.security.dto.SecurityChange;
@@ -42,7 +43,7 @@ public class TotpSettings {
     }
 
     public record ProvisionResult(String proofTicket, int expiresInSeconds, String secret, String otpAuthUri,
-                                  String issuer, String accountName, int digits, int periodSeconds, String algorithm) {
+                                  String issuer, String accountName, int digits, int periodSeconds, String algorithm) implements RequiresConfirmedCommit {
         @Override public String toString() { return "ProvisionResult[redacted]"; }
     }
 

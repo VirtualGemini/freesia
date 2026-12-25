@@ -1,6 +1,9 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.OperationError;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -38,14 +41,16 @@ public final class ArchiveWorker {
     private final ArchiveService service;
     private final ArchiveFiles files;
     private final OperationAudits operations;
+    private final OperationTransactions commands;
     private final RuntimeLogMessages messages;
     private final TransactionTemplate tx;
 
     ArchiveWorker(ArchiveQueries queries, ArchiveWrites writes, LogQueries logs, ArchiveStorage storage,
-                  ArchiveService service, ArchiveFiles files, OperationAudits operations,
+                  ArchiveService service, ArchiveFiles files, OperationAudits operations, OperationTransactions commands,
                   RuntimeLogMessages messages, PlatformTransactionManager manager) {
         this.queries = queries; this.writes = writes; this.logs = logs; this.storage = storage;
-        this.service = service; this.files = files; this.operations = operations; this.messages = messages;
+        this.service = service; this.files = files; this.operations = operations;
+        this.commands = commands; this.messages = messages;
         tx = new TransactionTemplate(manager);
     }
 
@@ -76,14 +81,16 @@ public final class ArchiveWorker {
                 files.store(job, lease, rows);
                 cursor = rows.getLast().summary();
             }
-            tx.executeWithoutResult(status -> {
+            commands.execute(tx, job.type().permission("archive-complete"), command -> {
                 if (writes.finish(job.id(), lease, "DONE", null) == 1)
-                    audit(job.type(), "archive-complete", job.id().toString(), true);
-            });
+                    audit(job.type(), "archive-complete", job.id().toString(), command);
+                return null;
+            }, failure -> failure);
         } catch (IOException | RuntimeException failure) {
+            if (failure instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
             String reason = storage.enabled(job.configId()) == null ? "DISABLED" : "WRITE";
             if (tx.execute(status -> writes.finish(job.id(), lease, "FAILED", reason)) == 1)
-                audit(job.type(), "archive-failed", job.id().toString(), false);
+                audit(job.type(), "archive-failed", job.id().toString(), null);
         }
     }
 
@@ -101,7 +108,8 @@ public final class ArchiveWorker {
                     if (result == Result.WAITING || n == 15) { settled = false; break; }
                 }
             } catch (RuntimeException failed) {
-                audit(kind, "cleanup", date.toString(), false);
+                if (failed instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
+                audit(kind, "cleanup", date.toString(), null);
             }
         }
         if (settled) tx.executeWithoutResult(status -> {
@@ -149,7 +157,7 @@ public final class ArchiveWorker {
                 files.verified(volume);
             }
         }
-        return tx.execute(status -> {
+        return commands.execute(tx, kind.permission("cleanup"), command -> {
             if (!policy.equals(queries.policy(true)) || !rows.equals(queries.expired(kind, end))) return Result.WAITING;
             var first = queries.earliest(kind, end);
             if (first.isEmpty()) return Result.FINISHED;
@@ -159,13 +167,14 @@ public final class ArchiveWorker {
             int count = writes.expire(kind, ids, end);
             if (count != ids.size()) throw ArchiveError.BUSY.error();
             writes.forget(kind.key, ids);
-            audit(kind, "cleanup", Integer.toString(count), true);
+            audit(kind, "cleanup", Integer.toString(count), command);
             return count < BATCH ? Result.FINISHED : Result.MORE;
-        });
+        }, failure -> failure);
     }
-    private void audit(LogKind kind, String action, String target, boolean success) {
+    private void audit(LogKind kind, String action, String target, UUID command) {
+        boolean success = command != null;
         var fact = new OperationAudit(null, kind.permission(action), kind.name() + "_LOG", target,
-                success, success ? "OK" : "FAILED", null, Instant.now());
+                success, success ? "OK" : "FAILED", null, Instant.now(), command, null);
         if (success) operations.inTransaction(fact);
         else operations.failureIndependently(fact);
     }

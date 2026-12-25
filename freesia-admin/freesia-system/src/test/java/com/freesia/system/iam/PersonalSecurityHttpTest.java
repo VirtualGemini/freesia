@@ -54,7 +54,11 @@ class PersonalSecurityHttpTest {
     @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration static class Vector implements OperationAuditProbe {
         static volatile String failedTarget;
+        static volatile String committedTarget;
+        static volatile boolean injected;
         @Override public void beforeOperation(OperationAudit audit) {
+            if (audit.success() && audit.targetId().equals(committedTarget) && audit.action().equals("iam:security:totp-bind"))
+                OperationAuditProbe.failAfterCommit(() -> injected = true);
             if (audit.success() && audit.targetId().equals(failedTarget) && audit.action().equals("iam:security:totp-bind"))
                 throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
         }
@@ -153,6 +157,23 @@ class PersonalSecurityHttpTest {
             assertThat(responses.stream().filter(r -> r.body().contains("recoveryCodes")).count()).isOne();
             assertThat(responses.stream().filter(r -> r.statusCode() != 200).findFirst().orElseThrow().statusCode()).isIn(400, 401);
         }
+    }
+
+    @Test void committedBindingStillReturnsTheOriginalRecoveryCodesAfterACallbackFailure() throws Exception {
+        String id = data(call("POST", "/api/account", owner,
+                Map.of("username", "security-committed", "password", "password", "roleIds", List.of()))).asString();
+        String actor = login("security-committed", "password");
+        var provision = data(call("POST", "/api/account/security/mfa/totp/provision", actor,
+                Map.of("currentPassword", "password", "mode", "enable")));
+        Vector.committedTarget = id;
+        try {
+            var enabled = call("PUT", "/api/account/security/mfa/totp/enable", actor,
+                    Map.of("proofTicket", provision.path("proofTicket").asString(), "code", "287082"));
+            assertThat(Vector.injected).isTrue();
+            assertThat(data(enabled).path("recoveryCodes").size()).isEqualTo(12);
+            assertThat(enabled.headers().firstValue("Cache-Control").orElse("")).contains("no-store");
+        } finally { Vector.committedTarget = null; }
+        assertThat(call("GET", "/api/account/info", actor, null).statusCode()).isEqualTo(401);
     }
 
     @Test void auditRollbackPreservesUnboundStateButNeverRestoresRevokedSessions() throws Exception {
