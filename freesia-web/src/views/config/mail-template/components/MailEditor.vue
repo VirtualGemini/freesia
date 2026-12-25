@@ -2020,6 +2020,7 @@
       &--layers {
         flex: 1;
         min-height: 0;
+        padding-block: 12px;
         border-bottom: none;
       }
     }
@@ -2078,7 +2079,7 @@
 
     // 图层列表
     &__layers {
-      padding: 0 8px 8px;
+      padding-inline: 8px;
     }
 
     &__layers-empty {
