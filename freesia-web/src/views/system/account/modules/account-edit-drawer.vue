@@ -63,6 +63,7 @@
             <ElForm
               ref="accountFormRef"
               :model="accountForm"
+              :validate-on-rule-change="false"
               :rules="accountRules"
               label-position="top"
               class="edit-form edit-form--compact"
@@ -617,6 +618,8 @@
         generation++
       })
       if (visible && detail) {
+        pending.value = ''
+        tabTransitionReady.value = false
         dirty.value = false
         localDetail.value = detail
         activeTab.value = initialTab()
@@ -629,7 +632,9 @@
         if (!isSuperAccount.value && hasAuth('system:account:transfer'))
           void loadOptions('organizations')
         // 内容复用（未销毁）时清除上一次的校验态，避免重新打开仍显示红色报错。
+        const current = generation
         nextTick(() => {
+          if (current !== generation) return
           profileFormRef.value?.clearValidate()
           accountFormRef.value?.clearValidate()
         })
@@ -663,7 +668,8 @@
   }
 
   const saveAccount = async () => {
-    if (pending.value || !localDetail.value || !canSaveAccount.value) return
+    if (!props.visible || pending.value || !localDetail.value || !canSaveAccount.value) return
+    const current = generation
     pending.value = 'account'
     let savedOtherChanges = false
     try {
@@ -703,6 +709,7 @@
           profileFormRef.value?.validate().catch(() => false),
           accountFormRef.value?.validate().catch(() => false)
         ])
+        if (current !== generation) return
         if (validations.some((valid) => !valid)) {
           activeTab.value = validations[0] ? 'account' : 'profile'
           return
@@ -713,6 +720,7 @@
       }
       if (organizationChanged) {
         await fetchTransferAccountOrganization(targetId, destination)
+        if (current !== generation) return
         const next = organizationPath(organizations.value, destination).at(-1)
         for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
           snapshot.organizationId = destination
@@ -725,6 +733,7 @@
         if (!(await fetchUpdateAccountProfile(targetId, submitted))) {
           throw new Error(t('pages.system.account.lifecycle.saveFailed'))
         }
+        if (current !== generation) return
         applyAccountPatch(localDetail.value, submitted)
         if (store.activeUserId === targetId) {
           const { username, nickname, email, phone } = submitted
@@ -741,6 +750,7 @@
       }
       if (addRoleIds.length || removeRoleIds.length) {
         await fetchUpdateAccountRoles(targetId, { addRoleIds, removeRoleIds })
+        if (current !== generation) return
         originalRoleIds.value = submittedRoleIds
         for (const snapshot of [localDetail.value.header, localDetail.value.account]) {
           snapshot.roles = submittedRoles
@@ -759,6 +769,7 @@
         if (!(await fetchChangeAccountStatus(targetId, nextStatus))) {
           throw new Error(t('pages.system.account.lifecycle.failed'))
         }
+        if (current !== generation) return
         dirty.value = true
         localDetail.value.account.status = String(nextStatus)
         localDetail.value.header.status = String(nextStatus)
@@ -767,6 +778,7 @@
       ElMessage.success(t('pages.system.account.editDrawer.messages.success'))
       dirty.value = true
     } catch (failure) {
+      if (current !== generation) return
       // Keep the draft on failure; uncertain status is explicitly reapplied on retry.
       const message =
         failure instanceof HttpError
@@ -778,7 +790,7 @@
           : message
       )
     } finally {
-      pending.value = ''
+      if (current === generation) pending.value = ''
     }
   }
 
@@ -813,7 +825,7 @@
 
   async function saveSecurityEmail(clear = false) {
     const security = localDetail.value?.security
-    if (!security || pending.value || !canManageSecurityEmail.value) return
+    if (!props.visible || !security || pending.value || !canManageSecurityEmail.value) return
     const email = clear ? null : normalizedEmail.value
     if (email === security.securityEmail) return
     if (email && !validSecurityEmail(email)) {
@@ -877,12 +889,12 @@
         securityFailure(error, t('pages.system.account.editDrawer.security.email.failed'))
       )
     } finally {
-      pending.value = ''
+      if (current === generation) pending.value = ''
     }
   }
 
   const resetPassword = async () => {
-    if (pending.value || !canResetPassword.value) return
+    if (!props.visible || pending.value || !canResetPassword.value) return
     const value = passwordValue.value
     if (!value.trim()) {
       ElMessage.error(
@@ -895,23 +907,24 @@
       return
     }
     const target = accountId.value
+    const current = generation
     pending.value = 'password'
     try {
       await fetchAdminResetPassword(target, { newPassword: value })
-      if (accountId.value === target && passwordValue.value === value) passwordValue.value = ''
+      if (current !== generation) return
+      if (passwordValue.value === value) passwordValue.value = ''
       ElMessage.success(t('pages.system.account.editDrawer.messages.passwordReset'))
       // Keep this mounted drawer and all other unsaved fields intact.
       dirty.value = true
     } catch (error) {
-      if (accountId.value === target) {
-        ElMessage.error(
-          securityFailure(error, t('pages.system.account.editDrawer.security.password.failed'))
-        )
-      }
+      if (current !== generation) return
+      ElMessage.error(
+        securityFailure(error, t('pages.system.account.editDrawer.security.password.failed'))
+      )
       // A lost response is not evidence of rollback; do not replay automatically.
       dirty.value = true
     } finally {
-      pending.value = ''
+      if (current === generation) pending.value = ''
     }
   }
 
@@ -978,6 +991,7 @@
   })
   async function recoverFactor() {
     if (
+      !props.visible ||
       !recoveryKind.value ||
       !canRecover(recoveryKind.value) ||
       pending.value ||
@@ -998,11 +1012,11 @@
       dirty.value = true
       await reloadSecurity(target, current)
     } catch (error) {
-      if (target === accountId.value && recoveryKind.value === kind) {
+      if (current === generation && target === accountId.value && recoveryKind.value === kind) {
         ElMessage.error(securityFailure(error, recoveryText.value.failed))
       }
     } finally {
-      pending.value = ''
+      if (current === generation) pending.value = ''
     }
   }
 </script>
