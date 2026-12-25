@@ -382,17 +382,17 @@ class LogManagementHttpTest {
                     "cleanup", "{\"cleanupDays\":200,\"cleanupEnabled\":false}",
                     "archive", "{\"autoArchive\":false}").entrySet()) {
                 var response = call("PUT", "/api/settings/log/" + change.getKey(), token, change.getValue());
-                assertWriteRejected(response);
+                assertWriteRejected(response, "FAILED");
             }
         } finally {
             jdbc.sql("DROP FUNCTION skip_policy() CASCADE").update();
         }
     }
 
-    private void assertWriteRejected(HttpResponse<String> response) {
+    private void assertWriteRejected(HttpResponse<String> response, String outcome) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE trace_id=?")
-                .param(trace(response)).query(String.class).list()).containsExactly("FAILED");
+                .param(trace(response)).query(String.class).list()).containsExactly(outcome);
     }
 
     @Test
@@ -429,7 +429,7 @@ class LogManagementHttpTest {
         jdbc.sql("CREATE FUNCTION skip_job() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
         jdbc.sql("CREATE TRIGGER skip_job BEFORE INSERT ON freesia.sys_log_archive FOR EACH ROW EXECUTE FUNCTION skip_job()").update();
         try {
-            assertWriteRejected(call("POST", archives, token, body));
+            assertWriteRejected(call("POST", archives, token, body), "SERVICE_UNAVAILABLE");
             assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_log_archive").query(Integer.class).single()).isZero();
         } finally {
             jdbc.sql("DROP FUNCTION skip_job() CASCADE").update();
@@ -454,6 +454,7 @@ class LogManagementHttpTest {
         assertThat(data(call("GET", archives, reader, null)).path("total").asInt()).isZero();
         assertThat(call("GET", job, reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", job + "/download?part=1", reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", job + "/download?part=999", token, null).statusCode()).isEqualTo(404);
         assertThat(call("GET", query, reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", settings, reader, null).statusCode()).isEqualTo(403);
         var object = UUID.fromString(detail.path("volumes").get(0).path("objectId").asString());
@@ -473,6 +474,12 @@ class LogManagementHttpTest {
                 .header("Authorization", token).GET().build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(200);
+        String archiveId = submitted.path("id").asString();
+        assertThat(jdbc.sql("""
+                SELECT username || ':' || outcome_code FROM freesia.sys_operation_log
+                WHERE action='system:log:archive:download' AND target_type='LOG_ARCHIVE' AND target_id=? ORDER BY id
+                """).param(archiveId).query(String.class).list()).containsExactly(
+                        "archive-reader:FORBIDDEN", "audit-owner:NOT_FOUND", "audit-owner:OK");
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
             assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token, "locationI18n");
