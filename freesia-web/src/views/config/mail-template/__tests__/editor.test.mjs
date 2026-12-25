@@ -75,6 +75,7 @@ const external = {
       return store
     }
   },
+  '@/hooks/core/useSearchBarVisibility': { useSearchBarVisibility: () => ref(false) },
   '@/hooks/core/useAuth': {
     useAuth: () => ({
       hasAuth: (key) =>
