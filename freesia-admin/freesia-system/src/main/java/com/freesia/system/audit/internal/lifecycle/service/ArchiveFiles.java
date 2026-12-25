@@ -130,7 +130,7 @@ final class ArchiveFiles {
                     throw ArchiveError.INTEGRITY.error();
                 var job = queries.job(volume.archiveId());
                 operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-damaged"),
-                        job.id(), "ARCHIVE_INTEGRITY", UUID.randomUUID()));
+                        job.id(), "ARCHIVE_INTEGRITY", UUID.randomUUID()), ArchiveAudit.snapshot(job, volume));
             }
         });
         throw ArchiveError.INTEGRITY.error();

@@ -482,6 +482,23 @@ class LogManagementHttpTest {
                 WHERE action='system:log:archive:download' AND target_type='LOG_ARCHIVE' AND target_id=? ORDER BY id
                 """).param(archiveId).query(String.class).list()).containsExactly(
                         "archive-reader:FORBIDDEN", "audit-owner:NOT_FOUND", "audit-owner:OK");
+        String filter = "targetType=LOG_ARCHIVE&targetId=" + archiveId + "&operationType=DOWNLOAD";
+        assertThat(call("GET", "/api/log/operation/list?" + filter, reader, null).statusCode()).isEqualTo(403);
+        var downloads = list(token, "operation", filter).path("records");
+        assertThat(downloads.size()).isEqualTo(3);
+        for (var row : downloads) {
+            assertThat(row.has("operationContext")).isFalse();
+            String url = "/api/log/operation/" + row.path("id").asString();
+            var operation = data(call("GET", url, token, null));
+            if (row.path("result").asInt() == 0) {
+                assertThat(operation.has("operationContext")).isFalse();
+                continue;
+            }
+            assertThat(operation.path("operationContext")).isEqualTo(json.valueToTree(Map.of(
+                    "mode", "MANUAL", "logKind", "LOGIN", "storageName", "archives", "part", 1, "records", 1,
+                    "startAt", old + "T00:00:00Z", "endAt", old + "T00:00:01Z", "expectedRecords", 1, "processedRecords", 1)));
+            assertThat(call("GET", url, reader, null).statusCode()).isEqualTo(403);
+        }
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
             assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token, "locationI18n");
@@ -556,6 +573,7 @@ class LogManagementHttpTest {
             var detail = data(call("GET", "/api/log/operation/" + row.path("id").asString(), token, null));
             for (var item : List.of(row, detail)) {
                 assertThat(item.path("targetId").asString()).isEqualTo(id);
+                assertThat(item.has("operationContext")).isFalse();
                 assertThat(item.path("targetType").asString()).isEqualTo("LOG_ARCHIVE");
                 assertThat(item.has("systemActor") && item.path("systemActor").asBoolean())
                         .isEqualTo(item.path("operationType").asString().equals("ARCHIVE"));

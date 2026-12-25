@@ -84,7 +84,8 @@ public final class ArchiveWorker {
             String action = job.type().permission("archive-complete");
             commands.execute(tx, action, command -> {
                 if (writes.finish(job.id(), lease, "DONE", null) != 1) throw ArchiveError.BUSY.error();
-                operations.inTransaction(ArchiveAudit.system(action, job.id(), "OK", command));
+                operations.inTransaction(ArchiveAudit.system(action, job.id(), "OK", command),
+                        ArchiveAudit.snapshot(queries.job(job.id())));
                 return null;
             }, failure -> failure);
         } catch (IOException | RuntimeException failure) {
@@ -93,7 +94,7 @@ public final class ArchiveWorker {
             tx.executeWithoutResult(status -> {
                 if (writes.finish(job.id(), lease, "FAILED", reason) == 1) {
                     operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-failed"),
-                            job.id(), "ARCHIVE_" + reason, UUID.randomUUID()));
+                            job.id(), "ARCHIVE_" + reason, UUID.randomUUID()), ArchiveAudit.snapshot(queries.job(job.id())));
                 }
             });
         }
@@ -161,7 +162,7 @@ public final class ArchiveWorker {
                     var target = storage.enabled(policy.configId());
                     if (target == null) throw ArchiveError.DESTINATION.error();
                     if (writes.retry(job.id(), target.id(), target.name(), null) != 1) throw ArchiveError.BUSY.error();
-                    operations.inTransaction(receipt);
+                    operations.inTransaction(receipt, ArchiveAudit.snapshot(queries.job(job.id())));
                     return Result.WAITING;
                 });
             }
@@ -174,7 +175,7 @@ public final class ArchiveWorker {
                     var window = new Window(first.get(), end);
                     if (queries.active(kind, window)) return Result.WAITING;
                     service.enqueue(id, kind, window, policy.configId(), Creator.SYSTEM);
-                    operations.inTransaction(receipt);
+                    operations.inTransaction(receipt, ArchiveAudit.snapshot(queries.job(id)));
                     return Result.WAITING;
                 });
             }

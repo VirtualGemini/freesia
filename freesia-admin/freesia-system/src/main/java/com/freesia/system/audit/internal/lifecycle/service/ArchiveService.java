@@ -1,6 +1,7 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationContext;
 import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.audit.OperationAudit;
@@ -94,12 +95,12 @@ public final class ArchiveService {
     }
     public UUID create(String token, LogKind kind, ArchivePeriod period, UUID config) {
         UUID id = queries.allocate();
-        return execute(token, kind.permission("archive"), id.toString(), actor -> {
+        return executeJob(token, kind.permission("archive"), id, actor -> {
             grants.requirePermission(actor, kind.permission("query"));
             var window = period.resolve(authority.timeZone(actor).orElse(null));
             if (config == null || !config.equals(queries.policy(true).configId())) throw ArchiveError.DESTINATION.error();
             enqueue(id, kind, window, config, Creator.forActor(authority, actor));
-            return id;
+            return new Audited<>(id, ArchiveAudit.snapshot(queries.job(id)));
         });
     }
     /** Caller holds the singleton policy lock, serializing overlapping jobs against cleanup and other submissions. */
@@ -119,10 +120,13 @@ public final class ArchiveService {
         });
     }
     public ArchiveDetail detail(String token, UUID id) {
-        return execute(token, RECORDS + "query", id.toString(), actor -> new ArchiveDetail(authorized(actor, id), queries.volumes(id)));
+        return executeJob(token, RECORDS + "query", id, actor -> {
+            var job = authorized(actor, id);
+            return new Audited<>(new ArchiveDetail(job, queries.volumes(id)), ArchiveAudit.snapshot(job));
+        });
     }
     public boolean retry(String token, UUID id) {
-        return execute(token, RECORDS + "retry", id.toString(), actor -> {
+        return executeJob(token, RECORDS + "retry", id, actor -> {
             var policy = queries.policy(true);
             var job = authorized(actor, id);
             grants.requirePermission(actor, job.type().permission("archive"));
@@ -131,12 +135,12 @@ public final class ArchiveService {
             if (target == null) throw ArchiveError.DESTINATION.error();
             if (job.processed() == 0 && queries.remaining(job.type(), job.window()) == 0) throw ArchiveError.EMPTY.error();
             if (writes.retry(id, target.id(), target.name(), actor) != 1) throw ArchiveError.BUSY.error();
-            return true;
+            return new Audited<>(true, ArchiveAudit.snapshot(queries.job(id)));
         });
     }
     public byte[] download(String token, UUID id, int part) {
-        Function<UUID,ArchiveVolume> check = actor -> {
-            if (!List.of("DONE", "FAILED").contains(authorized(actor, id).state())) throw ArchiveError.BUSY.error();
+        Function<ArchiveJob,ArchiveVolume> check = job -> {
+            if (!List.of("DONE", "FAILED").contains(job.state())) throw ArchiveError.BUSY.error();
             return queries.volumes(id).stream().filter(v -> v.part() == part && v.valid()).findFirst()
                     .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
         };
@@ -145,15 +149,17 @@ public final class ArchiveService {
         ArchiveVolume volume;
         byte[] data;
         try {
-            volume = transaction.execute(status -> withGrant(token, requester, permission, check));
+            volume = transaction.execute(status -> withGrant(token, requester, permission,
+                    actor -> check.apply(authorized(actor, id))));
             data = files.verified(volume);
         } catch (RuntimeException failed) {
             recordFailure(requester, permission, id.toString(), failed);
             throw failed;
         }
         return execute(token, requester, permission, id.toString(), actor -> {
-            if (!volume.equals(check.apply(actor))) throw ArchiveError.BUSY.error();
-            return data;
+            var job = authorized(actor, id);
+            if (!volume.equals(check.apply(job))) throw ArchiveError.BUSY.error();
+            return new Audited<>(data, ArchiveAudit.snapshot(job, volume));
         });
     }
     private ArchiveJob authorized(UUID actor, UUID id) {
@@ -162,8 +168,15 @@ public final class ArchiveService {
         grants.requirePermission(actor, job.type().permission("query"));
         return job;
     }
+    private record Audited<T>(T value, OperationContext context) {}
+
+    private <T> T executeJob(String token, String permission, UUID id, Function<UUID,Audited<T>> action) {
+        return execute(token, sessions.authenticate(token, false), permission, id.toString(), action);
+    }
     private <T> T execute(String token, String permission, String target, Function<UUID,T> action) {
-        return execute(token, sessions.authenticate(token, false), permission, target, action);
+        UUID actor = sessions.authenticate(token, false);
+        if (target == null) return transaction.execute(status -> withGrant(token, actor, permission, action));
+        return execute(token, actor, permission, target, user -> new Audited<>(action.apply(user), null));
     }
     private <T> T withGrant(String token, UUID actor, String permission, Function<UUID,T> action) {
         grants.stabilizeGrants();
@@ -171,13 +184,12 @@ public final class ArchiveService {
         grants.requirePermission(actor, permission);
         return action.apply(actor);
     }
-    private <T> T execute(String token, UUID actor, String permission, String target, Function<UUID,T> action) {
-        if (target == null) return transaction.execute(status -> withGrant(token, actor, permission, action));
+    private <T> T execute(String token, UUID actor, String permission, String target, Function<UUID,Audited<T>> action) {
         return commands.execute(transaction, permission, command -> {
-            T result = withGrant(token, actor, permission, action);
+            var result = withGrant(token, actor, permission, action);
             operations.inTransaction(new OperationAudit(actor, permission, targetType(permission), target,
-                    true, "OK", MDC.get("traceId"), Instant.now(), command, null));
-            return result;
+                    true, "OK", MDC.get("traceId"), Instant.now(), command, null), result.context());
+            return result.value();
         }, failure -> {
             recordFailure(actor, permission, target, failure);
             return failure;
