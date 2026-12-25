@@ -54,7 +54,7 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         var copy = data(command("POST", "/create", fields)).asString();
         assertThat(data(get("/get?id=" + copy)).path("layerNames")).isEqualTo(saved.path("layerNames"));
         error(command("PUT", "/update-content", Map.of("id", id, "content", "<p>Other</p>",
-                "layerNames", List.of("x".repeat(121)))), 400, 12006);
+                "layerNames", List.of("x".repeat(121)))), 400, 12001);
         assertThat(data(get("/get?id=" + id))).isEqualTo(saved);
         data(command("PUT", "/update-content", Map.of("id", id, "content", "<p>Other</p>")));
         assertThat(data(get("/get?id=" + id)).has("layerNames")).isFalse();
