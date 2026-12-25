@@ -6,7 +6,7 @@ import { compileFunction } from 'node:vm'
 
 // Mount the actual, locally compiled SFCs; no Vite server, browser, or shared build output.
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const { JSDOM } = require('jsdom')
 const win = new JSDOM('<main></main>', { url: 'https://app.invalid/', pretendToBeVisual: true })
   .window
 for (const k of [

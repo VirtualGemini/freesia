@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { JSDOM } from 'jsdom'
 import { test } from 'node:test'
 import { changeLanguageWithMotion } from '../language-motion.ts'
-
-const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 
 test('sweep the final label in place without copying or splitting the previous translation', async (t) => {
   const { window } = new JSDOM(

@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createRequire } from 'node:module'
+import { JSDOM, ResourceLoader } from 'jsdom'
 import { previewDocument } from '../template-content.ts'
 
-// A test-only DOM can be supplied offline; the application has no DOM emulator dependency.
-const { JSDOM, ResourceLoader } = createRequire(import.meta.url)(
-  process.env.MAIL_TEMPLATE_JSDOM || 'jsdom'
-)
 const requests = []
 class OfflineResources extends ResourceLoader {
   fetch(url) {

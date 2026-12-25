@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { compileFunction } from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const { JSDOM } = require('jsdom')
 const win = new JSDOM('', { url: 'https://app.invalid/', pretendToBeVisual: true }).window
 for (const key of [
   'window',

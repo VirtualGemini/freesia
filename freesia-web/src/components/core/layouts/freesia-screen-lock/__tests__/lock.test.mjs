@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const { JSDOM } = require('jsdom')
 const { window } = new JSDOM('<main></main>', {
   pretendToBeVisual: true,
   url: 'https://app.invalid/'

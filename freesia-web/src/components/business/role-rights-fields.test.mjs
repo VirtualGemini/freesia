@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
+const { JSDOM } = require('jsdom')
 const { window } = new JSDOM('', { pretendToBeVisual: true })
 for (const key of [
   'window',
