@@ -64,12 +64,6 @@ export function fetchGetAccountDetail() {
   })
 }
 
-export function fetchGetAccountTabInfo() {
-  return request.get<Api.Auth.AccountTabInfo>({
-    url: '/api/account/tab'
-  })
-}
-
 /**
  * 更新当前用户资料
  */
@@ -86,20 +80,6 @@ export function fetchUpdateAccountProfile(data: Api.Auth.AccountProfileUpdateCom
 export function fetchUpdateAccountPassword(data: Api.Auth.AccountPasswordUpdateCommand) {
   return request.put<boolean>({
     url: '/api/account/password',
-    data
-  })
-}
-
-export function fetchUpdateAccountUsername(data: Api.Auth.AccountUsernameUpdateCommand) {
-  return request.put<boolean>({
-    url: '/api/account/username',
-    data
-  })
-}
-
-export function fetchRequestAccountDeletion(data: Api.Auth.AccountDeletionCommand) {
-  return request.post<boolean>({
-    url: '/api/account/deletion',
     data
   })
 }

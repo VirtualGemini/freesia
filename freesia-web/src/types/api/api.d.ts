@@ -193,28 +193,6 @@ declare namespace Api {
       avatarUrl: string
     }
 
-    interface AccountTabInfo {
-      accountId: string
-      username: string
-      remark?: string
-      securityEmail?: string
-      emailMfaEnabled: boolean
-      totpMfaEnabled: boolean
-      pendingDeletion: boolean
-      deletionRequestedAt?: string
-      deletionExpiresAt?: string
-    }
-
-    interface AccountUsernameUpdateCommand {
-      username: string
-    }
-
-    interface AccountDeletionCommand {
-      username: string
-      emailCode?: string
-      currentPassword?: string
-    }
-
     type UserInfo = AccountInfo
     type UserDetail = AccountDetail
     type UserProfileUpdateCommand = AccountProfileUpdateCommand

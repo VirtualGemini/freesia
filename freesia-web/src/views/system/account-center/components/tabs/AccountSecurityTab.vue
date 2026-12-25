@@ -18,7 +18,6 @@
   defineProps<{ detail: Partial<Api.Auth.AccountDetail> }>()
   const emit = defineEmits<{
     (e: 'detail-updated', patch: Partial<Api.Auth.AccountDetail>): void
-    (e: 'account-tab-updated', patch: Partial<Api.Auth.AccountTabInfo>): void
   }>()
   const { t } = useI18n({ useScope: 'local', messages: securityMessages })
   const status = ref<Api.SecurityV2.Status | null>(null)
@@ -114,7 +113,6 @@
   }
   const onEmailRebound = (email: string) => {
     emit('detail-updated', { securityEmail: email })
-    emit('account-tab-updated', { securityEmail: email })
     void refresh().catch(() => {})
   }
 </script>

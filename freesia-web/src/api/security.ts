@@ -41,7 +41,9 @@ export function fetchRebindEmail(data: Api.User.Security.EmailRebindCommand) {
   })
 }
 
-export function fetchSendMfaEmailCode(purpose = 'PASSWORD_CHANGE') {
+export function fetchSendMfaEmailCode(
+  purpose: 'PASSWORD_CHANGE' | 'EMAIL_DISABLE' | 'EMAIL_BIND' | 'TOTP_ENABLE'
+) {
   return request.post<void>({
     url: '/api/account/security/mfa/email/send-code',
     data: { purpose }
