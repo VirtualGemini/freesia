@@ -205,7 +205,7 @@
   import { useWindowSize } from '@vueuse/core'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
-  import { useHorizontalDragScroll } from '@/hooks'
+  import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
   import { formatDisplayTime } from '@/utils/time'
 
   interface DetailRow {
