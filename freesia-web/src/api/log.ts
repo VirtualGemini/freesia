@@ -78,6 +78,7 @@ export type LoginLogRecord = LogRecord & {
 }
 
 export type OperationLogRecord = LogRecord & {
+  systemActor?: boolean
   moduleName?: string
   actionName?: string
   operationType?: string

@@ -26,7 +26,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
 @Component
 public final class ArchiveService {
@@ -141,14 +140,18 @@ public final class ArchiveService {
             return queries.volumes(id).stream().filter(v -> v.part() == part && v.valid()).findFirst()
                     .orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
         };
-        var volume = execute(token, RECORDS + "download", null, check);
+        String permission = RECORDS + "download";
+        UUID requester = sessions.authenticate(token, false);
+        ArchiveVolume volume;
         byte[] data;
-        try { data = files.verified(volume); }
-        catch (RuntimeException failed) {
-            recordFailure(sessions.authenticate(token, false), RECORDS + "download", id + ":" + part);
+        try {
+            volume = transaction.execute(status -> withGrant(token, requester, permission, check));
+            data = files.verified(volume);
+        } catch (RuntimeException failed) {
+            recordFailure(requester, permission, id.toString(), failed);
             throw failed;
         }
-        return execute(token, RECORDS + "download", id + ":" + part, actor -> {
+        return execute(token, requester, permission, id.toString(), actor -> {
             if (!volume.equals(check.apply(actor))) throw ArchiveError.BUSY.error();
             return data;
         });
@@ -160,29 +163,32 @@ public final class ArchiveService {
         return job;
     }
     private <T> T execute(String token, String permission, String target, Function<UUID,T> action) {
-        var actor = sessions.authenticate(token, false);
-        Supplier<T> authorized = () -> {
-            grants.stabilizeGrants();
-            if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
-            grants.requirePermission(actor, permission);
-            return action.apply(actor);
-        };
-        if (target == null) return transaction.execute(status -> authorized.get());
+        return execute(token, sessions.authenticate(token, false), permission, target, action);
+    }
+    private <T> T withGrant(String token, UUID actor, String permission, Function<UUID,T> action) {
+        grants.stabilizeGrants();
+        if (!actor.equals(sessions.authenticate(token, false))) throw new ApiException(CommonErrorCode.FORBIDDEN);
+        grants.requirePermission(actor, permission);
+        return action.apply(actor);
+    }
+    private <T> T execute(String token, UUID actor, String permission, String target, Function<UUID,T> action) {
+        if (target == null) return transaction.execute(status -> withGrant(token, actor, permission, action));
         return commands.execute(transaction, permission, command -> {
-            T result = authorized.get();
+            T result = withGrant(token, actor, permission, action);
             operations.inTransaction(new OperationAudit(actor, permission, targetType(permission), target,
                     true, "OK", MDC.get("traceId"), Instant.now(), command, null));
             return result;
         }, failure -> {
-            recordFailure(actor, permission, target);
+            recordFailure(actor, permission, target, failure);
             return failure;
         });
     }
 
-    private void recordFailure(UUID actor, String permission, String target) {
+    private void recordFailure(UUID actor, String permission, String target, RuntimeException failure) {
         try {
             operations.failureIndependently(new OperationAudit(actor, permission, targetType(permission), target,
-                    false, "FAILED", MDC.get("traceId"), Instant.now()));
+                    false, permission.startsWith(SETTINGS) ? "FAILED" : OperationAudit.failure(failure),
+                    MDC.get("traceId"), Instant.now()));
         } catch (RuntimeException unavailable) {
             LoggerFactory.getLogger(ArchiveService.class).warn(messages.resolve("audit.message.log.failure", permission));
         }

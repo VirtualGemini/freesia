@@ -382,17 +382,17 @@ class LogManagementHttpTest {
                     "cleanup", "{\"cleanupDays\":200,\"cleanupEnabled\":false}",
                     "archive", "{\"autoArchive\":false}").entrySet()) {
                 var response = call("PUT", "/api/settings/log/" + change.getKey(), token, change.getValue());
-                assertWriteRejected(response);
+                assertWriteRejected(response, "FAILED");
             }
         } finally {
             jdbc.sql("DROP FUNCTION skip_policy() CASCADE").update();
         }
     }
 
-    private void assertWriteRejected(HttpResponse<String> response) {
+    private void assertWriteRejected(HttpResponse<String> response, String outcome) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE trace_id=?")
-                .param(trace(response)).query(String.class).list()).containsExactly("FAILED");
+                .param(trace(response)).query(String.class).list()).containsExactly(outcome);
     }
 
     @Test
@@ -429,7 +429,7 @@ class LogManagementHttpTest {
         jdbc.sql("CREATE FUNCTION skip_job() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
         jdbc.sql("CREATE TRIGGER skip_job BEFORE INSERT ON freesia.sys_log_archive FOR EACH ROW EXECUTE FUNCTION skip_job()").update();
         try {
-            assertWriteRejected(call("POST", archives, token, body));
+            assertWriteRejected(call("POST", archives, token, body), "SERVICE_UNAVAILABLE");
             assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_log_archive").query(Integer.class).single()).isZero();
         } finally {
             jdbc.sql("DROP FUNCTION skip_job() CASCADE").update();
@@ -454,6 +454,7 @@ class LogManagementHttpTest {
         assertThat(data(call("GET", archives, reader, null)).path("total").asInt()).isZero();
         assertThat(call("GET", job, reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", job + "/download?part=1", reader, null).statusCode()).isEqualTo(403);
+        assertThat(call("GET", job + "/download?part=999", token, null).statusCode()).isEqualTo(404);
         assertThat(call("GET", query, reader, null).statusCode()).isEqualTo(403);
         assertThat(call("GET", settings, reader, null).statusCode()).isEqualTo(403);
         var object = UUID.fromString(detail.path("volumes").get(0).path("objectId").asString());
@@ -473,6 +474,12 @@ class LogManagementHttpTest {
                 .header("Authorization", token).GET().build();
         var response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
         assertThat(response.statusCode()).isEqualTo(200);
+        String archiveId = submitted.path("id").asString();
+        assertThat(jdbc.sql("""
+                SELECT username || ':' || outcome_code FROM freesia.sys_operation_log
+                WHERE action='system:log:archive:download' AND target_type='LOG_ARCHIVE' AND target_id=? ORDER BY id
+                """).param(archiveId).query(String.class).list()).containsExactly(
+                        "archive-reader:FORBIDDEN", "audit-owner:NOT_FOUND", "audit-owner:OK");
         try (var zip = new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(response.body()))) {
             assertThat(zip.getNextEntry().getName()).isEqualTo("logs.jsonl");
             assertThat(new String(zip.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)).contains(id.toString()).doesNotContain(token, "locationI18n");
@@ -522,6 +529,40 @@ class LogManagementHttpTest {
     private int cleanupFailures(String action) {
         return jdbc.sql("SELECT count(*) FROM freesia.sys_operation_log WHERE action=? AND result=0")
                 .param(action).query(Integer.class).single();
+    }
+
+    @Test
+    void archiveHistorySharesOneTargetWithoutRelabelingOtherActionsOrRewritingFacts() throws Exception {
+        String id = UUID.randomUUID().toString();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_operation_log(action,target_type,target_id,result,outcome_code,occurred_at)
+                VALUES ('system:log:operation:archive-complete','OPERATION_LOG',?,1,'OK',now()),
+                       ('system:log:login:archive-failed','LOGIN_LOG',?,0,'FAILED',now()),
+                       ('system:log:archive:download','LOG_ARCHIVE',?,1,'OK',now()),
+                       ('system:log:archive:retry','LOG_ARCHIVE',?,1,'OK',now()),
+                       ('system:log:api:cleanup','API_LOG',?,1,'OK',now()),
+                       ('system:file:download','FILE',?,1,'OK',now())
+                """).params(id, id, id + ":12", id, id, id + ":12").update();
+        String filter = "targetType=LOG_ARCHIVE&targetId=" + id;
+        var page = list(token, "operation", filter);
+        assertThat(page.path("total").asInt()).isEqualTo(4);
+        for (var row : page.path("records")) {
+            var detail = data(call("GET", "/api/log/operation/" + row.path("id").asString(), token, null));
+            for (var item : List.of(row, detail)) {
+                assertThat(item.path("targetId").asString()).isEqualTo(id);
+                assertThat(item.path("targetType").asString()).isEqualTo("LOG_ARCHIVE");
+                assertThat(item.has("systemActor") && item.path("systemActor").asBoolean())
+                        .isEqualTo(item.path("operationType").asString().equals("ARCHIVE"));
+            }
+        }
+        for (var entry : Map.of("ARCHIVE", 2, "DOWNLOAD", 1, "RETRY", 1, "OTHER", 0).entrySet()) {
+            assertThat(list(token, "operation", filter + "&operationType=" + entry.getKey()).path("total").asInt())
+                    .isEqualTo(entry.getValue());
+        }
+        assertThat(list(token, "operation", "targetId=" + id + "&operationType=CLEAN").path("total").asInt()).isOne();
+        assertThat(list(token, "operation", "targetId=" + id + ":12&operationType=DOWNLOAD").path("total").asInt()).isOne();
+        assertThat(jdbc.sql("SELECT target_type FROM freesia.sys_operation_log WHERE target_id=?")
+                .param(id + ":12").query(String.class).list()).containsExactlyInAnyOrder("FILE", "LOG_ARCHIVE");
     }
 
     @Test

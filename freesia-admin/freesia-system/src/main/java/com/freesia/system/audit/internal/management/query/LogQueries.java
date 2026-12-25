@@ -1,6 +1,5 @@
 package com.freesia.system.audit.internal.management.query;
 
-import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.data.cursor.Cursor;
@@ -38,7 +37,7 @@ public class LogQueries {
         var cursor = params.get("cursor");
         var seek = cursor == null ? null : Cursor.decode(cursor);
         String after = " AND (" + kind.time + ",id)<(:when,:atId)";
-        var query = filter.page(jdbc, fields(kind), seek == null ? order + " OFFSET :skip" : after + order);
+        var query = filter.page(jdbc, fields(kind, true), seek == null ? order + " OFFSET :skip" : after + order);
         if (seek == null) query.param("skip", (long) (page - 1) * size);
         else query.param("when", seek.time().atOffset(ZoneOffset.UTC)).param("atId", seek.id());
         return query.param("limit", size + 1).query(rs -> {
@@ -68,7 +67,7 @@ public class LogQueries {
     }
 
     public LogRecord.Detail detail(LogKind kind, DataRange scope, UUID id) {
-        return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind), "")
+        return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind, true), "")
                 .query((rs, n) -> new LogRecord.Detail(row(kind, rs, true), ClientAgent.forDetail(rs.getString("user_agent"))))
                 .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
@@ -76,10 +75,10 @@ public class LogQueries {
     /** Existing observation endpoint remains restricted to one's own actions, within the effective range. */
     public List<OperationObservation> observations(DataRange scope, UUID target) {
         return new LogConditions(LogKind.OPERATION, scope).exact("actor_id", "actor", scope.actor())
-                .exact("target_id", "target", target.toString())
-                .select(jdbc, "action,target_type,target_id,result,outcome_code,trace_id,occurred_at,correlation_id,source_ip",
+                .exact(LogConditions.TARGET_ID, "target", target.toString())
+                .select(jdbc, "action," + TARGETS + ",result,outcome_code,trace_id,occurred_at,correlation_id,source_ip",
                         " ORDER BY occurred_at DESC,id DESC LIMIT 100")
-                .query((rs,n) -> new OperationObservation(rs.getString("action"), OperationAudit.target(rs.getString("target_type")),
+                .query((rs,n) -> new OperationObservation(rs.getString("action"), rs.getString("target_type"),
                         rs.getString("target_id"),rs.getInt("result")==1, LogCodes.outcome(rs.getString("outcome_code")),
                         rs.getString("trace_id"),rs.getTimestamp("occurred_at").toInstant(),
                         rs.getObject("correlation_id", UUID.class),rs.getString("source_ip"))).list();
@@ -110,7 +109,7 @@ public class LogQueries {
 
     /** Keep archive content on exactly the same allow-list as the detail endpoint. */
     public List<LogRecord.Detail> archive(LogKind kind, java.time.Instant start, java.time.Instant end, LogRecord after, int limit) {
-        return jdbc.sql("SELECT " + fields(kind) + " FROM " + kind.table + " l" + """
+        return jdbc.sql("SELECT " + fields(kind, false) + " FROM " + kind.table + " l" + """
                  WHERE (created_at,id)>=(:cursorTime,:cursorId) AND created_at<:end AND NOT EXISTS (
                     SELECT 1 FROM freesia.sys_log_coverage c WHERE c.kind=:kind AND c.log_id=l.id)
                  ORDER BY created_at,id LIMIT :limit
@@ -120,13 +119,17 @@ public class LogQueries {
                 .query((rs,n) -> new LogRecord.Detail(row(kind, rs, false), ClientAgent.forDetail(rs.getString("user_agent")))).list();
     }
 
-    private static String fields(LogKind kind) {
+    private static final String TARGETS = LogConditions.TARGET_TYPE + " AS target_type,"
+            + LogConditions.TARGET_ID + " AS target_id";
+
+    private static String fields(LogKind kind, boolean display) {
         return "id,username,organization_id,session_id,trace_id,result,country_name,province_name,city_name,isp,"
                 + "country_code,user_agent,created_at," + kind.owner + " AS subject_id," + kind.ip + " AS ip,"
                 + kind.time + " AS event_at," + switch (kind) {
             case API -> "request_method,request_uri,http_status,business_code,cost_time_ms,request_size,response_size";
             case LOGIN -> "event_type,login_method,stage,outcome_code";
-            case OPERATION -> "action,target_type,target_id,outcome_code,correlation_id,cost_time_ms," + LogConditions.MODULE
+            case OPERATION -> "action," + (display ? TARGETS + "," + LogConditions.SYSTEM_ACTOR + " AS system_actor" : "target_type,target_id")
+                    + ",outcome_code,correlation_id,cost_time_ms," + LogConditions.MODULE
                     + " AS module_name," + LogConditions.TYPE + " AS operation_type";
         };
     }
@@ -135,10 +138,7 @@ public class LogQueries {
         var time = rs.getTimestamp("event_at").toInstant();
         String outcome = kind == LogKind.API ? null : rs.getString("outcome_code");
         String target = kind == LogKind.OPERATION ? rs.getString("target_type") : null;
-        if (localize && outcome != null) {
-            outcome = LogCodes.outcome(outcome);
-            target = OperationAudit.target(target);
-        }
+        if (localize && outcome != null) outcome = LogCodes.outcome(outcome);
         LogRecord.Event event = switch (kind) {
             case API -> new LogRecord.Access(time, rs.getString("request_method"), rs.getString("request_uri"),
                     rs.getInt("http_status"), rs.getObject("business_code", Integer.class), rs.getLong("cost_time_ms"),
@@ -148,7 +148,7 @@ public class LogQueries {
             case OPERATION -> new LogRecord.Operation(time, rs.getString("module_name"), rs.getString("action"),
                     rs.getString("operation_type"), target, rs.getString("target_id"),
                     outcome, rs.getObject("correlation_id", UUID.class),
-                    rs.getObject("cost_time_ms", Long.class));
+                    rs.getObject("cost_time_ms", Long.class), localize && rs.getBoolean("system_actor") ? true : null);
         };
         var agent = ClientAgent.read(rs.getString("user_agent"));
         String code = rs.getString("country_code");

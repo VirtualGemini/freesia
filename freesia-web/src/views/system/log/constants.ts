@@ -20,13 +20,17 @@ export const LOGIN_METHOD_OPTIONS = [
 ].map((value) => ({ label: `pages.system.log.login.methods.${value}`, value }))
 
 export const OPERATION_TYPE_OPTIONS = [
-  { label: 'pages.system.log.operation.types.OTHER', value: 'OTHER' },
-  { label: 'pages.system.log.operation.types.QUERY', value: 'QUERY' },
-  { label: 'pages.system.log.operation.types.CREATE', value: 'CREATE' },
-  { label: 'pages.system.log.operation.types.UPDATE', value: 'UPDATE' },
-  { label: 'pages.system.log.operation.types.DELETE', value: 'DELETE' },
-  { label: 'pages.system.log.operation.types.FORCE', value: 'FORCE' }
-]
+  'QUERY',
+  'CREATE',
+  'UPDATE',
+  'DELETE',
+  'FORCE',
+  'ARCHIVE',
+  'DOWNLOAD',
+  'RETRY',
+  'CLEAN',
+  'OTHER'
+].map((value) => ({ label: `pages.system.log.operation.types.${value}`, value }))
 
 export const HTTP_METHOD_OPTIONS = [
   'GET',

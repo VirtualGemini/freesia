@@ -44,6 +44,36 @@ class ArchiveVolumeTest {
         job = jdbc.sql("SELECT id FROM freesia.sys_log_archive WHERE state='QUEUED'").query(UUID.class).single();
     }
 
+    private java.util.List<String> events() {
+        return jdbc.sql("""
+                SELECT split_part(action, ':', -1) || ':' || outcome_code FROM freesia.sys_operation_log
+                WHERE target_id=? AND target_type='LOG_ARCHIVE' AND actor_id IS NULL
+                    AND creator_name='System' AND creator_id IS NULL ORDER BY id
+                """).param(job.toString()).query(String.class).list();
+    }
+
+    @Test void suppressedFailureFactRollsBackTheFailedStateUntilTheLeaseCanBeRecovered() {
+        suppress("INSERT ON freesia.sys_operation_log FOR EACH ROW", () ->
+                assertThatThrownBy(worker::runNext).isInstanceOf(RuntimeException.class));
+        assertThat(queries.job(job).state()).isEqualTo("RUNNING");
+        assertThat(events()).containsExactly("archive-auto:OK");
+        jdbc.sql("UPDATE freesia.sys_log_archive SET lease_until=now()-interval '1 minute'").update();
+        worker.runNext();
+        assertThat(queries.job(job).state()).isEqualTo("DONE");
+        assertThat(events()).containsExactly("archive-auto:OK", "archive-complete:OK");
+        assertOnline(1);
+    }
+
+    @Test void automaticSubmissionAndItsReceiptAreAtomic() {
+        jdbc.sql("DELETE FROM freesia.sys_log_archive").update();
+        suppress("INSERT ON freesia.sys_operation_log FOR EACH ROW WHEN (NEW.action='system:log:login:archive-auto' AND NEW.result=1)",
+                () -> worker.scheduled(day));
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_log_archive").query(Integer.class).single()).isZero();
+        assertThat(jdbc.sql("SELECT result FROM freesia.sys_operation_log WHERE action='system:log:login:archive-auto' ORDER BY id")
+                .query(Integer.class).list()).containsExactly(1, 0);
+        assertThat(queries.policy(false).lastRun()).isNull();
+    }
+
     @Test void pendingArchivesPollNormallyButMissingCompletionBacksOffWithoutRepeatingCleanup() {
         var start = ArchiveSchedule.scheduledAt(day);
         worker.pollCleanup(start);
@@ -73,8 +103,7 @@ class ArchiveVolumeTest {
     @Test void suppressedCompletionDoesNotLeaveAnOwnedJobRunningOrAuditItAsDone() {
         suppress("UPDATE OF state ON freesia.sys_log_archive FOR EACH ROW WHEN (NEW.state='DONE')", worker::runNext);
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
-        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE target_id=?")
-                .param(job.toString()).query(String.class).list()).containsExactly("FAILED");
+        assertThat(events()).containsExactly("archive-auto:OK", "archive-failed:ARCHIVE_WRITE");
         assertOnline(1);
     }
 
@@ -95,6 +124,8 @@ class ArchiveVolumeTest {
         worker.runNext();
         worker.scheduled(day);
         assertThat(queries.job(job).state()).isEqualTo("DONE");
+        assertThat(events()).containsExactly("archive-auto:OK", "archive-failed:ARCHIVE_WRITE",
+                "archive-retry:ARCHIVE_BUSY", "archive-retry:OK", "archive-complete:OK");
         assertThat(queries.policy(false).lastRun()).isEqualTo(day);
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isZero();
     }
@@ -103,7 +134,8 @@ class ArchiveVolumeTest {
         worker.runNext();
         var object = queries.volumes(job).getFirst().objectId();
         jdbc.sql("UPDATE freesia.sys_file_content SET content=set_byte(content,0,0) WHERE object_id=?").param(object).update();
-        for (var write : new String[]{"DELETE ON freesia.sys_log_coverage FOR EACH ROW", "UPDATE ON freesia.sys_log_archive FOR EACH ROW"}) {
+        for (var write : new String[]{"DELETE ON freesia.sys_log_coverage FOR EACH ROW", "UPDATE ON freesia.sys_log_archive FOR EACH ROW",
+                "INSERT ON freesia.sys_operation_log FOR EACH ROW WHEN (NEW.action='system:log:login:archive-damaged')"}) {
             suppress(write, () -> worker.scheduled(day));
             assertThat(queries.job(job).state()).isEqualTo("DONE");
             assertThat(queries.volume(object).valid()).isTrue();
@@ -112,6 +144,7 @@ class ArchiveVolumeTest {
         worker.scheduled(day);
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.job(job).processed()).isZero();
+        assertThat(events()).containsExactly("archive-auto:OK", "archive-complete:OK", "archive-damaged:ARCHIVE_INTEGRITY");
         assertOnline(0);
     }
 

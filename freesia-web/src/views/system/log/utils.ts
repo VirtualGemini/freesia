@@ -42,7 +42,17 @@ export function stageTagType(value: unknown): LogTagType {
   }
 }
 
-export function actionTagType(value: unknown): LogTagType {
+export function actionTagType(value: unknown, type?: unknown): LogTagType {
+  switch (type) {
+    case 'ARCHIVE':
+      return 'primary'
+    case 'DOWNLOAD':
+      return 'success'
+    case 'RETRY':
+      return 'warning'
+    case 'CLEAN':
+      return 'danger'
+  }
   const action = String(value ?? '').toUpperCase()
   if (action.includes('DELETE')) return 'danger'
   if (action.includes('CLEAN') || action.includes('FORCE')) return 'warning'

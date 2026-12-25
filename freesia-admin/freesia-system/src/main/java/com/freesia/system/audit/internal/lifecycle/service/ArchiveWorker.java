@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 
 /** The queue and schedule watermark are durable. Network I/O never holds a database transaction. */
 @Component
@@ -80,16 +81,21 @@ public final class ArchiveWorker {
                 files.store(job, lease, rows);
                 cursor = rows.getLast().summary();
             }
-            commands.execute(tx, job.type().permission("archive-complete"), command -> {
+            String action = job.type().permission("archive-complete");
+            commands.execute(tx, action, command -> {
                 if (writes.finish(job.id(), lease, "DONE", null) != 1) throw ArchiveError.BUSY.error();
-                audit(job.type(), "archive-complete", job.id().toString(), command);
+                operations.inTransaction(ArchiveAudit.system(action, job.id(), "OK", command));
                 return null;
             }, failure -> failure);
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
             String reason = storage.enabled(job.configId()) == null ? "DISABLED" : "WRITE";
-            if (tx.execute(status -> writes.finish(job.id(), lease, "FAILED", reason)) == 1)
-                audit(job.type(), "archive-failed", job.id().toString(), null);
+            tx.executeWithoutResult(status -> {
+                if (writes.finish(job.id(), lease, "FAILED", reason) == 1) {
+                    operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-failed"),
+                            job.id(), "ARCHIVE_" + reason, UUID.randomUUID()));
+                }
+            });
         }
     }
 
@@ -128,7 +134,7 @@ public final class ArchiveWorker {
             } catch (RuntimeException failed) {
                 if (failed instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
                 outcome = Result.BLOCKED;
-                audit(kind, "cleanup", date.toString(), null);
+                auditCleanup(kind, date.toString(), null);
             }
         }
         if (outcome == Result.FINISHED) tx.executeWithoutResult(status -> {
@@ -150,22 +156,25 @@ public final class ArchiveWorker {
             if (failed.isPresent()) {
                 var job = failed.get();
                 if (!job.finishedAt().isBefore(run)) return Result.BLOCKED;
-                return tx.execute(status -> {
+                return automatic(kind.permission("archive-retry"), job.id(), receipt -> {
                     if (!policy.equals(queries.policy(true)) || queries.active(kind, job.window())) return Result.WAITING;
                     var target = storage.enabled(policy.configId());
                     if (target == null) throw ArchiveError.DESTINATION.error();
                     if (writes.retry(job.id(), target.id(), target.name(), null) != 1) throw ArchiveError.BUSY.error();
+                    operations.inTransaction(receipt);
                     return Result.WAITING;
                 });
             }
             if (rows.stream().anyMatch(row -> row.objectId() == null)) {
-                return tx.execute(status -> {
+                UUID id = queries.allocate();
+                return automatic(kind.permission("archive-auto"), id, receipt -> {
                     if (!policy.equals(queries.policy(true))) return Result.WAITING;
                     var first = queries.earliest(kind, end);
                     if (first.isEmpty()) return Result.FINISHED;
                     var window = new Window(first.get(), end);
                     if (queries.active(kind, window)) return Result.WAITING;
-                    service.enqueue(queries.allocate(), kind, window, policy.configId(), Creator.SYSTEM);
+                    service.enqueue(id, kind, window, policy.configId(), Creator.SYSTEM);
+                    operations.inTransaction(receipt);
                     return Result.WAITING;
                 });
             }
@@ -188,13 +197,19 @@ public final class ArchiveWorker {
             if (count != ids.size()) throw ArchiveError.BUSY.error();
             long covered = rows.stream().filter(row -> row.objectId() != null).count();
             if (writes.forget(kind.key, ids) != covered) throw ArchiveError.INTEGRITY.error();
-            audit(kind, "cleanup", Integer.toString(count), command);
+            auditCleanup(kind, Integer.toString(count), command);
             return count < BATCH ? Result.FINISHED : Result.MORE;
         }, failure -> failure);
     }
-    private void audit(LogKind kind, String action, String target, UUID command) {
+    private Result automatic(String action, UUID id, Function<OperationAudit, Result> work) {
+        return commands.execute(tx, action, command -> work.apply(ArchiveAudit.system(action, id, "OK", command)), failure -> {
+            operations.failureIndependently(ArchiveAudit.system(action, id, OperationAudit.failure(failure), null));
+            return failure;
+        });
+    }
+    private void auditCleanup(LogKind kind, String target, UUID command) {
         boolean success = command != null;
-        var fact = new OperationAudit(null, kind.permission(action), kind.name() + "_LOG", target,
+        var fact = new OperationAudit(null, kind.permission("cleanup"), kind.name() + "_LOG", target,
                 success, success ? "OK" : "FAILED", null, Instant.now(), command, null);
         if (success) operations.inTransaction(fact);
         else operations.failureIndependently(fact);
