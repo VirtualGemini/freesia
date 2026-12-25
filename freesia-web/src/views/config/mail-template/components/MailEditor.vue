@@ -726,6 +726,7 @@
       v-model:visible="previewVisible"
       :metadata="props.metadata"
       :example="previewExample"
+      :editor-width="currentPaperWidth"
     />
   </div>
 </template>

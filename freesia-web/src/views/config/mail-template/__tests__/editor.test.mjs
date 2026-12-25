@@ -112,7 +112,11 @@ const external = {
       }
     }
   },
-  '@vueuse/core': { useResizeObserver: () => {}, useWindowSize: () => ({ width: ref(1100) }) }
+  '@vueuse/core': {
+    useElementSize: () => ({ width: ref(660) }),
+    useResizeObserver: () => {},
+    useWindowSize: () => ({ width: ref(1100) })
+  }
 }
 function load(file) {
   const url = new URL(file, import.meta.url),
