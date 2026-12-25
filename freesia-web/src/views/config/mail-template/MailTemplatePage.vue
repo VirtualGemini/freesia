@@ -18,7 +18,7 @@
         v-if="activeTab === 'list'"
         key="list"
         class="freesia-table-card"
-        :style="{ 'margin-top': showSearchBar ? '12px' : '0' }"
+        :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
       >
         <FreesiaTableHeader
           v-model:columns="columnChecks"
@@ -236,6 +236,7 @@
   import { useI18n } from 'vue-i18n'
   import { useWindowSize } from '@vueuse/core'
   import { useTable } from '@/hooks/core/useTable'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import FreesiaButtonMore, {
     type ButtonMoreItem
@@ -352,7 +353,7 @@
     createTimeRange: undefined,
     updateTimeRange: undefined
   })
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
 
   const searchItems = computed(() => [
     {

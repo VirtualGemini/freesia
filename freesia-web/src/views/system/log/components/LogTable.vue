@@ -9,7 +9,10 @@
       @search="handleSearch"
       @reset="resetSearch"
     />
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"
@@ -51,6 +54,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { ElTag } from 'element-plus'
@@ -98,7 +102,7 @@
   const canQuery = computed(() => hasAuth(`system:log:${kind}:query`))
   const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const detailVisible = ref(false)
   const currentRecord = ref<LogDetail>()
   let detailRequest = 0
@@ -285,7 +289,7 @@
     if (link !== previousLink) {
       previousLink = link
       searchForm.value = query
-      showSearchBar.value = Object.keys(query).length > 0
+      if (Object.keys(query).length) showSearchBar.value = true
       replaceSearchParams(query)
       void getData()
     } else void refresh()

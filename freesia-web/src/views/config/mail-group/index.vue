@@ -2,6 +2,7 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { computed, reactive, ref, watch, h } from 'vue'
   import { ElMessage, ElSwitch, type FormInstance, type FormRules } from 'element-plus'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
   import FreesiaButtonMore, {
@@ -36,7 +37,7 @@
   const owner = computed(() => (active.value ? user.info.accountId : undefined))
   const canQuery = computed(() => hasAuth('system:mail-group:query'))
   const searchForm = ref<SearchForm>({})
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const selectedRows = ref<MailGroup[]>([])
 
   async function page(params: MailGroupQuery) {
@@ -397,7 +398,10 @@
       @reset="resetSearchParams"
     />
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"

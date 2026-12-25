@@ -9,7 +9,10 @@
       @search="handleSearch"
     />
 
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         :showZebra="false"
         :loading="loading"
@@ -113,6 +116,7 @@
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
   import { useTreeSort } from '@/hooks/core/useTreeSort'
   import { useAccountStore } from '@/store/modules/user'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import {
     getOrganizations,
@@ -131,7 +135,7 @@
   const organizations = shallowRef<Organization[]>([])
   const canQuery = computed(() => allowed('query'))
   const { width } = useWindowSize()
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   interface Filters {
     name?: string
     code?: string

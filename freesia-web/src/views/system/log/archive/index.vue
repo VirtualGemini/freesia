@@ -8,7 +8,10 @@
       @search="search"
       @reset="resetSearchParams"
     />
-    <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+    <ElCard
+      class="freesia-table-card"
+      :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+    >
       <FreesiaTableHeader
         v-model:columns="columnChecks"
         :show-search-bar="canQuery ? showSearchBar : undefined"
@@ -61,6 +64,7 @@
   import { useI18n } from 'vue-i18n'
   import { ElTag, ElMessage } from 'element-plus'
   import { useTable } from '@/hooks/core/useTable'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { formatDisplayTime, pickerInstant } from '@/utils/time'
   import { formatBytes } from '../utils'
@@ -87,7 +91,7 @@
   const prefix = 'pages.system.log.archive.'
   const label = (key: string) => t(prefix + key)
   const canQuery = computed(() => hasAuth('system:log:archive:query'))
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   type SearchForm = ArchiveFilter & { range?: string[]; created?: string[] }
   const searchForm = ref<SearchForm>({})
   const colors = { QUEUED: 'info', RUNNING: 'primary', DONE: 'success', FAILED: 'danger' } as const

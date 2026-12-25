@@ -8,7 +8,10 @@
         @search="handleSearch"
         @reset="resetSearchParams"
       />
-      <ElCard class="freesia-table-card" :style="{ 'margin-top': showSearchBar ? '12px' : '0' }">
+      <ElCard
+        class="freesia-table-card"
+        :style="{ 'margin-top': canQuery && showSearchBar ? '12px' : '0' }"
+      >
         <FreesiaTableHeader
           v-model:columns="columnChecks"
           v-model:showSearchBar="showSearchBar"
@@ -43,6 +46,7 @@
     type ButtonMoreItem
   } from '@/components/core/forms/freesia-button-more/index.vue'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
+  import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { useAccountStore } from '@/store/modules/user'
@@ -66,7 +70,7 @@
   const active = ref(false)
   const canQuery = computed(() => hasAuth('system:mail-record:query'))
   const owner = computed(() => (active.value && canQuery.value ? user.info.accountId : undefined))
-  const showSearchBar = ref(false)
+  const showSearchBar = useSearchBarVisibility()
   const detailVisible = ref(false)
   const detail = ref<MailRecordDetail>()
   let detailVersion = 0

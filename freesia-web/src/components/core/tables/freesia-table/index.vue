@@ -280,7 +280,7 @@
   // 使用 useResizeObserver 监听分页器高度变化
   useResizeObserver(paginationRef, (entries) => {
     const entry = entries[0]
-    if (entry) {
+    if (entry && active.value) {
       paginationHeight.value = entry.contentRect.height
     }
   })
@@ -288,7 +288,7 @@
   // 使用 useResizeObserver 监听表格头部高度变化
   useResizeObserver(tableHeaderRef, (entries) => {
     const entry = entries[0]
-    if (entry) {
+    if (entry && active.value) {
       tableHeaderHeight.value = entry.contentRect.height
     }
   })
@@ -427,7 +427,7 @@
 
     nextTick(() => {
       tableLayoutScheduled = false
-      if (isComponentUnmounted) return
+      if (isComponentUnmounted || !active.value) return
       measureVisibleColumns()
       nextTick(() => elTableRef.value?.doLayout())
     })
@@ -526,7 +526,15 @@
     { deep: true, flush: 'post', immediate: true }
   )
 
-  useResizeObserver(tableRootRef, scheduleTableLayout)
+  // Element Plus handles height changes. A search panel animation must not
+  // trigger a full content-width measurement on every frame.
+  let observedWidth = 0
+  useResizeObserver(tableRootRef, ([entry]) => {
+    const next = entry?.contentRect.width
+    if (!active.value || !next || next === observedWidth) return
+    observedWidth = next
+    scheduleTableLayout()
+  })
 
   onMounted(() => {
     document.fonts?.addEventListener('loadingdone', scheduleTableLayout)
