@@ -17,6 +17,9 @@ import {
   readMailHtml
 } from './template-content'
 
+export const PAPER_WIDTHS = { desktop: 640, tablet: 520, mobile: 380 } as const
+export type MailViewport = keyof typeof PAPER_WIDTHS
+
 /** 全部类型共用的模板变量（仅占位名，展示文案由后端 metadata 返回） */
 export interface MailTemplateVariableMeta {
   name: string

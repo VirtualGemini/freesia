@@ -33,7 +33,13 @@ const buttons = (name, tag) => ({
   name,
   inheritAttrs: false,
   setup(_, { attrs, slots }) {
-    return () => h(tag, { ...attrs }, [slots.default?.(), slots.left?.(), slots.footer?.()])
+    return () =>
+      h(tag, { ...attrs }, [
+        slots.header?.({}),
+        slots.default?.(),
+        slots.left?.(),
+        slots.footer?.()
+      ])
   }
 })
 const button = buttons('ElButton', 'button'),
@@ -75,6 +81,7 @@ const external = {
       return store
     }
   },
+  '@/hooks/core/useSearchBarVisibility': { useSearchBarVisibility: () => ref(false) },
   '@/hooks/core/useAuth': {
     useAuth: () => ({
       hasAuth: (key) =>
@@ -111,7 +118,11 @@ const external = {
       }
     }
   },
-  '@vueuse/core': { useResizeObserver: () => {}, useWindowSize: () => ({ width: ref(1100) }) }
+  '@vueuse/core': {
+    useElementSize: () => ({ width: ref(660) }),
+    useResizeObserver: () => {},
+    useWindowSize: () => ({ width: ref(1100) })
+  }
 }
 function load(file) {
   const url = new URL(file, import.meta.url),
@@ -149,6 +160,8 @@ external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-
 stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
   '../../../../components/core/base/freesia-spring-highlight/index.vue'
 )
+stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
+stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
 const Editor = load('../components/MailEditor.vue').default
 stubs['./components/MailEditor.vue'] = Editor
 const Page = load('../MailTemplatePage.vue').default
@@ -716,7 +729,7 @@ test('list and editor preview use the same isolated document and reject unsafe s
     '<p><a href="/preview-target" target="_blank"><img src="/preview-image" width="42" height="23"></a>Sample</p>'
   mockApi.previewMailTemplate = async () => ({ subject: 'Sample subject', html: response })
   const example = await prepareExample(input)
-  const Preview = load('../components/MailPreviewDialog.vue').default
+  const Preview = stubs['./MailPreviewDialog.vue'].default
   const preview = mount(Preview, { visible: true, metadata, example })
   try {
     await flush()
@@ -731,6 +744,69 @@ test('list and editor preview use the same isolated document and reject unsafe s
     await assert.rejects(() => prepareExample(input), { message: 'markup' })
   } finally {
     preview.close()
+  }
+})
+
+test('list preview switches the same isolated document between all three paper widths', async () => {
+  const Preview = stubs['./MailPreviewDialog.vue'].default
+  const example = { subject: 'Notice', document: '<p>Example</p>' }
+  const preview = mount(Preview, { visible: true, metadata, example })
+  try {
+    const frame = preview.root.querySelector('iframe')
+    const switches = preview.root.querySelectorAll('.mail-viewport-switch button')
+    assert.equal(switches.length, 3)
+    assert.equal(switches[0].getAttribute('aria-pressed'), 'true')
+    for (const [index, width] of [
+      [1, 520],
+      [2, 380],
+      [0, 640]
+    ]) {
+      switches[index].click()
+      await flush()
+      assert.equal(switches[index].getAttribute('aria-pressed'), 'true')
+      assert.equal(preview.root.querySelector('iframe'), frame)
+      assert.equal(frame.parentElement.style.width, `${width + 2}px`)
+    }
+  } finally {
+    preview.close()
+  }
+})
+
+test('editor preview follows the current paper width without a second switch', async () => {
+  sessionStorage.clear()
+  const template = {
+    id: 'paper-size',
+    name: 'Example',
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    templateType: 'CUSTOM',
+    subject: 'Notice',
+    content: '<p>Original</p>'
+  }
+  mockApi.previewMailTemplate = async () => ({ subject: template.subject, html: template.content })
+  const editor = mount(Editor, { template, metadata, readOnly: false })
+  try {
+    const canvas = editor.root.querySelector('.mail-editor__canvas')
+    Object.defineProperty(canvas, 'clientWidth', { value: 720 })
+    win.dispatchEvent(new win.Event('resize'))
+    await flush()
+    for (const [device, width] of [
+      ['desktop', 640],
+      ['mobile', 380],
+      ['tablet', 520]
+    ]) {
+      editor.root.querySelector(`.mail-editor__toolbar button[aria-label$=".${device}"]`).click()
+      await flush()
+      click(editor.root, 'editor.preview')
+      await flush()
+      assert.equal(editor.root.querySelectorAll('.mail-viewport-switch').length, 1)
+      assert.equal(editor.root.querySelector('.mail-editor__paper').style.width, `${width}px`)
+      assert.equal(editor.root.querySelector('iframe').parentElement.style.width, `${width + 2}px`)
+      click(editor.root, 'preview.close')
+      await flush()
+    }
+  } finally {
+    editor.close()
   }
 })
 

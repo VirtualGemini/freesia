@@ -1,14 +1,26 @@
 <template>
   <ElDialog
     v-model="innerVisible"
-    :title="t('pages.config.mailTemplate.preview.title')"
     :width="dialogWidth"
     align-center
     class="mail-preview-dialog"
     append-to-body
+    @closed="viewport = 'desktop'"
   >
-    <div class="mail-preview">
-      <div class="mail-preview__client">
+    <template #header="{ titleId, titleClass }">
+      <div class="mail-preview__header">
+        <span :id="titleId" :class="titleClass">{{
+          t('pages.config.mailTemplate.preview.title')
+        }}</span>
+        <MailViewportSwitch v-if="editorWidth === undefined" v-model="viewport" />
+      </div>
+    </template>
+
+    <div ref="stage" class="mail-preview">
+      <div
+        class="mail-preview__client"
+        :style="{ width: `${clientWidth}px`, '--preview-scale': scale }"
+      >
         <div class="mail-preview__meta">
           <div class="mail-preview__subject">{{ example?.subject ?? '' }}</div>
           <div class="mail-preview__row">
@@ -29,7 +41,7 @@
           v-if="example"
           sandbox=""
           referrerpolicy="no-referrer"
-          title="mail-preview"
+          :title="t('pages.config.mailTemplate.preview.title')"
         ></iframe>
       </div>
     </div>
@@ -43,9 +55,11 @@
 </template>
 
 <script setup lang="ts">
-  import { computed } from 'vue'
+  import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
-  import { useWindowSize } from '@vueuse/core'
+  import { useElementSize } from '@vueuse/core'
+  import { PAPER_WIDTHS, type MailViewport } from '../editor-constants'
+  import MailViewportSwitch from './MailViewportSwitch.vue'
   import type { DisplayExample } from '../metadata'
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
 
@@ -53,35 +67,73 @@
     visible: boolean
     metadata: MailTemplateMetadata
     example: DisplayExample | null
+    editorWidth?: number
   }>()
   const emit = defineEmits<{ 'update:visible': [value: boolean] }>()
 
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const viewport = ref<MailViewport>('desktop')
+  const stage = ref<HTMLElement>()
+  const { width } = useElementSize(stage)
+  // Include both borders so the sandbox itself receives the editor's exact paper width.
+  const clientWidth = computed(() => (props.editorWidth ?? PAPER_WIDTHS[viewport.value]) + 2)
+  const scale = computed(() => (width.value ? Math.min(1, width.value / clientWidth.value) : 1))
 
   const innerVisible = computed({
     get: () => props.visible,
     set: (value: boolean) => emit('update:visible', value)
   })
 
-  const dialogWidth = computed(() => (width.value <= 640 ? 'calc(100vw - 24px)' : '760px'))
+  const dialogWidth = computed(() => {
+    const paper = Math.max(PAPER_WIDTHS.mobile, props.editorWidth ?? PAPER_WIDTHS.desktop)
+    return `min(100vw - 24px, ${paper + 2}px + 2 * var(--el-dialog-padding-primary))`
+  })
 </script>
 
 <style scoped lang="scss">
+  .mail-preview__header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 8px;
+  }
+
   .mail-preview {
     display: flex;
-    flex-direction: column;
-    gap: 12px;
+    justify-content: center;
+    height: clamp(240px, 100dvh - 212px, 580px);
+    overflow: hidden;
+  }
+
+  @media (height <= 460px) {
+    :global(.mail-preview-dialog .el-dialog__body) {
+      padding-block: 8px !important;
+    }
+
+    .mail-preview {
+      height: max(120px, 100dvh - 180px);
+    }
   }
 
   .mail-preview__client {
+    box-sizing: border-box;
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    height: calc(100% / var(--preview-scale));
     overflow: hidden;
     border: 1px solid var(--el-border-color);
     border-radius: 8px;
+    transform: scale(var(--preview-scale));
+    transform-origin: top center;
   }
 
   .mail-preview__meta {
+    max-height: 50%;
     padding: 14px 16px;
+    overflow-y: auto;
     background: var(--el-fill-color-lighter);
     border-bottom: 1px solid var(--el-border-color);
   }
@@ -114,15 +166,10 @@
 
   .mail-preview__body {
     display: block;
+    flex: 1;
     width: 100%;
-    height: 460px;
+    min-height: 0;
     background: #f3f4f6;
     border: 0;
-  }
-
-  @media (width <= 640px) {
-    .mail-preview__body {
-      height: 60vh;
-    }
   }
 </style>
