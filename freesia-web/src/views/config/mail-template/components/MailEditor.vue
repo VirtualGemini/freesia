@@ -748,17 +748,9 @@
 
 <script setup lang="ts">
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
-  import {
-    ref,
-    computed,
-    h,
-    defineComponent,
-    markRaw,
-    watch,
-    onMounted,
-    onBeforeUnmount
-  } from 'vue'
+  import { ref, computed, h, defineComponent, markRaw, watch } from 'vue'
   import type { CSSProperties, VNode } from 'vue'
+  import { useEditorWorkspace } from '../use-editor-workspace'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElColorPicker, ElIcon } from 'element-plus'
   import {
@@ -805,8 +797,6 @@
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
   import { fetchMailTemplateUpdateContent, previewMailTemplate } from '@/api/mailTemplate'
   import {
-    type MailViewport,
-    PAPER_WIDTHS,
     type EmailBlock,
     type EmailBlockType,
     EMAIL_BLOCK_CATEGORIES,
@@ -853,14 +843,6 @@
   const previewPending = ref(false)
   const applying = ref(false)
 
-  const DEFAULT_LEFT_SIDEBAR_WIDTH = 248
-  const DEFAULT_RIGHT_SIDEBAR_WIDTH = 360
-  const SIDEBAR_MIN_WIDTH = 200
-  const LEFT_SIDEBAR_MAX_WIDTH = 360
-  const RIGHT_SIDEBAR_MAX_WIDTH = 480
-  const RESIZE_HANDLE_TOTAL_WIDTH = 12
-  const CANVAS_GUTTER_WIDTH = 48
-
   // ── 图标映射 ──
   const ICON_MAP: Record<string, unknown> = {
     EditPen,
@@ -906,24 +888,28 @@
   const selectedId = ref<string | null>(null)
   const saving = ref(false)
   const previewVisible = ref(false)
-  const viewport = ref<MailViewport>('desktop')
+  const {
+    workspaceRef,
+    toolbarRef,
+    canvasRef,
+    paperRef,
+    leftSidebarWidth,
+    rightSidebarWidth,
+    viewport,
+    currentPaperWidth,
+    currentCanvasAvailableWidth,
+    deviceSegmentStyle,
+    paperStageStyle,
+    paperStyle,
+    startSidebarResize,
+    restoreWorkspace
+  } = useEditorWorkspace()
   const leftTab = ref<'components' | 'layers'>('components')
   const rightTab = ref<'props' | 'source'>('props')
   const sourceDraft = ref('')
   const sourceDirty = ref(false)
   const sourceError = ref('')
-  const workspaceRef = ref<HTMLElement | null>(null)
-  const toolbarRef = ref<HTMLElement | null>(null)
-  const canvasRef = ref<HTMLElement | null>(null)
-  const paperRef = ref<HTMLElement | null>(null)
-  const workspaceWidth = ref(0)
-  const canvasAvailableWidth = ref(0)
-  const deviceSegmentOffset = ref(0)
-  const leftSidebarWidth = ref(DEFAULT_LEFT_SIDEBAR_WIDTH)
-  const rightSidebarWidth = ref(DEFAULT_RIGHT_SIDEBAR_WIDTH)
   const initialSnapshot = ref('')
-  let workspaceResizeObserver: ResizeObserver | null = null
-  let layoutMeasureFrame = 0
 
   const sendType = computed(() => props.template.sendType)
   const variableChips = computed(() =>
@@ -1038,7 +1024,6 @@
     ])
   const hasUnsavedChanges = computed(() => !props.readOnly && snapshot() !== initialSnapshot.value)
 
-  let restoredViewport = false
   function restoreEditorState() {
     if (props.readOnly) return
     const state = drafts.read(...draftSlot)
@@ -1091,13 +1076,7 @@
       }
     }
     if (sourceDirty.value) rightTab.value = 'source'
-    if (typeof state.viewport === 'string' && Object.hasOwn(PAPER_WIDTHS, state.viewport)) {
-      viewport.value = state.viewport as MailViewport
-      restoredViewport = true
-    }
-    if (typeof state.leftSidebarWidth === 'number') leftSidebarWidth.value = state.leftSidebarWidth
-    if (typeof state.rightSidebarWidth === 'number')
-      rightSidebarWidth.value = state.rightSidebarWidth
+    restoreWorkspace(state)
   }
   function clearEditorState() {
     drafts.remove(...draftSlot)
@@ -1167,16 +1146,6 @@
     persistEditorState,
     { deep: true }
   )
-  const currentPaperWidth = computed(() => effectivePaperWidthForViewport(viewport.value))
-  const deviceSegmentStyle = computed<CSSProperties>(() => ({
-    transform: `translateX(${deviceSegmentOffset.value}px)`
-  }))
-  const paperStageStyle = computed<CSSProperties>(() => ({
-    minWidth: `${currentPaperWidth.value}px`
-  }))
-  const paperStyle = computed<CSSProperties>(() => ({
-    width: `${currentPaperWidth.value}px`
-  }))
   /** 根据 block 类型返回对应的 placeholder key */
   const contentPlaceholder = computed(() => {
     const type = selectedBlock.value?.type
@@ -1525,152 +1494,6 @@
     return (block.props.lang || 'javascript') as CodeBlockProps['lang']
   }
 
-  function currentWorkspaceWidth() {
-    return workspaceWidth.value || workspaceRef.value?.clientWidth || window.innerWidth
-  }
-
-  function currentCanvasAvailableWidth() {
-    return canvasAvailableWidth.value || readCanvasAvailableWidth()
-  }
-
-  function readCanvasAvailableWidth(fallbackWorkspaceWidth = currentWorkspaceWidth()) {
-    if (!canvasRef.value) {
-      return Math.max(
-        0,
-        fallbackWorkspaceWidth -
-          leftSidebarWidth.value -
-          rightSidebarWidth.value -
-          RESIZE_HANDLE_TOTAL_WIDTH -
-          CANVAS_GUTTER_WIDTH
-      )
-    }
-
-    const style = window.getComputedStyle(canvasRef.value)
-    const paddingLeft = Number.parseFloat(style.paddingLeft) || 0
-    const paddingRight = Number.parseFloat(style.paddingRight) || 0
-    return Math.max(0, canvasRef.value.clientWidth - paddingLeft - paddingRight)
-  }
-
-  function effectivePaperWidthForViewport(mode: MailViewport) {
-    const paperWidth = PAPER_WIDTHS[mode]
-    if (mode !== 'mobile') return paperWidth
-
-    const availableWidth = currentCanvasAvailableWidth()
-    return availableWidth > 0 ? Math.min(paperWidth, availableWidth) : paperWidth
-  }
-
-  function requiredCanvasWidth(mode: MailViewport = viewport.value) {
-    return effectivePaperWidthForViewport(mode) + CANVAS_GUTTER_WIDTH
-  }
-
-  function viewportForWidth(width = currentCanvasAvailableWidth()): MailViewport {
-    if (width >= PAPER_WIDTHS.desktop) return 'desktop'
-    if (width >= PAPER_WIDTHS.tablet) return 'tablet'
-    return 'mobile'
-  }
-
-  function normalizeViewportForWidth(forceDefault = false) {
-    const width = currentCanvasAvailableWidth()
-    if (forceDefault || width < PAPER_WIDTHS[viewport.value]) {
-      viewport.value = viewportForWidth(width)
-    }
-  }
-
-  function maxSidebarWidth(side: 'left' | 'right', otherWidth?: number) {
-    const availableWidth = currentWorkspaceWidth()
-    const oppositeWidth =
-      otherWidth ?? (side === 'left' ? rightSidebarWidth.value : leftSidebarWidth.value)
-    const availableSidebarWidth =
-      availableWidth - oppositeWidth - RESIZE_HANDLE_TOTAL_WIDTH - requiredCanvasWidth()
-    const configuredMax = side === 'left' ? LEFT_SIDEBAR_MAX_WIDTH : RIGHT_SIDEBAR_MAX_WIDTH
-    return Math.max(SIDEBAR_MIN_WIDTH, Math.min(configuredMax, availableSidebarWidth))
-  }
-
-  function clamp(value: number, min: number, max: number) {
-    return Math.min(Math.max(value, min), max)
-  }
-
-  function clampSidebarWidths() {
-    normalizeViewportForWidth()
-    leftSidebarWidth.value = clamp(
-      leftSidebarWidth.value,
-      SIDEBAR_MIN_WIDTH,
-      maxSidebarWidth('left')
-    )
-    rightSidebarWidth.value = clamp(
-      rightSidebarWidth.value,
-      SIDEBAR_MIN_WIDTH,
-      maxSidebarWidth('right')
-    )
-  }
-
-  function startSidebarResize(side: 'left' | 'right', event: PointerEvent) {
-    event.preventDefault()
-    const startX = event.clientX
-    const startWidth = side === 'left' ? leftSidebarWidth.value : rightSidebarWidth.value
-    const otherWidth = side === 'left' ? rightSidebarWidth.value : leftSidebarWidth.value
-
-    const onMove = (moveEvent: PointerEvent) => {
-      const delta = moveEvent.clientX - startX
-      const nextWidth = side === 'left' ? startWidth + delta : startWidth - delta
-      if (side === 'left') {
-        leftSidebarWidth.value = clamp(
-          nextWidth,
-          SIDEBAR_MIN_WIDTH,
-          maxSidebarWidth('left', otherWidth)
-        )
-      } else {
-        rightSidebarWidth.value = clamp(
-          nextWidth,
-          SIDEBAR_MIN_WIDTH,
-          maxSidebarWidth('right', otherWidth)
-        )
-      }
-    }
-
-    const stop = () => {
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', stop)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
-
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    document.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerup', stop)
-  }
-
-  function updateWorkspaceWidth() {
-    const nextWorkspaceWidth = workspaceRef.value?.clientWidth || window.innerWidth
-    workspaceWidth.value = nextWorkspaceWidth
-    canvasAvailableWidth.value = readCanvasAvailableWidth(nextWorkspaceWidth)
-    scheduleLayoutMeasurement()
-  }
-
-  function updateDeviceSegmentOffset() {
-    if (!toolbarRef.value || !paperRef.value) {
-      deviceSegmentOffset.value = 0
-      return
-    }
-
-    const toolbarRect = toolbarRef.value.getBoundingClientRect()
-    const paperRect = paperRef.value.getBoundingClientRect()
-    const toolbarCenter = toolbarRect.left + toolbarRect.width / 2
-    const paperCenter = paperRect.left + paperRect.width / 2
-    deviceSegmentOffset.value = Math.round(paperCenter - toolbarCenter)
-  }
-
-  function scheduleLayoutMeasurement() {
-    if (layoutMeasureFrame) {
-      window.cancelAnimationFrame(layoutMeasureFrame)
-    }
-    layoutMeasureFrame = window.requestAnimationFrame(() => {
-      layoutMeasureFrame = 0
-      updateDeviceSegmentOffset()
-    })
-  }
-
   // ── 保存 ──
   function currentInput() {
     if (!sourceDirty.value) {
@@ -1740,53 +1563,6 @@
       previewPending.value = false
     }
   }
-  watch(viewport, () => {
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  watch(workspaceWidth, () => {
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  watch(canvasAvailableWidth, (width, oldWidth) => {
-    normalizeViewportForWidth(viewportForWidth(width) !== viewportForWidth(oldWidth))
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  onMounted(() => {
-    updateWorkspaceWidth()
-    if (typeof ResizeObserver !== 'undefined') {
-      workspaceResizeObserver = new ResizeObserver(updateWorkspaceWidth)
-      if (workspaceRef.value) {
-        workspaceResizeObserver.observe(workspaceRef.value)
-      }
-      if (canvasRef.value) {
-        workspaceResizeObserver.observe(canvasRef.value)
-      }
-      if (toolbarRef.value) {
-        workspaceResizeObserver.observe(toolbarRef.value)
-      }
-      if (paperRef.value) {
-        workspaceResizeObserver.observe(paperRef.value)
-      }
-    }
-    window.addEventListener('resize', updateWorkspaceWidth)
-    normalizeViewportForWidth(!restoredViewport)
-    clampSidebarWidths()
-  })
-
-  onBeforeUnmount(() => {
-    workspaceResizeObserver?.disconnect()
-    if (layoutMeasureFrame) {
-      window.cancelAnimationFrame(layoutMeasureFrame)
-    }
-    window.removeEventListener('resize', updateWorkspaceWidth)
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-  })
 
   defineExpose({
     hasUnsavedChanges: () => hasUnsavedChanges.value,
