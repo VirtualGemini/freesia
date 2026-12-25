@@ -2,7 +2,7 @@
 <!-- 支持常用表单组件、自定义组件、插槽、校验、隐藏表单项 -->
 <!-- 写法同 ElementPlus 官方文档组件，把属性写在 props 里面就可以了 -->
 <template>
-  <div class="freesia-search-region">
+  <div class="freesia-search-region" :class="{ 'is-interactive': interactive }">
     <div class="search-clip">
       <section
         ref="panel"
@@ -550,6 +550,30 @@
         : 'flex-end'
   }))
 
+  // Reattaching a cached, open bar also triggers @starting-style. Only animate
+  // toggles once the restored layout has painted at its final height.
+  const interactive = ref(false)
+  let frame: number | undefined
+  function armTransition() {
+    if (frame !== undefined) return
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        interactive.value = true
+        frame = undefined
+      })
+    })
+  }
+  function disarmTransition() {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    frame = undefined
+    interactive.value = false
+    resize?.cancel()
+  }
+  onMounted(armTransition)
+  onActivated(armTransition)
+  onDeactivated(disarmTransition)
+  onBeforeUnmount(disarmTransition)
+
   /**
    * 切换展开/收起状态
    */
@@ -626,7 +650,7 @@
   }
 
   @supports (transition-behavior: allow-discrete) {
-    .freesia-search-region {
+    .freesia-search-region.is-interactive {
       transition:
         grid-template-rows var(--freesia-expand),
         opacity var(--freesia-expand),
