@@ -222,20 +222,22 @@
 
   const isMobileTable = computed(() => width.value < 768)
 
+  const pagerCount = computed(() => (width.value > 1200 ? 7 : 5))
+
   // 默认分页常量
   const DEFAULT_PAGINATION_OPTIONS: PaginationOptions = {
     pageSizes: [10, 20, 30, 50, 100],
     align: 'center',
     background: true,
-    layout: layout.value,
     hideOnSinglePage: false,
-    size: 'default',
-    pagerCount: width.value > 1200 ? 7 : 5
+    size: 'default'
   }
 
   // 合并分页配置
   const mergedPaginationOptions = computed(() => ({
     ...DEFAULT_PAGINATION_OPTIONS,
+    layout: layout.value,
+    pagerCount: pagerCount.value,
     ...props.paginationOptions
   }))
 
@@ -278,21 +280,17 @@
   const paginationHeight = ref(0)
   const tableHeaderHeight = ref(0)
 
-  // 使用 useResizeObserver 监听分页器高度变化
-  useResizeObserver(paginationRef, (entries) => {
-    const entry = entries[0]
-    if (entry && active.value) {
-      paginationHeight.value = entry.contentRect.height
+  // Drop page-specific targets while KeepAlive owns the detached view.
+  useResizeObserver(
+    () => (active.value ? [paginationRef.value, tableHeaderRef.value] : []),
+    (entries) => {
+      if (!active.value) return
+      for (const { target, contentRect } of entries) {
+        if (target === paginationRef.value) paginationHeight.value = contentRect.height
+        if (target === tableHeaderRef.value) tableHeaderHeight.value = contentRect.height
+      }
     }
-  })
-
-  // 使用 useResizeObserver 监听表格头部高度变化
-  useResizeObserver(tableHeaderRef, (entries) => {
-    const entry = entries[0]
-    if (entry && active.value) {
-      tableHeaderHeight.value = entry.contentRect.height
-    }
-  })
+  )
 
   // 分页器与表格之间的间距常量（计算属性，响应 showTableHeader 变化）
   const PAGINATION_SPACING = computed(() => (props.showTableHeader ? 6 : 15))
@@ -373,7 +371,7 @@
   const measured = ref<Record<string, number>>({})
   const measureVisibleColumns = () => {
     const root = tableRootRef.value
-    if (!root?.offsetWidth || !props.columns.length) return
+    if (!root || !props.columns.length) return
     const widths = measureColumns(root, props.fitContentColumns)
     if (widths.length !== props.columns.length) return
     const next: Record<string, number> = {}
@@ -420,17 +418,21 @@
   }
 
   let tableLayoutScheduled = false
-  let isComponentUnmounted = false
+  let waitingForWidth = false
 
   const scheduleTableLayout = () => {
-    if (tableLayoutScheduled) return
+    if (tableLayoutScheduled || !active.value) return
     tableLayoutScheduled = true
 
     nextTick(() => {
       tableLayoutScheduled = false
-      if (isComponentUnmounted || !active.value) return
+      if (!active.value) return
+      waitingForWidth = !tableRootRef.value?.offsetWidth
+      if (waitingForWidth) return
       measureVisibleColumns()
-      nextTick(() => elTableRef.value?.doLayout())
+      nextTick(() => {
+        if (active.value) elTableRef.value?.doLayout()
+      })
     })
   }
 
@@ -488,76 +490,58 @@
 
   watchEffect(
     () => {
-      // 访问响应式数据以建立依赖追踪
+      if (!active.value) return
       void isEmpty.value
-      const shouldShow = props.showTableHeader
-
-      // 只有在需要显示表格头部时才查找
-      if (shouldShow) {
-        findTableHeader()
-      } else {
-        // 不显示时清空引用
-        tableHeaderRef.value = undefined
-      }
+      findTableHeader()
     },
     { flush: 'post' }
   )
 
   watch(
-    paginationRef,
-    (element) => {
-      paginationHeight.value = element?.offsetHeight ?? 0
+    [active, paginationRef],
+    ([current, element]) => {
+      if (current) paginationHeight.value = element?.offsetHeight ?? 0
     },
     { flush: 'post' }
   )
 
+  // Element Plus fits columns to the container. Only remeasure intrinsic widths
+  // when their inputs change, not on every frame of a sidebar or search animation.
   watch(
-    [
-      width,
-      locale,
-      size,
-      // Header-only measurements do not depend on which virtual rows are mounted.
-      () => (props.fitContentColumns ? displayedRows.value : isEmpty.value),
-      () => props.columns,
-      () => props.fitContentColumns && displayTimeZone()
-    ],
-    () => {
-      scheduleTableLayout()
-    },
-    { deep: true, flush: 'post', immediate: true }
+    () =>
+      active.value && [
+        isMobileTable.value,
+        locale.value,
+        size.value,
+        props.fitContentColumns ? displayedRows.value : isEmpty.value,
+        props.columns,
+        props.fitContentColumns && displayTimeZone()
+      ],
+    scheduleTableLayout,
+    { deep: true, flush: 'post' }
+  )
+  useResizeObserver(
+    () => (active.value ? tableRootRef.value : undefined),
+    ([entry]) => {
+      if (waitingForWidth && entry?.contentRect.width) scheduleTableLayout()
+    }
   )
 
-  // Element Plus handles height changes. A search panel animation must not
-  // trigger a full content-width measurement on every frame.
-  let observedWidth = 0
-  useResizeObserver(tableRootRef, ([entry]) => {
-    const next = entry?.contentRect.width
-    if (!active.value || !next || next === observedWidth) return
-    observedWidth = next
-    scheduleTableLayout()
-  })
-
-  onMounted(() => {
+  function activate() {
+    if (active.value) return
+    active.value = true
     document.fonts?.addEventListener('loadingdone', scheduleTableLayout)
-    active.value = true
-    scheduleTableLayout()
-  })
+  }
 
-  onActivated(() => {
-    active.value = true
-    findTableHeader()
-    paginationHeight.value = paginationRef.value?.offsetHeight ?? 0
-    scheduleTableLayout()
-  })
-
-  onDeactivated(() => {
+  function deactivate() {
     active.value = false
-  })
-
-  onBeforeUnmount(() => {
     document.fonts?.removeEventListener('loadingdone', scheduleTableLayout)
-    isComponentUnmounted = true
-  })
+  }
+
+  onMounted(activate)
+  onActivated(activate)
+  onDeactivated(deactivate)
+  onBeforeUnmount(deactivate)
 
   defineExpose({
     scrollToTop,

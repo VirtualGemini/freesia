@@ -550,6 +550,60 @@ test('only the first result of an active page reveals the table and pager', asyn
   assert.equal(root.querySelector('.with-page-motion'), null)
 })
 
+test('cached tables suspend layout work and remeasure on return or mobile breakpoints', async (t) => {
+  const { app, root, router, mocks, load } = mountLists(t)
+  const width = ref(1480)
+  const data = ref([{ id: 'a' }])
+  let scans = 0
+  mocks['@/hooks/core/useViewportSize'] = { useViewportSize: () => ({ width }) }
+  mocks['@/utils/time'].displayTimeZone = () => 'UTC'
+  mocks['@/utils/table/column-width'] = {
+    measureColumns: () => {
+      scans++
+      return [100]
+    }
+  }
+  const Table = load('components/core/tables/freesia-table/index.vue').default
+  const columns = [{ prop: 'id' }]
+  router.addRoute({
+    path: '/sizes',
+    meta: { keepAlive: true },
+    component: {
+      render: () => h(Table, { columns, data: data.value, fitContentColumns: true })
+    }
+  })
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')
+  Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+    configurable: true,
+    get() {
+      return this.classList.contains('freesia-table') ? 800 : original.get.call(this)
+    }
+  })
+  t.after(() => Object.defineProperty(HTMLElement.prototype, 'offsetWidth', original))
+  await router.push('/sizes')
+  app.use(router).mount(root)
+  await settle()
+  assert.equal(scans, 1)
+  width.value = 1320
+  await settle()
+  assert.equal(scans, 1)
+  width.value = 630
+  await settle()
+  assert.equal(scans, 2)
+  data.value[0].id = 'longer value'
+  await settle()
+  assert.equal(scans, 3)
+  await router.push('/other')
+  await settle()
+  width.value = 1480
+  data.value[0].id = 'changed while inactive'
+  await settle()
+  assert.equal(scans, 3)
+  await router.push('/sizes')
+  await settle()
+  assert.equal(scans, 4)
+})
+
 test('group searches replace both date ranges and reset pagination and filters', async (t) => {
   const { app, root, requests, router } = mountLists(t)
   await router.push('/mail/mail-group')
