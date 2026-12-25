@@ -28,13 +28,14 @@ public interface ArchiveWrites {
             """)
     int enqueue(UUID id, String kind, Window window, UUID config, String name, Creator creator, long count);
     @Update("""
-            UPDATE freesia.sys_log_archive SET state='RUNNING',lease=#{lease},lease_until=now()+interval '15 minutes'
+            UPDATE freesia.sys_log_archive SET state='RUNNING',started_at=now(),lease=#{lease},lease_until=now()+interval '15 minutes'
             WHERE id=#{id} AND (state='QUEUED' OR (state='RUNNING' AND lease_until<now()))
             """)
     int claim(UUID id, UUID lease);
     @Update("""
             UPDATE freesia.sys_log_archive SET state='QUEUED',failure=NULL,finished_at=NULL,
-                retry_actor=#{actor},config_id=#{config},config_name=#{name} WHERE id=#{id} AND state='FAILED'
+                retry_at=now(),retry_count=retry_count+1,retry_actor=#{actor},
+                config_id=#{config},config_name=#{name} WHERE id=#{id} AND state='FAILED'
             """)
     int retry(UUID id, UUID config, String name, UUID actor);
     @Update("""

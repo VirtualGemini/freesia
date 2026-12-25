@@ -39,7 +39,7 @@ public final class Archives {
     public record ArchivePreview(Destination destination, boolean configured, long count, boolean busy) {}
     public record ArchiveJob(UUID id, String kind, Instant startAt, Instant endAt, UUID configId, String configName,
                       UUID actorId, String username, UUID retryActor, String state, long expected, long processed, long sizeBytes,
-                      Instant createdAt, Instant finishedAt, String failure) {
+                      Instant createdAt, Instant startedAt, Instant retryAt, int retryCount, Instant finishedAt, String failure) {
         public Window window() { return new Window(startAt, endAt); }
         public LogKind type() { return LogKind.from(kind); }
     }

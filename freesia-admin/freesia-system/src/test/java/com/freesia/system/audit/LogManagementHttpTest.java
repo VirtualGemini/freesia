@@ -436,6 +436,8 @@ class LogManagementHttpTest {
         }
         String job = archives + "/" + data(call("POST", archives, token, body)).asString();
         var submitted = data(call("GET", job, token, null)).path("job");
+        assertThat(submitted.path("retryCount").asInt(-1)).isZero();
+        assertThat(submitted.hasNonNull("startedAt")).isFalse();
         assertThat(submitted.path("startAt").asString()).isEqualTo(old + "T00:00:00Z");
         assertThat(submitted.path("endAt").asString()).isEqualTo(old + "T00:00:01Z");
         assertThat(data(call("GET", query, token, null)).path("busy").asBoolean()).isTrue();
@@ -492,6 +494,10 @@ class LogManagementHttpTest {
         assertThat(jdbc.sql(exists).param(id).query(Integer.class).single()).isOne();
         assertThat(data(call("GET", job, token, null)).path("job").path("state").asString()).isEqualTo("FAILED");
         data(call("POST", job + "/retry", token, null));
+        var queued = data(call("GET", job, token, null)).path("job");
+        assertThat(queued.path("retryCount").asInt()).isOne();
+        assertThat(queued.hasNonNull("retryAt")).isTrue();
+        assertThat(queued.hasNonNull("startedAt")).isTrue();
         worker.runNext();
         String cleanup = "system:log:login:cleanup";
         int failures = cleanupFailures(cleanup);

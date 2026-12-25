@@ -1308,6 +1308,9 @@ CREATE TABLE freesia.sys_log_archive (
     actor_id uuid,
     username text,
     retry_actor uuid,
+    started_at timestamptz,
+    retry_at timestamptz,
+    retry_count integer NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
     state text NOT NULL DEFAULT 'QUEUED' CHECK (state IN ('QUEUED','RUNNING','DONE','FAILED')),
     expected bigint NOT NULL CHECK (expected>0),
     processed bigint NOT NULL DEFAULT 0,
@@ -1333,6 +1336,9 @@ COMMENT ON COLUMN freesia.sys_log_archive.config_name IS 'Destination name snaps
 COMMENT ON COLUMN freesia.sys_log_archive.actor_id IS 'Creator or null for scheduler.';
 COMMENT ON COLUMN freesia.sys_log_archive.username IS 'Creator name snapshot.';
 COMMENT ON COLUMN freesia.sys_log_archive.retry_actor IS 'Most recent manual retry actor.';
+COMMENT ON COLUMN freesia.sys_log_archive.started_at IS 'Most recent execution start, including lease recovery.';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_at IS 'Most recent manual or automatic retry submission.';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_count IS 'Submitted manual and automatic retries, excluding lease recovery.';
 COMMENT ON COLUMN freesia.sys_log_archive.state IS 'Job state.';
 COMMENT ON COLUMN freesia.sys_log_archive.expected IS 'Estimated count.';
 COMMENT ON COLUMN freesia.sys_log_archive.processed IS 'Verified records.';

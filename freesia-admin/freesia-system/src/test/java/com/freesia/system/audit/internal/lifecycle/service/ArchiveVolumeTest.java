@@ -56,11 +56,16 @@ class ArchiveVolumeTest {
         suppress("INSERT ON freesia.sys_operation_log FOR EACH ROW", () ->
                 assertThatThrownBy(worker::runNext).isInstanceOf(RuntimeException.class));
         assertThat(queries.job(job).state()).isEqualTo("RUNNING");
+        var firstStart = queries.job(job).startedAt();
+        assertThat(firstStart).isNotNull();
         assertThat(events()).containsExactly("archive-auto:OK");
         jdbc.sql("UPDATE freesia.sys_log_archive SET lease_until=now()-interval '1 minute'").update();
         worker.runNext();
         assertThat(queries.job(job).state()).isEqualTo("DONE");
         assertThat(events()).containsExactly("archive-auto:OK", "archive-complete:OK");
+        assertThat(queries.job(job).startedAt()).isAfter(firstStart);
+        assertThat(queries.job(job).retryCount()).isZero();
+        assertThat(queries.job(job).retryAt()).isNull();
         assertOnline(1);
     }
 
@@ -113,16 +118,24 @@ class ArchiveVolumeTest {
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.policy(false).lastRun()).isNull();
         // Move the failure to the preceding schedule day to exercise the normal automatic retry.
+        var firstStart = queries.job(job).startedAt();
         jdbc.sql("UPDATE freesia.sys_log_archive SET finished_at=now()-interval '3 days'").update();
         suppress("UPDATE ON freesia.sys_log_archive FOR EACH ROW", () -> worker.scheduled(day));
+        assertThat(queries.job(job).retryCount()).isZero();
+        assertThat(queries.job(job).retryAt()).isNull();
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.policy(false).lastRun()).isNull();
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:login:cleanup'")
                 .query(String.class).list()).containsExactly("FAILED");
         worker.scheduled(day);
         assertThat(queries.job(job).state()).isEqualTo("QUEUED");
+        var queued = queries.job(job);
+        assertThat(queued.retryCount()).isOne();
+        assertThat(queued.retryAt()).isAfter(firstStart);
+        assertThat(queued.startedAt()).isEqualTo(firstStart);
         worker.runNext();
         worker.scheduled(day);
+        assertThat(queries.job(job).startedAt()).isAfter(queued.retryAt());
         assertThat(queries.job(job).state()).isEqualTo("DONE");
         assertThat(events()).containsExactly("archive-auto:OK", "archive-failed:ARCHIVE_WRITE",
                 "archive-retry:ARCHIVE_BUSY", "archive-retry:OK", "archive-complete:OK");
