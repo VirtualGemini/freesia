@@ -71,11 +71,6 @@
     "batchDeleteConfirm": "Are you sure you want to delete the selected {count} item(s)? This action cannot be undone.",
     "batchDeleteEmpty": "Please select items to delete first.",
     "batchDeleteSuccess": "Items deleted successfully.",
-    "batchCancel": "Batch Cancel",
-    "batchCancelTitle": "Batch Cancellation Confirmation",
-    "batchCancelConfirm": "Are you sure you want to cancel the selected {count} account(s)? Cancelled accounts cannot log in but remain in the list.",
-    "batchCancelEmpty": "Please select accounts to cancel first.",
-    "batchCancelSuccess": "Accounts cancelled successfully.",
     "logOutTips": "Do you want to log out?",
     "iconPicker": {
       "title": "Choose icon",
@@ -460,10 +455,8 @@
           "online": "Online",
           "offline": "Offline",
           "abnormal": "Abnormal",
-          "revoked": "Revoked",
           "enabled": "Enabled",
-          "disabled": "Disabled",
-          "cancelled": "Cancelled"
+          "disabled": "Disabled"
         },
         "activeStatus": {
           "online": "Online",
@@ -576,12 +569,6 @@
           "confirmDelete": "Delete account “{name}”? This cannot be undone.",
           "deleteTitle": "Delete Account",
           "deleteSuccess": "Deleted successfully.",
-          "selfRestricted": {
-            "title": "Action not allowed on current account",
-            "deleteContent": "You cannot delete the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
-            "cancelContent": "You cannot cancel the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
-            "gotIt": "Got it"
-          },
           "createSuccess": "Account created successfully.",
           "updateSuccess": "Account updated successfully."
         },

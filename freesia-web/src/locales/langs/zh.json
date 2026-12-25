@@ -71,11 +71,6 @@
     "batchDeleteConfirm": "确定删除选中的 {count} 项吗？此操作不可恢复！",
     "batchDeleteEmpty": "请先选择要删除的数据。",
     "batchDeleteSuccess": "批量删除成功。",
-    "batchCancel": "批量注销",
-    "batchCancelTitle": "批量注销确认",
-    "batchCancelConfirm": "确定注销选中的 {count} 个账号吗？注销后账号将无法登录，但仍会保留在列表中。",
-    "batchCancelEmpty": "请先选择要注销的账号。",
-    "batchCancelSuccess": "批量注销成功。",
     "logOutTips": "您是否要退出登录?",
     "iconPicker": {
       "title": "选择图标",
@@ -460,10 +455,8 @@
           "online": "在线",
           "offline": "离线",
           "abnormal": "异常",
-          "revoked": "注销",
           "enabled": "启用",
-          "disabled": "停用",
-          "cancelled": "注销"
+          "disabled": "停用"
         },
         "activeStatus": {
           "online": "在线",
@@ -576,12 +569,6 @@
           "confirmDelete": "确定删除账号“{name}”吗？删除后无法恢复。",
           "deleteTitle": "删除账号",
           "deleteSuccess": "删除成功。",
-          "selfRestricted": {
-            "title": "无法操作当前账号",
-            "deleteContent": "无法通过账号管理删除当前登录的账号，可通过「账号中心 - 账号设置」注销当前账号。",
-            "cancelContent": "无法通过账号管理注销当前登录的账号，可通过「账号中心 - 账号设置」注销当前账号。",
-            "gotIt": "我知道了"
-          },
           "createSuccess": "添加成功。",
           "updateSuccess": "更新成功。"
         },
