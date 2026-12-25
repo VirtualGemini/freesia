@@ -44,468 +44,418 @@
           </div>
         </section>
 
-        <div
-          ref="tabsShellRef"
-          class="tab-scroll-shell"
-          :class="{ 'is-scrollable': tabsScrollable }"
-          @click.capture="tabsDrag.preventClickAfterDrag"
-          @pointercancel="tabsDrag.endDrag"
-          @pointerdown="startTabsDrag"
-          @pointermove="tabsDrag.moveDrag"
-          @pointerup="tabsDrag.endDrag"
+        <FreesiaDrawerTabs
+          v-model="activeTab"
+          variant="edit"
+          :tab-transition-ready="tabTransitionReady"
         >
-          <ElButton
-            v-if="tabsScrollable"
-            :icon="ArrowLeft"
-            :disabled="!canScrollTabsLeft"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--left"
-            aria-label="向左滚动标签"
-            @click="scrollTabs('left')"
-          />
-          <ElTabs
-            v-model="activeTab"
-            class="edit-tabs tab-scroll-tabs"
-            :class="{
-              'is-dragging': tabsDrag.isDragging.value,
-              'tabs-no-anim': !tabTransitionReady
-            }"
-          >
-            <!-- 个人资料 -->
-            <ElTabPane :label="t('pages.system.account.editDrawer.tabs.profile')" name="profile">
-              <ElForm
-                ref="profileFormRef"
-                :model="profileForm"
-                :rules="profileRules"
-                :disabled="!hasAuth('system:account:update')"
-                label-position="top"
-                class="edit-form edit-form--compact"
+          <!-- 个人资料 -->
+          <ElTabPane :label="t('pages.system.account.editDrawer.tabs.profile')" name="profile">
+            <ElForm
+              ref="profileFormRef"
+              :model="profileForm"
+              :rules="profileRules"
+              :disabled="!hasAuth('system:account:update')"
+              label-position="top"
+              class="edit-form edit-form--compact"
+            >
+              <ElFormItem
+                :label="t('pages.system.accountCenter.basicSettings.fields.nickname')"
+                prop="nickname"
               >
+                <ElInput
+                  v-model="profileForm.nickname"
+                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.nickname')"
+                />
+              </ElFormItem>
+              <div class="form-grid">
                 <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.nickname')"
-                  prop="nickname"
+                  :label="t('pages.system.accountCenter.basicSettings.fields.realName')"
+                  prop="realName"
                 >
                   <ElInput
-                    v-model="profileForm.nickname"
+                    v-model="profileForm.realName"
                     :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.nickname')
-                    "
-                  />
-                </ElFormItem>
-                <div class="form-grid">
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.realName')"
-                    prop="realName"
-                  >
-                    <ElInput
-                      v-model="profileForm.realName"
-                      :placeholder="
-                        t('pages.system.accountCenter.basicSettings.placeholders.realName')
-                      "
-                    />
-                  </ElFormItem>
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.sex')"
-                    prop="gender"
-                  >
-                    <ElSelect
-                      v-model="profileForm.gender"
-                      clearable
-                      :value-on-clear="null"
-                      class="w-full"
-                      :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.sex')"
-                    >
-                      <ElOption
-                        v-for="opt in genderOptions"
-                        :key="opt.value"
-                        :label="opt.label"
-                        :value="opt.value"
-                      />
-                    </ElSelect>
-                  </ElFormItem>
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.email')"
-                    prop="email"
-                  >
-                    <ElInput
-                      v-model="profileForm.email"
-                      :placeholder="
-                        t('pages.system.accountCenter.basicSettings.placeholders.email')
-                      "
-                    />
-                  </ElFormItem>
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.mobile')"
-                    prop="phone"
-                  >
-                    <ElInput
-                      v-model="profileForm.phone"
-                      :placeholder="
-                        t('pages.system.accountCenter.basicSettings.placeholders.mobile')
-                      "
-                    />
-                  </ElFormItem>
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.position')"
-                    prop="position"
-                  >
-                    <ElInput
-                      v-model="profileForm.position"
-                      :placeholder="
-                        t('pages.system.accountCenter.basicSettings.placeholders.position')
-                      "
-                    />
-                  </ElFormItem>
-                  <ElFormItem
-                    :label="t('pages.system.accountCenter.basicSettings.fields.company')"
-                    prop="company"
-                  >
-                    <ElInput
-                      v-model="profileForm.company"
-                      :placeholder="
-                        t('pages.system.accountCenter.basicSettings.placeholders.company')
-                      "
-                    />
-                  </ElFormItem>
-                </div>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.address')"
-                  prop="address"
-                >
-                  <ElInput
-                    v-model="profileForm.address"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.address')
+                      t('pages.system.accountCenter.basicSettings.placeholders.realName')
                     "
                   />
                 </ElFormItem>
                 <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.signature')"
-                  prop="signature"
-                >
-                  <ElInput
-                    v-model="profileForm.signature"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.signature')
-                    "
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.description')"
-                  prop="introduction"
-                >
-                  <ElInput
-                    v-model="profileForm.introduction"
-                    type="textarea"
-                    :rows="4"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.description')
-                    "
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.tags')"
-                  prop="tags"
+                  :label="t('pages.system.accountCenter.basicSettings.fields.sex')"
+                  prop="gender"
                 >
                   <ElSelect
-                    v-model="profileForm.tags"
-                    :multiple-limit="10"
-                    multiple
-                    filterable
-                    allow-create
-                    default-first-option
-                    :max-collapse-tags="3"
+                    v-model="profileForm.gender"
+                    clearable
+                    :value-on-clear="null"
                     class="w-full"
-                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.tags')"
-                  />
-                </ElFormItem>
-              </ElForm>
-            </ElTabPane>
-
-            <!-- 账号设置 -->
-            <ElTabPane :label="t('pages.system.account.editDrawer.tabs.account')" name="account">
-              <ElForm
-                ref="accountFormRef"
-                :model="accountForm"
-                :rules="accountRules"
-                label-position="top"
-                class="edit-form edit-form--compact"
-              >
-                <ElFormItem
-                  :label="t('pages.system.account.dialog.fields.username')"
-                  prop="username"
-                >
-                  <ElInput
-                    v-model="accountForm.username"
-                    :disabled="!hasAuth('system:account:update')"
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.account.dialog.fields.roleCodes')"
-                  prop="roleIds"
-                >
-                  <ElSelect
-                    v-model="accountForm.roleIds"
-                    multiple
-                    filterable
-                    class="w-full"
-                    :loading="optionState.roles === 'loading'"
-                    :disabled="
-                      optionState.roles !== 'ready' || !hasAuth('system:account:assign-role')
-                    "
+                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.sex')"
                   >
                     <ElOption
-                      v-for="role in roleList"
-                      :key="role.roleId"
-                      :value="role.roleId"
-                      :label="role.roleName"
-                      :disabled="!manageableRoleIds.includes(role.roleId)"
-                    />
-                  </ElSelect>
-                  <ElButton
-                    v-if="optionState.roles === 'failed'"
-                    type="primary"
-                    link
-                    @click="loadOptions('roles')"
-                  >
-                    {{ t('pages.system.account.editDrawer.retryRoles') }}
-                  </ElButton>
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.account.editDrawer.fields.organization')"
-                  prop="organizationId"
-                >
-                  <OrganizationSelect
-                    v-model="accountForm.organizationId"
-                    :nodes="organizations"
-                    :current="localDetail.account"
-                    :loading="optionState.organizations === 'loading'"
-                    :disabled="
-                      optionState.organizations !== 'ready' ||
-                      isSuperAccount ||
-                      !hasAuth('system:account:transfer')
-                    "
-                  />
-                  <ElButton
-                    v-if="optionState.organizations === 'failed'"
-                    type="primary"
-                    link
-                    @click="loadOptions('organizations')"
-                  >
-                    {{ t('pages.system.account.editDrawer.retryOrganizations') }}
-                  </ElButton>
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.account.editDrawer.fields.accountStatus')"
-                  prop="accountStatus"
-                >
-                  <ElSelect
-                    v-model="accountForm.accountStatus"
-                    class="w-full"
-                    :disabled="!canChangeStatus"
-                  >
-                    <ElOption
-                      v-for="opt in statusOptions"
+                      v-for="opt in genderOptions"
                       :key="opt.value"
-                      :label="t(opt.labelKey)"
+                      :label="opt.label"
                       :value="opt.value"
-                      :disabled="
-                        String(opt.value) !== localDetail.account.status &&
-                        !hasAuth(
-                          opt.value === 2 ? 'system:account:disable' : 'system:account:enable'
-                        )
-                      "
                     />
                   </ElSelect>
                 </ElFormItem>
-              </ElForm>
-            </ElTabPane>
+                <ElFormItem
+                  :label="t('pages.system.accountCenter.basicSettings.fields.email')"
+                  prop="email"
+                >
+                  <ElInput
+                    v-model="profileForm.email"
+                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.email')"
+                  />
+                </ElFormItem>
+                <ElFormItem
+                  :label="t('pages.system.accountCenter.basicSettings.fields.mobile')"
+                  prop="phone"
+                >
+                  <ElInput
+                    v-model="profileForm.phone"
+                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.mobile')"
+                  />
+                </ElFormItem>
+                <ElFormItem
+                  :label="t('pages.system.accountCenter.basicSettings.fields.position')"
+                  prop="position"
+                >
+                  <ElInput
+                    v-model="profileForm.position"
+                    :placeholder="
+                      t('pages.system.accountCenter.basicSettings.placeholders.position')
+                    "
+                  />
+                </ElFormItem>
+                <ElFormItem
+                  :label="t('pages.system.accountCenter.basicSettings.fields.company')"
+                  prop="company"
+                >
+                  <ElInput
+                    v-model="profileForm.company"
+                    :placeholder="
+                      t('pages.system.accountCenter.basicSettings.placeholders.company')
+                    "
+                  />
+                </ElFormItem>
+              </div>
+              <ElFormItem
+                :label="t('pages.system.accountCenter.basicSettings.fields.address')"
+                prop="address"
+              >
+                <ElInput
+                  v-model="profileForm.address"
+                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.address')"
+                />
+              </ElFormItem>
+              <ElFormItem
+                :label="t('pages.system.accountCenter.basicSettings.fields.signature')"
+                prop="signature"
+              >
+                <ElInput
+                  v-model="profileForm.signature"
+                  :placeholder="
+                    t('pages.system.accountCenter.basicSettings.placeholders.signature')
+                  "
+                />
+              </ElFormItem>
+              <ElFormItem
+                :label="t('pages.system.accountCenter.basicSettings.fields.description')"
+                prop="introduction"
+              >
+                <ElInput
+                  v-model="profileForm.introduction"
+                  type="textarea"
+                  :rows="4"
+                  :placeholder="
+                    t('pages.system.accountCenter.basicSettings.placeholders.description')
+                  "
+                />
+              </ElFormItem>
+              <ElFormItem
+                :label="t('pages.system.accountCenter.basicSettings.fields.tags')"
+                prop="tags"
+              >
+                <ElSelect
+                  v-model="profileForm.tags"
+                  :multiple-limit="10"
+                  multiple
+                  filterable
+                  allow-create
+                  default-first-option
+                  :max-collapse-tags="3"
+                  class="w-full"
+                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.tags')"
+                />
+              </ElFormItem>
+            </ElForm>
+          </ElTabPane>
 
-            <!-- 账号安全 -->
-            <ElTabPane :label="t('pages.system.account.editDrawer.tabs.security')" name="security">
-              <div class="setting-list">
-                <!-- 密码 -->
-                <div class="setting-section setting-section--column">
-                  <div class="setting-head">
-                    <h3 class="setting-title">{{
-                      t('pages.system.account.editDrawer.security.password.title')
-                    }}</h3>
-                    <p class="setting-desc">{{
-                      t('pages.system.account.editDrawer.security.password.desc')
-                    }}</p>
-                  </div>
-                  <!-- 用原生 form 包裹密码输入，消除浏览器 "Password field is not contained in a form" 警告；
+          <!-- 账号设置 -->
+          <ElTabPane :label="t('pages.system.account.editDrawer.tabs.account')" name="account">
+            <ElForm
+              ref="accountFormRef"
+              :model="accountForm"
+              :rules="accountRules"
+              label-position="top"
+              class="edit-form edit-form--compact"
+            >
+              <ElFormItem :label="t('pages.system.account.dialog.fields.username')" prop="username">
+                <ElInput
+                  v-model="accountForm.username"
+                  :disabled="!hasAuth('system:account:update')"
+                />
+              </ElFormItem>
+              <ElFormItem :label="t('pages.system.account.dialog.fields.roleCodes')" prop="roleIds">
+                <ElSelect
+                  v-model="accountForm.roleIds"
+                  multiple
+                  filterable
+                  class="w-full"
+                  :loading="optionState.roles === 'loading'"
+                  :disabled="
+                    optionState.roles !== 'ready' || !hasAuth('system:account:assign-role')
+                  "
+                >
+                  <ElOption
+                    v-for="role in roleList"
+                    :key="role.roleId"
+                    :value="role.roleId"
+                    :label="role.roleName"
+                    :disabled="!manageableRoleIds.includes(role.roleId)"
+                  />
+                </ElSelect>
+                <ElButton
+                  v-if="optionState.roles === 'failed'"
+                  type="primary"
+                  link
+                  @click="loadOptions('roles')"
+                >
+                  {{ t('pages.system.account.editDrawer.retryRoles') }}
+                </ElButton>
+              </ElFormItem>
+              <ElFormItem
+                :label="t('pages.system.account.editDrawer.fields.organization')"
+                prop="organizationId"
+              >
+                <OrganizationSelect
+                  v-model="accountForm.organizationId"
+                  :nodes="organizations"
+                  :current="localDetail.account"
+                  :loading="optionState.organizations === 'loading'"
+                  :disabled="
+                    optionState.organizations !== 'ready' ||
+                    isSuperAccount ||
+                    !hasAuth('system:account:transfer')
+                  "
+                />
+                <ElButton
+                  v-if="optionState.organizations === 'failed'"
+                  type="primary"
+                  link
+                  @click="loadOptions('organizations')"
+                >
+                  {{ t('pages.system.account.editDrawer.retryOrganizations') }}
+                </ElButton>
+              </ElFormItem>
+              <ElFormItem
+                :label="t('pages.system.account.editDrawer.fields.accountStatus')"
+                prop="accountStatus"
+              >
+                <ElSelect
+                  v-model="accountForm.accountStatus"
+                  class="w-full"
+                  :disabled="!canChangeStatus"
+                >
+                  <ElOption
+                    v-for="opt in statusOptions"
+                    :key="opt.value"
+                    :label="t(opt.labelKey)"
+                    :value="opt.value"
+                    :disabled="
+                      String(opt.value) !== localDetail.account.status &&
+                      !hasAuth(opt.value === 2 ? 'system:account:disable' : 'system:account:enable')
+                    "
+                  />
+                </ElSelect>
+              </ElFormItem>
+            </ElForm>
+          </ElTabPane>
+
+          <!-- 账号安全 -->
+          <ElTabPane :label="t('pages.system.account.editDrawer.tabs.security')" name="security">
+            <div class="setting-list">
+              <!-- 密码 -->
+              <div class="setting-section setting-section--column">
+                <div class="setting-head">
+                  <h3 class="setting-title">{{
+                    t('pages.system.account.editDrawer.security.password.title')
+                  }}</h3>
+                  <p class="setting-desc">{{
+                    t('pages.system.account.editDrawer.security.password.desc')
+                  }}</p>
+                </div>
+                <!-- 用原生 form 包裹密码输入，消除浏览器 "Password field is not contained in a form" 警告；
                        @submit.prevent 拦截回车默认提交，改为触发重置密码 -->
-                  <form class="setting-row" @submit.prevent="resetPassword">
-                    <!-- 隐藏的 username 字段：供浏览器/密码管理器关联账号上下文，
+                <form class="setting-row" @submit.prevent="resetPassword">
+                  <!-- 隐藏的 username 字段：供浏览器/密码管理器关联账号上下文，
                          消除 "Password forms should have (optionally hidden) username fields" 无障碍警告 -->
-                    <input
-                      :value="localDetail.header.username"
-                      type="text"
-                      name="username"
-                      autocomplete="username"
-                      aria-hidden="true"
-                      tabindex="-1"
-                      class="visually-hidden-username"
-                    />
-                    <ElInput
-                      v-model="passwordValue"
-                      :disabled="!canResetPassword"
-                      type="password"
-                      show-password
-                      autocomplete="new-password"
-                      class="setting-block"
-                      :placeholder="
-                        t('pages.system.account.editDrawer.security.password.placeholder')
-                      "
-                    />
+                  <input
+                    :value="localDetail.header.username"
+                    type="text"
+                    name="username"
+                    autocomplete="username"
+                    aria-hidden="true"
+                    tabindex="-1"
+                    class="visually-hidden-username"
+                  />
+                  <ElInput
+                    v-model="passwordValue"
+                    :disabled="!canResetPassword"
+                    type="password"
+                    show-password
+                    autocomplete="new-password"
+                    class="setting-block"
+                    :placeholder="
+                      t('pages.system.account.editDrawer.security.password.placeholder')
+                    "
+                  />
+                  <ElButton
+                    type="primary"
+                    v-if="!isSuperAccount && hasAuth('system:account:reset-password')"
+                    native-type="submit"
+                    class="setting-row-btn"
+                    :disabled="!canResetPassword || Boolean(pending)"
+                    :aria-busy="pending === 'password'"
+                  >
+                    {{ t('pages.system.account.editDrawer.security.password.action') }}
+                  </ElButton>
+                </form>
+              </div>
+
+              <!-- 安全邮箱 -->
+              <div class="setting-section setting-section--column">
+                <div class="setting-head">
+                  <h3 class="setting-title">{{
+                    t('pages.system.account.editDrawer.security.email.title')
+                  }}</h3>
+                  <p class="setting-desc">{{
+                    t('pages.system.account.editDrawer.security.email.desc')
+                  }}</p>
+                  <p
+                    v-if="canManageSecurityEmail && localDetail.security.emailMfaEnabled"
+                    class="setting-desc"
+                    >{{ t('pages.system.account.editDrawer.security.email.mfaWarning') }}</p
+                  >
+                </div>
+                <form class="setting-row" @submit.prevent="saveSecurityEmail()">
+                  <ElInput
+                    v-model="emailValue"
+                    class="setting-block"
+                    :readonly="!canManageSecurityEmail"
+                    :aria-label="t('pages.system.account.editDrawer.security.email.title')"
+                    :placeholder="
+                      t(
+                        emailDraft === null
+                          ? 'pages.system.account.editDrawer.security.email.placeholder'
+                          : 'pages.system.account.editDrawer.security.email.prompt'
+                      )
+                    "
+                  />
+                  <div v-if="canManageSecurityEmail" class="setting-buttons freesia-button-row">
                     <ElButton
-                      type="primary"
-                      v-if="!isSuperAccount && hasAuth('system:account:reset-password')"
                       native-type="submit"
-                      class="setting-row-btn"
-                      :disabled="!canResetPassword || Boolean(pending)"
-                      :aria-busy="pending === 'password'"
+                      type="primary"
+                      class="setting-email-btn"
+                      :disabled="
+                        !!pending || normalizedEmail === localDetail.security.securityEmail
+                      "
+                      :aria-busy="pending === 'email'"
+                      >{{ t('pages.system.account.editDrawer.security.email.save') }}</ElButton
                     >
-                      {{ t('pages.system.account.editDrawer.security.password.action') }}
-                    </ElButton>
-                  </form>
-                </div>
-
-                <!-- 安全邮箱 -->
-                <div class="setting-section setting-section--column">
-                  <div class="setting-head">
-                    <h3 class="setting-title">{{
-                      t('pages.system.account.editDrawer.security.email.title')
-                    }}</h3>
-                    <p class="setting-desc">{{
-                      t('pages.system.account.editDrawer.security.email.desc')
-                    }}</p>
-                    <p
-                      v-if="canManageSecurityEmail && localDetail.security.emailMfaEnabled"
-                      class="setting-desc"
-                      >{{ t('pages.system.account.editDrawer.security.email.mfaWarning') }}</p
+                    <ElButton
+                      type="danger"
+                      plain
+                      class="freesia-batch-delete setting-email-btn"
+                      :disabled="!!pending || !localDetail.security.securityEmail"
+                      @click="saveSecurityEmail(true)"
+                      >{{ t('pages.system.account.editDrawer.security.email.clear') }}</ElButton
                     >
                   </div>
-                  <form class="setting-row" @submit.prevent="saveSecurityEmail()">
-                    <ElInput
-                      v-model="emailValue"
-                      class="setting-block"
-                      :readonly="!canManageSecurityEmail"
-                      :aria-label="t('pages.system.account.editDrawer.security.email.title')"
-                      :placeholder="
-                        t(
-                          emailDraft === null
-                            ? 'pages.system.account.editDrawer.security.email.placeholder'
-                            : 'pages.system.account.editDrawer.security.email.prompt'
-                        )
-                      "
-                    />
-                    <div v-if="canManageSecurityEmail" class="setting-buttons freesia-button-row">
-                      <ElButton
-                        native-type="submit"
-                        type="primary"
-                        class="setting-email-btn"
-                        :disabled="
-                          !!pending || normalizedEmail === localDetail.security.securityEmail
-                        "
-                        :aria-busy="pending === 'email'"
-                        >{{ t('pages.system.account.editDrawer.security.email.save') }}</ElButton
-                      >
-                      <ElButton
-                        type="danger"
-                        plain
-                        class="freesia-batch-delete setting-email-btn"
-                        :disabled="!!pending || !localDetail.security.securityEmail"
-                        @click="saveSecurityEmail(true)"
-                        >{{ t('pages.system.account.editDrawer.security.email.clear') }}</ElButton
-                      >
-                    </div>
-                  </form>
-                </div>
+                </form>
+              </div>
 
-                <!-- 邮箱二次验证 -->
-                <div class="setting-section">
-                  <div class="setting-head">
-                    <h3 class="setting-title">{{
-                      t('pages.system.account.editDrawer.security.emailMfa.title')
-                    }}</h3>
-                    <p class="setting-desc">{{
-                      t('pages.system.account.editDrawer.security.emailMfa.desc')
-                    }}</p>
-                  </div>
-                  <div class="setting-action">
-                    <ElSwitch
-                      :model-value="localDetail.security.emailMfaEnabled"
-                      :aria-label="t('pages.system.account.editDrawer.security.emailMfa.title')"
-                      :disabled="
-                        isSuperAccount ||
-                        !hasAuth('system:account:disable-email-mfa') ||
-                        !localDetail.security.emailMfaEnabled
-                      "
-                      :before-change="() => openRecovery('email')"
-                    />
-                  </div>
+              <!-- 邮箱二次验证 -->
+              <div class="setting-section">
+                <div class="setting-head">
+                  <h3 class="setting-title">{{
+                    t('pages.system.account.editDrawer.security.emailMfa.title')
+                  }}</h3>
+                  <p class="setting-desc">{{
+                    t('pages.system.account.editDrawer.security.emailMfa.desc')
+                  }}</p>
                 </div>
-
-                <!-- TOTP 二次验证（仅可关闭） -->
-                <div class="setting-section">
-                  <div class="setting-head">
-                    <h3 class="setting-title">{{
-                      t('pages.system.account.editDrawer.security.totp.title')
-                    }}</h3>
-                    <p class="setting-desc">{{
-                      t('pages.system.account.editDrawer.security.totp.desc')
-                    }}</p>
-                  </div>
-                  <div class="setting-action">
-                    <ElSwitch
-                      :model-value="localDetail.security.totpMfaEnabled"
-                      :aria-label="t('pages.system.account.editDrawer.security.totp.title')"
-                      :disabled="
-                        isSuperAccount ||
-                        !hasAuth('system:account:reset-totp') ||
-                        !localDetail.security.totpMfaEnabled
-                      "
-                      :before-change="() => openRecovery('totp')"
-                    />
-                  </div>
+                <div class="setting-action">
+                  <ElSwitch
+                    :model-value="localDetail.security.emailMfaEnabled"
+                    :aria-label="t('pages.system.account.editDrawer.security.emailMfa.title')"
+                    :disabled="
+                      isSuperAccount ||
+                      !hasAuth('system:account:disable-email-mfa') ||
+                      !localDetail.security.emailMfaEnabled
+                    "
+                    :before-change="() => openRecovery('email')"
+                  />
                 </div>
               </div>
-            </ElTabPane>
 
-            <!-- 其它 -->
-            <ElTabPane :label="t('pages.system.account.editDrawer.tabs.other')" name="other">
-              <ElForm
-                label-position="top"
-                class="edit-form"
-                :disabled="!hasAuth('system:account:update')"
-              >
-                <ElFormItem :label="t('pages.system.account.dialog.fields.remark')">
-                  <ElInput
-                    v-model="accountForm.remark"
-                    type="textarea"
-                    :rows="4"
-                    :maxlength="500"
-                    show-word-limit
-                    :placeholder="t('pages.system.account.dialog.placeholders.remark')"
+              <!-- TOTP 二次验证（仅可关闭） -->
+              <div class="setting-section">
+                <div class="setting-head">
+                  <h3 class="setting-title">{{
+                    t('pages.system.account.editDrawer.security.totp.title')
+                  }}</h3>
+                  <p class="setting-desc">{{
+                    t('pages.system.account.editDrawer.security.totp.desc')
+                  }}</p>
+                </div>
+                <div class="setting-action">
+                  <ElSwitch
+                    :model-value="localDetail.security.totpMfaEnabled"
+                    :aria-label="t('pages.system.account.editDrawer.security.totp.title')"
+                    :disabled="
+                      isSuperAccount ||
+                      !hasAuth('system:account:reset-totp') ||
+                      !localDetail.security.totpMfaEnabled
+                    "
+                    :before-change="() => openRecovery('totp')"
                   />
-                </ElFormItem>
-              </ElForm>
-            </ElTabPane>
-          </ElTabs>
-          <ElButton
-            v-if="tabsScrollable"
-            :icon="ArrowRight"
-            :disabled="!canScrollTabsRight"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--right"
-            aria-label="向右滚动标签"
-            @click="scrollTabs('right')"
-          />
-        </div>
+                </div>
+              </div>
+            </div>
+          </ElTabPane>
+
+          <!-- 其它 -->
+          <ElTabPane :label="t('pages.system.account.editDrawer.tabs.other')" name="other">
+            <ElForm
+              label-position="top"
+              class="edit-form"
+              :disabled="!hasAuth('system:account:update')"
+            >
+              <ElFormItem :label="t('pages.system.account.dialog.fields.remark')">
+                <ElInput
+                  v-model="accountForm.remark"
+                  type="textarea"
+                  :rows="4"
+                  :maxlength="500"
+                  show-word-limit
+                  :placeholder="t('pages.system.account.dialog.placeholders.remark')"
+                />
+              </ElFormItem>
+            </ElForm>
+          </ElTabPane>
+        </FreesiaDrawerTabs>
       </div>
     </ElScrollbar>
     <template #footer>
@@ -568,13 +518,12 @@
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, reactive, ref, watch } from 'vue'
   import { useWindowSize } from '@vueuse/core'
-  import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
+  import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
   import { ElMessage } from 'element-plus'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
-  import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
   import {
     fetchAdminDisableTotp,
     fetchAdminResetPassword,
@@ -650,48 +599,6 @@
   const accountForm = reactive(emptyAccount())
   const passwordValue = ref('')
   const isSuperAccount = computed(() => localDetail.value?.account.roleCodes.includes('R_SUPER'))
-
-  // ===== Tab 横向拖拽滚动（与账号信息抽屉一致，移动端/桌面端同款 touch 事件） =====
-  const tabsShellRef = ref<HTMLElement>()
-  const tabsScrollable = ref(false)
-  const canScrollTabsLeft = ref(false)
-  const canScrollTabsRight = ref(false)
-  const tabsDrag = useHorizontalDragScroll()
-
-  const getTabsScroller = (shell?: HTMLElement) =>
-    shell?.querySelector<HTMLElement>('.el-tabs__nav-scroll')
-
-  const updateTabsScrollState = () => {
-    const scroller = getTabsScroller(tabsShellRef.value)
-    if (!scroller) {
-      tabsScrollable.value = false
-      canScrollTabsLeft.value = false
-      canScrollTabsRight.value = false
-      return
-    }
-    const maxScrollLeft = scroller.scrollWidth - scroller.clientWidth
-    tabsScrollable.value = maxScrollLeft > 1
-    canScrollTabsLeft.value = scroller.scrollLeft > 1
-    canScrollTabsRight.value = scroller.scrollLeft < maxScrollLeft - 1
-  }
-
-  const scrollTabs = (direction: 'left' | 'right') => {
-    const scroller = getTabsScroller(tabsShellRef.value)
-    if (!scroller) return
-    const distance = Math.max(scroller.clientWidth * 0.8, 96)
-    scroller.scrollBy({
-      left: direction === 'left' ? -distance : distance,
-      behavior: 'smooth'
-    })
-    window.setTimeout(updateTabsScrollState, 260)
-  }
-
-  // 仅当指针落在标签条（nav-scroll）上才发起拖拽，避免影响 Tab 内表单控件的交互。
-  const startTabsDrag = (event: PointerEvent) => {
-    const target = event.target as HTMLElement | null
-    if (!target || !target.closest('.el-tabs__nav-scroll')) return
-    tabsDrag.startDrag(event, getTabsScroller(tabsShellRef.value), updateTabsScrollState)
-  }
 
   const genderOptions = computed(() => [
     { value: 0, label: t('pages.system.accountCenter.sex.unknown') },
@@ -915,14 +822,6 @@
     }
     emit('closed')
   }
-
-  watch(
-    () => [props.visible, activeTab.value, width.value, Boolean(localDetail.value)],
-    () => {
-      nextTick(updateTabsScrollState)
-    },
-    { immediate: true }
-  )
 
   const saveAccount = async () => {
     if (pending.value || !localDetail.value || !canSaveAccount.value) return
@@ -1452,80 +1351,6 @@
      min-width 预留出 spinner 占位，文字保持居中，宽度在 loading 前后保持一致。 */
   .setting-email-btn {
     min-width: 96px;
-  }
-
-  /* ===== Tab 横向拖拽滚动（与账号信息抽屉一致） ===== */
-  .edit-tabs {
-    margin-top: 14px;
-  }
-
-  .tab-scroll-shell {
-    position: relative;
-  }
-
-  .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {
-    padding-right: 28px;
-    padding-left: 28px;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-wrap.is-scrollable) {
-    padding: 0;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-prev),
-  .tab-scroll-tabs :deep(.el-tabs__nav-next) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll) {
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-y;
-    cursor: grab;
-    user-select: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav) {
-    flex-wrap: nowrap;
-    transform: none !important;
-  }
-
-  .tab-scroll-tabs.is-dragging :deep(.el-tabs__nav-scroll) {
-    cursor: grabbing;
-  }
-
-  .tab-scroll-nav {
-    position: absolute;
-    top: 0;
-    z-index: 2;
-    width: 24px;
-    height: 32px;
-    padding: 0;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  .tab-scroll-nav--left {
-    left: 0;
-  }
-
-  .tab-scroll-nav--right {
-    right: 0;
-  }
-
-  .tab-scroll-nav.is-disabled {
-    opacity: 0.35;
-  }
-
-  .edit-tabs :deep(.el-tabs__header) {
-    margin-bottom: 2px;
-  }
-
-  .tabs-no-anim :deep(.el-tabs__item) {
-    transition: none !important;
   }
 
   @media (width <= 640px) {

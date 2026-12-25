@@ -100,104 +100,65 @@
           </div>
         </section>
 
-        <div
-          ref="detailTabsShellRef"
-          class="tab-scroll-shell"
-          :class="{ 'is-scrollable': detailTabsScrollable }"
-          @click.capture="detailTabsDrag.preventClickAfterDrag"
-          @pointercancel="detailTabsDrag.endDrag"
-          @pointerdown="startDetailTabsDrag"
-          @pointermove="detailTabsDrag.moveDrag"
-          @pointerup="detailTabsDrag.endDrag"
+        <FreesiaDrawerTabs
+          v-model="activeTab"
+          variant="detail"
+          :tab-transition-ready="tabTransitionReady"
         >
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowLeft"
-            :disabled="!canScrollDetailTabsLeft"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--left"
-            aria-label="向左滚动详情标签"
-            @click="scrollDetailTabs('left')"
-          />
-          <ElTabs
-            v-model="activeTab"
-            class="detail-tabs tab-scroll-tabs"
-            :class="{
-              'is-dragging': detailTabsDrag.isDragging.value,
-              'tabs-no-anim': !tabTransitionReady
-            }"
+          <ElTabPane :label="t('pages.system.account.detailCard.sections.profile')" name="profile">
+            <div class="detail-list">
+              <div
+                v-for="row in profileRows"
+                :key="row.label"
+                class="detail-field"
+                :class="{ 'detail-field--full': row.full }"
+              >
+                <span class="detail-label">{{ row.label }}</span>
+                <div v-if="row.kind === 'tags'" class="detail-value tag-list">
+                  <ElTag v-for="tag in row.tags" :key="tag" effect="plain">{{ tag }}</ElTag>
+                </div>
+                <span v-else class="detail-value" :class="{ 'detail-value--long': row.full }">
+                  {{ row.value }}
+                </span>
+              </div>
+            </div>
+          </ElTabPane>
+
+          <ElTabPane :label="t('pages.system.account.detailCard.sections.account')" name="account">
+            <div class="detail-list">
+              <div
+                v-for="row in accountRows"
+                :key="row.label"
+                class="detail-field"
+                :class="{ 'detail-field--full': row.full }"
+              >
+                <span class="detail-label">{{ row.label }}</span>
+                <span class="detail-value" :class="{ 'detail-value--long': row.full }">
+                  {{ row.value }}
+                </span>
+              </div>
+            </div>
+          </ElTabPane>
+
+          <ElTabPane
+            :label="t('pages.system.account.detailCard.sections.security')"
+            name="security"
           >
-            <ElTabPane
-              :label="t('pages.system.account.detailCard.sections.profile')"
-              name="profile"
-            >
-              <div class="detail-list">
-                <div
-                  v-for="row in profileRows"
-                  :key="row.label"
-                  class="detail-field"
-                  :class="{ 'detail-field--full': row.full }"
-                >
-                  <span class="detail-label">{{ row.label }}</span>
-                  <div v-if="row.kind === 'tags'" class="detail-value tag-list">
-                    <ElTag v-for="tag in row.tags" :key="tag" effect="plain">{{ tag }}</ElTag>
-                  </div>
-                  <span v-else class="detail-value" :class="{ 'detail-value--long': row.full }">
-                    {{ row.value }}
-                  </span>
-                </div>
+            <div class="detail-list">
+              <div v-for="row in securityRows" :key="row.label" class="detail-field">
+                <span class="detail-label">{{ row.label }}</span>
+                <span class="detail-value">{{ row.value }}</span>
               </div>
-            </ElTabPane>
-
-            <ElTabPane
-              :label="t('pages.system.account.detailCard.sections.account')"
-              name="account"
-            >
-              <div class="detail-list">
-                <div
-                  v-for="row in accountRows"
-                  :key="row.label"
-                  class="detail-field"
-                  :class="{ 'detail-field--full': row.full }"
-                >
-                  <span class="detail-label">{{ row.label }}</span>
-                  <span class="detail-value" :class="{ 'detail-value--long': row.full }">
-                    {{ row.value }}
-                  </span>
-                </div>
-              </div>
-            </ElTabPane>
-
-            <ElTabPane
-              :label="t('pages.system.account.detailCard.sections.security')"
-              name="security"
-            >
-              <div class="detail-list">
-                <div v-for="row in securityRows" :key="row.label" class="detail-field">
-                  <span class="detail-label">{{ row.label }}</span>
-                  <span class="detail-value">{{ row.value }}</span>
-                </div>
-              </div>
-            </ElTabPane>
-          </ElTabs>
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowRight"
-            :disabled="!canScrollDetailTabsRight"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--right"
-            aria-label="向右滚动详情标签"
-            @click="scrollDetailTabs('right')"
-          />
-        </div>
+            </div>
+          </ElTabPane>
+        </FreesiaDrawerTabs>
       </div>
     </ElScrollbar>
   </ElDrawer>
 </template>
 
 <script setup lang="ts">
+  import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
   import { getActiveStatusConfig } from '../active-status'
   import { isPendingEmail } from '@/views/system/security-email'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
@@ -236,12 +197,7 @@
   const roleListScrollable = ref(false)
   const canScrollRoleLeft = ref(false)
   const canScrollRoleRight = ref(false)
-  const detailTabsShellRef = ref<HTMLElement>()
-  const detailTabsScrollable = ref(false)
-  const canScrollDetailTabsLeft = ref(false)
-  const canScrollDetailTabsRight = ref(false)
   const roleListDrag = useHorizontalDragScroll()
-  const detailTabsDrag = useHorizontalDragScroll()
 
   const isMobile = computed(() => width.value <= 640)
   const drawerSize = computed(() => {
@@ -295,57 +251,10 @@
     roleListDrag.startDrag(event, roleListRef.value, updateRoleScrollState)
   }
 
-  const getTabsScroller = (shell?: HTMLElement) =>
-    shell?.querySelector<HTMLElement>('.el-tabs__nav-scroll')
-
-  const updateDetailTabsScrollState = () => {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) {
-      detailTabsScrollable.value = false
-      canScrollDetailTabsLeft.value = false
-      canScrollDetailTabsRight.value = false
-      return
-    }
-
-    const maxScrollLeft = tabsScroller.scrollWidth - tabsScroller.clientWidth
-    detailTabsScrollable.value = maxScrollLeft > 1
-    canScrollDetailTabsLeft.value = tabsScroller.scrollLeft > 1
-    canScrollDetailTabsRight.value = tabsScroller.scrollLeft < maxScrollLeft - 1
-  }
-
-  const scrollDetailTabs = (direction: 'left' | 'right') => {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) return
-
-    const distance = Math.max(tabsScroller.clientWidth * 0.8, 96)
-    tabsScroller.scrollBy({
-      left: direction === 'left' ? -distance : distance,
-      behavior: 'smooth'
-    })
-
-    window.setTimeout(updateDetailTabsScrollState, 260)
-  }
-
-  const startDetailTabsDrag = (event: PointerEvent) => {
-    detailTabsDrag.startDrag(
-      event,
-      getTabsScroller(detailTabsShellRef.value),
-      updateDetailTabsScrollState
-    )
-  }
-
   watch(
     () => [props.visible, props.detail?.header?.roleCodes?.join('|'), width.value],
     () => {
       nextTick(updateRoleScrollState)
-    },
-    { immediate: true }
-  )
-
-  watch(
-    () => [props.visible, activeTab.value, width.value],
-    () => {
-      nextTick(updateDetailTabsScrollState)
     },
     { immediate: true }
   )
@@ -667,79 +576,6 @@
   .detail-value--long {
     line-height: 24px;
     white-space: pre-wrap;
-  }
-
-  .detail-tabs {
-    margin-top: 14px;
-  }
-
-  .tab-scroll-shell {
-    position: relative;
-  }
-
-  .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {
-    padding-right: 28px;
-    padding-left: 28px;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-wrap.is-scrollable) {
-    padding: 0;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-prev),
-  .tab-scroll-tabs :deep(.el-tabs__nav-next) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll) {
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-y;
-    cursor: grab;
-    user-select: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav) {
-    flex-wrap: nowrap;
-    transform: none !important;
-  }
-
-  .tab-scroll-tabs.is-dragging :deep(.el-tabs__nav-scroll) {
-    cursor: grabbing;
-  }
-
-  .tab-scroll-nav {
-    position: absolute;
-    top: 0;
-    z-index: 2;
-    width: 24px;
-    height: 32px;
-    padding: 0;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  .tab-scroll-nav--left {
-    left: 0;
-  }
-
-  .tab-scroll-nav--right {
-    right: 0;
-  }
-
-  .tab-scroll-nav.is-disabled {
-    opacity: 0.35;
-  }
-
-  .detail-tabs :deep(.el-tabs__header) {
-    margin-bottom: 2px;
-  }
-
-  .tabs-no-anim :deep(.el-tabs__item) {
-    transition: none !important;
   }
 
   @media (width <= 640px) {
