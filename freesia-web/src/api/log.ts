@@ -67,7 +67,23 @@ export interface LogRecord {
   [key: string]: unknown
 }
 
-export type LogDetail<T extends LogRecord = LogRecord> = T & { userAgent: string | null }
+export interface ArchiveContext {
+  logKind: Uppercase<LogKind>
+  mode: 'AUTO' | 'MANUAL'
+  startAt: string
+  endAt: string
+  storageName?: string
+  expectedRecords: number
+  processedRecords: number
+  part?: number
+  records?: number
+  failureReason?: 'DISABLED' | 'WRITE' | 'CORRUPT'
+}
+
+export type LogDetail<T extends LogRecord = LogRecord> = T & {
+  userAgent: string | null
+  operationContext?: ArchiveContext
+}
 
 export type LoginLogRecord = LogRecord & {
   eventType?: string

@@ -203,7 +203,7 @@
     ]
   }
 
-  const detailTabs = ['overview', 'identity', 'environment', 'audit'].map((name) => ({
+  const detailTabs = ['overview', 'context', 'identity', 'environment', 'audit'].map((name) => ({
     name,
     label: `pages.system.log.common.sections.${name}`
   }))
@@ -243,7 +243,62 @@
       full: ['requestUri', 'actionName', 'sessionId', 'userAgent'].includes(prop)
     }))
   }
-  const detailFields = [
+  function contextFields(): DetailField[] {
+    const row = currentRecord.value
+    const context = row?.operationContext
+    if (kind !== 'operation' || row?.targetType !== 'LOG_ARCHIVE' || !context) return []
+    const {
+      logKind,
+      mode,
+      startAt,
+      endAt,
+      storageName,
+      processedRecords,
+      expectedRecords,
+      part,
+      records,
+      failureReason
+    } = context
+    if (
+      !['LOGIN', 'OPERATION', 'API'].includes(logKind) ||
+      !['AUTO', 'MANUAL'].includes(mode) ||
+      !Number.isSafeInteger(processedRecords) ||
+      !Number.isSafeInteger(expectedRecords) ||
+      !(Date.parse(startAt) < Date.parse(endAt))
+    )
+      return []
+    const prefix = 'pages.system.log.archive.'
+    const field = (prop: string, formatter: () => string, full = false): DetailField => ({
+      section: 'context',
+      prop,
+      label: prefix + prop,
+      formatter,
+      full
+    })
+    const result = [
+      field('kind', () => t(`menus.log.${logKind.toLowerCase()}`)),
+      field('mode', () => t(prefix + mode)),
+      field(
+        'range',
+        () => `${formatDisplayTime(startAt)} – ${formatDisplayTime(Date.parse(endAt) - 1)}`,
+        true
+      ),
+      field('progress', () => `${processedRecords} / ${expectedRecords}`)
+    ]
+    if (typeof storageName === 'string') result.push(field('destination', () => storageName))
+    if (Number.isSafeInteger(part) && Number.isSafeInteger(records)) {
+      result.push(
+        field('partNumber', () => String(part)),
+        field('partRecords', () => String(records))
+      )
+    }
+    if (failureReason && ['DISABLED', 'WRITE', 'CORRUPT'].includes(failureReason)) {
+      result.push(field('reason', () => t(prefix + failureReason), true))
+    }
+    return result
+  }
+  const detailFields = computed(() => [
+    ...contextFields(),
     ...fields('overview', [...props.eventFields, props.timeField], kind),
     ...fields('identity', ['accountId', 'username', 'organizationId', 'sessionId']),
     ...fields('environment', [
@@ -256,7 +311,7 @@
       'userAgent'
     ]),
     ...fields('audit', ['id', 'traceId', 'createTime'])
-  ]
+  ])
   function handleSearch(params: BaseLogQuery) {
     replaceSearchParams(params)
     return getData(undefined, { operationLogQuery: true })

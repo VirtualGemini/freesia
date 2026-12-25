@@ -1345,6 +1345,7 @@
           },
           "sections": {
             "overview": "Overview",
+            "context": "Archive information",
             "request": "Request",
             "environment": "Environment",
             "identity": "Identity",
@@ -1497,6 +1498,8 @@
           "creator": "Created by",
           "created": "Created at",
           "finished": "Finished at",
+          "partNumber": "Part number",
+          "partRecords": "Records in part",
           "operations": "Operation history",
           "started": "Last started at",
           "retryAt": "Last retry submitted",
