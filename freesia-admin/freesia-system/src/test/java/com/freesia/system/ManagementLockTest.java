@@ -85,6 +85,15 @@ class ManagementLockTest {
         }
     }
 
+    @Test void accessReadCompletesWhileFileInspectionIsStillOpen() {
+        var expected = policy.publicAccess();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            var duringInspection = files.inspect(() -> CompletableFuture.supplyAsync(() -> policy.configured(actor), pool)
+                    .orTimeout(5, TimeUnit.SECONDS).join());
+            assertThat(duringInspection).isEqualTo(expected);
+        }
+    }
+
     @Test void accessReadWaitsForRevocationAndChecksTheCommittedGrant() {
         assertThat(policy.configured(actor)).isNotNull();
         try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {

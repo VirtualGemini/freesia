@@ -7,6 +7,8 @@ import com.freesia.system.iam.internal.authorization.service.ManagementActions;
 import com.freesia.system.iam.internal.verification.mapper.VerificationWrites;
 import com.freesia.system.iam.internal.verification.query.VerificationPolicies;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -29,8 +31,12 @@ public class AccessPolicy {
         this.access = access;
     }
 
+    // A queued reader must see any revocation committed while it waited for the shared lock.
+    @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
     public VerificationPolicies.AccessSettings configured(UUID actor) {
-        return actions.inspect(actor, READ, policies::access);
+        access.stabilizeGrants();
+        access.requirePermission(actor, READ);
+        return policies.access();
     }
 
     public VerificationPolicies.AccessSettings publicAccess() { return policies.access(); }
