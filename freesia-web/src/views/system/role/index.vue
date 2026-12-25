@@ -94,9 +94,8 @@
     fetchUpdateRole,
     type RoleDeletionImpact
   } from '@/api/system-manage'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -243,17 +242,12 @@
           sortable: true,
           formatter: (row: RoleListItem) => formatDisplayTime(row.updateTime)
         },
-        {
-          prop: 'operation',
+        operationColumn('pages.system.role.columns.operation', buildActionList, {
           available: () =>
             ['permission', 'update', 'status', 'delete'].some((action) =>
               hasAuth(`system:role:${action}`)
-            ),
-          label: 'pages.system.role.columns.operation',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: RoleListItem) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+            )
+        })
       ]
     },
     hooks: {

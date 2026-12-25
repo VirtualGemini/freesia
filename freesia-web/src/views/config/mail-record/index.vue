@@ -42,9 +42,8 @@
   import { fitTextColumn } from '@/utils/table/column-width'
   import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -162,13 +161,7 @@
           sortBy: 'targets.length',
           formatter: (row: MailRecord) => row.targets.length
         },
-        {
-          prop: 'operation',
-          label: 'pages.config.mailAccount.columns.operation',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: MailRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+        operationColumn('pages.config.mailAccount.columns.operation', buildActionList)
       ]
     }
   })

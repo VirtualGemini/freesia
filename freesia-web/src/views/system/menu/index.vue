@@ -59,9 +59,8 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { formatDisplayTime } from '@/utils/time'
   import { formatMenuTitle, matchesMenuTitle } from '@/utils/router'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
@@ -315,15 +314,10 @@
       sortable: 'custom',
       formatter: (row: AppRouteRecord) => formatDisplayTime(row.meta?.updateTime)
     },
-    {
-      prop: 'operation',
+    operationColumn('pages.system.menu.columns.operation', buildActionList, {
       available: () =>
-        ['create', 'update', 'delete'].some((action) => hasAuth(`system:menu:${action}`)),
-      label: 'pages.system.menu.columns.operation',
-      width: 120,
-      fixed: 'right',
-      formatter: (row: AppRouteRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
-    }
+        ['create', 'update', 'delete'].some((action) => hasAuth(`system:menu:${action}`))
+    })
   ])
 
   function buildActionList(row: AppRouteRecord): ButtonMoreItem[] {

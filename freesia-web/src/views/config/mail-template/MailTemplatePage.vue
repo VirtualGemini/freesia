@@ -242,9 +242,8 @@
   import { useTable } from '@/hooks/core/useTable'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import {
     viewAction,
     editAction,
@@ -606,13 +605,7 @@
           sortable: true,
           formatter: (row: MailTemplate) => formatDisplayTime(row.updateTime)
         },
-        {
-          prop: 'operation',
-          label: 'pages.config.mailTemplate.columns.operation',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: MailTemplate) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+        operationColumn('pages.config.mailTemplate.columns.operation', buildActionList)
       ]
     }
   })

@@ -7,9 +7,8 @@
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useI18n } from 'vue-i18n'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { instant, mailTimeRange, useMailLabels } from '../mail-record/presentation'
   import { useTable } from '@/hooks/core/useTable'
@@ -127,15 +126,10 @@
           sortBy: (row: MailGroup) => Date.parse(row.updateTime),
           formatter: (row: MailGroup) => time(row.updateTime)
         },
-        {
-          prop: 'operation',
+        operationColumn('pages.config.mailAccount.group.columns.operation', buildActionList, {
           available: () =>
-            ['update', 'delete'].some((action) => hasAuth(`system:mail-group:${action}`)),
-          label: 'pages.config.mailAccount.group.columns.operation',
-          width: 120,
-          fixed: 'right' as const,
-          formatter: (row: MailGroup) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+            ['update', 'delete'].some((action) => hasAuth(`system:mail-group:${action}`))
+        })
       ]
     }
   })

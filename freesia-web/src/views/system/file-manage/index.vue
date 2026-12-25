@@ -214,9 +214,8 @@
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
   import { browserSessionId } from '@/utils/http/browser-session'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { viewAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileRecord,
@@ -461,15 +460,9 @@
           sortable: true,
           formatter: (row: FileRecord) => formatDisplayTime(row.uploadTime)
         },
-        {
-          prop: 'operation',
-          label: 'pages.system.fileManage.columns.operation',
-          width: 120,
-          get fixed() {
-            return isMobile.value ? false : ('right' as const)
-          },
-          formatter: (row: FileRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+        operationColumn('pages.system.fileManage.columns.operation', buildActionList, {
+          pinRight: () => !isMobile.value
+        })
       ]
     }
   })

@@ -78,9 +78,8 @@
     type ArchiveFilter,
     type ArchiveDetail
   } from '@/api/log-archive'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import FreesiaDetailDrawer from '@/components/core/layouts/freesia-detail-drawer/index.vue'
   import FreesiaDetailFields from '@/components/core/layouts/freesia-detail-drawer/FreesiaDetailFields.vue'
@@ -223,13 +222,7 @@
           sortBy: (row: ArchiveJob) => (row.finishedAt ? Date.parse(row.finishedAt) : 0),
           formatter: finished
         },
-        {
-          prop: 'operation',
-          label: 'pages.system.log.common.columns.operation',
-          fixed: 'right',
-          width: 120,
-          formatter: (row: ArchiveJob) => h(FreesiaButtonMore, { list: actions(row) })
-        }
+        operationColumn('pages.system.log.common.columns.operation', actions)
       ]
     }
   })

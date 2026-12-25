@@ -286,6 +286,9 @@ function mountLists(t, { cacheAccounts = false } = {}) {
     )
     return exports
   }
+  mocks['@/components/core/forms/freesia-button-more/operation-column'] = load(
+    'components/core/forms/freesia-button-more/operation-column.ts'
+  )
   labels.instant = load('utils/time.ts').pickerInstant
   mocks['@/hooks/core/useTableColumns'] = mocks['./useTableColumns']
   mocks['@/hooks/core/useOverlayRules'] = load('hooks/core/useOverlayRules.ts')
