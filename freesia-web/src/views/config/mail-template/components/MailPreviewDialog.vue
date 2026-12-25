@@ -4,16 +4,19 @@
     :width="dialogWidth"
     align-center
     class="mail-preview-dialog"
+    :class="{ 'mail-preview-dialog--devices': editorWidth === undefined }"
     append-to-body
     @closed="viewport = 'desktop'"
   >
     <template #header="{ titleId, titleClass }">
-      <div class="mail-preview__header">
-        <span :id="titleId" :class="titleClass">{{
-          t('pages.config.mailTemplate.preview.title')
-        }}</span>
-        <MailViewportSwitch v-if="editorWidth === undefined" v-model="viewport" />
-      </div>
+      <span :id="titleId" :class="titleClass">{{
+        t('pages.config.mailTemplate.preview.title')
+      }}</span>
+      <MailViewportSwitch
+        v-if="editorWidth === undefined"
+        v-model="viewport"
+        class="mail-preview__devices"
+      />
     </template>
 
     <div ref="stage" class="mail-preview">
@@ -91,19 +94,28 @@
 </script>
 
 <style scoped lang="scss">
-  .mail-preview__header {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    justify-content: space-between;
-    padding-right: 8px;
+  :global(.mail-preview-dialog--devices) {
+    --device-row: 24px;
+  }
+
+  :global(.mail-preview-dialog--devices .el-dialog__header.show-close) {
+    padding: 0;
+  }
+
+  :global(.mail-preview-dialog--devices .el-dialog__title) {
+    display: block;
+    padding-right: 32px;
+  }
+
+  .mail-preview__devices {
+    width: fit-content;
+    margin: 8px auto 0;
   }
 
   .mail-preview {
     display: flex;
     justify-content: center;
-    height: clamp(240px, 100dvh - 212px, 580px);
+    height: clamp(240px, 100dvh - 212px - var(--device-row, 0px), 580px);
     overflow: hidden;
   }
 
@@ -113,7 +125,7 @@
     }
 
     .mail-preview {
-      height: max(120px, 100dvh - 180px);
+      height: max(120px, 100dvh - 180px - var(--device-row, 0px));
     }
   }
 

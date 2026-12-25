@@ -750,6 +750,9 @@ test('list preview switches the same isolated document between all three paper w
     const frame = preview.root.querySelector('iframe')
     const switches = preview.root.querySelectorAll('.mail-viewport-switch button')
     assert.equal(switches.length, 3)
+    const devices = preview.root.querySelector('.mail-preview__devices')
+    assert.ok(devices.previousElementSibling.textContent.endsWith('preview.title'))
+    assert.ok(devices.contains(switches[0]))
     assert.equal(switches[0].getAttribute('aria-pressed'), 'true')
     for (const [index, width] of [
       [1, 520],
