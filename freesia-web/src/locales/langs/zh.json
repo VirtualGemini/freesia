@@ -1429,7 +1429,10 @@
             "CREATE": "新增",
             "UPDATE": "更新",
             "DELETE": "删除",
-            "CLEAN": "清空",
+            "ARCHIVE": "归档",
+            "DOWNLOAD": "下载",
+            "RETRY": "重试",
+            "CLEAN": "清理",
             "FORCE": "强制"
           },
           "sections": {

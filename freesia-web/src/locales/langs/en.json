@@ -1429,7 +1429,10 @@
             "CREATE": "Create",
             "UPDATE": "Update",
             "DELETE": "Delete",
-            "CLEAN": "Clean",
+            "ARCHIVE": "Archive",
+            "DOWNLOAD": "Download",
+            "RETRY": "Retry",
+            "CLEAN": "Cleanup",
             "FORCE": "Force"
           },
           "sections": {

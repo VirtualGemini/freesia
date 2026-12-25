@@ -127,7 +127,7 @@
           label: 'pages.system.log.common.columns.account',
           minWidth: 195,
           formatter: (row: LogRecord) =>
-            h(AccountCell, { username: row.username, accountId: row.accountId })
+            h(AccountCell, { username: actorName(row), accountId: row.accountId })
         },
         ...props.eventColumns,
         {
@@ -210,8 +210,14 @@
   function loginTitle(row?: Record<string, unknown>) {
     return enumText('eventTypes', row?.eventType)
   }
+  function actorName(row?: Record<string, unknown>) {
+    return row?.systemActor === true
+      ? t('pages.system.log.archive.system')
+      : formatFallback(row?.username)
+  }
   const formats: Record<string, DetailField['formatter']> = {
     eventType: loginTitle,
+    username: actorName,
     browser: (row) => formatClient(row?.browser),
     os: (row) => formatClient(row?.os),
     deviceType: (row) => formatClient(row?.deviceType),

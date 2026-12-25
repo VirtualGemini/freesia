@@ -10,6 +10,7 @@ import {
   formatBytes,
   formatFallback
 } from './utils.ts'
+import { OPERATION_TYPE_OPTIONS } from './constants.ts'
 import { adjacentPages, linkedQuery } from './log-query.ts'
 
 test('only single, nonempty session and trace values are accepted from a related page', () => {
@@ -51,6 +52,20 @@ test('a late response cannot replace a newer boundary and retry after a failure 
   await assert.rejects(page({ current: 2, sessionId: 'new' }), /offline/)
   await page({ current: 2, sessionId: 'new' })
   assert.deepEqual(calls, [undefined, undefined, 'new-page', undefined])
+})
+
+test('archive actions use the classified operation type for both filters and tag colors', () => {
+  const types = OPERATION_TYPE_OPTIONS.map((item) => item.value)
+  assert.equal(new Set(types).size, types.length)
+  for (const [type, color] of Object.entries({
+    ARCHIVE: 'primary',
+    DOWNLOAD: 'success',
+    RETRY: 'warning',
+    CLEAN: 'danger'
+  })) {
+    assert.ok(types.includes(type))
+    assert.equal(actionTagType('system:log:archive:retry', type), color)
+  }
 })
 
 test('operation colors, missing durations and unidentified browsers retain their distinct displays', () => {
