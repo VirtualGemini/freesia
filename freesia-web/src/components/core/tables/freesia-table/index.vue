@@ -84,6 +84,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import {
     ref,
     computed,
@@ -109,11 +110,11 @@
   import { useTableStore } from '@/store/modules/table'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useTableHeight } from '@/hooks/core/useTableHeight'
-  import { useResizeObserver, useTimeoutFn, useWindowSize } from '@vueuse/core'
+  import { useResizeObserver, useTimeoutFn } from '@vueuse/core'
 
   defineOptions({ name: 'FreesiaTable' })
 
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const { t, te, locale } = useI18n()
   const elTableRef = ref<InstanceType<typeof ElTable> | null>(null)
   const tableRootRef = ref<HTMLElement>()

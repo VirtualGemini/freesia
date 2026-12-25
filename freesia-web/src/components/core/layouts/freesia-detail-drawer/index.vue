@@ -41,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
 
   const visible = defineModel<boolean>('visible', { required: true })
@@ -54,7 +54,7 @@
     firstTab: string
   }>()
   defineEmits<{ closed: [] }>()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const activeTab = ref(props.firstTab)
   const tabTransitionReady = ref(false)
   const drawerSize = computed(() => {

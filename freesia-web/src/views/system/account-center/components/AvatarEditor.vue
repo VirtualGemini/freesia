@@ -1,7 +1,7 @@
 <script setup lang="ts">
   import { onBeforeUnmount, onMounted, ref, computed } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
   import { avatarAvailable, isAvatarPath, saveAvatar } from '@/api/profile'
   import { captureSession, isSameSession } from '@/utils/http/browser-session'
@@ -11,7 +11,7 @@
   const props = defineProps<{ accountId?: string; disabled?: boolean }>()
   const emit = defineEmits<{ saved: [path: string] }>()
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const showPreview = computed(() => width.value > 640)
   // Mobile dialogs use 12px outer margins and 16px of padding on each side.
   const box = computed(() => (showPreview.value ? 400 : width.value - 56))

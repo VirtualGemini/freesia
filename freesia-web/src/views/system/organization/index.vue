@@ -109,7 +109,7 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { formatDisplayTime } from '@/utils/time'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
   import FreesiaButtonMore, {
@@ -138,7 +138,7 @@
   const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = shallowRef<Organization[]>([])
   const canQuery = computed(() => allowed('query'))
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const showSearchBar = useSearchBarVisibility()
   interface Filters {
     name?: string

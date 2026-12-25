@@ -163,7 +163,7 @@
   import { isPendingEmail } from '@/views/system/security-email'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, ref, watch } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useI18n } from 'vue-i18n'
   import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
@@ -188,7 +188,7 @@
   }>()
 
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const activeTab = ref('profile')
   // tab 切换动画开关：抽屉滑入期间关闭（避免上次选中 tab 颜色渐变重放造成“闪一下”），
   // 抽屉完全打开后(@opened)再开启，正常点击切换仍有过渡。

@@ -135,6 +135,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
@@ -145,7 +146,7 @@
   import { formatMenuTitle } from '@/utils'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
-  import { useWindowSize, useTimeoutFn } from '@vueuse/core'
+  import { useTimeoutFn } from '@vueuse/core'
 
   defineOptions({ name: 'FreesiaSidebarMenu' })
 
@@ -165,7 +166,7 @@
   const showMobileModal = ref(false)
 
   // 使用 VueUse 的窗口尺寸监听
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const sidebar = ref<HTMLElement>()
   const collapsed = ref(!menuOpen.value)

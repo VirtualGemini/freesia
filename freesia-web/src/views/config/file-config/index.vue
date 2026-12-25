@@ -75,7 +75,7 @@
   import { ElMessage, ElSwitch, ElTag } from 'element-plus'
   import { logger } from '@/utils/sys/logger'
   import { useI18n } from 'vue-i18n'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useTable } from '@/hooks/core/useTable'
   import { formatDisplayTime, pickerInstant } from '@/utils/time'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
@@ -112,7 +112,7 @@
 
   const { hasAuth } = useAuth()
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const isMobile = computed(() => width.value <= 640)
   const supportedStorageTypes = ref<StorageType[]>([])

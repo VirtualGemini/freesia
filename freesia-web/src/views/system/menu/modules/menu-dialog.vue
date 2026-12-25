@@ -76,10 +76,10 @@
   import type { FormItem } from '@/components/core/forms/freesia-form/index.vue'
   import FreesiaForm from '@/components/core/forms/freesia-form/index.vue'
   import FreesiaIconPicker from '@/components/core/forms/freesia-icon-picker/index.vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
 
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const { t } = useI18n()
 
   const createLabelTooltip = (label: string, tooltip: string) => () =>

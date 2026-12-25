@@ -120,7 +120,7 @@
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { computed, ref, onMounted, onUnmounted } from 'vue'
   import { storeToRefs } from 'pinia'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { TableSizeEnum } from '@/enums/formEnum'
   import { useTableStore } from '@/store/modules/table'
   import { VueDraggable } from 'vue-draggable-plus'
@@ -210,7 +210,7 @@
 
   const tableStore = useTableStore()
   const { tableSize, isZebra, isBorder, isHeaderBackground } = storeToRefs(tableStore)
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const isMobile = computed(() => width.value < 768)
 

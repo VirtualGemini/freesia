@@ -386,7 +386,7 @@
   import AvatarEditor from '@/views/system/account-center/components/AvatarEditor.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
   import { computed, nextTick, reactive, ref, watch } from 'vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
   import { ElMessage } from 'element-plus'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -425,7 +425,7 @@
   const { t, locale } = useI18n()
   const { hasAuth } = useAuth()
   const store = useAccountStore()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const activeTab = ref('profile')
   // tab 切换动画开关：抽屉滑入期间关闭（避免上次选中的 tab 颜色渐变重放造成"闪一下"），
   // 抽屉完全打开后(@opened)再开启，保证正常点击切换仍有过渡。

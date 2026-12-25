@@ -441,7 +441,7 @@
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { fetchFileConfigCreate, fetchFileConfigUpdate, type FileConfig } from '@/api/file'
   import { useI18n } from 'vue-i18n'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import {
     STORAGE_TYPES,
     createDefaultForm,
@@ -461,7 +461,7 @@
   }>()
   const emit = defineEmits<{ saved: [mode: DialogMode] }>()
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const isMobile = computed(() => width.value <= 640)
   const dialogWidth = computed(() =>

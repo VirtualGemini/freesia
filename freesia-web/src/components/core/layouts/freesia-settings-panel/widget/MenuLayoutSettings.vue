@@ -18,13 +18,14 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import SectionTitle from './SectionTitle.vue'
   import { useSettingStore } from '@/store/modules/setting'
   import { useSettingsConfig } from '../composables/useSettingsConfig'
   import { useSettingsState } from '../composables/useSettingsState'
 
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const settingStore = useSettingStore()
   const { menuType } = storeToRefs(settingStore)
   const { configOptions } = useSettingsConfig()

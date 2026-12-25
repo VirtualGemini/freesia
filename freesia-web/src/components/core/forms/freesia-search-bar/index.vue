@@ -121,7 +121,7 @@
 
 <script setup lang="ts">
   import { ArrowDownBold } from '@element-plus/icons-vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
   import { toRaw, type Component } from 'vue'
   import {
@@ -167,7 +167,7 @@
     treeselect: ElTreeSelect // 树选择器
   }
 
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const { t, te, locale } = useI18n()
   const isMobile = computed(() => width.value < 500)
 

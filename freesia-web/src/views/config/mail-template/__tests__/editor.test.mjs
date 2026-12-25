@@ -117,8 +117,10 @@ const external = {
   },
   '@vueuse/core': {
     useElementSize: () => ({ width: ref(660) }),
-    useResizeObserver: () => {},
-    useWindowSize: () => ({ width: ref(1100) })
+    useResizeObserver: () => {}
+  },
+  '@/hooks/core/useViewportSize': {
+    useViewportSize: () => ({ width: ref(1100) })
   }
 }
 function load(file) {
