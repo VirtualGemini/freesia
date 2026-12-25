@@ -41,7 +41,7 @@ function processor(isFrontendMode) {
     '@/api/system-manage': { fetchGetMenuList: async () => [structuredClone(backendMenu)] },
     '../routes/asyncRoutes': { asyncRoutes: [logRoutes] },
     '../routesAlias': { RoutesAlias },
-    '@/utils': {},
+    '@/utils/router': {},
     '@/utils/sys/logger': { logger: { error: assert.fail } }
   })
   return new MenuProcessor()
@@ -88,8 +88,6 @@ test('restored work tabs refresh stale translation keys and keep user-defined ti
     routes: [{ path: '/log/login', name: 'LoginLog', component: {}, meta: { title: '登录日志' } }]
   })
   const { useWorktabStore } = load('../../store/modules/worktab.ts', {
-    '@/router': { router },
-    '@/hooks/core/useCommon': {},
     '@/utils/sys/logger': { logger: { error: assert.fail, warn: assert.fail } }
   })
   const tabs = useWorktabStore(createPinia())
@@ -125,7 +123,7 @@ test('only confirmed log routes publish a work tab and title, even after a slow 
   const { setupAfterEachGuard } = load('../guards/afterEach.ts', {
     '@/store/modules/setting': { useSettingStore: () => ({ showNprogress: false }) },
     '@/store/modules/user': { useUserStore: () => ({ isLogin: true }) },
-    '@/utils/navigation': { setWorktab: (to) => tabs.push(to.path) },
+    '@/utils/navigation/worktab': { setWorktab: (to) => tabs.push(to.path) },
     '@/utils/router': { setPageTitle: (to) => pageTitles.push(to.meta.title) },
     '@/utils/ui': {},
     '@/hooks/core/useCommon': { useCommon: () => ({ scrollToTop: () => scrolls++ }) },
@@ -198,4 +196,112 @@ test('title refresh retains route references and cannot add or change grants', (
     titleI18n: { zh: '名称' },
     authList: [{ id: 'a', title: 'Update', titleI18n: {}, authMark: 'edit' }]
   })
+})
+
+test('closing tabs returns a navigation target only when needed and preserves pinned tabs and queries', () => {
+  const { useWorktabStore } = load('../../store/modules/worktab.ts', {
+    '@/utils/sys/logger': { logger: { error: assert.fail, warn() {} } }
+  })
+  const tabs = useWorktabStore(createPinia())
+  const home = { path: '/home' }
+  const pinned = { path: '/pinned', fixedTab: true }
+  const list = { path: '/list', query: { page: '3' } }
+  const detail = { path: '/detail' }
+  tabs.opened = [pinned, home, list, detail]
+  tabs.current = detail
+  assert.equal(tabs.removeTab(pinned.path, home.path), undefined)
+  assert.equal(tabs.removeTab(home.path, home.path), undefined)
+  assert.deepEqual(tabs.removeTab(detail.path, home.path), list)
+  assert.deepEqual(tabs.removeAll(home.path), pinned)
+  assert.deepEqual(tabs.opened, [pinned])
+  tabs.opened = [detail]
+  tabs.current = detail
+  assert.deepEqual(tabs.removeTab(detail.path, home.path), home)
+  tabs.opened = [home, list]
+  tabs.current = list
+  assert.deepEqual(tabs.removeAll(home.path), home)
+})
+
+test('session navigation resets grants synchronously and rechecks peer login without losing the route', async () => {
+  const { ref } = require('vue')
+  const language = ref('zh')
+  const titles = []
+  const pendingRecovery = ref(false)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/list', component: {} },
+      { path: RoutesAlias.Login, name: 'Login', component: {} }
+    ]
+  })
+  const path = '/list?page=3#detail'
+  await router.push(path)
+  let listener,
+    resets = 0,
+    visits = 0,
+    session = {}
+  router.beforeEach(() => {
+    visits++
+  })
+  const account = {
+    isLogin: true,
+    info: {},
+    endSession(status) {
+      this.isLogin = false
+      this.status = status
+    },
+    async restorePeerSession() {
+      this.isLogin = true
+      return true
+    }
+  }
+  const { bindSessionNavigation } = load('../session.ts', {
+    '@/locales': { currentLanguage: () => language.value },
+    '@/store/modules/user': { useAccountStore: () => account },
+    '@/utils/http/browser-session': {
+      subscribeBrowserSession(fn) {
+        listener = fn
+        return () => {
+          listener = null
+        }
+      },
+      captureSession: () => session,
+      isSameSession: (snapshot) => snapshot === session
+    },
+    '@/utils/http/pending-recovery': { pendingRecovery },
+    '@/utils/router': { setPageTitle: (route) => titles.push(route.path) },
+    './guards/beforeEach': { resetRouterState: () => resets++ },
+    './routesAlias': { RoutesAlias }
+  })
+  const stop = bindSessionNavigation(router)
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  language.value = 'en'
+  assert.deepEqual(titles, ['/list'])
+  listener({ type: 'boundary', peer: true })
+  assert.equal(resets, 1)
+  assert.equal(account.status, 'unknown')
+  listener({ type: 'credentials', peer: true })
+  session = {}
+  await settle()
+  assert.equal(visits, 0)
+  listener({ type: 'credentials', peer: true })
+  await settle()
+  assert.equal(visits, 1)
+  assert.equal(router.currentRoute.value.fullPath, path)
+  pendingRecovery.value = true
+  listener({ type: 'logout', peer: false })
+  assert.equal(resets, 2)
+  await settle()
+  assert.equal(visits, 1)
+  pendingRecovery.value = false
+  account.isLogin = true
+  listener({ type: 'logout', peer: true })
+  assert.equal(account.status, 'anonymous')
+  await settle()
+  assert.equal(router.currentRoute.value.path, RoutesAlias.Login)
+  assert.equal(router.currentRoute.value.query.redirect, path)
+  stop()
+  assert.equal(listener, null)
+  language.value = 'zh'
+  assert.equal(titles.length, 1)
 })

@@ -3,30 +3,23 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useStorage } from '@vueuse/core'
 import { LanguageEnum } from '@/enums/appEnum'
-import { router } from '@/router'
 import { createScreenLock } from './screen-lock'
 import { useSettingStore } from './setting'
 import { useWorktabStore } from './worktab'
 import type { AppRouteRecord } from '@/types/router'
-import { setPageTitle } from '@/utils/router'
-import { resetRouterState } from '@/router/guards/beforeEach'
-import { useMenuStore } from './menu'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { userPreferencesStorage } from '@/utils/storage/user-preferences'
 import { fetchGetUserInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
 import { applyDisplayPreferences } from '@/utils/time'
-import { pendingRecovery } from '@/utils/http/pending-recovery'
 import { HttpError, showError } from '@/utils/http/error'
 import {
   browserAccessToken,
   captureSession,
   clearBrowserSession,
   isSameSession,
-  SessionChangedError,
-  subscribeBrowserSession
+  SessionChangedError
 } from '@/utils/http/browser-session'
 import i18n from '@/locales'
-import { RoutesAlias } from '@/router/routesAlias'
 import { clearSwrCache } from '@/hooks/core/useSwrCache'
 
 export const useAccountStore = defineStore(
@@ -93,7 +86,6 @@ export const useAccountStore = defineStore(
       language.value = lang
       if (info.value.accountId) info.value.language = lang
       applyDisplayPreferences(timeZone.value, lang)
-      setPageTitle(router.currentRoute.value)
     }
     const setSearchHistory = (list: AppRouteRecord[]) => {
       searchHistory.value = list
@@ -178,10 +170,7 @@ export const useAccountStore = defineStore(
       pendingDeletionLogin.value = null
       searchHistory.value = []
       clearSwrCache()
-      sessionStorage.removeItem('iframeRoutes')
       clearMailEditorDrafts()
-      useMenuStore().setHomePath('')
-      resetRouterState(0)
     }
     const clearAuthState = () => clearBrowserSession()
 
@@ -227,42 +216,23 @@ export const useAccountStore = defineStore(
       }
     }
 
-    subscribeBrowserSession(({ type, peer }) => {
-      if (type === 'logout') {
-        const hadContext = isLogin.value || !!activeUserId.value || !!info.value.accountId
-        clearLocalState()
-        sessionStatus.value = 'anonymous'
-        if (
-          hadContext &&
-          !pendingRecovery.value &&
-          router.currentRoute.value.path !== RoutesAlias.Login
-        ) {
-          void router.push({
-            name: 'Login',
-            query: { redirect: router.currentRoute.value.fullPath }
-          })
-        }
-      } else if (type === 'boundary') {
-        clearLocalState()
-        sessionStatus.value = 'unknown'
-      } else if (peer && !activeUserId.value && sessionStatus.value !== 'restoring') {
-        // A peer login is not a persisted identity snapshot: re-read account + permissions.
-        const snapshot = captureSession()
-        if (!snapshot) return
-        sessionStatus.value = 'pending'
-        void hydrateAccountInfo({ force: true })
-          .then(() => {
-            if (!isSameSession(snapshot)) return
-            isLogin.value = true
-            sessionStatus.value = 'ready'
-            // Re-enter the route guard to fetch navigation and revalidate worktabs/permissions.
-            return router.replace(router.currentRoute.value.fullPath)
-          })
-          .catch(() => {
-            /* Pending context remains recoverable; never fake logout. */
-          })
-      }
-    })
+    const endSession = (status: 'unknown' | 'anonymous') => {
+      clearLocalState()
+      sessionStatus.value = status
+    }
+
+    // A peer login is not a persisted identity snapshot: re-read account and permissions.
+    const restorePeerSession = async () => {
+      if (activeUserId.value || sessionStatus.value === 'restoring') return false
+      const snapshot = captureSession()
+      if (!snapshot) return false
+      sessionStatus.value = 'pending'
+      await hydrateAccountInfo({ force: true })
+      if (!isSameSession(snapshot)) return false
+      isLogin.value = true
+      sessionStatus.value = 'ready'
+      return true
+    }
 
     return {
       language,
@@ -294,6 +264,8 @@ export const useAccountStore = defineStore(
       setToken,
       hydrateAccountInfo,
       hydrateUserInfo,
+      endSession,
+      restorePeerSession,
       clearAuthState,
       setPostLoginNavigating,
       setPendingDeletionLogin,
