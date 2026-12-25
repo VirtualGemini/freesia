@@ -1,6 +1,5 @@
 <script setup lang="ts">
   import {
-    computed,
     nextTick,
     onMounted,
     onBeforeUnmount,
@@ -172,18 +171,6 @@
     detail.value = { ...detail.value, ...saved }
     accountStore.setProfileInfo(detail.value)
   }
-
-  const onDetailUpdated = (patchValue: Partial<Api.Auth.AccountDetail>) => {
-    if (!detail.value || !('securityEmail' in patchValue)) return
-    detail.value = { ...detail.value, securityEmail: patchValue.securityEmail ?? null }
-  }
-
-  // The security tab owns its authoritative factor state and loads it independently.
-  const securityDetail = computed<Partial<Api.Auth.AccountDetail>>(() => ({
-    accountId: detail.value?.accountId,
-    userName: detail.value?.userName,
-    securityEmail: detail.value?.securityEmail ?? undefined
-  }))
 </script>
 
 <template>
@@ -225,12 +212,7 @@
             />
           </ElTabPane>
           <ElTabPane :label="t('pages.system.accountCenter.tabs.security')" name="security">
-            <AccountSecurityTab
-              v-if="activeTab === 'security' && detail"
-              :key="detail.accountId"
-              :detail="securityDetail"
-              @detail-updated="onDetailUpdated"
-            />
+            <AccountSecurityTab v-if="activeTab === 'security' && detail" :key="detail.accountId" />
           </ElTabPane>
           <div v-if="loading" v-loading="true" class="absolute inset-0" aria-busy="true" />
         </ElTabs>

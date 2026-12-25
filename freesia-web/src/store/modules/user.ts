@@ -9,7 +9,7 @@ import { useWorktabStore } from './worktab'
 import type { AppRouteRecord } from '@/types/router'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { userPreferencesStorage } from '@/utils/storage/user-preferences'
-import { fetchGetUserInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
+import { fetchGetAccountInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
 import { applyDisplayPreferences } from '@/utils/time'
 import { HttpError, showError } from '@/utils/http/error'
 import {
@@ -51,7 +51,6 @@ export const useAccountStore = defineStore(
 
     const getAccountInfo = computed(() => info.value)
     const getUserInfo = getAccountInfo
-    const canReadUserCache = computed(() => isLogin.value && !!activeUserId.value)
     const getSettingState = computed(() => useSettingStore().$state)
     const getWorktabState = computed(() => useWorktabStore().$state)
 
@@ -127,7 +126,7 @@ export const useAccountStore = defineStore(
       const timeZoneAtStart = timeZoneRevision
       const languageAtStart = languageRevision
       const promise = (async () => {
-        const data = await fetchGetUserInfo()
+        const data = await fetchGetAccountInfo()
         if (!isSameSession(snapshot)) throw new SessionChangedError()
         info.value = data
         if (timeZoneRevision === timeZoneAtStart) setTimeZone(data.timeZone ?? null)
@@ -243,7 +242,6 @@ export const useAccountStore = defineStore(
       sessionStatus,
       getAccountInfo,
       getUserInfo,
-      canReadUserCache,
       getSettingState,
       getWorktabState,
       setAccountInfo,

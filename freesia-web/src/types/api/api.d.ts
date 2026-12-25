@@ -25,7 +25,7 @@
  *
  * ```typescript
  * const params: Api.Auth.LoginParams = { userName: 'admin', password: '123456' }
- * const response: Api.Auth.UserInfo = await fetchUserInfo()
+ * const response: Api.Auth.AccountInfo = await fetchGetAccountInfo()
  * ```
  *
  * @module types/api/api
@@ -143,60 +143,6 @@ declare namespace Api {
       avatar?: string
       language?: string
     }
-
-    /** 用户详细信息（账号中心专用） */
-    interface AccountDetail {
-      buttons: string[]
-      roles: string[]
-      tags?: string[]
-      accountId: string
-      userName: string
-      email: string
-      securityEmail?: string
-      phone?: string
-      avatar?: string
-      nickname?: string
-      gender?: number
-      realName?: string
-      address?: string
-      introduction?: string
-      signature?: string
-      position?: string
-      company?: string
-      language?: string
-    }
-
-    interface AccountProfileUpdateCommand {
-      realName?: string
-      nickname?: string
-      email?: string
-      phone?: string
-      address?: string
-      gender?: number
-      introduction?: string
-      signature?: string
-      position?: string
-      company?: string
-      tags?: string[]
-    }
-
-    interface AccountPasswordUpdateCommand {
-      currentPassword: string
-      newPassword: string
-      confirmPassword: string
-      mfaType?: 'email' | 'totp'
-      mfaEmailCode?: string
-      mfaTotpCode?: string
-    }
-
-    interface AvatarUpdateCommand {
-      avatarUrl: string
-    }
-
-    type UserInfo = AccountInfo
-    type UserDetail = AccountDetail
-    type UserProfileUpdateCommand = AccountProfileUpdateCommand
-    type UserPasswordUpdateCommand = AccountPasswordUpdateCommand
   }
 
   /** 系统管理类型 */

@@ -55,61 +55,6 @@ export function fetchGetAccountInfo() {
   })
 }
 
-/**
- * 获取当前用户详细信息（账号中心使用，登录后即可调用）
- */
-export function fetchGetAccountDetail() {
-  return request.get<Api.Auth.AccountDetail>({
-    url: '/api/account/detail'
-  })
-}
-
-/**
- * 更新当前用户资料
- */
-export function fetchUpdateAccountProfile(data: Api.Auth.AccountProfileUpdateCommand) {
-  return request.put<boolean>({
-    url: '/api/account/profile',
-    data
-  })
-}
-
-/**
- * 修改当前用户密码
- */
-export function fetchUpdateAccountPassword(data: Api.Auth.AccountPasswordUpdateCommand) {
-  return request.put<boolean>({
-    url: '/api/account/password',
-    data
-  })
-}
-
-/**
- * 更新当前用户头像
- */
-export function fetchUpdateAccountAvatar(data: Api.Auth.AvatarUpdateCommand) {
-  return request.put<Api.Auth.AccountInfo>({
-    url: '/api/account/avatar',
-    data
-  })
-}
-
-/**
- * 更新当前用户语言偏好
- */
-export function fetchUpdateUserLanguage(language: string) {
-  return request.put<boolean>({
-    url: '/api/account/language',
-    data: { language }
-  })
-}
-
-export const fetchGetUserInfo = fetchGetAccountInfo
-export const fetchGetUserDetail = fetchGetAccountDetail
-export const fetchUpdateUserProfile = fetchUpdateAccountProfile
-export const fetchUpdateUserPassword = fetchUpdateAccountPassword
-export const fetchUpdateUserAvatar = fetchUpdateAccountAvatar
-
 export function fetchSendResetPasswordCode(data: Api.Auth.ForgotPasswordCodeParams) {
   return request.post<void>({
     url: '/api/auth/forgot-password/code',
