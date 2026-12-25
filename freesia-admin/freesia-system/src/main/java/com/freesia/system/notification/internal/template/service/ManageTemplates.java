@@ -11,6 +11,7 @@ import com.freesia.system.notification.internal.template.mapper.TemplateWrites;
 import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
 import com.freesia.system.notification.internal.template.query.TemplateQueries;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 import java.util.*;
 
 /** Original create/update/enable/delete flows, with program-owned defaults and the authorized PostgreSQL write boundary. */
@@ -23,7 +24,9 @@ public final class ManageTemplates {
     private final TemplateQueries queries;
     private final TemplateWrites writes;
     private final BuiltinTemplates builtins;
-    public ManageTemplates(MailManagement management, TemplateQueries queries, TemplateWrites writes, BuiltinTemplates builtins) {
+    private final JsonMapper json;
+    public ManageTemplates(MailManagement management, TemplateQueries queries, TemplateWrites writes, BuiltinTemplates builtins, JsonMapper json) {
+        this.json = json;
         this.management = management; this.queries = queries; this.writes = writes; this.builtins = builtins;
     }
     public UUID create(UUID actor, TemplateInput input, String trace) {
@@ -37,7 +40,7 @@ public final class ManageTemplates {
                 management.require(actor, ENABLE);
                 writes.disableSiblings(template.sendType(), template.language(), null);
             }
-            return writes.create(template, management.creator(actor));
+            return writes.create(template, management.creator(actor), json.writeValueAsString(template.layerNames()));
         });
     }
     public boolean update(UUID actor, TemplateInput input, String trace) {
@@ -52,11 +55,16 @@ public final class ManageTemplates {
             return true;
         });
     }
-    public boolean updateContent(UUID actor, UUID id, String content, String trace) {
+    public boolean updateContent(UUID actor, UUID id, String content, List<String> layerNames, String trace) {
         return management.write(actor, EDITOR, TARGET, Objects.toString(id, null), trace, () -> {
             var template = writable(id);
             MailTemplates.preview(MailPurpose.require(template.sendType()), template.language(), template.subject(), content);
-            changed(writes.changeContent(id, content));
+            // Older clients carry no layer metadata. Never attach their replaced HTML to stale names.
+            var names = layerNames != null ? layerNames : content.equals(template.content()) ? template.layerNames() : List.<String>of();
+            if (names.size() > content.length() || names.stream().anyMatch(name -> name == null || name.length() > 120
+                    || name.chars().anyMatch(Character::isISOControl)))
+                throw new ApiException(MailInputError.INVALID_INPUT);
+            changed(writes.changeContent(id, content, json.writeValueAsString(names)));
             return true;
         });
     }
@@ -99,10 +107,13 @@ public final class ManageTemplates {
         var base = existing == null ? builtins.get(purpose, input.language) : existing;
         String subject = input.subjectOr(base.subject());
         String content;
+        List<String> names = List.of();
         if (input.copyFromId != null) {
             if (existing != null) throw new ApiException(MailInputError.INVALID_INPUT);
             management.require(actor, QUERY);
-            content = queries.get(input.copyFromId).content();
+            var source = queries.get(input.copyFromId);
+            content = source.content();
+            names = source.layerNames();
         } else {
             content = input.contentOr(base.content());
             if (!Objects.equals(content, base.content())) management.require(actor, EDITOR);
@@ -112,7 +123,7 @@ public final class ManageTemplates {
         int enabled = input.enabled == null ? (existing == null ? 0 : existing.enabled()) : flag(input.enabled);
         MailTemplates.preview(purpose, input.language, subject, content); // validate even disabled official saves
         return new MailTemplate(input.id, input.name, input.sendType, input.language, "CUSTOM", subject, content, enabled,
-                input.sort == null ? (existing == null ? 1 : existing.sort()) : input.sort, remark, null, null);
+                input.sort == null ? (existing == null ? 1 : existing.sort()) : input.sort, remark, null, null, names);
     }
     private static int flag(int value) { if (value != 0 && value != 1) throw new ApiException(MailInputError.INVALID_INPUT); return value; }
     private static void changed(int count) { if (count != 1) throw new ApiException(MailErrorCode.TEMPLATE_MISSING); }

@@ -9,21 +9,25 @@ import java.util.UUID;
 @Mapper
 public interface TemplateWrites {
     @Select(value = """
-            INSERT INTO freesia.mail_template(creator_id,creator_name,name,purpose,language,subject,content,enabled,sort,remark)
+            INSERT INTO freesia.mail_template(creator_id,creator_name,name,purpose,language,subject,content,layer_names,enabled,sort,remark)
             VALUES(#{creator.id},#{creator.name},#{template.name},#{template.sendType},#{template.language},#{template.subject},
-                #{template.content},(#{template.enabled}=1),#{template.sort},#{template.remark}) RETURNING id
+                #{template.content},CAST(#{names} AS jsonb),(#{template.enabled}=1),#{template.sort},#{template.remark}) RETURNING id
             """, affectData = true)
     @Options(flushCache = Options.FlushCachePolicy.TRUE, useCache = false)
-    UUID create(MailTemplate template, Creator creator);
+    UUID create(MailTemplate template, Creator creator, String names);
 
     @Update("""
             UPDATE freesia.mail_template SET name=#{name},subject=#{subject},content=#{content},enabled=(#{enabled}=1),
+              layer_names=CASE WHEN content=#{content} THEN layer_names ELSE '[]'::jsonb END,
               sort=#{sort},remark=#{remark},updated_at=now() WHERE id=#{id} AND NOT deleted
             """)
     int change(MailTemplate template);
 
-    @Update("UPDATE freesia.mail_template SET content=#{content},updated_at=now() WHERE id=#{id} AND NOT deleted")
-    int changeContent(@Param("id") UUID id, @Param("content") String content);
+    @Update("""
+            UPDATE freesia.mail_template SET content=#{content},layer_names=CAST(#{names} AS jsonb),updated_at=now()
+            WHERE id=#{id} AND NOT deleted
+            """)
+    int changeContent(@Param("id") UUID id, @Param("content") String content, @Param("names") String names);
 
     @Update("""
             UPDATE freesia.mail_template SET enabled=false,updated_at=now()
