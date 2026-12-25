@@ -22,7 +22,7 @@
     <div ref="stage" class="mail-preview">
       <div
         class="mail-preview__client"
-        :style="{ width: `${clientWidth}px`, '--preview-scale': scale }"
+        :style="{ '--mail-paper-width': clientWidth, '--stage-width': width || clientWidth }"
       >
         <div class="mail-preview__meta">
           <div class="mail-preview__subject">{{ example?.subject ?? '' }}</div>
@@ -80,7 +80,6 @@
   const { width } = useElementSize(stage)
   // Include both borders so the sandbox itself receives the editor's exact paper width.
   const clientWidth = computed(() => (props.editorWidth ?? PAPER_WIDTHS[viewport.value]) + 2)
-  const scale = computed(() => (width.value ? Math.min(1, width.value / clientWidth.value) : 1))
 
   const innerVisible = computed({
     get: () => props.visible,
@@ -94,6 +93,15 @@
 </script>
 
 <style scoped lang="scss">
+  @use './paper-motion' as paper;
+
+  // Animate a single width so the sandbox and its fit scale stay in sync on narrow screens.
+  @property --mail-paper-width {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+  }
+
   :global(.mail-preview-dialog--devices) {
     --device-row: 24px;
   }
@@ -130,16 +138,23 @@
   }
 
   .mail-preview__client {
+    --preview-scale: min(1, var(--stage-width) / var(--mail-paper-width));
+
     box-sizing: border-box;
     display: flex;
     flex: none;
     flex-direction: column;
+    width: calc(var(--mail-paper-width) * 1px);
     height: calc(100% / var(--preview-scale));
     overflow: hidden;
     border: 1px solid var(--el-border-color);
     border-radius: 8px;
     transform: scale(var(--preview-scale));
     transform-origin: top center;
+
+    @media (prefers-reduced-motion: no-preference) {
+      transition: --mail-paper-width paper.$resize;
+    }
   }
 
   .mail-preview__meta {

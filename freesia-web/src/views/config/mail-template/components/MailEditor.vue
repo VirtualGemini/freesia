@@ -1730,6 +1730,8 @@
 </script>
 
 <style scoped lang="scss">
+  @use './paper-motion' as paper;
+
   $border: var(--el-border-color-lighter);
 
   .mail-editor {
@@ -2062,7 +2064,7 @@
       background: #fff;
       border-radius: 10px;
       box-shadow: 0 4px 24px rgb(0 0 0 / 10%);
-      transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: width paper.$resize;
     }
 
     &__mail-head {

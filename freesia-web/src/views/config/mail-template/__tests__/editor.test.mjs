@@ -763,7 +763,10 @@ test('list preview switches the same isolated document between all three paper w
       await flush()
       assert.equal(switches[index].getAttribute('aria-pressed'), 'true')
       assert.equal(preview.root.querySelector('iframe'), frame)
-      assert.equal(frame.parentElement.style.width, `${width + 2}px`)
+      assert.equal(
+        frame.parentElement.style.getPropertyValue('--mail-paper-width'),
+        String(width + 2)
+      )
     }
   } finally {
     preview.close()
@@ -799,7 +802,12 @@ test('editor preview follows the current paper width without a second switch', a
       await flush()
       assert.equal(editor.root.querySelectorAll('.mail-viewport-switch').length, 1)
       assert.equal(editor.root.querySelector('.mail-editor__paper').style.width, `${width}px`)
-      assert.equal(editor.root.querySelector('iframe').parentElement.style.width, `${width + 2}px`)
+      assert.equal(
+        editor.root
+          .querySelector('iframe')
+          .parentElement.style.getPropertyValue('--mail-paper-width'),
+        String(width + 2)
+      )
       click(editor.root, 'preview.close')
       await flush()
     }
