@@ -39,3 +39,52 @@ export const test = base.extend<{ api: Map<string, unknown> }>({
 export async function capture(name: string, region: Locator) {
   await region.screenshot({ path: test.info().outputPath(name + '.png') })
 }
+
+export function signIn(api: Map<string, unknown>, buttons: string[]) {
+  api.set('POST /api/session/activity', null)
+  const expires = new Date(Date.now() + 3600000).toISOString()
+  api.set('POST /api/auth/refresh', {
+    token: 'fixture',
+    sessionId: 'fixture',
+    accessExpiresAt: expires,
+    sessionExpiresAt: expires
+  })
+  api.set('GET /api/account/info', {
+    accountId: '019ba000-0000-7000-8000-000000000001',
+    username: 'operator',
+    nickname: 'Operator',
+    roles: [],
+    buttons,
+    permissions: buttons
+  })
+  api.set('GET /api/v3/system/menus/simple', [
+    {
+      path: '/system',
+      name: 'System',
+      component: '/index/index',
+      meta: { title: '系统管理' },
+      children: [
+        {
+          path: 'account',
+          name: 'Account',
+          component: '/system/account',
+          meta: { title: '账号管理', keepAlive: true }
+        }
+      ]
+    },
+    {
+      path: '/mail',
+      name: 'Mail',
+      component: '/index/index',
+      meta: { title: '邮箱管理' },
+      children: [
+        {
+          path: 'mail-template',
+          name: 'EmailTemplate',
+          component: '/config/mail-template',
+          meta: { title: '邮件模版', keepAlive: true }
+        }
+      ]
+    }
+  ])
+}
