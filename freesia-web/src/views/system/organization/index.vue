@@ -66,7 +66,7 @@
         :aria-busy="saving"
         v-model="form"
         :items="formItemsForDialog"
-        :rules="rules"
+        :rules="activeRules"
         :validate-on-rule-change="false"
         :span="width > 640 ? 12 : 24"
         :gutter="20"
@@ -102,6 +102,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import OrganizationSelect from './OrganizationSelect.vue'
   import { fitTextColumn } from '@/utils/table/column-width'
@@ -321,6 +322,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => visible.value, rules)
   const formItemsForDialog = computed(() => [
     {
       label: t('pages.system.organization.fields.parent'),

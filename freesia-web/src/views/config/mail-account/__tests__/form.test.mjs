@@ -27,6 +27,7 @@ const ts = require('typescript')
 const api = {}
 const messages = []
 const external = {
+  '@/hooks/core/useOverlayRules': require('../../../../hooks/core/useOverlayRules.ts'),
   '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/api/mail': api,
   '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },

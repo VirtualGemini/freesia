@@ -17,7 +17,7 @@
     <ElForm
       ref="formRef"
       :model="formModel"
-      :rules="formRules"
+      :rules="activeFormRules"
       :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
@@ -291,6 +291,7 @@
 </style>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import { useWindowSize } from '@vueuse/core'
@@ -430,6 +431,7 @@
       }
     ]
   }))
+  const activeFormRules = useOverlayRules(() => dialogVisible.value, formRules)
 
   // Wait for all props from the parent's opening render before reading detail and options.
   watch(dialogVisible, (open) => {

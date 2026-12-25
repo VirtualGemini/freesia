@@ -20,7 +20,7 @@
       :disabled="!canSubmit"
       ref="formRef"
       :model="formData"
-      :rules="rules"
+      :rules="activeRules"
       label-width="92px"
     >
       <ElFormItem :label="t('pages.system.account.dialog.fields.username')" prop="username">
@@ -92,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import request from '@/utils/http'
   import OrganizationSelect from '../../organization/OrganizationSelect.vue'
@@ -176,6 +177,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => dialogVisible.value, rules)
 
   const initFormData = () => {
     const isEdit = props.type === 'edit' && props.accountData

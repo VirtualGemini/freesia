@@ -19,7 +19,7 @@
       :aria-busy="busy"
       ref="formRef"
       :model="form"
-      :rules="rules"
+      :rules="activeRules"
       label-width="auto"
     >
       <ElFormItem v-if="dialogType === 'edit'" :label="t('pages.system.role.dialog.fields.type')">
@@ -72,6 +72,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { logger } from '@/utils/sys/logger'
   import type { FormInstance, FormRules } from 'element-plus'
@@ -164,6 +165,7 @@
       }
     ]
   })
+  const activeRules = useOverlayRules(() => visible.value, rules)
 
   /**
    * 表单数据

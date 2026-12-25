@@ -288,6 +288,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   }
   labels.instant = load('utils/time.ts').pickerInstant
   mocks['@/hooks/core/useTableColumns'] = mocks['./useTableColumns']
+  mocks['@/hooks/core/useOverlayRules'] = load('hooks/core/useOverlayRules.ts')
   mocks['@/hooks/core/useFormSubmission'] = load('hooks/core/useFormSubmission.ts')
   mocks['@/hooks/core/useOverlayPreparation'] = load('hooks/core/useOverlayPreparation.ts')
   mocks['@/hooks/core/useTable'] = load('hooks/core/useTable.ts')

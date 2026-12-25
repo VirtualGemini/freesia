@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { confirmAction } from '@/utils/ui/confirm'
   import { computed, reactive, ref, watch, h } from 'vue'
@@ -221,6 +222,7 @@
       }
     ]
   }))
+  const activeFormRules = useOverlayRules(() => formVisible.value, formRules)
   function refreshGroups() {
     if (owner.value && canQuery.value) void refreshData()
   }
@@ -453,7 +455,7 @@
       <ElForm
         ref="formRef"
         :model="formModel"
-        :rules="formRules"
+        :rules="activeFormRules"
         :validate-on-rule-change="false"
         label-width="auto"
         :inert="submitting || undefined"

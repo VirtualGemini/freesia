@@ -96,7 +96,8 @@
         :disabled="!canWriteForm(dialogMode)"
         :aria-busy="submitLoading"
         :model="formModel"
-        :rules="formRules"
+        :rules="activeFormRules"
+        :validate-on-rule-change="false"
         :label-width="formLabelWidth"
         label-position="right"
         class="mail-template-form"
@@ -229,6 +230,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { confirmAction } from '@/utils/ui/confirm'
   import { computed, h, onMounted, reactive, ref, watch } from 'vue'
@@ -493,6 +495,7 @@
       }
     ]
   })
+  const activeFormRules = useOverlayRules(() => dialogVisible.value, formRules)
 
   const pageLoadingCount = ref(0)
   const pageLoading = computed(() => pageLoadingCount.value > 0)

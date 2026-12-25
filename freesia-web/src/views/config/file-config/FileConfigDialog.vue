@@ -20,7 +20,8 @@
       :disabled="!canSave"
       :inert="submitLoading || undefined"
       :aria-busy="submitLoading"
-      :rules="formRules"
+      :rules="activeFormRules"
+      :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
       class="file-config-form"
@@ -434,6 +435,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
@@ -530,6 +532,7 @@
       }
     ]
   })
+  const activeFormRules = useOverlayRules(() => dialogVisible.value, formRules)
 
   function open(detail?: FileConfig) {
     if (dialogVisible.value) return

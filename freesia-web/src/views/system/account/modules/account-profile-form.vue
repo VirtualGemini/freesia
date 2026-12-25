@@ -2,7 +2,8 @@
   <ElForm
     ref="profileFormRef"
     :model="profileForm"
-    :rules="profileRules"
+    :rules="activeProfileRules"
+    :validate-on-rule-change="false"
     :disabled="disabled"
     label-position="top"
     class="edit-form edit-form--compact"
@@ -119,12 +120,13 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { computed, ref } from 'vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { profileLengthRule, type ProfileDraft } from '../../profile-fields'
 
-  defineProps<{ disabled: boolean }>()
+  const props = defineProps<{ disabled: boolean; visible: boolean }>()
   const profileForm = defineModel<ProfileDraft>({ required: true })
   const profileFormRef = ref<FormInstance>()
   const { t } = useI18n()
@@ -154,6 +156,7 @@
       }
     ]
   }))
+  const activeProfileRules = useOverlayRules(() => props.visible, profileRules)
 
   defineExpose({
     clearValidate: () => profileFormRef.value?.clearValidate(),

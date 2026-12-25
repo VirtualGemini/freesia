@@ -53,6 +53,7 @@
           <ElTabPane :label="t('pages.system.account.editDrawer.tabs.profile')" name="profile">
             <AccountProfileForm
               ref="profileFormRef"
+              :visible="drawerVisible"
               v-model="profileForm"
               :disabled="!hasAuth('system:account:update')"
             />
@@ -64,7 +65,7 @@
               ref="accountFormRef"
               :model="accountForm"
               :validate-on-rule-change="false"
-              :rules="accountRules"
+              :rules="activeAccountRules"
               label-position="top"
               class="edit-form edit-form--compact"
             >
@@ -376,6 +377,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { confirmAction } from '@/utils/ui/confirm'
   import { isAvatarPath } from '@/api/profile'
   import { validSecurityEmail } from '@/views/system/security-email'
@@ -524,6 +526,7 @@
       }
     ]
   }))
+  const activeAccountRules = useOverlayRules(() => drawerVisible.value, accountRules)
 
   const accountStatusTag = computed(() => {
     const map: Record<

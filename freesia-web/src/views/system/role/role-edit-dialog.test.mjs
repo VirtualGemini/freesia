@@ -19,6 +19,7 @@ function loadDialog() {
   })
   const imports = {
     vue,
+    '@/hooks/core/useOverlayRules': require('../../../hooks/core/useOverlayRules.ts'),
     '@/hooks/core/useFormSubmission': require('../../../hooks/core/useFormSubmission.ts'),
     '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },
     '@/utils/sys/logger': { logger: { debug: assert.fail } },

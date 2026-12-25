@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { computed, reactive, ref } from 'vue'
   import type { FormInstance, FormRules } from 'element-plus'
   import { ElMessage } from 'element-plus'
@@ -114,6 +115,7 @@
       }
     ]
   }
+  const activeIdentityRules = useOverlayRules(() => props.visible, identityRules)
 
   const bindRules: FormRules = {
     newEmail: [
@@ -137,6 +139,7 @@
       }
     ]
   }
+  const activeBindRules = useOverlayRules(() => props.visible, bindRules)
 
   let proofCooldownTimer: number | undefined
   let bindCooldownTimer: number | undefined
@@ -333,7 +336,8 @@
       v-if="step === 'verify_identity'"
       ref="identityFormRef"
       :model="identityForm"
-      :rules="identityRules"
+      :rules="activeIdentityRules"
+      :validate-on-rule-change="false"
       label-position="top"
     >
       <ElFormItem
@@ -402,7 +406,14 @@
       </ElFormItem>
     </ElForm>
 
-    <ElForm v-else ref="bindFormRef" :model="bindForm" :rules="bindRules" label-position="top">
+    <ElForm
+      v-else
+      ref="bindFormRef"
+      :model="bindForm"
+      :rules="activeBindRules"
+      :validate-on-rule-change="false"
+      label-position="top"
+    >
       <ElFormItem
         :label="t('pages.system.accountCenter.security.email.dialog.newEmail')"
         prop="newEmail"

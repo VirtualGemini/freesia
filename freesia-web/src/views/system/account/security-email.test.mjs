@@ -77,6 +77,7 @@ async function mountDrawer(
         }
       }
     },
+    '@/hooks/core/useOverlayRules': require('../../../hooks/core/useOverlayRules.ts'),
     '@/hooks/core/useAuth': {
       useAuth: () => ({ hasAuth: (permission) => permissions.includes(permission) })
     },

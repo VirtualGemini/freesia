@@ -17,7 +17,7 @@
       ref="formRef"
       v-model="form"
       :items="formItems"
-      :rules="rules"
+      :rules="activeRules"
       :validate-on-rule-change="false"
       :span="width > 640 ? 12 : 24"
       :gutter="20"
@@ -66,6 +66,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import type { FormRules } from 'element-plus'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
@@ -209,6 +210,7 @@
       }
     ]
   }))
+  const activeRules = useOverlayRules(() => props.visible, rules)
 
   /**
    * 表单项配置
