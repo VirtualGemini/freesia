@@ -64,7 +64,7 @@ const globals = {
   useRoute: () => ({ query: { redirect: '/log/login' } }),
   storeToRefs: (store) => store
 }
-function load(path) {
+function load(path, overrides = {}) {
   const url = new URL(path, import.meta.url)
   let script = readFileSync(url, 'utf8')
   if (path.endsWith('.vue')) {
@@ -80,7 +80,7 @@ function load(path) {
   })
   const exports = {}
   compileFunction(outputText, ['require', 'exports', ...Object.keys(globals)])(
-    (key) => modules[key] ?? require(key),
+    (key) => overrides[key] ?? modules[key] ?? require(key),
     exports,
     ...Object.values(globals)
   )
@@ -533,4 +533,40 @@ test('signed-in card loads the protected avatar and never substitutes contact em
   await flush()
   assert.equal(root.querySelector('img'), null)
   assert.deepEqual(lines(), ['alex'])
+})
+
+test('only an active signed-in session offers account selection and continuation', async (t) => {
+  const account = vue.reactive({ isLogin: true, accessToken: '', isPostLoginNavigating: false })
+  const pushes = []
+  const notices = []
+  t.mock.method(globals, 'useRouter', () => ({ push: (target) => pushes.push(target) }))
+  const Guard = load('../../../components/core/views/login/AuthLoggedInGuard.vue', {
+    '@/store/modules/user': { useAccountStore: () => account },
+    '@/utils/ui/confirm': { confirmAction: assert.fail },
+    'element-plus': { ElMessage: { warning: (message) => notices.push(message) } }
+  }).default
+  const app = createApp(() => h(Guard, null, () => 'login form'))
+  app.config.globalProperties.$t = (key) => key
+  app.directive('ripple', {})
+  app.component('ElButton', (props, { slots }) =>
+    h('button', { onClick: props.onClick }, slots.default())
+  )
+  app.component('FreesiaLoggedInCard', (props) =>
+    h('div', { onClick: props.onSelect, id: 'account' })
+  )
+  const root = document.createElement('main')
+  app.mount(root)
+  t.after(() => app.unmount())
+  assert.equal(root.textContent, 'login form')
+  account.accessToken = 'active'
+  await nextTick()
+  root.querySelector('button').click()
+  assert.deepEqual(notices, ['login.loggedIn.selectTip'])
+  assert.deepEqual(pushes, [])
+  root.querySelector('#account').click()
+  root.querySelector('button').click()
+  assert.deepEqual(pushes, ['/log/login'])
+  account.isPostLoginNavigating = true
+  await nextTick()
+  assert.equal(root.textContent, 'login form')
 })

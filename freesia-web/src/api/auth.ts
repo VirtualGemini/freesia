@@ -104,13 +104,6 @@ export function fetchRequestAccountDeletion(data: Api.Auth.AccountDeletionComman
   })
 }
 
-export function fetchRecoverAccount(data: Api.Auth.AccountRecoveryCommand) {
-  return request.post<boolean>({
-    url: '/api/account/recovery',
-    data
-  })
-}
-
 /**
  * 更新当前用户头像
  */

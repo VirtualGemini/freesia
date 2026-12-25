@@ -216,11 +216,7 @@
       "subTitle": "Continue with the signed-in account, or sign out to switch to another one.",
       "continueBtn": "Continue",
       "selectTip": "Please select the account you want to sign in with.",
-      "logoutTooltip": "Sign out",
-      "pendingDeletionWarning": "This account has been deleted. Continue to recover it.",
-      "pendingDeletionConfirmTitle": "Recover account",
-      "pendingDeletionConfirmDesc": "Enter account name {username} to recover and continue signing in.",
-      "pendingDeletionConfirmError": "The account name does not match."
+      "logoutTooltip": "Sign out"
     },
     "placeholder": {
       "username": "Enter your username or security email",

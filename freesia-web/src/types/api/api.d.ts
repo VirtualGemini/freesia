@@ -99,13 +99,10 @@ declare namespace Api {
       mfaType?: 'email' | 'totp'
       mfaEmailMasked?: string
       mfaTotpDigits?: number
-      pendingDeletion?: boolean
       accountId?: string
       userName?: string
       avatar?: string
       email?: string
-      deletionRequestedAt?: string
-      deletionExpiresAt?: string
     }
 
     interface MfaChallengeSendParams {
@@ -216,10 +213,6 @@ declare namespace Api {
       username: string
       emailCode?: string
       currentPassword?: string
-    }
-
-    interface AccountRecoveryCommand {
-      username: string
     }
 
     type UserInfo = AccountInfo

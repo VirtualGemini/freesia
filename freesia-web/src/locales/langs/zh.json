@@ -216,11 +216,7 @@
       "subTitle": "继续使用已登录账号，或退出后切换其它账号登录。",
       "continueBtn": "继续",
       "selectTip": "请选择您要登录的账号。",
-      "logoutTooltip": "退出登录",
-      "pendingDeletionWarning": "以下账号已被删除，继续可恢复账号。",
-      "pendingDeletionConfirmTitle": "恢复账号",
-      "pendingDeletionConfirmDesc": "请输入账号名 {username} 以恢复并继续登录。",
-      "pendingDeletionConfirmError": "输入的账号名不正确。"
+      "logoutTooltip": "退出登录"
     },
     "placeholder": {
       "username": "请输入账号或安全邮箱",
