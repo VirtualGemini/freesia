@@ -55,6 +55,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { confirmAction } from '@/utils/ui/confirm'
   import { formatDisplayTime } from '@/utils/time'
   import { formatMenuTitle, matchesMenuTitle } from '@/utils/router'
@@ -101,7 +102,10 @@
 
   // 弹窗相关
   const dialogVisible = ref(false)
-  const saving = ref(false)
+  const { pending: saving, submit: saveForm } = useFormSubmission(dialogVisible)
+  onDeactivated(() => {
+    dialogVisible.value = false
+  })
   const editData = ref<AppRouteRecord | null>(null)
   const parentData = ref<AppRouteRecord | null>(null)
   watch(
@@ -549,43 +553,43 @@
     return { ...payload, titleI18n: formData.titleI18n }
   }
 
-  const handleSubmit = async (formData: MenuFormData, initial?: MenuFormData): Promise<void> => {
-    if (saving.value || !hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create'))
-      return
-    const menuId = editData.value && resolveMenuId(editData.value)
-    if (editData.value && (!menuId || !initial)) return
-    const type = formData.menuType
-    const payload = toMenuCommand(formData)
-    let titlesOnly = false
-    saving.value = true
-    try {
-      if (menuId && initial) {
-        const patch = menuEditPatch(payload, toMenuCommand(initial))
-        if (!Object.keys(patch).length) {
-          dialogVisible.value = false
-          return
+  const handleSubmit = (formData: MenuFormData, initial?: MenuFormData) =>
+    saveForm(async (current) => {
+      if (!hasAuth(editData.value ? 'system:menu:update' : 'system:menu:create')) return
+      const menuId = editData.value && resolveMenuId(editData.value)
+      if (editData.value && (!menuId || !initial)) return
+      const type = formData.menuType
+      const payload = toMenuCommand(formData)
+      let titlesOnly = false
+      try {
+        if (menuId && initial) {
+          const patch = menuEditPatch(payload, toMenuCommand(initial))
+          if (!Object.keys(patch).length) {
+            dialogVisible.value = false
+            return
+          }
+          titlesOnly = Object.keys(patch).every((key) => key === 'title' || key === 'titleI18n')
+          await fetchUpdateMenu(menuId, patch)
+          if (!current()) return
+          ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
+        } else {
+          payload.titleI18n = changedTitles(formData.titleI18n)
+          await fetchCreateMenu(payload)
+          if (!current()) return
+          ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
         }
-        titlesOnly = Object.keys(patch).every((key) => key === 'title' || key === 'titleI18n')
-        await fetchUpdateMenu(menuId, patch)
-        ElMessage.success(t('pages.system.menu.messages.updateSuccess', { type: typeName(type) }))
-      } else {
-        payload.titleI18n = changedTitles(formData.titleI18n)
-        await fetchCreateMenu(payload)
-        ElMessage.success(t('pages.system.menu.messages.createSuccess', { type: typeName(type) }))
+        dialogVisible.value = false
+        await getMenuList(titlesOnly)
+      } catch (error) {
+        if (!current()) return
+        showMutationError(
+          error,
+          menuId ? 'edit' : 'create',
+          type,
+          formatMenuTitle(payload.title, formData.titleI18n)
+        )
       }
-      dialogVisible.value = false
-      await getMenuList(titlesOnly)
-    } catch (error) {
-      showMutationError(
-        error,
-        menuId ? 'edit' : 'create',
-        type,
-        formatMenuTitle(payload.title, formData.titleI18n)
-      )
-    } finally {
-      saving.value = false
-    }
-  }
+    })
 
   async function handleDeleteMenu(row: AppRouteRecord) {
     const id = resolveMenuId(row)
