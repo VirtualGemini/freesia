@@ -46,16 +46,14 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, watch, onMounted } from 'vue'
+  import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
-  import { useWindowSize } from '@vueuse/core'
 
   const props = defineProps<{ variant: 'edit' | 'detail'; tabTransitionReady: boolean }>()
   const activeTab = defineModel<string>({ required: true })
   const { t, locale } = useI18n()
-  const { width } = useWindowSize()
   const tabsShellRef = ref<HTMLElement>()
   const tabsScrollable = ref(false)
   const canScrollTabsLeft = ref(false)
@@ -74,7 +72,8 @@
       return
     }
     const maxScrollLeft = scroller.scrollWidth - scroller.clientWidth
-    tabsScrollable.value = maxScrollLeft > 1
+    // Compare against the full strip, not the space left after showing both arrows.
+    tabsScrollable.value = scroller.scrollWidth > (tabsShellRef.value?.clientWidth ?? 0) + 1
     canScrollTabsLeft.value = scroller.scrollLeft > 1
     canScrollTabsRight.value = scroller.scrollLeft < maxScrollLeft - 1
   }
@@ -100,8 +99,18 @@
     tabsDrag.startDrag(event, getTabsScroller(tabsShellRef.value), updateTabsScrollState)
   }
 
-  onMounted(updateTabsScrollState)
-  watch([activeTab, width, locale, () => props.tabTransitionReady], updateTabsScrollState, {
+  let observer: ResizeObserver | undefined
+  onMounted(() => {
+    updateTabsScrollState()
+    const scroller = getTabsScroller(tabsShellRef.value)
+    if (!scroller || typeof ResizeObserver === 'undefined') return
+    observer = new ResizeObserver(updateTabsScrollState)
+    observer.observe(scroller)
+    const nav = scroller.querySelector('.el-tabs__nav')
+    if (nav) observer.observe(nav)
+  })
+  onBeforeUnmount(() => observer?.disconnect())
+  watch([activeTab, locale, () => props.tabTransitionReady], updateTabsScrollState, {
     flush: 'post'
   })
 </script>
