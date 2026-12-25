@@ -24,3 +24,12 @@ pnpm dev
 ## 检查与构建
 
 `pnpm lint` 检查代码；`pnpm test` 运行回归测试；`pnpm build` 构建 `dist/` 并执行类型检查。发布时保留 [LICENSE](./LICENSE)。
+
+构建后可用 Chromium 检查 `dist/`，接口使用模拟数据，无需启动后端：
+
+```sh
+pnpm exec playwright install --only-shell chromium
+pnpm test:browser
+```
+
+测试自动检查布局和动画中间帧。可在 `.vite/browser-results/` 或 CI 产物 `browser-results` 中查看截图和失败时的追踪记录。
