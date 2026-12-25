@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { JSDOM } from 'jsdom'
 import { test } from 'node:test'
 import { observeWebUpdates } from '../web-update.ts'
 
-const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 const html = (id) => `<script type="module" src="/assets/index-${id}.js"></script>`
 const flush = () => new Promise((resolve) => setImmediate(resolve))
 

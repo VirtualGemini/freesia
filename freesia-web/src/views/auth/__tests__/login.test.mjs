@@ -3,23 +3,13 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
-const win = new JSDOM('', { url: 'https://app.invalid/', pretendToBeVisual: true }).window
-for (const key of [
-  'window',
-  'document',
-  'Node',
-  'Element',
-  'SVGElement',
-  'HTMLElement',
-  'HTMLInputElement',
-  'getComputedStyle',
-  'localStorage'
-]) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
-}
+const win = installComponentDom({
+  visual: true,
+  globals: ['HTMLInputElement', 'getComputedStyle', 'localStorage']
+})
 const vue = require('vue')
 const { createApp, h, ref, nextTick } = vue
 const { parse, compileScript } = require('@vue/compiler-sfc')

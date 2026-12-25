@@ -20,7 +20,7 @@ git switch -c feat/account-query
 | Change | Validation |
 | --- | --- |
 | Backend | Run `mvn test` in `freesia-admin/` with real PostgreSQL and Valkey test containers |
-| Frontend | Run `pnpm lint` and `pnpm build` in `freesia-web/` and verify affected interactions |
+| Frontend | Run `pnpm lint`, `pnpm test` and `pnpm build` in `freesia-web/` and verify affected interactions |
 | Documentation or workflow | Run `make check-policy` and verify affected links |
 | Application delivery | Run `make check-test-docker` against the actual test Compose stack. Verify all four services, readiness and same-origin HTTP checks |
 

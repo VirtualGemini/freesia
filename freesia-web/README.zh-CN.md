@@ -23,4 +23,4 @@ pnpm dev
 
 ## 检查与构建
 
-`pnpm lint` 检查代码；`pnpm build` 构建 `dist/` 并执行类型检查。发布时保留 [LICENSE](./LICENSE)。
+`pnpm lint` 检查代码；`pnpm test` 运行回归测试；`pnpm build` 构建 `dist/` 并执行类型检查。发布时保留 [LICENSE](./LICENSE)。

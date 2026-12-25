@@ -3,21 +3,10 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
-const { window } = new JSDOM('', { pretendToBeVisual: true })
-for (const key of [
-  'window',
-  'document',
-  'Node',
-  'Element',
-  'SVGElement',
-  'HTMLElement',
-  'requestAnimationFrame'
-]) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: window[key] })
-}
+installComponentDom({ visual: true, globals: ['requestAnimationFrame'] })
 const vue = require('vue')
 const { createApp, reactive, h, nextTick } = vue
 const { ElTree } = require('element-plus')

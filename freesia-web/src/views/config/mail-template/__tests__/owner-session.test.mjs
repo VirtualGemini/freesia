@@ -3,26 +3,12 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
-const win = new JSDOM('<main></main>', { url: 'https://app.invalid/' }).window
+const win = installComponentDom({ html: '<main></main>', globals: ['sessionStorage'] })
 win.setTimeout = setTimeout
 win.clearTimeout = clearTimeout
-for (const name of [
-  'window',
-  'document',
-  'Node',
-  'SVGElement',
-  'Element',
-  'HTMLElement',
-  'sessionStorage'
-]) {
-  Object.defineProperty(globalThis, name, {
-    configurable: true,
-    value: name === 'window' ? win : win[name]
-  })
-}
 const { computed, createApp, h, nextTick, reactive, ref, watch } = require('vue')
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')

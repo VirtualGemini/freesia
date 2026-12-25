@@ -99,11 +99,12 @@ jobs:
         if: steps.package.outputs.present == 'true'
         working-directory: freesia-web
         run: pnpm install --frozen-lockfile
-      - name: Lint and build frontend
+      - name: Lint, test and build frontend
         if: steps.package.outputs.present == 'true'
         working-directory: freesia-web
         run: |
           pnpm lint
+          pnpm test
           pnpm build
       - name: Reject dependency or source drift
         if: steps.package.outputs.present == 'true'

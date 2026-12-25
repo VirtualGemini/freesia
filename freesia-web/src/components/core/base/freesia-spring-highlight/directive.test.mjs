@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
+import { JSDOM } from 'jsdom'
 import { test } from 'node:test'
 import { setupElementSprings, vSpring, vMenuSpring } from './directive.ts'
 
-const { JSDOM } = createRequire(import.meta.url)(process.env.MAIL_TEMPLATE_JSDOM || 'jsdom')
 const { window } = new JSDOM()
 for (const key of ['window', 'Node', 'Element']) {
   Object.defineProperty(globalThis, key, { configurable: true, value: window[key] })

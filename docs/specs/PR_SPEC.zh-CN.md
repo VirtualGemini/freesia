@@ -20,7 +20,7 @@ git switch -c feat/account-query
 | 改动 | 验证 |
 | --- | --- |
 | 后端 | 在 `freesia-admin/` 运行 `mvn test`，使用真实 PostgreSQL 和 Valkey 测试容器 |
-| 前端 | 在 `freesia-web/` 运行 `pnpm lint`、`pnpm build`，验证受影响的交互 |
+| 前端 | 在 `freesia-web/` 运行 `pnpm lint`、`pnpm test`、`pnpm build`，验证受影响的交互 |
 | 文档或仓库流程 | 运行 `make check-policy`，核对改动涉及的链接 |
 | 应用交付 | 运行 `make check-test-docker`，确认实际 test Compose 四个服务、就绪探针和同源 HTTP 检查通过 |
 
