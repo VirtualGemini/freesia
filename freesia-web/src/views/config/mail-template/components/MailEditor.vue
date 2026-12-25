@@ -148,7 +148,7 @@
                     ><component :is="blockIcon(getBlockTypeMeta(block.type)?.icon || '')"
                   /></ElIcon>
                 </span>
-                <span class="mail-editor__layer-label">{{ blockLabel(block) }}</span>
+                <MailLayerName class="mail-editor__layer-label" :label="blockLabel(block)" />
                 <ElIcon
                   v-if="!visualReadOnly"
                   class="mail-editor__layer-del"
@@ -208,7 +208,7 @@
               >
                 <!-- 选中态浮动工具条 -->
                 <div v-if="selectedId === block.id" class="mail-editor__node-tools" @click.stop>
-                  <span class="mail-editor__node-badge">{{ blockLabel(block) }}</span>
+                  <MailLayerName class="mail-editor__node-badge" :label="blockLabel(block)" />
                   <div v-if="!visualReadOnly" class="mail-editor__node-actions">
                     <button
                       type="button"
@@ -817,6 +817,7 @@
   import { isRecord } from '../drafts'
   import { HttpError } from '@/utils/http/error'
   import { editorIssue, useTabDrafts } from '../use-tab-drafts'
+  import MailLayerName from './MailLayerName.vue'
   import MailViewportSwitch from './MailViewportSwitch.vue'
   import MailPreviewDialog from './MailPreviewDialog.vue'
 
@@ -1246,9 +1247,9 @@
     const meta = getBlockTypeMeta(block.type)
     if (!meta) return t('pages.config.mailTemplate.editor.sourceTitle')
     const label = t(meta.labelKey)
-    // 给部分类型显示预览片段
+    // The scrolling labels need the complete content, including its final characters.
     if (block.type === 'heading' || block.type === 'text' || block.type === 'button') {
-      const preview = (block.props.content || '').slice(0, 20)
+      const preview = block.props.content?.trim()
       return preview ? `${label} — ${preview}` : label
     }
     return label
@@ -2019,9 +2020,6 @@
 
     &__layer-label {
       flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
 
     &__layer-del {
@@ -2154,22 +2152,27 @@
     }
 
     &__node-badge {
+      max-width: 180px;
       padding: 0 7px;
-      overflow: hidden;
       font-size: 12px;
       font-weight: 500;
       line-height: var(--node-action-size);
       color: #fff;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       background: var(--el-color-primary);
       border-radius: 4px;
       box-shadow: 0 1px 3px rgb(0 0 0 / 15%);
     }
 
     @container (width < 220px) {
-      &__node-badge:not(:only-child) {
-        display: none;
+      &__node-tools {
+        flex-direction: column-reverse;
+        gap: 2px;
+        align-items: flex-end;
+        transform: translateY(-25%);
+      }
+
+      &__node-badge {
+        max-width: 100%;
       }
     }
 

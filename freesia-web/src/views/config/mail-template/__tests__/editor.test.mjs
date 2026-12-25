@@ -155,6 +155,7 @@ external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-
 stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
   '../../../../components/core/base/freesia-spring-highlight/index.vue'
 )
+stubs['./MailLayerName.vue'] = load('../components/MailLayerName.vue')
 stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
 stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
 const Editor = load('../components/MailEditor.vue').default
@@ -881,7 +882,9 @@ test('built-ins and locked layouts show the selected block without mutation cont
         language: 'en',
         templateType: readOnly ? 'SYSTEM' : 'CUSTOM',
         subject: 'Notice',
-        content: readOnly ? '<p>Hello</p>' : '<p>Hello</p><!--keep--><p>World</p>'
+        content: readOnly
+          ? '<p>A label that goes well beyond twenty characters</p>'
+          : '<p>Hello</p><!--keep--><p>World</p>'
       },
       metadata,
       readOnly
@@ -889,7 +892,13 @@ test('built-ins and locked layouts show the selected block without mutation cont
     try {
       editor.root.querySelector('.mail-editor__node').click()
       await flush()
-      assert.ok(editor.root.querySelector('.mail-editor__node-badge'))
+      const badge = editor.root.querySelector('.mail-editor__node-badge')
+      assert.ok(badge)
+      if (readOnly) {
+        const label = editor.root.querySelector('.mail-editor__layer-label')
+        assert.match(label.textContent, /beyond twenty characters$/)
+        assert.equal(badge.textContent, label.textContent)
+      }
       assert.equal(editor.root.querySelector('.mail-editor__node-actions'), null)
     } finally {
       editor.close()
