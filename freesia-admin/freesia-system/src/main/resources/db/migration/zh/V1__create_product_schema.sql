@@ -858,6 +858,7 @@ CREATE TABLE freesia.mail_template (
     language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
     subject varchar(500) NOT NULL,
     content text NOT NULL,
+    layer_names jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(layer_names) = 'array'),
     enabled boolean NOT NULL DEFAULT false,
     sort integer NOT NULL DEFAULT 0,
     remark varchar(500),
@@ -877,6 +878,7 @@ COMMENT ON COLUMN freesia.mail_template.purpose IS '固定用途，创建后不�
 COMMENT ON COLUMN freesia.mail_template.language IS '调用方显式选择的收件语言。';
 COMMENT ON COLUMN freesia.mail_template.subject IS '可包含白名单文字占位符的模板主题，不是发送记录。';
 COMMENT ON COLUMN freesia.mail_template.content IS '校验后的正式模板 HTML，不含某次发送填入的变量。';
+COMMENT ON COLUMN freesia.mail_template.layer_names IS '按区块顺序保存的编辑器图层名称，不用于邮件投递。';
 COMMENT ON COLUMN freesia.mail_template.enabled IS '是否覆盖同用途、同语言内置模板；默认停用。';
 COMMENT ON COLUMN freesia.mail_template.sort IS '列表顺序，值小的排在前面。';
 COMMENT ON COLUMN freesia.mail_template.remark IS '可空管理备注，不用于投递。';

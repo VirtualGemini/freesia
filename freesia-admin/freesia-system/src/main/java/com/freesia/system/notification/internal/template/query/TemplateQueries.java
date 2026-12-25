@@ -27,12 +27,13 @@ public final class TemplateQueries {
     /** Single statement reads the entire enabled definition; never mix a subject and body from two revisions. */
     public Optional<MailTemplate> enabled(MailPurpose purpose, String language) {
         return db.sql(FIELDS + ",content" + TABLE + " AND enabled AND purpose=:p AND language=:lang")
-                .param("p", purpose.name()).param("lang", language).query((rs, n) -> row(rs, true)).optional();
+                .param("p", purpose.name()).param("lang", language).query((rs, n) -> row(rs, true, List.of())).optional();
     }
     public MailTemplate get(UUID id) {
         if (id == null) throw new ApiException(MailInputError.INVALID_INPUT);
-        return builtins.find(id).orElseGet(() -> db.sql(FIELDS + ",content" + TABLE + " AND id=:id").param("id", id)
-                .query((rs, n) -> row(rs, true)).optional().orElseThrow(() -> new ApiException(MailErrorCode.TEMPLATE_MISSING)));
+        return builtins.find(id).orElseGet(() -> db.sql(FIELDS + ",content,ARRAY(SELECT jsonb_array_elements_text(layer_names)) AS names"
+                + TABLE + " AND id=:id").param("id", id)
+                .query((rs, n) -> row(rs, true, readNames(rs))).optional().orElseThrow(() -> new ApiException(MailErrorCode.TEMPLATE_MISSING)));
     }
     public boolean nameExists(String name, UUID except) {
         var sql = db.sql("SELECT count(*)" + TABLE + " AND name=:name" + (except == null ? "" : " AND id<>:id")).param("name", name);
@@ -63,7 +64,7 @@ public final class TemplateQueries {
             add(where, params, "updated_at<=:u2", "u2", f.updateTimeEnd() == null ? null : Timestamp.from(f.updateTimeEnd()));
             count = db.sql("SELECT count(*)" + where).params(params).query(Long.class).single();
             if (offset < count) records.addAll(db.sql(FIELDS + where + " ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset")
-                    .params(params).param("limit", size).param("offset", offset).query((rs, n) -> row(rs, false)).list());
+                    .params(params).param("limit", size).param("offset", offset).query((rs, n) -> row(rs, false, List.of())).list());
         }
         // Keep built-ins after custom rows in stable purpose/language order.
         List<MailTemplate> defaults = "CUSTOM".equals(f.templateType()) ? List.of() : builtins.all().stream()
@@ -85,9 +86,14 @@ public final class TemplateQueries {
         if (value == null || value instanceof String s && !specified(s)) return;
         where.append(" AND ").append(condition); params.put(key, value);
     }
-    private static MailTemplate row(ResultSet rs, boolean detail) throws SQLException {
+    private static List<String> readNames(ResultSet rs) throws SQLException {
+        var names = rs.getArray("names");
+        try { return List.of((String[]) names.getArray()); }
+        finally { names.free(); }
+    }
+    private static MailTemplate row(ResultSet rs, boolean detail, List<String> names) throws SQLException {
         return new MailTemplate(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("purpose"), rs.getString("language"), "CUSTOM",
                 rs.getString("subject"), detail ? rs.getString("content") : null, rs.getBoolean("enabled") ? 1 : 0, rs.getInt("sort"), rs.getString("remark"),
-                rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant());
+                rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(), names);
     }
 }

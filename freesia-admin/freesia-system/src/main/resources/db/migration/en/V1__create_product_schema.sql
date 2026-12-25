@@ -858,6 +858,7 @@ CREATE TABLE freesia.mail_template (
     language varchar(2) NOT NULL CHECK (language IN ('zh','en')),
     subject varchar(500) NOT NULL,
     content text NOT NULL,
+    layer_names jsonb NOT NULL DEFAULT '[]' CHECK (jsonb_typeof(layer_names) = 'array'),
     enabled boolean NOT NULL DEFAULT false,
     sort integer NOT NULL DEFAULT 0,
     remark varchar(500),
@@ -877,6 +878,7 @@ COMMENT ON COLUMN freesia.mail_template.purpose IS 'Fixed template purpose; immu
 COMMENT ON COLUMN freesia.mail_template.language IS 'Recipient language explicitly selected by the caller.';
 COMMENT ON COLUMN freesia.mail_template.subject IS 'Subject template with allowed text placeholders, not a sent-message snapshot.';
 COMMENT ON COLUMN freesia.mail_template.content IS 'Validated saved template HTML, not the substituted body of a particular send.';
+COMMENT ON COLUMN freesia.mail_template.layer_names IS 'Editor layer names in block order; never part of the delivered email.';
 COMMENT ON COLUMN freesia.mail_template.enabled IS 'Overrides the built-in for this purpose and language when enabled; initially off.';
 COMMENT ON COLUMN freesia.mail_template.sort IS 'List order, lowest first.';
 COMMENT ON COLUMN freesia.mail_template.remark IS 'Optional administrative note; not used for delivery.';

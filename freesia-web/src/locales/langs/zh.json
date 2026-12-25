@@ -1981,6 +1981,7 @@
           "toolbarTitle": "{name}",
           "paletteTitle": "组件",
           "layersTitle": "图层",
+          "renameLayer": "重命名图层",
           "propertiesTitle": "属性",
           "sourceTitle": "源码",
           "noBlockSelected": "在画布中选择一个组件以编辑其属性",

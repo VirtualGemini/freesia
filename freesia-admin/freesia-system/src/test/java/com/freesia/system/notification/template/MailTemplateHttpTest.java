@@ -35,6 +35,31 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
     @Override TestInfrastructure infrastructure() { return ENV; }
     @DynamicPropertySource static void configure(DynamicPropertyRegistry p) { ENV.register(p); }
 
+    @Test void layerNamesStayWithTheEditableDefinitionAndNeverBecomeMailContent() throws Exception {
+        var fields = new LinkedHashMap<String, Object>(Map.of("name", "Layers-" + UUID.randomUUID(),
+                "sendType", "PASSWORD_CHANGED_NOTICE", "language", "en"));
+        var id = data(command("POST", "/create", fields)).asString();
+        String html = "<p>Notice</p><p>Details</p>";
+        var names = List.of("", "Internal <label> 图层");
+        data(command("PUT", "/update-content", Map.of("id", id, "content", html, "layerNames", names)));
+        fields.put("id", id);
+        data(command("PUT", "/update", fields));
+        var saved = data(get("/get?id=" + id));
+        assertThat(saved.path("layerNames").valueStream().map(JsonNode::asString).toList()).isEqualTo(names);
+        assertThat(saved.path("content").asString()).isEqualTo(html);
+        assertThat(data(get("/page?name=" + fields.get("name"))).path("records").path(0).has("layerNames")).isFalse();
+        fields.remove("id");
+        fields.put("copyFromId", id);
+        fields.put("name", "Copy-" + UUID.randomUUID());
+        var copy = data(command("POST", "/create", fields)).asString();
+        assertThat(data(get("/get?id=" + copy)).path("layerNames")).isEqualTo(saved.path("layerNames"));
+        error(command("PUT", "/update-content", Map.of("id", id, "content", "<p>Other</p>",
+                "layerNames", List.of("x".repeat(121)))), 400, 12001);
+        assertThat(data(get("/get?id=" + id))).isEqualTo(saved);
+        data(command("PUT", "/update-content", Map.of("id", id, "content", "<p>Other</p>")));
+        assertThat(data(get("/get?id=" + id)).has("layerNames")).isFalse();
+    }
+
     @Test void builtinTimeFiltersIncludeBothBoundaries() throws Exception {
         var builtin = data(get("/builtin?sendType=LOGIN_CODE&language=en"));
         for (String field : List.of("createTime", "updateTime")) {

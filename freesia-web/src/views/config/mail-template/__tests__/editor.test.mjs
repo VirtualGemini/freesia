@@ -155,6 +155,7 @@ external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-
 stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
   '../../../../components/core/base/freesia-spring-highlight/index.vue'
 )
+stubs['./MailLayerName.vue'] = load('../components/MailLayerName.vue')
 stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
 stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
 const Editor = load('../components/MailEditor.vue').default
@@ -750,6 +751,9 @@ test('list preview switches the same isolated document between all three paper w
     const frame = preview.root.querySelector('iframe')
     const switches = preview.root.querySelectorAll('.mail-viewport-switch button')
     assert.equal(switches.length, 3)
+    const devices = preview.root.querySelector('.mail-preview__devices')
+    assert.ok(devices.previousElementSibling.textContent.endsWith('preview.title'))
+    assert.ok(devices.contains(switches[0]))
     assert.equal(switches[0].getAttribute('aria-pressed'), 'true')
     for (const [index, width] of [
       [1, 520],
@@ -760,7 +764,10 @@ test('list preview switches the same isolated document between all three paper w
       await flush()
       assert.equal(switches[index].getAttribute('aria-pressed'), 'true')
       assert.equal(preview.root.querySelector('iframe'), frame)
-      assert.equal(frame.parentElement.style.width, `${width + 2}px`)
+      assert.equal(
+        frame.parentElement.style.getPropertyValue('--mail-paper-width'),
+        String(width + 2)
+      )
     }
   } finally {
     preview.close()
@@ -796,7 +803,12 @@ test('editor preview follows the current paper width without a second switch', a
       await flush()
       assert.equal(editor.root.querySelectorAll('.mail-viewport-switch').length, 1)
       assert.equal(editor.root.querySelector('.mail-editor__paper').style.width, `${width}px`)
-      assert.equal(editor.root.querySelector('iframe').parentElement.style.width, `${width + 2}px`)
+      assert.equal(
+        editor.root
+          .querySelector('iframe')
+          .parentElement.style.getPropertyValue('--mail-paper-width'),
+        String(width + 2)
+      )
       click(editor.root, 'preview.close')
       await flush()
     }
@@ -870,7 +882,9 @@ test('built-ins and locked layouts show the selected block without mutation cont
         language: 'en',
         templateType: readOnly ? 'SYSTEM' : 'CUSTOM',
         subject: 'Notice',
-        content: readOnly ? '<p>Hello</p>' : '<p>Hello</p><!--keep--><p>World</p>'
+        content: readOnly
+          ? '<p>A label that goes well beyond twenty characters</p>'
+          : '<p>Hello</p><!--keep--><p>World</p>'
       },
       metadata,
       readOnly
@@ -878,7 +892,16 @@ test('built-ins and locked layouts show the selected block without mutation cont
     try {
       editor.root.querySelector('.mail-editor__node').click()
       await flush()
-      assert.ok(editor.root.querySelector('.mail-editor__node-badge'))
+      const badge = editor.root.querySelector('.mail-editor__node-badge')
+      assert.ok(badge)
+      if (readOnly) {
+        const label = editor.root.querySelector('.mail-editor__layer-label')
+        assert.match(label.textContent, /beyond twenty characters$/)
+        assert.equal(badge.textContent, label.textContent)
+      }
+      editor.root.querySelector('.mail-editor__layer').dispatchEvent(new win.MouseEvent('dblclick'))
+      await flush()
+      assert.equal(editor.root.querySelector('.mail-editor__layer-input'), null)
       assert.equal(editor.root.querySelector('.mail-editor__node-actions'), null)
     } finally {
       editor.close()
@@ -1183,5 +1206,77 @@ test('a draft storage failure does not report on every keystroke or turn a saved
   } finally {
     storage.setItem = write
     page.close()
+  }
+})
+
+test('renaming a layer survives drafts and saves without altering the email', async () => {
+  sessionStorage.clear()
+  const calls = []
+  mockApi.fetchMailTemplateUpdateContent = async (body) => calls.push(body)
+  const template = {
+    id: 'rename',
+    name: 'Rename',
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    templateType: 'CUSTOM',
+    subject: 'Notice',
+    content: '<p>First</p><p>Second</p>'
+  }
+  const open = () => mount(Editor, { template, metadata, readOnly: false })
+  let editor = open()
+  const find = (selector) => editor.root.querySelector('.mail-editor__' + selector)
+  const rename = async (value, key = 'Enter') => {
+    find('layer-label').dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }))
+    await flush()
+    const input = find('layer-input')
+    assert.equal(document.activeElement, input)
+    input.value = value
+    if (key) input.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true }))
+    else input.blur()
+    await flush()
+  }
+  try {
+    const label = 'Internal <name> that only editors should see'
+    await rename('  ' + label + '  ')
+    assert.equal(find('layer-label').textContent, label)
+    assert.equal(find('node-badge').textContent, label)
+    await rename('Cancel', 'Escape')
+    assert.equal(find('layer-label').textContent, label)
+    editor.close()
+    editor = open()
+    assert.equal(find('layer-label').textContent, label)
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[0], {
+      id: template.id,
+      content: template.content,
+      layerNames: [label, '']
+    })
+    editor.close()
+    template.layerNames = calls[0].layerNames
+    editor = open()
+    assert.equal(find('layer-label').textContent, label)
+    await rename('  ', '')
+    assert.match(find('node-badge').textContent, /First$/)
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[1].layerNames, [])
+    await rename('Lead')
+    find('node-actions button[aria-label$=".duplicateBlock"]').click()
+    await flush()
+    find('node-actions button[aria-label$=".moveDown"]').click()
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[2].layerNames, ['Lead', '', 'Lead'])
+    const source = find('source-textarea')
+    source.value = '<p>Second</p><p>First</p><p>First</p>'
+    source.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[3].layerNames, ['', 'Lead', 'Lead'])
+  } finally {
+    editor.close()
   }
 })

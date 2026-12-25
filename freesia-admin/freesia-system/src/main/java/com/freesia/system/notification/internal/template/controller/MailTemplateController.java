@@ -69,11 +69,11 @@ class MailTemplateController {
     R<Boolean> update(@RequestHeader("Authorization") String token, @RequestBody TemplateInput input) {
         return R.ok(commands.update(management.actor(token), input, MDC.get("traceId")));
     }
-    record Content(UUID id, String content) {}
+    record Content(UUID id, String content, List<String> layerNames) {}
     @Operation(summary = "notification.message.openapi.mail-template.update-content")
     @PutMapping("/update-content")
     R<Boolean> updateContent(@RequestHeader("Authorization") String token, @RequestBody Content input) {
-        return R.ok(commands.updateContent(management.actor(token), input.id(), input.content(), MDC.get("traceId")));
+        return R.ok(commands.updateContent(management.actor(token), input.id(), input.content(), input.layerNames(), MDC.get("traceId")));
     }
     @Operation(summary = "notification.message.openapi.mail-template.enable")
     @PutMapping("/update-enabled")

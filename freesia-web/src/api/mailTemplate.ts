@@ -23,6 +23,7 @@ export interface MailTemplate {
   subject: string
   /** 仅详情(get)返回 */
   content?: string
+  layerNames?: string[]
   enabled: number
   sort: number
   remark: string | null
@@ -109,7 +110,11 @@ export function fetchMailTemplateUpdate(data: MailTemplateSaveCommand) {
   })
 }
 
-export function fetchMailTemplateUpdateContent(data: { id: string; content: string }) {
+export function fetchMailTemplateUpdateContent(data: {
+  id: string
+  content: string
+  layerNames?: string[]
+}) {
   return request.put<boolean>({
     url: '/api/mail-template/update-content',
     data

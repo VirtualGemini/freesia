@@ -32,4 +32,4 @@ export async function prepareExample(input: MailTemplateExample): Promise<Displa
 }
 
 export type EditorTemplate = MailTemplateExample &
-  Pick<MailTemplate, 'id' | 'name' | 'templateType'>
+  Pick<MailTemplate, 'id' | 'name' | 'templateType' | 'layerNames'>

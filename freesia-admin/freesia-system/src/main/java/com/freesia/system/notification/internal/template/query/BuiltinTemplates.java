@@ -42,7 +42,7 @@ public final class BuiltinTemplates {
                 String body = Objects.requireNonNull(entries.getProperty(purpose.name() + ".body"));
                 String html = LAYOUT.formatted(body.replace("\n\n", "<br /><br />"));
                 catalog.put(id, new MailTemplate(id, name, purpose.name(), language, "SYSTEM", "Freesia — " + name,
-                        html, 1, 1, null, installedAt, installedAt));
+                        html, 1, 1, null, installedAt, installedAt, List.of()));
             }
         }
         templates = Map.copyOf(catalog);
