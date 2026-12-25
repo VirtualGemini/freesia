@@ -62,14 +62,14 @@ public final class ArchiveService {
     public boolean retention(String token, Integer days) {
         return execute(token, SETTINGS + "retention", "global", actor -> {
             if (days == null || days < 180 || days >= queries.policy(true).cleanupDays()) throw ArchiveError.POLICY.error();
-            return writes.retention(days) == 1;
+            return saved(writes.retention(days));
         });
     }
     public boolean cleanup(String token, Integer days, Boolean enabled) {
         return execute(token, SETTINGS + "cleanup", "global", actor -> {
             if (enabled == null || days == null || days > 365000 || days <= queries.policy(true).retentionDays())
                 throw ArchiveError.POLICY.error();
-            return writes.cleanup(enabled, days) == 1;
+            return saved(writes.cleanup(enabled, days));
         });
     }
     public boolean destination(String token, UUID config, Boolean required) {
@@ -77,8 +77,12 @@ public final class ArchiveService {
             queries.policy(true);
             if (required == null || (config != null || required) && storage.enabled(config) == null)
                 throw ArchiveError.DESTINATION.error();
-            return writes.destination(config, required) == 1;
+            return saved(writes.destination(config, required));
         });
+    }
+    private static boolean saved(int rows) {
+        if (rows != 1) throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
+        return true;
     }
     public ArchivePreview preview(String token, LogKind kind, ArchivePeriod period) {
         return execute(token, kind.permission("archive"), null, actor -> {
@@ -106,7 +110,7 @@ public final class ArchiveService {
         if (queries.active(kind, window)) throw ArchiveError.BUSY.error();
         long count = queries.remaining(kind, window);
         if (count == 0) throw ArchiveError.EMPTY.error();
-        writes.enqueue(id, kind.key, window, config, target.name(), creator, count);
+        saved(writes.enqueue(id, kind.key, window, config, target.name(), creator, count));
     }
     public ArchivePage list(String token, ArchiveFilter filter) {
         return execute(token, RECORDS + "query", null, actor -> {
