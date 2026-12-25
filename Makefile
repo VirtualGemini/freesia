@@ -16,7 +16,7 @@ check-backend:
 
 check-frontend:
 	@if [ -f freesia-web/package.json ]; then \
-		pnpm --dir freesia-web lint && pnpm --dir freesia-web build; \
+		pnpm --dir freesia-web lint && pnpm --dir freesia-web test && pnpm --dir freesia-web build; \
 	elif git cat-file -e HEAD:freesia-web/package.json 2>/dev/null; then \
 		echo 'error: committed frontend entrypoint is missing' >&2; exit 1; \
 	else \

@@ -23,4 +23,4 @@ Open [localhost:3000](http://localhost:3000). Keep local overrides in the untrac
 
 ## Check and build
 
-`pnpm lint` checks the code. `pnpm build` builds `dist/` and runs type checks. Retain the [license](./LICENSE) when distributing.
+`pnpm lint` checks the code. `pnpm test` runs the regression suite. `pnpm build` builds `dist/` and runs type checks. Retain the [license](./LICENSE) when distributing.
