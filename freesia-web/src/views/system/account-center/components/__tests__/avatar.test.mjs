@@ -3,13 +3,10 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require('jsdom')
-const win = new JSDOM('').window
-for (const key of ['window', 'document', 'Node', 'Element', 'SVGElement', 'HTMLElement']) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
-}
+installComponentDom()
 const vue = require('vue')
 const { createApp, h, nextTick } = vue
 const { parse, compileScript } = require('@vue/compiler-sfc')

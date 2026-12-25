@@ -4,28 +4,20 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require('jsdom')
-const { window } = new JSDOM('<main></main>', {
-  pretendToBeVisual: true,
-  url: 'https://app.invalid/'
+const window = installComponentDom({
+  html: '<main></main>',
+  visual: true,
+  globals: [
+    'HTMLInputElement',
+    'FocusEvent',
+    'getComputedStyle',
+    'MutationObserver',
+    'requestAnimationFrame'
+  ]
 })
-for (const key of [
-  'window',
-  'document',
-  'Node',
-  'Element',
-  'SVGElement',
-  'HTMLElement',
-  'HTMLInputElement',
-  'FocusEvent',
-  'getComputedStyle',
-  'MutationObserver',
-  'requestAnimationFrame'
-]) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: window[key] })
-}
 const vue = require('vue')
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')

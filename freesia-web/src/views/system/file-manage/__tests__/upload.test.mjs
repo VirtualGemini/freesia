@@ -3,23 +3,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require('jsdom')
-const win = new JSDOM('', { pretendToBeVisual: true }).window
-for (const key of [
-  'window',
-  'document',
-  'Node',
-  'Element',
-  'SVGElement',
-  'HTMLElement',
-  'File',
-  'requestAnimationFrame',
-  'cancelAnimationFrame'
-]) {
-  Object.defineProperty(globalThis, key, { configurable: true, value: win[key] })
-}
+const win = installComponentDom({
+  visual: true,
+  globals: ['File', 'requestAnimationFrame', 'cancelAnimationFrame']
+})
 const vue = require('vue')
 const { ElIcon, ElUpload } = require('element-plus')
 const { createApp, h, nextTick } = vue

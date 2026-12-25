@@ -3,30 +3,22 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../tests/component-dom.mjs'
 
 const require = createRequire(import.meta.url)
-const { JSDOM } = require('jsdom')
-const win = new JSDOM('', { url: 'https://app.invalid/', pretendToBeVisual: true }).window
-for (const key of [
-  'window',
-  'document',
-  'Node',
-  'SVGElement',
-  'Element',
-  'HTMLElement',
-  'HTMLInputElement',
-  'Event',
-  'MouseEvent',
-  'FocusEvent',
-  'MutationObserver',
-  'getComputedStyle',
-  'requestAnimationFrame',
-  'cancelAnimationFrame'
-])
-  Object.defineProperty(globalThis, key, {
-    configurable: true,
-    value: key === 'window' ? win : win[key]
-  })
+const win = installComponentDom({
+  visual: true,
+  globals: [
+    'HTMLInputElement',
+    'Event',
+    'MouseEvent',
+    'FocusEvent',
+    'MutationObserver',
+    'getComputedStyle',
+    'requestAnimationFrame',
+    'cancelAnimationFrame'
+  ]
+})
 const vue = require('vue')
 const { createApp, h, nextTick, reactive, ref } = vue
 const element = require('element-plus')

@@ -3,27 +3,22 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { compileFunction } from 'node:vm'
+import { installComponentDom } from '../../../../../tests/component-dom.mjs'
 
 // Mount the actual, locally compiled SFCs; no Vite server, browser, or shared build output.
 const require = createRequire(import.meta.url)
-const { JSDOM } = require('jsdom')
-const win = new JSDOM('<main></main>', { url: 'https://app.invalid/', pretendToBeVisual: true })
-  .window
-for (const k of [
-  'window',
-  'document',
-  'Node',
-  'SVGElement',
-  'Element',
-  'HTMLElement',
-  'DOMParser',
-  'MutationObserver',
-  'sessionStorage',
-  'getComputedStyle',
-  'requestAnimationFrame',
-  'cancelAnimationFrame'
-])
-  Object.defineProperty(globalThis, k, { configurable: true, value: k === 'window' ? win : win[k] })
+const win = installComponentDom({
+  html: '<main></main>',
+  visual: true,
+  globals: [
+    'DOMParser',
+    'MutationObserver',
+    'sessionStorage',
+    'getComputedStyle',
+    'requestAnimationFrame',
+    'cancelAnimationFrame'
+  ]
+})
 const { computed, createApp, h, nextTick, onBeforeUnmount, reactive, ref } = require('vue')
 const { parse, compileScript, compileStyle } = require('@vue/compiler-sfc')
 const ts = require('typescript')
