@@ -24,3 +24,12 @@ Open [localhost:3000](http://localhost:3000). Keep local overrides in the untrac
 ## Check and build
 
 `pnpm lint` checks the code. `pnpm test` runs the regression suite. `pnpm build` builds `dist/` and runs type checks. Retain the [license](./LICENSE) when distributing.
+
+After building, run the Chromium checks against `dist/` with mocked APIs (no backend needed):
+
+```sh
+pnpm exec playwright install --only-shell chromium
+pnpm test:browser
+```
+
+The suite checks layout and animation frames. Review screenshots and failure traces in `.vite/browser-results/` or the CI artifact `browser-results`.
