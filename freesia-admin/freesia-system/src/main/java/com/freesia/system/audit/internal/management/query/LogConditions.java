@@ -14,11 +14,27 @@ import java.util.*;
 /** Same predicate for counts, pages, details, candidates and targets. No client SQL fragments. */
 final class LogConditions {
     static final String MODULE = "split_part(action, ':', 2)";
+    // Older workers targeted the source log and downloads appended a part number.
+    // Use the same compatibility projection in predicates and results, never in the archive payload.
+    static final String TARGET_TYPE = """
+            CASE WHEN action ~ '^system:log:(login|operation|api):archive-(complete|failed)$'
+                      AND target_type IN ('LOGIN_LOG','OPERATION_LOG','API_LOG') THEN 'LOG_ARCHIVE'
+                 ELSE upper(replace(target_type, '-', '_')) END""";
+    static final String TARGET_ID = """
+            CASE WHEN action='system:log:archive:download' AND target_type='LOG_ARCHIVE'
+                      AND target_id ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9]+$' THEN split_part(target_id, ':', 1)
+                 ELSE target_id END""";
+    static final String SYSTEM_ACTOR = """
+            actor_id IS NULL AND username IS NULL AND creator_id IS NULL AND creator_name='System'
+            AND action ~ '^system:log:(login|operation|api):(archive-(auto|retry|complete|failed|damaged)|cleanup)$'""";
     static final String TYPE = """
             CASE WHEN split_part(action, ':', -1) IN ('query','detail','observations') THEN 'QUERY'
                  WHEN split_part(action, ':', -1) IN ('create','upload') THEN 'CREATE'
                  WHEN split_part(action, ':', -1) IN ('delete','delete-batch') THEN 'DELETE'
-                 WHEN split_part(action, ':', -1)='clean' THEN 'CLEAN'
+                 WHEN split_part(action, ':', -1) IN ('clean','cleanup') THEN 'CLEAN'
+                 WHEN split_part(action, ':', -1) IN ('retry','archive-retry') THEN 'RETRY'
+                 WHEN split_part(action, ':', -1)='download' THEN 'DOWNLOAD'
+                 WHEN split_part(action, ':', -1) IN ('archive','archive-auto','archive-complete','archive-failed','archive-damaged') THEN 'ARCHIVE'
                  WHEN split_part(action, ':', -1) LIKE 'force%' THEN 'FORCE'
                  WHEN split_part(action, ':', -1) IN ('update','save','enable','disable','transfer','status','permission')
                       THEN 'UPDATE' ELSE 'OTHER' END""";
@@ -114,8 +130,8 @@ final class LogConditions {
                     exact(MODULE, "moduleName", params.get("moduleName"));
                     contains("action", "actionName", params.get("actionName"));
                     exact(TYPE, "operationType", params.get("operationType"));
-                    exact("upper(replace(target_type, '-', '_'))", "targetType", OperationAudit.target(params.get("targetType")));
-                    exact("target_id", "targetId", params.get("targetId"));
+                    exact(TARGET_TYPE, "targetType", OperationAudit.target(params.get("targetType")));
+                    exact(TARGET_ID, "targetId", params.get("targetId"));
                     outcome(params.get("outcomeCode"));
                 }
             }

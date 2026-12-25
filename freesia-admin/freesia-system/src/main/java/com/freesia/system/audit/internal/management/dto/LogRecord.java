@@ -30,7 +30,8 @@ public record LogRecord(UUID id, UUID accountId, String username, UUID organizat
     }
 
     public record Operation(Instant operationTime, String moduleName, String actionName, String operationType,
-                            String targetType, String targetId, String outcomeCode, UUID correlationId, Long costTimeMs) implements Event {
+                            String targetType, String targetId, String outcomeCode, UUID correlationId, Long costTimeMs,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) Boolean systemActor) implements Event {
         public Instant time() { return operationTime; }
     }
 }

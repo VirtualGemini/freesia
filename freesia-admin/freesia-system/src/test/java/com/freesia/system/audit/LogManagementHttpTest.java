@@ -532,6 +532,40 @@ class LogManagementHttpTest {
     }
 
     @Test
+    void archiveHistorySharesOneTargetWithoutRelabelingOtherActionsOrRewritingFacts() throws Exception {
+        String id = UUID.randomUUID().toString();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_operation_log(action,target_type,target_id,result,outcome_code,occurred_at)
+                VALUES ('system:log:operation:archive-complete','OPERATION_LOG',?,1,'OK',now()),
+                       ('system:log:login:archive-failed','LOGIN_LOG',?,0,'FAILED',now()),
+                       ('system:log:archive:download','LOG_ARCHIVE',?,1,'OK',now()),
+                       ('system:log:archive:retry','LOG_ARCHIVE',?,1,'OK',now()),
+                       ('system:log:api:cleanup','API_LOG',?,1,'OK',now()),
+                       ('system:file:download','FILE',?,1,'OK',now())
+                """).params(id, id, id + ":12", id, id, id + ":12").update();
+        String filter = "targetType=LOG_ARCHIVE&targetId=" + id;
+        var page = list(token, "operation", filter);
+        assertThat(page.path("total").asInt()).isEqualTo(4);
+        for (var row : page.path("records")) {
+            var detail = data(call("GET", "/api/log/operation/" + row.path("id").asString(), token, null));
+            for (var item : List.of(row, detail)) {
+                assertThat(item.path("targetId").asString()).isEqualTo(id);
+                assertThat(item.path("targetType").asString()).isEqualTo("LOG_ARCHIVE");
+                assertThat(item.has("systemActor") && item.path("systemActor").asBoolean())
+                        .isEqualTo(item.path("operationType").asString().equals("ARCHIVE"));
+            }
+        }
+        for (var entry : Map.of("ARCHIVE", 2, "DOWNLOAD", 1, "RETRY", 1, "OTHER", 0).entrySet()) {
+            assertThat(list(token, "operation", filter + "&operationType=" + entry.getKey()).path("total").asInt())
+                    .isEqualTo(entry.getValue());
+        }
+        assertThat(list(token, "operation", "targetId=" + id + "&operationType=CLEAN").path("total").asInt()).isOne();
+        assertThat(list(token, "operation", "targetId=" + id + ":12&operationType=DOWNLOAD").path("total").asInt()).isOne();
+        assertThat(jdbc.sql("SELECT target_type FROM freesia.sys_operation_log WHERE target_id=?")
+                .param(id + ":12").query(String.class).list()).containsExactlyInAnyOrder("FILE", "LOG_ARCHIVE");
+    }
+
+    @Test
     void oldAndNewAuditCodesShareFiltersWithoutChangingTheCapturedRows() throws Exception {
         var target = UUID.randomUUID().toString();
         var owner = UUID.fromString(data(call("GET", "/api/account/info", token, null)).path("accountId").asString());
