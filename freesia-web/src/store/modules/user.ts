@@ -9,7 +9,7 @@ import { useWorktabStore } from './worktab'
 import type { AppRouteRecord } from '@/types/router'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { userPreferencesStorage } from '@/utils/storage/user-preferences'
-import { fetchGetUserInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
+import { fetchGetAccountInfo, fetchLogout, fetchRefreshSession } from '@/api/auth'
 import { applyDisplayPreferences } from '@/utils/time'
 import { HttpError, showError } from '@/utils/http/error'
 import {
@@ -36,7 +36,6 @@ export const useAccountStore = defineStore(
     const info = ref<Partial<Api.Auth.AccountInfo>>({})
     const activeUserId = ref('')
     const isPostLoginNavigating = ref(false)
-    const pendingDeletionLogin = ref<Partial<Api.Auth.LoginResponse> | null>(null)
     const searchHistory = ref<AppRouteRecord[]>([])
     const accessToken = browserAccessToken
     const sessionStatus = ref<'unknown' | 'restoring' | 'ready' | 'anonymous' | 'pending'>(
@@ -52,7 +51,6 @@ export const useAccountStore = defineStore(
 
     const getAccountInfo = computed(() => info.value)
     const getUserInfo = getAccountInfo
-    const canReadUserCache = computed(() => isLogin.value && !!activeUserId.value)
     const getSettingState = computed(() => useSettingStore().$state)
     const getWorktabState = computed(() => useWorktabStore().$state)
 
@@ -98,9 +96,6 @@ export const useAccountStore = defineStore(
     const setPostLoginNavigating = (status: boolean) => {
       isPostLoginNavigating.value = status
     }
-    const setPendingDeletionLogin = (payload: Partial<Api.Auth.LoginResponse> | null) => {
-      pendingDeletionLogin.value = payload
-    }
 
     const rememberWorktabOwner = () => {
       if (info.value.accountId) {
@@ -131,7 +126,7 @@ export const useAccountStore = defineStore(
       const timeZoneAtStart = timeZoneRevision
       const languageAtStart = languageRevision
       const promise = (async () => {
-        const data = await fetchGetUserInfo()
+        const data = await fetchGetAccountInfo()
         if (!isSameSession(snapshot)) throw new SessionChangedError()
         info.value = data
         if (timeZoneRevision === timeZoneAtStart) setTimeZone(data.timeZone ?? null)
@@ -167,7 +162,6 @@ export const useAccountStore = defineStore(
       activeUserId.value = ''
       screen.clear()
       isPostLoginNavigating.value = false
-      pendingDeletionLogin.value = null
       searchHistory.value = []
       clearSwrCache()
       clearMailEditorDrafts()
@@ -243,13 +237,11 @@ export const useAccountStore = defineStore(
       info,
       activeUserId,
       isPostLoginNavigating,
-      pendingDeletionLogin,
       searchHistory,
       accessToken,
       sessionStatus,
       getAccountInfo,
       getUserInfo,
-      canReadUserCache,
       getSettingState,
       getWorktabState,
       setAccountInfo,
@@ -268,7 +260,6 @@ export const useAccountStore = defineStore(
       restorePeerSession,
       clearAuthState,
       setPostLoginNavigating,
-      setPendingDeletionLogin,
       logOut,
       checkAndClearWorktabs,
       restoreSession

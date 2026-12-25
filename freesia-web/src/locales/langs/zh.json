@@ -71,11 +71,6 @@
     "batchDeleteConfirm": "确定删除选中的 {count} 项吗？此操作不可恢复！",
     "batchDeleteEmpty": "请先选择要删除的数据。",
     "batchDeleteSuccess": "批量删除成功。",
-    "batchCancel": "批量注销",
-    "batchCancelTitle": "批量注销确认",
-    "batchCancelConfirm": "确定注销选中的 {count} 个账号吗？注销后账号将无法登录，但仍会保留在列表中。",
-    "batchCancelEmpty": "请先选择要注销的账号。",
-    "batchCancelSuccess": "批量注销成功。",
     "logOutTips": "您是否要退出登录?",
     "iconPicker": {
       "title": "选择图标",
@@ -216,11 +211,7 @@
       "subTitle": "继续使用已登录账号，或退出后切换其它账号登录。",
       "continueBtn": "继续",
       "selectTip": "请选择您要登录的账号。",
-      "logoutTooltip": "退出登录",
-      "pendingDeletionWarning": "以下账号已被删除，继续可恢复账号。",
-      "pendingDeletionConfirmTitle": "恢复账号",
-      "pendingDeletionConfirmDesc": "请输入账号名 {username} 以恢复并继续登录。",
-      "pendingDeletionConfirmError": "输入的账号名不正确。"
+      "logoutTooltip": "退出登录"
     },
     "placeholder": {
       "username": "请输入账号或安全邮箱",
@@ -464,10 +455,8 @@
           "online": "在线",
           "offline": "离线",
           "abnormal": "异常",
-          "revoked": "注销",
           "enabled": "启用",
-          "disabled": "停用",
-          "cancelled": "注销"
+          "disabled": "停用"
         },
         "activeStatus": {
           "online": "在线",
@@ -580,12 +569,6 @@
           "confirmDelete": "确定删除账号“{name}”吗？删除后无法恢复。",
           "deleteTitle": "删除账号",
           "deleteSuccess": "删除成功。",
-          "selfRestricted": {
-            "title": "无法操作当前账号",
-            "deleteContent": "无法通过账号管理删除当前登录的账号，可通过「账号中心 - 账号设置」注销当前账号。",
-            "cancelContent": "无法通过账号管理注销当前登录的账号，可通过「账号中心 - 账号设置」注销当前账号。",
-            "gotIt": "我知道了"
-          },
           "createSuccess": "添加成功。",
           "updateSuccess": "更新成功。"
         },
@@ -851,7 +834,6 @@
       "accountCenter": {
         "tabs": {
           "profile": "个人资料",
-          "account": "账号设置",
           "security": "账号安全"
         },
         "actions": {
@@ -1134,60 +1116,6 @@
               "enableSuccess": "TOTP 已开启。",
               "disableTip": "关闭 TOTP 需要当前密码和当前验证器动态码，不能使用恢复码代替。",
               "disableSuccess": "TOTP 已关闭。"
-            }
-          }
-        },
-        "account": {
-          "title": "账号设置",
-          "desc": "管理你的登录账号名称与账号注销设置。",
-          "generalTitle": "通用",
-          "username": {
-            "title": "登录账号",
-            "desc": "修改登录时使用的账号名称，保存前会检查唯一性。",
-            "action": "重命名",
-            "dialogTitle": "修改账号名",
-            "label": "账号名",
-            "success": "账号名修改成功。",
-            "validation": {
-              "required": "请输入账号名。",
-              "length": "账号名长度应在 3 到 12 个字符之间。"
-            }
-          },
-          "deletion": {
-            "title": "删除账号",
-            "desc": "账号一旦删除，就无法恢复。请务必谨慎操作。",
-            "action": "确认删除账号",
-            "button": "删除您的账号",
-            "dialogTitle": "删除账号",
-            "alertTitle": "这是一项极其重要的操作。",
-            "impactPrimary": "账号删除后，系统会立即退出该账号的所有登录会话。",
-            "impactSecondary": "账号会进入 14 天冷静期，期间可在登录页恢复；超过 14 天后将不再支持恢复。",
-            "impactHint": "继续前，请先完成身份验证，并准确输入当前账号名进行确认。",
-            "withEmailDesc": "当前已绑定安全邮箱 {email}，请先完成邮箱验证码验证，再输入账号名确认删除。",
-            "withPasswordDesc": "当前未绑定安全邮箱，请先验证当前密码，再输入账号名确认删除。",
-            "currentPassword": "当前密码",
-            "emailCode": "邮箱验证码",
-            "sendCode": "发送验证码",
-            "usernameConfirm": "请输入您的用户名'{username}'以确认删除账号。",
-            "codeSent": "验证码已发送，请查收邮箱。",
-            "mfaBlocking": "请先前往'账号安全'关闭已启用的 MFA，再删除账号。",
-            "mfaBlockingDialog": {
-              "title": "无法删除账号",
-              "content": "当前账号已启用 MFA<br>请先前往'账号中心 - 账号安全 - MFA'关闭二次校验，然后再删除账号。",
-              "confirm": "我知道了"
-            },
-            "pendingTip": "账号已处于注销冷静期内。",
-            "pendingStatus": "账号已进入冷静期，将于 {time} 到期。",
-            "success": "账号已进入 14 天冷静期。",
-            "steps": {
-              "verify": "步骤 1/2：身份验证",
-              "confirm": "步骤 2/2：输入账号名确认"
-            },
-            "validation": {
-              "currentPasswordRequired": "请输入当前密码。",
-              "emailCodeRequired": "请输入邮箱验证码。",
-              "usernameRequired": "请输入账号名。",
-              "usernameMismatch": "输入的账号名不正确。"
             }
           }
         },

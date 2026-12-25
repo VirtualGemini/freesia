@@ -71,11 +71,6 @@
     "batchDeleteConfirm": "Are you sure you want to delete the selected {count} item(s)? This action cannot be undone.",
     "batchDeleteEmpty": "Please select items to delete first.",
     "batchDeleteSuccess": "Items deleted successfully.",
-    "batchCancel": "Batch Cancel",
-    "batchCancelTitle": "Batch Cancellation Confirmation",
-    "batchCancelConfirm": "Are you sure you want to cancel the selected {count} account(s)? Cancelled accounts cannot log in but remain in the list.",
-    "batchCancelEmpty": "Please select accounts to cancel first.",
-    "batchCancelSuccess": "Accounts cancelled successfully.",
     "logOutTips": "Do you want to log out?",
     "iconPicker": {
       "title": "Choose icon",
@@ -216,11 +211,7 @@
       "subTitle": "Continue with the signed-in account, or sign out to switch to another one.",
       "continueBtn": "Continue",
       "selectTip": "Please select the account you want to sign in with.",
-      "logoutTooltip": "Sign out",
-      "pendingDeletionWarning": "This account has been deleted. Continue to recover it.",
-      "pendingDeletionConfirmTitle": "Recover account",
-      "pendingDeletionConfirmDesc": "Enter account name {username} to recover and continue signing in.",
-      "pendingDeletionConfirmError": "The account name does not match."
+      "logoutTooltip": "Sign out"
     },
     "placeholder": {
       "username": "Enter your username or security email",
@@ -464,10 +455,8 @@
           "online": "Online",
           "offline": "Offline",
           "abnormal": "Abnormal",
-          "revoked": "Revoked",
           "enabled": "Enabled",
-          "disabled": "Disabled",
-          "cancelled": "Cancelled"
+          "disabled": "Disabled"
         },
         "activeStatus": {
           "online": "Online",
@@ -580,12 +569,6 @@
           "confirmDelete": "Delete account “{name}”? This cannot be undone.",
           "deleteTitle": "Delete Account",
           "deleteSuccess": "Deleted successfully.",
-          "selfRestricted": {
-            "title": "Action not allowed on current account",
-            "deleteContent": "You cannot delete the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
-            "cancelContent": "You cannot cancel the currently logged-in account from account management. You can cancel your own account via Account Center - Account Settings.",
-            "gotIt": "Got it"
-          },
           "createSuccess": "Account created successfully.",
           "updateSuccess": "Account updated successfully."
         },
@@ -851,7 +834,6 @@
       "accountCenter": {
         "tabs": {
           "profile": "Profile",
-          "account": "Account Settings",
           "security": "Account Security"
         },
         "actions": {
@@ -1134,60 +1116,6 @@
               "enableSuccess": "TOTP enabled.",
               "disableTip": "Disabling TOTP requires your current password and a current authenticator code. Recovery codes cannot replace this verification.",
               "disableSuccess": "TOTP disabled."
-            }
-          }
-        },
-        "account": {
-          "title": "Account Settings",
-          "desc": "Manage your sign-in account name and account deletion settings.",
-          "generalTitle": "General",
-          "username": {
-            "title": "Sign-in account",
-            "desc": "Update the account name used for sign-in. Uniqueness is checked before saving.",
-            "action": "Rename",
-            "dialogTitle": "Change account name",
-            "label": "Account name",
-            "success": "Account name updated.",
-            "validation": {
-              "required": "Please enter the account name.",
-              "length": "Account name must be between 3 and 12 characters."
-            }
-          },
-          "deletion": {
-            "title": "Delete account",
-            "desc": "Once your account is deleted, it cannot be recovered. Please proceed carefully.",
-            "action": "Confirm account deletion",
-            "button": "Delete your account",
-            "dialogTitle": "Delete account",
-            "alertTitle": "This is extremely important.",
-            "impactPrimary": "Deleting your account immediately signs out all active sessions for this account.",
-            "impactSecondary": "The account then enters a 14-day cooling-off period. You can recover it from the login page during that window.",
-            "impactHint": "Before continuing, complete the required identity verification and enter the exact account name to confirm.",
-            "withEmailDesc": "A security email is bound to {email}. Verify the email code first, then enter the account name to confirm deletion.",
-            "withPasswordDesc": "No security email is bound. Verify your current password first, then enter the account name to confirm deletion.",
-            "currentPassword": "Current password",
-            "emailCode": "Email code",
-            "sendCode": "Send code",
-            "usernameConfirm": "Please enter your username \"{username}\" to confirm account deletion.",
-            "codeSent": "Verification code sent. Please check your inbox.",
-            "mfaBlocking": "Disable all enabled MFA methods in Account Security before deleting the account.",
-            "mfaBlockingDialog": {
-              "title": "Account deletion unavailable",
-              "content": "MFA is currently enabled for this account.<br>Go to \"Account Center - Account Security - MFA\" and disable the verification step before deleting the account.",
-              "confirm": "Understood"
-            },
-            "pendingTip": "This account is already in the deletion cooling-off period.",
-            "pendingStatus": "Account is pending deletion and expires at {time}.",
-            "success": "Account entered the 14-day cooling-off period.",
-            "steps": {
-              "verify": "Step 1/2: Verify your identity",
-              "confirm": "Step 2/2: Enter the account name to confirm"
-            },
-            "validation": {
-              "currentPasswordRequired": "Please enter your current password.",
-              "emailCodeRequired": "Please enter the email code.",
-              "usernameRequired": "Please enter the account name.",
-              "usernameMismatch": "The account name does not match."
             }
           }
         },

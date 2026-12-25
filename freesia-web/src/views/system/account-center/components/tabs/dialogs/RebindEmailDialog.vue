@@ -30,7 +30,7 @@
 
   const emit = defineEmits<{
     (e: 'update:visible', value: boolean): void
-    (e: 'success', newEmail: string): void
+    (e: 'success'): void
   }>()
 
   const { t } = useI18n({ useScope: 'local', messages: securityMessages })
@@ -302,12 +302,11 @@
       )
       if (feedback.type === 'warning') logger.error('noticeFailed', feedback.reason)
       ElMessage[feedback.type](t(feedback.key))
-      const email = bindForm.newEmail.trim()
       proofTicket.value = ''
       if (result.requiresLogin) {
         emit('update:visible', false)
         await account.logOut({ remote: false })
-      } else lifetime.finish(() => emit('success', email))
+      } else lifetime.finish(() => emit('success'))
     } catch (error) {
       if (!lifetime.current(owner)) return
       if (handleProofExpired(error)) return

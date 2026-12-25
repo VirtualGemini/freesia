@@ -355,6 +355,9 @@ async function mountSecurity(t, statuses) {
         subscribeBrowserSession: () => () => {}
       },
       '@/api/security': { fetchPersonalSecurityStatus: () => statuses.shift() },
+      './dialogs/RebindEmailDialog.vue': {
+        default: (p) => h('button', { id: 'finish-rebind', onClick: () => p.onSuccess() })
+      },
       './dialogs/DisableMfaTotpDialog.vue': {
         default: (p) => h('button', { id: 'finish-disable', onClick: () => p.onSuccess() })
       },
@@ -368,8 +371,7 @@ async function mountSecurity(t, statuses) {
               )
             : null
       }
-    }),
-    { detail: {} }
+    })
   )
   app.directive('loading', () => {})
   app.component('ElSpace', (_, { slots }) => h('div', slots.default?.()))
@@ -397,6 +399,19 @@ test('initial security loading occupies the tab pane without the settings header
   assert.ok(root.querySelector('header'))
   assert.ok(root.querySelector('.setting-row'))
   assert.equal(root.querySelector('[aria-busy="true"]'), null)
+})
+
+test('rebinding refreshes the authoritative security email without a profile snapshot', async (t) => {
+  const status = { emailVerifiedAt: '2026-01-01', mfa: { email: false, totp: false } }
+  const root = await mountSecurity(t, [
+    { ...status, email: 'old@example.test' },
+    { ...status, email: 'new@example.test' }
+  ])
+  assert.match(root.textContent, /old@example.test/)
+  root.querySelector('#finish-rebind').click()
+  await flush()
+  assert.match(root.textContent, /new@example.test/)
+  assert.doesNotMatch(root.textContent, /old@example.test/)
 })
 
 test('a security save keeps the previous rows mounted until the new status arrives', async (t) => {
