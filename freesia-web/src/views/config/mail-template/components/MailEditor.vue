@@ -138,7 +138,10 @@
                 class="mail-editor__layer"
                 v-bind="bindItem(block.id)"
                 :class="{ 'is-selected': selectedId === block.id }"
+                :tabindex="visualReadOnly ? undefined : 0"
                 @click="selectBlock(block.id)"
+                @dblclick="renameLayer(block)"
+                @keydown.f2.prevent="renameLayer(block)"
               >
                 <span class="mail-editor__layer-drag">
                   <ElIcon><Rank /></ElIcon>
@@ -148,7 +151,19 @@
                     ><component :is="blockIcon(getBlockTypeMeta(block.type)?.icon || '')"
                   /></ElIcon>
                 </span>
-                <MailLayerName class="mail-editor__layer-label" :label="blockLabel(block)" />
+                <input
+                  v-if="renamingId === block.id"
+                  class="mail-editor__layer-input"
+                  :aria-label="t('pages.config.mailTemplate.editor.renameLayer')"
+                  :maxlength="120"
+                  :value="blockLabel(block)"
+                  @vue:mounted="focusLayerName"
+                  @click.stop
+                  @dblclick.stop
+                  @keydown.stop="onRenameKey"
+                  @blur="finishRename(block, $event)"
+                />
+                <MailLayerName v-else class="mail-editor__layer-label" :label="blockLabel(block)" />
                 <ElIcon
                   v-if="!visualReadOnly"
                   class="mail-editor__layer-del"
@@ -743,7 +758,7 @@
     onMounted,
     onBeforeUnmount
   } from 'vue'
-  import type { CSSProperties } from 'vue'
+  import type { CSSProperties, VNode } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { ElMessage, ElColorPicker, ElIcon } from 'element-plus'
   import {
@@ -921,8 +936,47 @@
   const visualReadOnly = computed(() => props.readOnly || layout.value.locked)
   const modelKey = () =>
     JSON.stringify(blocks.value.map(({ type, props, original }) => ({ type, props, original })))
-  function acceptSource(html: string) {
+  const renamingId = ref<string | null>(null)
+  const names = computed(() => layerNames(blocks.value))
+  let savedNames = !!props.template.layerNames?.length
+
+  function layerNames(items: EmailBlock[]) {
+    return items.some((b) => b.layerName) ? items.map((b) => b.layerName || '') : []
+  }
+
+  // HTML has no editor IDs. Match unchanged elements first, including reordered ones.
+  function matchNames(next: EmailBlock[]) {
+    if (!names.value.length) return []
+    const available = new Map<string, number[]>()
+    blocks.value.forEach((block, index) => {
+      const key = blockSource.value.error ? block.original?.html : serializeBlock(block)
+      if (!key) return
+      if (!available.has(key)) available.set(key, [])
+      available.get(key)!.push(index)
+    })
+    const matches = next.map((block) => available.get(serializeBlock(block))?.shift())
+    const used = new Set(matches)
+    next.forEach((block, index) => {
+      const match = matches[index]
+      if (match !== undefined) block.layerName = names.value[match]
+      else if (
+        next.length === blocks.value.length &&
+        !used.has(index) &&
+        block.type === blocks.value[index].type
+      )
+        block.layerName = names.value[index]
+    })
+    return layerNames(next)
+  }
+
+  function acceptSource(html: string, labels?: string[]) {
     const parsed = readBlockLayout(html)
+    if (!labels) matchNames(parsed.blocks)
+    else if (labels.length === parsed.blocks.length)
+      parsed.blocks.forEach((block, i) => {
+        block.layerName = labels[i]
+      })
+    renamingId.value = null
     layout.value = parsed.layout
     blocks.value = parsed.blocks
     if (layout.value.locked) rightTab.value = 'source'
@@ -979,7 +1033,8 @@
     JSON.stringify([
       subject.value,
       sourceDirty.value ? sourceDraft.value : blockSource.value.html,
-      blockSource.value.error ? modelKey() : ''
+      blockSource.value.error ? modelKey() : '',
+      names.value
     ])
   const hasUnsavedChanges = computed(() => !props.readOnly && snapshot() !== initialSnapshot.value)
 
@@ -995,6 +1050,8 @@
         (b) =>
           isRecord(b) &&
           typeof b.id === 'string' &&
+          (b.layerName === undefined ||
+            (typeof b.layerName === 'string' && b.layerName.length <= 120)) &&
           typeof b.type === 'string' &&
           (b.type === 'source' || !!getBlockTypeMeta(b.type as EmailBlockType)) &&
           isRecord(b.props) &&
@@ -1018,7 +1075,9 @@
       // A previous build may have split an unchanged source into lossy canvas blocks.
       // Reparse only when there are no subsequent block edits; dirty source stays untouched.
       if (modelKey() === applied.value.model) {
-        blocks.value = readBlockLayout(applied.value.html).blocks
+        const parsed = readBlockLayout(applied.value.html).blocks
+        matchNames(parsed)
+        blocks.value = parsed
         applied.value.model = modelKey()
       }
     }
@@ -1072,7 +1131,7 @@
     } else ElMessage.error(message)
   }
   try {
-    acceptSource(props.template.content)
+    acceptSource(props.template.content, props.template.layerNames ?? [])
     initialSnapshot.value = snapshot()
     restoreEditorState()
   } catch (err) {
@@ -1166,6 +1225,7 @@
     const copy: EmailBlock = {
       id: `block_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       type: src.type,
+      layerName: src.layerName,
       original: src.original,
       props: { ...src.props }
     }
@@ -1243,7 +1303,33 @@
     return propsList.some((p) => hasProp(p))
   }
 
+  function renameLayer(block: EmailBlock) {
+    if (visualReadOnly.value) return
+    selectBlock(block.id)
+    renamingId.value = block.id
+  }
+
+  function focusLayerName({ el }: VNode) {
+    el?.focus()
+    el?.select()
+  }
+
+  function onRenameKey(event: KeyboardEvent) {
+    if (event.isComposing) return
+    if (event.key === 'Escape') renamingId.value = null
+    else if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+  }
+
+  function finishRename(block: EmailBlock, event: FocusEvent) {
+    if (renamingId.value !== block.id) return
+    renamingId.value = null
+    const value = (event.target as HTMLInputElement).value
+    if (!visualReadOnly.value && value !== blockLabel(block))
+      block.layerName = value.replace(/\p{Cc}/gu, ' ').trim() || undefined
+  }
+
   function blockLabel(block: EmailBlock): string {
+    if (block.layerName) return block.layerName
     const meta = getBlockTypeMeta(block.type)
     if (!meta) return t('pages.config.mailTemplate.editor.sourceTitle')
     const label = t(meta.labelKey)
@@ -1613,11 +1699,20 @@
       const input = currentInput()
       if (!input) return
       const submitted = snapshot()
-      await fetchMailTemplateUpdateContent({ id: props.template.id, content: input.content })
+      const labels =
+        sourceDirty.value && names.value.length
+          ? matchNames(readBlockLayout(input.content).blocks)
+          : names.value
+      await fetchMailTemplateUpdateContent({
+        id: props.template.id,
+        content: input.content,
+        ...(labels.length || savedNames ? { layerNames: labels } : {})
+      })
       if (!drafts.live()) return
-      initialSnapshot.value = JSON.stringify([input.subject, input.content, ''])
+      savedNames = !!labels.length
+      initialSnapshot.value = JSON.stringify([input.subject, input.content, '', labels])
       if (snapshot() === submitted) {
-        if (sourceDirty.value) acceptSource(input.content)
+        if (sourceDirty.value) acceptSource(input.content, labels)
         clearEditorState()
       } else persistEditorState()
       ElMessage.success(t('pages.config.mailTemplate.editor.saveSuccess'))
@@ -2018,8 +2113,20 @@
       font-size: 14px;
     }
 
-    &__layer-label {
+    &__layer-label,
+    &__layer-input {
       flex: 1;
+      min-width: 0;
+    }
+
+    &__layer-input {
+      padding: 0 4px;
+      font: inherit;
+      color: var(--el-text-color-primary);
+      background: var(--el-bg-color);
+      border: 0;
+      border-radius: 4px;
+      outline: 1px solid var(--el-color-primary);
     }
 
     &__layer-del {

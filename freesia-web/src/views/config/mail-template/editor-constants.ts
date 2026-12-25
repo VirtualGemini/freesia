@@ -50,6 +50,7 @@ export type EmailBlockCategory = 'content' | 'layout' | 'advanced'
 export interface EmailBlock {
   id: string
   type: EmailBlockType
+  layerName?: string
   props: Record<string, string>
   original?: { html: string; props: string }
 }

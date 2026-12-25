@@ -1981,6 +1981,7 @@
           "toolbarTitle": "{name}",
           "paletteTitle": "Components",
           "layersTitle": "Layers",
+          "renameLayer": "Rename layer",
           "propertiesTitle": "Properties",
           "sourceTitle": "Source",
           "noBlockSelected": "Select a component on the canvas to edit its properties",
