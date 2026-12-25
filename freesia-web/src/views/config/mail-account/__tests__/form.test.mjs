@@ -27,6 +27,7 @@ const ts = require('typescript')
 const api = {}
 const messages = []
 const external = {
+  '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/api/mail': api,
   '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },
   '@vueuse/core': { useWindowSize: () => ({ width: ref(1100) }) },
@@ -273,6 +274,36 @@ test('failed save retains the exact password and input node; close and success c
     assert.equal(form.root.querySelector('input[type="password"]').value, '')
     assert.equal(win.sessionStorage.length, 0)
     assert.equal(win.localStorage.length, 0)
+  } finally {
+    form.close()
+  }
+})
+
+test('late sender writes cannot close or unlock the next form', async () => {
+  const writes = []
+  api.fetchMailAccountUpdate = () => {
+    const job = Promise.withResolvers()
+    writes.push(job)
+    return job.promise
+  }
+  const form = await mount()
+  try {
+    button(form.root, 'table.form.submit')
+    await flush()
+    form.state.visible = false
+    await flush()
+    form.state.visible = true
+    await flush()
+    const save = button(form.root, 'table.form.submit')
+    await flush()
+    assert.equal(writes.length, 2)
+    writes[0].resolve()
+    await flush()
+    assert.ok(form.state.visible)
+    assert.ok(save.disabled)
+    writes[1].resolve()
+    await flush()
+    assert.equal(form.state.visible, false)
   } finally {
     form.close()
   }
