@@ -17,45 +17,11 @@
       </div>
 
       <div class="mail-editor__toolbar-group mail-editor__toolbar-center">
-        <!-- 桌面/平板/手机预览切换 -->
-        <div v-spring.active class="mail-editor__segment" :style="deviceSegmentStyle">
-          <button
-            v-if="isViewportVisible('desktop')"
-            type="button"
-            class="mail-editor__segment-btn"
-            :class="{ 'is-active': viewport === 'desktop' }"
-            :title="t('pages.config.mailTemplate.editor.desktop')"
-            :aria-label="t('pages.config.mailTemplate.editor.desktop')"
-            :aria-pressed="viewport === 'desktop'"
-            @click="setViewport('desktop')"
-          >
-            <ElIcon><Monitor /></ElIcon>
-          </button>
-          <button
-            v-if="isViewportVisible('tablet')"
-            type="button"
-            class="mail-editor__segment-btn"
-            :class="{ 'is-active': viewport === 'tablet' }"
-            :title="t('pages.config.mailTemplate.editor.tablet')"
-            :aria-label="t('pages.config.mailTemplate.editor.tablet')"
-            :aria-pressed="viewport === 'tablet'"
-            @click="setViewport('tablet')"
-          >
-            <ElIcon><Cellphone /></ElIcon>
-          </button>
-          <button
-            v-if="isViewportVisible('mobile')"
-            type="button"
-            class="mail-editor__segment-btn"
-            :class="{ 'is-active': viewport === 'mobile' }"
-            :title="t('pages.config.mailTemplate.editor.mobile')"
-            :aria-label="t('pages.config.mailTemplate.editor.mobile')"
-            :aria-pressed="viewport === 'mobile'"
-            @click="setViewport('mobile')"
-          >
-            <ElIcon><PhonePreviewIcon /></ElIcon>
-          </button>
-        </div>
+        <MailViewportSwitch
+          v-model="viewport"
+          :available-width="currentCanvasAvailableWidth()"
+          :style="deviceSegmentStyle"
+        />
       </div>
 
       <div class="mail-editor__toolbar-group mail-editor__toolbar-right">
@@ -206,7 +172,6 @@
           <div
             ref="paperRef"
             class="mail-editor__paper"
-            :class="`is-${viewport}`"
             :style="paperStyle"
             @dragover.prevent="onCanvasDragOver"
             @drop.prevent="onCanvasDrop"
@@ -784,8 +749,6 @@
     ArrowLeft,
     Check,
     View,
-    Monitor,
-    Cellphone,
     EditPen,
     Document,
     Link as LinkIcon,
@@ -826,6 +789,8 @@
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
   import { fetchMailTemplateUpdateContent, previewMailTemplate } from '@/api/mailTemplate'
   import {
+    type MailViewport,
+    PAPER_WIDTHS,
     type EmailBlock,
     type EmailBlockType,
     EMAIL_BLOCK_CATEGORIES,
@@ -851,6 +816,7 @@
   import { isRecord } from '../drafts'
   import { HttpError } from '@/utils/http/error'
   import { editorIssue, useTabDrafts } from '../use-tab-drafts'
+  import MailViewportSwitch from './MailViewportSwitch.vue'
   import MailPreviewDialog from './MailPreviewDialog.vue'
 
   const props = defineProps<{
@@ -869,7 +835,6 @@
   const previewExample = ref<DisplayExample | null>(null)
   const previewPending = ref(false)
   const applying = ref(false)
-  type MailViewport = 'desktop' | 'tablet' | 'mobile'
 
   const DEFAULT_LEFT_SIDEBAR_WIDTH = 248
   const DEFAULT_RIGHT_SIDEBAR_WIDTH = 360
@@ -878,11 +843,6 @@
   const RIGHT_SIDEBAR_MAX_WIDTH = 480
   const RESIZE_HANDLE_TOTAL_WIDTH = 12
   const CANVAS_GUTTER_WIDTH = 48
-  const PAPER_WIDTHS: Record<MailViewport, number> = {
-    desktop: 640,
-    tablet: 520,
-    mobile: 380
-  }
 
   // ── 图标映射 ──
   const ICON_MAP: Record<string, unknown> = {
@@ -1070,7 +1030,7 @@
       }
     }
     if (sourceDirty.value) rightTab.value = 'source'
-    if (['desktop', 'tablet', 'mobile'].includes(String(state.viewport))) {
+    if (typeof state.viewport === 'string' && Object.hasOwn(PAPER_WIDTHS, state.viewport)) {
       viewport.value = state.viewport as MailViewport
       restoredViewport = true
     }
@@ -1503,12 +1463,8 @@
     return Math.max(0, canvasRef.value.clientWidth - paddingLeft - paddingRight)
   }
 
-  function paperWidthForViewport(mode: MailViewport) {
-    return PAPER_WIDTHS[mode]
-  }
-
   function effectivePaperWidthForViewport(mode: MailViewport) {
-    const paperWidth = paperWidthForViewport(mode)
+    const paperWidth = PAPER_WIDTHS[mode]
     if (mode !== 'mobile') return paperWidth
 
     const availableWidth = currentCanvasAvailableWidth()
@@ -1525,21 +1481,10 @@
     return 'mobile'
   }
 
-  function isViewportVisible(mode: MailViewport) {
-    const current = viewportForWidth()
-    if (current === 'desktop') return true
-    if (current === 'tablet') return mode === 'tablet' || mode === 'mobile'
-    return mode === 'mobile'
-  }
-
-  function setViewport(mode: MailViewport) {
-    if (!isViewportVisible(mode)) return
-    viewport.value = mode
-  }
-
   function normalizeViewportForWidth(forceDefault = false) {
-    if (forceDefault || !isViewportVisible(viewport.value)) {
-      viewport.value = viewportForWidth()
+    const width = currentCanvasAvailableWidth()
+    if (forceDefault || width < PAPER_WIDTHS[viewport.value]) {
+      viewport.value = viewportForWidth(width)
     }
   }
 
@@ -1755,36 +1700,6 @@
   })
 
   // ── 对齐图标（内联 SVG 渲染函数） ──
-  const PhonePreviewIcon = defineDeviceIcon('PhonePreviewIcon', [
-    {
-      d: 'M8 3.5h8a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z'
-    },
-    { d: 'M9.5 6.5h5' },
-    { d: 'M12 17.5h.01' }
-  ])
-
-  function defineDeviceIcon(name: string, paths: { d: string }[]) {
-    return defineComponent({
-      name,
-      render() {
-        return h(
-          'svg',
-          {
-            viewBox: '0 0 24 24',
-            width: '1em',
-            height: '1em',
-            fill: 'none',
-            stroke: 'currentColor',
-            'stroke-width': 1.8,
-            'stroke-linecap': 'round',
-            'stroke-linejoin': 'round'
-          },
-          paths.map((path) => h('path', path))
-        )
-      }
-    })
-  }
-
   function defineAlignIcon(align: 'left' | 'center' | 'right') {
     const rows =
       align === 'left'
@@ -1880,37 +1795,6 @@
       color: var(--el-text-color-primary);
       text-overflow: ellipsis;
       white-space: nowrap;
-    }
-
-    // 设备预览切换
-    &__segment {
-      --spring-background: var(--el-color-primary-light-9);
-      --spring-radius: 5px;
-
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    &__segment-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      padding: 0;
-      font-size: 16px;
-      color: var(--el-text-color-regular);
-      cursor: pointer;
-      background: transparent;
-      border: none;
-      border-radius: 5px;
-      transition: color 100ms ease-out;
-
-      &.is-active {
-        color: var(--el-color-primary);
-      }
     }
 
     // ══ 工作区三栏 ══
@@ -2172,25 +2056,12 @@
 
     &__paper {
       box-sizing: border-box;
-      width: 640px;
       margin: 0;
       overflow: hidden;
       background: #fff;
       border-radius: 10px;
       box-shadow: 0 4px 24px rgb(0 0 0 / 10%);
       transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-
-      &.is-desktop {
-        width: 640px;
-      }
-
-      &.is-tablet {
-        width: 520px;
-      }
-
-      &.is-mobile {
-        width: 380px;
-      }
     }
 
     &__mail-head {
