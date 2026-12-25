@@ -2,7 +2,7 @@
   <ElDrawer
     v-model="drawerVisible"
     :title="t('pages.system.account.detailCard.title')"
-    :size="drawerSize"
+    size="var(--freesia-drawer-width)"
     destroy-on-close
     append-to-body
     modal-class="account-drawer-modal"
@@ -198,13 +198,6 @@
   const canScrollRoleLeft = ref(false)
   const canScrollRoleRight = ref(false)
   const roleListDrag = useHorizontalDragScroll()
-
-  const isMobile = computed(() => width.value <= 640)
-  const drawerSize = computed(() => {
-    if (isMobile.value) return '100%'
-    if (width.value <= 960) return '86%'
-    return '760px'
-  })
 
   const drawerVisible = computed({
     get: () => props.visible,

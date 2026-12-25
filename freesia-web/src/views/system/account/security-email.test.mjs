@@ -65,7 +65,6 @@ async function mountDrawer(
   const imports = {
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key) => key, locale: ref('zh') }) },
-    '@/hooks/core/useViewportSize': { useViewportSize: () => ({ width: ref(1280) }) },
     'element-plus': {
       ElMessage: { error: (s) => errors.push(s), success() {}, warning: (s) => warnings.push(s) },
       ElMessageBox: {

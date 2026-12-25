@@ -557,6 +557,19 @@ html.dark .el-card {
   }
 }
 
+// 仅业务表单和详情抽屉使用该尺寸，设置面板与图标选择器保留各自布局。
+.el-drawer {
+  --freesia-drawer-width: 760px;
+
+  @media (width <= 960px) {
+    --freesia-drawer-width: 86%;
+  }
+
+  @media (width <= 640px) {
+    --freesia-drawer-width: 100%;
+  }
+}
+
 // 抽屉内容由 ElScrollbar 滚动，避免原生滚动条挤压内容并触发二次换行。
 .el-drawer__body:has(> .el-scrollbar) {
   min-height: 0;
