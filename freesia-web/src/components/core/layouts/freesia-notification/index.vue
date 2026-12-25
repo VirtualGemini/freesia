@@ -83,7 +83,7 @@
             v-show="currentTabIsEmpty"
             class="relative top-25 h-full text-g-500 text-center !bg-transparent"
           >
-            <FreesiaSvgIcon icon="system-uicons:inbox" class="text-5xl" />
+            <FreesiaSvgIcon icon="ri:inbox-line" class="text-5xl" />
             <p class="mt-3.5 text-xs !bg-transparent"
               >{{ $t('notice.text[0]') }}{{ barList[barActiveIndex].name }}</p
             >
