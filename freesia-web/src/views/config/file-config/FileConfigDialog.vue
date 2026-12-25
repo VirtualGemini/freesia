@@ -24,7 +24,7 @@
       :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
-      class="file-config-form"
+      class="file-config-form freesia-wide-form"
     >
       <ElRow :gutter="16">
         <ElCol :span="formHalfSpan">
@@ -441,7 +441,7 @@
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { fetchFileConfigCreate, fetchFileConfigUpdate, type FileConfig } from '@/api/file'
   import { useI18n } from 'vue-i18n'
-  import { useViewportSize } from '@/hooks/core/useViewportSize'
+  import { useFormDialogLayout } from '@/hooks/core/useFormDialogLayout'
   import {
     STORAGE_TYPES,
     createDefaultForm,
@@ -461,14 +461,7 @@
   }>()
   const emit = defineEmits<{ saved: [mode: DialogMode] }>()
   const { t } = useI18n()
-  const { width } = useViewportSize()
-
-  const isMobile = computed(() => width.value <= 640)
-  const dialogWidth = computed(() =>
-    isMobile.value ? 'calc(100vw - 24px)' : 'min(920px, calc(100vw - 24px))'
-  )
-  const formHalfSpan = computed(() => (isMobile.value ? 24 : 12))
-  const formLabelWidth = computed(() => (isMobile.value ? '140px' : 'auto'))
+  const { dialogWidth, formHalfSpan, formLabelWidth } = useFormDialogLayout()
   const unsupportedStorageLabels = computed(() =>
     props.allStorageOptions
       .filter((item) => !props.supportedStorageTypes.includes(item.value))
@@ -601,72 +594,3 @@
   })
   defineExpose({ open, close: handleDialogClose })
 </script>
-
-<style scoped lang="scss">
-  .file-config-form {
-    max-width: 820px;
-    margin: 0 auto;
-  }
-
-  .file-config-dialog {
-    :deep(.el-dialog__body) {
-      padding-top: 12px;
-    }
-
-    :deep(.el-dialog__footer) {
-      padding-top: 8px;
-    }
-
-    :deep(.el-form-item__label) {
-      color: var(--el-text-color-regular);
-    }
-  }
-
-  @media (width <= 640px) {
-    .file-config-form {
-      max-width: 100%;
-    }
-
-    .file-config-dialog {
-      :deep(.el-form-item) {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        margin-bottom: 18px;
-      }
-
-      :deep(.el-form-item__label) {
-        display: flex;
-        justify-content: flex-start;
-        width: 100% !important;
-        height: auto !important;
-        min-height: 0;
-        padding-top: 0;
-        padding-bottom: 8px;
-        line-height: 1.4 !important;
-        text-align: left;
-        white-space: normal;
-      }
-
-      :deep(.el-form-item__label-wrap) {
-        display: block;
-        width: 100% !important;
-        margin: 0;
-      }
-
-      :deep(.el-form-item__label > .flex) {
-        display: inline-flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        align-items: center;
-      }
-
-      :deep(.el-form-item__content) {
-        display: flex;
-        width: 100%;
-        min-width: 0;
-        margin-left: 0 !important;
-      }
-    }
-  }
-</style>

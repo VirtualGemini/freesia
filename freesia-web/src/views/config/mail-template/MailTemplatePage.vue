@@ -100,7 +100,7 @@
         :validate-on-rule-change="false"
         :label-width="formLabelWidth"
         label-position="right"
-        class="mail-template-form"
+        class="mail-template-form freesia-wide-form"
       >
         <ElRow :gutter="16">
           <ElCol :span="formHalfSpan">
@@ -238,7 +238,7 @@
   import { ElMessage, ElSwitch, ElTag, type FormInstance, type FormRules } from 'element-plus'
   import { useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
-  import { useViewportSize } from '@/hooks/core/useViewportSize'
+  import { useFormDialogLayout } from '@/hooks/core/useFormDialogLayout'
   import { useTable } from '@/hooks/core/useTable'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -312,12 +312,10 @@
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
-  const { width } = useViewportSize()
-
-  const isMobile = computed(() => width.value <= 640)
-  const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '880px'))
-  const formHalfSpan = computed(() => (isMobile.value ? 24 : 12))
-  const formLabelWidth = computed(() => (isMobile.value ? '120px' : 'auto'))
+  const { dialogWidth, formHalfSpan, formLabelWidth } = useFormDialogLayout({
+    maxWidth: 880,
+    mobileLabelWidth: 120
+  })
   const metadata = ref<MailTemplateMetadata>(createEmptyMailTemplateMetadata())
 
   const sendTypeOptions = computed(() =>
@@ -1191,25 +1189,6 @@
 </script>
 
 <style scoped lang="scss">
-  .mail-template-form {
-    max-width: 820px;
-    margin: 0 auto;
-  }
-
-  .mail-template-dialog {
-    :deep(.el-dialog__body) {
-      padding-top: 12px;
-    }
-
-    :deep(.el-dialog__footer) {
-      padding-top: 8px;
-    }
-
-    :deep(.el-form-item__label) {
-      color: var(--el-text-color-regular);
-    }
-  }
-
   .mail-template-page {
     min-height: 0;
   }
@@ -1247,40 +1226,5 @@
   .mail-editor-slide-right-leave-to {
     opacity: 0;
     transform: translate3d(24px, 0, 0);
-  }
-
-  @media (width <= 640px) {
-    .mail-template-form {
-      max-width: 100%;
-    }
-
-    .mail-template-dialog {
-      :deep(.el-form-item) {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        margin-bottom: 18px;
-      }
-
-      :deep(.el-form-item__label) {
-        display: flex;
-        justify-content: flex-start;
-        width: 100% !important;
-        height: auto !important;
-        min-height: 0;
-        padding-top: 0;
-        padding-bottom: 8px;
-        line-height: 1.4 !important;
-        text-align: left;
-        white-space: normal;
-      }
-
-      :deep(.el-form-item__content) {
-        display: flex;
-        width: 100%;
-        min-width: 0;
-        margin-left: 0 !important;
-      }
-    }
   }
 </style>

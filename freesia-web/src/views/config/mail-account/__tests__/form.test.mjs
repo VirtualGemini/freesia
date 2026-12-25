@@ -20,7 +20,7 @@ const win = installComponentDom({
   ]
 })
 const vue = require('vue')
-const { createApp, h, nextTick, reactive, ref } = vue
+const { createApp, h, nextTick, reactive } = vue
 const element = require('element-plus')
 const { parse, compileScript } = require('@vue/compiler-sfc')
 const ts = require('typescript')
@@ -31,7 +31,7 @@ const external = {
   '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/api/mail': api,
   '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },
-  '@/hooks/core/useViewportSize': { useViewportSize: () => ({ width: ref(1100) }) },
+  '@/hooks/core/useFormDialogLayout': require('../../../../hooks/core/useFormDialogLayout.ts'),
   'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
   'element-plus': { ...element, ElMessage: { success: (s) => messages.push(s) } }
 }
@@ -151,6 +151,30 @@ function button(root, key) {
   node.click()
   return node
 }
+
+test('reflowing the sender form preserves the active draft across the 640px boundary', async () => {
+  const form = await mount()
+  const originalWidth = win.innerWidth
+  try {
+    const field = form.root.querySelector('input')
+    await input(field, 'Unsaved name')
+    for (const [width, span] of [
+      [641, 12],
+      [640, 24],
+      [375, 24],
+      [1100, 12]
+    ]) {
+      win.innerWidth = width
+      win.dispatchEvent(new win.Event('resize'))
+      await flush()
+      assert.ok(field.closest('.el-col-' + span))
+      assert.equal(form.root.querySelector('input').value, 'Unsaved name')
+    }
+  } finally {
+    form.close()
+    win.innerWidth = originalWidth
+  }
+})
 
 test('help icons use the overflow bubble even when the label fits', async () => {
   const form = await mount()
