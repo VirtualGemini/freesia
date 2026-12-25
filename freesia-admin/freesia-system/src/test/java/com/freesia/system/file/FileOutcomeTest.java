@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.security.GlobalResourceAccess;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.internal.operation.service.AuditedTransactions;
 import com.freesia.system.file.api.AvatarFiles;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.management.service.FileActions;
@@ -43,12 +44,13 @@ class FileOutcomeTest {
         };
         var checks = new AtomicInteger();
         var operations = mock(OperationAudits.class);
-        var actions = new FileActions(null, grants, manager, operations, (receipt, action, outcome) -> {
+        var commands = new AuditedTransactions((receipt, action, outcome) -> {
             verify(operations).inTransaction(argThat(fact -> receipt.equals(fact.correlationId())
                     && action.equals(fact.action()) && outcome.equals(fact.outcomeCode())));
             checks.incrementAndGet();
             return confirmed;
-        }, null, null, mock(FileLocks.class));
+        });
+        var actions = new FileActions(null, grants, manager, operations, commands, null, null, mock(FileLocks.class));
         var calls = new AtomicInteger();
         AvatarFiles.Binding binding = file -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isTrue();
