@@ -158,6 +158,8 @@ stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
 stubs['./MailLayerName.vue'] = load('../components/MailLayerName.vue')
 stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
 stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
+stubs['./MailBlockProperties.vue'] = load('../components/MailBlockProperties.vue')
+stubs['./MailCanvasBlock.vue'] = load('../components/MailCanvasBlock.vue')
 const Editor = load('../components/MailEditor.vue').default
 stubs['./components/MailEditor.vue'] = Editor
 const Page = load('../MailTemplatePage.vue').default
@@ -1278,5 +1280,47 @@ test('renaming a layer survives drafts and saves without altering the email', as
     assert.deepEqual(calls[3].layerNames, ['', 'Lead', 'Lead'])
   } finally {
     editor.close()
+  }
+})
+
+test('interrupted sidebar drags release the pointer handlers and restore the host styles', async () => {
+  sessionStorage.clear()
+  const editor = mount(Editor, {
+    template: {
+      id: 'sidebar',
+      name: 'Sidebar',
+      sendType: 'EMAIL_CHANGED_NOTICE',
+      language: 'en',
+      templateType: 'CUSTOM',
+      subject: 'Notice',
+      content: '<p>Body</p>'
+    },
+    metadata,
+    readOnly: false
+  })
+  await flush()
+  const handle = editor.root.querySelector('.mail-editor__resize-handle--left')
+  const sidebar = editor.root.querySelector('.mail-editor__sidebar--left')
+  const pointer = (type, clientX) => new win.MouseEvent(type, { clientX })
+  document.body.style.cursor = 'pointer'
+  try {
+    handle.dispatchEvent(pointer('pointerdown', 180))
+    assert.equal(document.body.style.userSelect, 'none')
+    document.dispatchEvent(pointer('pointercancel', 180))
+    assert.equal(document.body.style.cursor, 'pointer')
+    const previous = sidebar.style.width
+    document.dispatchEvent(pointer('pointermove', 20))
+    await flush()
+    assert.equal(sidebar.style.width, previous)
+    handle.dispatchEvent(pointer('pointerdown', 180))
+    assert.equal(document.body.style.cursor, 'col-resize')
+  } finally {
+    editor.close()
+    try {
+      assert.equal(document.body.style.cursor, 'pointer')
+      assert.equal(document.body.style.userSelect, '')
+    } finally {
+      document.body.style.cursor = ''
+    }
   }
 })

@@ -28,47 +28,13 @@
           </div>
         </section>
 
-        <div
-          ref="detailTabsShellRef"
-          class="tab-scroll-shell"
-          :class="{ 'is-scrollable': detailTabsScrollable }"
-          @click.capture="detailTabsDrag.preventClickAfterDrag"
-          @pointercancel="detailTabsDrag.endDrag"
-          @pointerdown="startDetailTabsDrag"
-          @pointermove="detailTabsDrag.moveDrag"
-          @pointerup="detailTabsDrag.endDrag"
+        <FreesiaDrawerTabs
+          v-model="activeTab"
+          variant="detail"
+          :tab-transition-ready="tabTransitionReady"
         >
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowLeft"
-            :disabled="!canScrollDetailTabsLeft"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--left"
-            :aria-label="t('common.scrollTabsLeft')"
-            @click="scrollDetailTabs('left')"
-          />
-          <ElTabs
-            v-model="activeTab"
-            class="detail-tabs tab-scroll-tabs"
-            :class="{
-              'is-dragging': detailTabsDrag.isDragging.value,
-              'tabs-no-anim': !tabTransitionReady
-            }"
-          >
-            <slot />
-          </ElTabs>
-          <ElButton
-            v-if="detailTabsScrollable"
-            :icon="ArrowRight"
-            :disabled="!canScrollDetailTabsRight"
-            link
-            size="small"
-            class="tab-scroll-nav tab-scroll-nav--right"
-            :aria-label="t('common.scrollTabsRight')"
-            @click="scrollDetailTabs('right')"
-          />
-        </div>
+          <slot />
+        </FreesiaDrawerTabs>
       </div>
     </ElScrollbar>
   </ElDrawer>
@@ -76,9 +42,7 @@
 
 <script setup lang="ts">
   import { useWindowSize } from '@vueuse/core'
-  import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
-  import { useI18n } from 'vue-i18n'
+  import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
 
   const visible = defineModel<boolean>('visible', { required: true })
   const props = defineProps<{
@@ -90,16 +54,9 @@
     firstTab: string
   }>()
   defineEmits<{ closed: [] }>()
-  const { t } = useI18n()
   const { width } = useWindowSize()
   const activeTab = ref(props.firstTab)
   const tabTransitionReady = ref(false)
-  const detailTabsShellRef = ref<HTMLElement>()
-  const detailTabsScrollable = ref(false)
-  const canScrollDetailTabsLeft = ref(false)
-  const canScrollDetailTabsRight = ref(false)
-  const detailTabsDrag = useHorizontalDragScroll()
-
   const drawerSize = computed(() => {
     if (width.value <= 640) return '100%'
     if (width.value <= 960) return '86%'
@@ -110,49 +67,6 @@
     if (open) activeTab.value = props.firstTab
     else tabTransitionReady.value = false
   })
-
-  watch([detailTabsShellRef, activeTab, width, tabTransitionReady], updateDetailTabsScrollState, {
-    flush: 'post'
-  })
-
-  function getTabsScroller(shell?: HTMLElement) {
-    return shell?.querySelector<HTMLElement>('.el-tabs__nav-scroll')
-  }
-
-  function updateDetailTabsScrollState() {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) {
-      detailTabsScrollable.value = false
-      canScrollDetailTabsLeft.value = false
-      canScrollDetailTabsRight.value = false
-      return
-    }
-
-    const maxScrollLeft = tabsScroller.scrollWidth - tabsScroller.clientWidth
-    detailTabsScrollable.value = maxScrollLeft > 1
-    canScrollDetailTabsLeft.value = tabsScroller.scrollLeft > 1
-    canScrollDetailTabsRight.value = tabsScroller.scrollLeft < maxScrollLeft - 1
-  }
-
-  function scrollDetailTabs(direction: 'left' | 'right') {
-    const tabsScroller = getTabsScroller(detailTabsShellRef.value)
-    if (!tabsScroller) return
-    const distance = Math.max(tabsScroller.clientWidth * 0.8, 96)
-    tabsScroller.scrollBy({
-      left: direction === 'left' ? -distance : distance,
-      behavior: 'smooth'
-    })
-    window.setTimeout(updateDetailTabsScrollState, 260)
-  }
-
-  function startDetailTabsDrag(event: PointerEvent) {
-    if (!(event.target instanceof Element) || !event.target.closest('.el-tabs__nav-scroll')) return
-    detailTabsDrag.startDrag(
-      event,
-      getTabsScroller(detailTabsShellRef.value),
-      updateDetailTabsScrollState
-    )
-  }
 </script>
 
 <style scoped>
@@ -231,79 +145,6 @@
     line-height: 22px;
     color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
     overflow-wrap: anywhere;
-  }
-
-  .detail-tabs {
-    margin-top: 14px;
-  }
-
-  .tab-scroll-shell {
-    position: relative;
-  }
-
-  .tab-scroll-shell.is-scrollable .tab-scroll-tabs :deep(.el-tabs__header) {
-    padding-right: 28px;
-    padding-left: 28px;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-wrap.is-scrollable) {
-    padding: 0;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-prev),
-  .tab-scroll-tabs :deep(.el-tabs__nav-next) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll) {
-    overflow-x: auto;
-    scrollbar-width: none;
-    touch-action: pan-y;
-    cursor: grab;
-    user-select: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav-scroll::-webkit-scrollbar) {
-    display: none;
-  }
-
-  .tab-scroll-tabs :deep(.el-tabs__nav) {
-    flex-wrap: nowrap;
-    transform: none !important;
-  }
-
-  .tab-scroll-tabs.is-dragging :deep(.el-tabs__nav-scroll) {
-    cursor: grabbing;
-  }
-
-  .tab-scroll-nav {
-    position: absolute;
-    top: 0;
-    z-index: 2;
-    width: 24px;
-    height: 32px;
-    padding: 0;
-    color: var(--freesia-text-color-secondary, var(--el-text-color-secondary));
-  }
-
-  .tab-scroll-nav--left {
-    left: 0;
-  }
-
-  .tab-scroll-nav--right {
-    right: 0;
-  }
-
-  .tab-scroll-nav.is-disabled {
-    opacity: 0.35;
-  }
-
-  .detail-tabs :deep(.el-tabs__header) {
-    margin-bottom: 2px;
-  }
-
-  .tabs-no-anim :deep(.el-tabs__item) {
-    transition: none !important;
   }
 
   @media (width <= 640px) {

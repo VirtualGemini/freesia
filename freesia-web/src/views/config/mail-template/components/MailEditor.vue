@@ -263,11 +263,6 @@
                   </div>
                 </div>
 
-                <!--
-                区块内容用 @vue-email/components 渲染。
-                只渲染叶子组件，不套 Html/Body/Container 外壳。
-              -->
-
                 <div
                   v-if="canvasBlocks[index].error"
                   class="mail-editor__source-error"
@@ -279,138 +274,7 @@
                   class="mail-editor__passive"
                   v-html="canvasBlocks[index].html"
                 />
-                <!-- heading -->
-                <component
-                  :is="EmailHeading"
-                  v-else-if="block.type === 'heading'"
-                  :as="(block.props.level as 'h1' | 'h2' | 'h3') || 'h2'"
-                  :style="headingStyle(block)"
-                  >{{ substituteVars(block.props.content) }}</component
-                >
-
-                <!-- text -->
-                <component
-                  :is="EmailText"
-                  v-else-if="block.type === 'text'"
-                  :style="textStyle(block)"
-                  >{{ substituteVars(block.props.content) }}</component
-                >
-
-                <!-- button -->
-                <div v-else-if="block.type === 'button'" :style="alignWrapStyle(block)">
-                  <component :is="EmailButton" :style="buttonStyle(block)">{{
-                    substituteVars(block.props.content)
-                  }}</component>
-                </div>
-
-                <!-- link -->
-                <span v-else-if="block.type === 'link'" :style="linkStyle(block)">{{
-                  substituteVars(block.props.content || block.props.href || '')
-                }}</span>
-
-                <!-- image -->
-                <div v-else-if="block.type === 'image'" :style="alignWrapStyle(block)">
-                  <component
-                    :is="EmailImg"
-                    :src="PLACEHOLDER_IMG"
-                    :alt="block.props.alt"
-                    :style="{
-                      display: 'inline-block',
-                      maxWidth: '100%',
-                      backgroundColor: '#eef2ff',
-                      width: imageDimension(block.props.width || '', '120px'),
-                      height: imageDimension(block.props.height || '', '64px')
-                    }"
-                  />
-                </div>
-
-                <!-- inline code -->
-                <component
-                  :is="EmailCodeInline"
-                  v-else-if="block.type === 'inlineCode'"
-                  :style="inlineCodeStyle(block)"
-                  >{{ substituteVars(block.props.content) }}</component
-                >
-
-                <!-- container -->
-                <component
-                  :is="EmailContainer"
-                  v-else-if="block.type === 'container'"
-                  :style="containerStyle(block)"
-                >
-                  <div :style="containerInnerStyle(block)">
-                    {{ substituteVars(block.props.content) }}
-                  </div>
-                </component>
-
-                <!-- section -->
-                <component :is="EmailSection" v-else-if="block.type === 'section'">
-                  <div :style="sectionStyle(block)">
-                    {{
-                      substituteVars(block.props.content) ||
-                      t('pages.config.mailTemplate.editor.blockTypes.section')
-                    }}
-                  </div>
-                </component>
-
-                <!-- columns（Row + 两个 Column） -->
-                <component :is="EmailRow" v-else-if="block.type === 'columns'">
-                  <component :is="EmailColumn">
-                    <div :style="columnCellStyle(block)">{{
-                      substituteVars(block.props.col1)
-                    }}</div>
-                  </component>
-                  <component :is="EmailColumn">
-                    <div :style="columnCellStyle(block)">{{
-                      substituteVars(block.props.col2)
-                    }}</div>
-                  </component>
-                </component>
-
-                <!-- divider -->
-                <component
-                  :is="EmailHr"
-                  v-else-if="block.type === 'divider'"
-                  :style="{ borderTopColor: block.props.color || '#e5e7eb', margin: '20px 0' }"
-                />
-
-                <!-- spacer -->
-                <div
-                  v-else-if="block.type === 'spacer'"
-                  :style="{
-                    height: block.props.height || '24px',
-                    lineHeight: block.props.height || '24px',
-                    fontSize: '1px'
-                  }"
-                  >&nbsp;</div
-                >
-
-                <!-- code block -->
-                <Suspense v-else-if="block.type === 'code' && highlightable(block)">
-                  <component
-                    :is="EmailCodeBlock"
-                    :code="substituteVars(block.props.content)"
-                    :lang="codeLanguage(block)"
-                    theme="github-dark"
-                    :show-line-numbers="false"
-                  />
-                  <template #fallback>
-                    <pre
-                      class="mail-editor__code"
-                      :style="codeStyle(block)"
-                    ><code>{{ block.props.content }}</code></pre>
-                  </template>
-                </Suspense>
-
-                <pre
-                  v-else-if="block.type === 'code'"
-                  class="mail-editor__code"
-                  :style="codeStyle(block)"
-                ><code>{{ substituteVars(block.props.content) }}</code></pre>
-                <!-- preview（preheader） -->
-                <component :is="EmailPreview" v-else-if="block.type === 'preview'">{{
-                  block.props.content
-                }}</component>
+                <MailCanvasBlock v-else :block="block" :substitute-vars="substituteVars" />
               </div>
             </div>
           </div>
@@ -452,259 +316,13 @@
             <p>{{ t('pages.config.mailTemplate.editor.noBlockSelected') }}</p>
           </div>
 
-          <ElForm v-else :disabled="visualReadOnly">
-            <!-- 内容组 -->
-            <div
-              v-if="
-                hasAnyProp([
-                  'content',
-                  'level',
-                  'href',
-                  'src',
-                  'alt',
-                  'width',
-                  'col1',
-                  'col2',
-                  'lang'
-                ])
-              "
-              class="mail-editor__group"
-            >
-              <div class="mail-editor__group-title">
-                {{ t('pages.config.mailTemplate.editor.groups.content') }}
-              </div>
-
-              <!-- 标题级别 -->
-              <div v-if="hasProp('level')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.level') }}</label>
-                <ElSelect
-                  :model-value="selectedBlock.props.level || 'h2'"
-                  size="small"
-                  @update:model-value="setProp('level', $event)"
-                >
-                  <ElOption label="H1" value="h1" />
-                  <ElOption label="H2" value="h2" />
-                  <ElOption label="H3" value="h3" />
-                </ElSelect>
-              </div>
-
-              <!-- 内容文本（通用，block 类型决定 placeholder 和样式） -->
-              <div v-if="hasProp('content')" class="mail-editor__field">
-                <div
-                  v-if="selectedBlock.type === 'code' || selectedBlock.type === 'markdown'"
-                  class="mail-editor__field-head mail-editor__field-head--badge-only"
-                >
-                  <span v-if="selectedBlock.type === 'code'" class="mail-editor__field-badge"
-                    >code</span
-                  >
-                  <span
-                    v-else-if="selectedBlock.type === 'markdown'"
-                    class="mail-editor__field-badge"
-                    >md</span
-                  >
-                </div>
-                <ElInput
-                  :model-value="selectedBlock.props.content"
-                  type="textarea"
-                  :rows="
-                    selectedBlock.type === 'code' || selectedBlock.type === 'markdown' ? 10 : 6
-                  "
-                  resize="vertical"
-                  :class="{
-                    'mail-editor__input-mono': selectedBlock.type === 'code'
-                  }"
-                  :placeholder="contentPlaceholder"
-                  @update:model-value="setProp('content', $event)"
-                />
-                <div v-if="selectedBlock.type !== 'code'" class="mail-editor__var-chips">
-                  <button
-                    :disabled="visualReadOnly"
-                    v-for="v in variableChips"
-                    :key="v"
-                    type="button"
-                    class="mail-editor__chip"
-                    @click="insertVariable(v)"
-                  >
-                    {{ variableToken(v) }}
-                  </button>
-                </div>
-              </div>
-
-              <!-- 链接 -->
-              <div v-if="hasProp('href')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.href') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.href"
-                  size="small"
-                  :placeholder="t('pages.config.mailTemplate.editor.properties.hrefPlaceholder')"
-                  @update:model-value="setProp('href', $event)"
-                />
-              </div>
-
-              <!-- 图片地址 -->
-              <div v-if="hasProp('src')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.src') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.src"
-                  size="small"
-                  :placeholder="t('pages.config.mailTemplate.editor.properties.srcPlaceholder')"
-                  @update:model-value="setProp('src', $event)"
-                />
-              </div>
-
-              <!-- 图片 alt -->
-              <div v-if="hasProp('alt')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.alt') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.alt"
-                  size="small"
-                  :placeholder="t('pages.config.mailTemplate.editor.properties.altPlaceholder')"
-                  @update:model-value="setProp('alt', $event)"
-                />
-              </div>
-
-              <!-- 图片宽度 -->
-              <div v-if="hasProp('width')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.width') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.width"
-                  size="small"
-                  :placeholder="t('pages.config.mailTemplate.editor.properties.widthPlaceholder')"
-                  @update:model-value="setProp('width', $event)"
-                />
-              </div>
-
-              <!-- 代码语言 -->
-              <div v-if="hasProp('lang')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.lang') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.lang"
-                  size="small"
-                  placeholder="javascript"
-                  @update:model-value="setProp('lang', $event)"
-                />
-              </div>
-
-              <!-- 左列内容 -->
-              <div v-if="hasProp('col1')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.col1') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.col1"
-                  type="textarea"
-                  :rows="3"
-                  resize="vertical"
-                  @update:model-value="setProp('col1', $event)"
-                />
-              </div>
-
-              <!-- 右列内容 -->
-              <div v-if="hasProp('col2')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.col2') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.col2"
-                  type="textarea"
-                  :rows="3"
-                  resize="vertical"
-                  @update:model-value="setProp('col2', $event)"
-                />
-              </div>
-            </div>
-
-            <!-- 样式组 -->
-            <div
-              v-if="
-                hasAnyProp([
-                  'textAlign',
-                  'color',
-                  'fontSize',
-                  'backgroundColor',
-                  'padding',
-                  'height'
-                ])
-              "
-              class="mail-editor__group"
-            >
-              <div class="mail-editor__group-title">
-                {{ t('pages.config.mailTemplate.editor.groups.style') }}
-              </div>
-
-              <!-- 对齐 -->
-              <div v-if="hasProp('textAlign')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.textAlign') }}</label>
-                <div class="mail-editor__align">
-                  <button
-                    :disabled="visualReadOnly"
-                    v-for="a in alignOptions"
-                    :key="a.value"
-                    type="button"
-                    class="mail-editor__align-btn"
-                    :class="{ 'is-active': (selectedBlock.props.textAlign || 'left') === a.value }"
-                    :title="t(a.labelKey)"
-                    @click="setProp('textAlign', a.value)"
-                  >
-                    <ElIcon><component :is="a.icon" /></ElIcon>
-                  </button>
-                </div>
-              </div>
-
-              <!-- 字号 -->
-              <div v-if="hasProp('fontSize')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.fontSize') }}</label>
-                <ElSelect
-                  :model-value="selectedBlock.props.fontSize || '14px'"
-                  size="small"
-                  @update:model-value="setProp('fontSize', $event)"
-                >
-                  <ElOption v-for="s in fontSizes" :key="s" :label="s" :value="s" />
-                </ElSelect>
-              </div>
-
-              <!-- 文本/标题颜色 -->
-              <div v-if="hasProp('color')" class="mail-editor__field mail-editor__field--inline">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.color') }}</label>
-                <ElColorPicker
-                  :model-value="pickerColor(selectedBlock.props.color)"
-                  @update:model-value="setProp('color', $event || '')"
-                />
-              </div>
-
-              <!-- 背景色 -->
-              <div
-                v-if="hasProp('backgroundColor')"
-                class="mail-editor__field mail-editor__field--inline"
-              >
-                <label>{{
-                  t('pages.config.mailTemplate.editor.properties.backgroundColor')
-                }}</label>
-                <ElColorPicker
-                  :model-value="pickerColor(selectedBlock.props.backgroundColor)"
-                  @update:model-value="setProp('backgroundColor', $event || '')"
-                />
-              </div>
-
-              <!-- 内边距 -->
-              <div v-if="hasProp('padding')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.padding') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.padding"
-                  size="small"
-                  placeholder="16px"
-                  @update:model-value="setProp('padding', $event)"
-                />
-              </div>
-
-              <!-- 高度（spacer） -->
-              <div v-if="hasProp('height')" class="mail-editor__field">
-                <label>{{ t('pages.config.mailTemplate.editor.properties.height') }}</label>
-                <ElInput
-                  :model-value="selectedBlock.props.height"
-                  size="small"
-                  placeholder="24px"
-                  @update:model-value="setProp('height', $event)"
-                />
-              </div>
-            </div>
-          </ElForm>
+          <MailBlockProperties
+            v-else
+            :selected-block="selectedBlock"
+            :visual-read-only="visualReadOnly"
+            :variable-chips="variableChips"
+            @change="setProp"
+          />
         </div>
 
         <!-- 源码面板 -->
@@ -748,19 +366,12 @@
 
 <script setup lang="ts">
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
-  import {
-    ref,
-    computed,
-    h,
-    defineComponent,
-    markRaw,
-    watch,
-    onMounted,
-    onBeforeUnmount
-  } from 'vue'
-  import type { CSSProperties, VNode } from 'vue'
+  import { ref, computed, watch } from 'vue'
+  import MailBlockProperties from './MailBlockProperties.vue'
+  import type { VNode } from 'vue'
+  import { useEditorWorkspace } from '../use-editor-workspace'
   import { useI18n } from 'vue-i18n'
-  import { ElMessage, ElColorPicker, ElIcon } from 'element-plus'
+  import { ElMessage, ElIcon } from 'element-plus'
   import {
     ArrowLeft,
     Check,
@@ -788,25 +399,10 @@
   } from '@element-plus/icons-vue'
   import { VueDraggable } from 'vue-draggable-plus'
   import FreesiaSpringHighlight from '@/components/core/base/freesia-spring-highlight/index.vue'
-  import {
-    Section as EmailSection,
-    Text as EmailText,
-    Heading as EmailHeading,
-    Button as EmailButton,
-    Hr as EmailHr,
-    Img as EmailImg,
-    Row as EmailRow,
-    Column as EmailColumn,
-    Preview as EmailPreview,
-    Container as EmailContainer,
-    CodeBlock as EmailCodeBlock,
-    CodeInline as EmailCodeInline
-  } from '@vue-email/components'
+  import MailCanvasBlock from './MailCanvasBlock.vue'
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
   import { fetchMailTemplateUpdateContent, previewMailTemplate } from '@/api/mailTemplate'
   import {
-    type MailViewport,
-    PAPER_WIDTHS,
     type EmailBlock,
     type EmailBlockType,
     EMAIL_BLOCK_CATEGORIES,
@@ -825,7 +421,6 @@
     passiveFragment,
     validateBody,
     validateTemplate,
-    imageDimension,
     invalid,
     TemplateInputError
   } from '../template-content'
@@ -846,20 +441,11 @@
 
   const { t } = useI18n()
 
-  const PLACEHOLDER_IMG = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs='
   const drafts = useTabDrafts()
   const draftSlot = ['editor', props.template.id] as const
   const previewExample = ref<DisplayExample | null>(null)
   const previewPending = ref(false)
   const applying = ref(false)
-
-  const DEFAULT_LEFT_SIDEBAR_WIDTH = 248
-  const DEFAULT_RIGHT_SIDEBAR_WIDTH = 360
-  const SIDEBAR_MIN_WIDTH = 200
-  const LEFT_SIDEBAR_MAX_WIDTH = 360
-  const RIGHT_SIDEBAR_MAX_WIDTH = 480
-  const RESIZE_HANDLE_TOTAL_WIDTH = 12
-  const CANVAS_GUTTER_WIDTH = 48
 
   // ── 图标映射 ──
   const ICON_MAP: Record<string, unknown> = {
@@ -882,48 +468,34 @@
     return ICON_MAP[name] || Document
   }
 
-  const alignOptions = [
-    {
-      value: 'left',
-      icon: markRaw(defineAlignIcon('left')),
-      labelKey: 'pages.config.mailTemplate.editor.properties.alignLeft'
-    },
-    {
-      value: 'center',
-      icon: markRaw(defineAlignIcon('center')),
-      labelKey: 'pages.config.mailTemplate.editor.properties.alignCenter'
-    },
-    {
-      value: 'right',
-      icon: markRaw(defineAlignIcon('right')),
-      labelKey: 'pages.config.mailTemplate.editor.properties.alignRight'
-    }
-  ]
-  const fontSizes = ['12px', '13px', '14px', '16px', '18px', '20px', '24px', '28px', '32px']
   // ── 状态 ──
   const blocks = ref<EmailBlock[]>([])
   const subject = computed(() => props.template.subject)
   const selectedId = ref<string | null>(null)
   const saving = ref(false)
   const previewVisible = ref(false)
-  const viewport = ref<MailViewport>('desktop')
+  const {
+    workspaceRef,
+    toolbarRef,
+    canvasRef,
+    paperRef,
+    leftSidebarWidth,
+    rightSidebarWidth,
+    viewport,
+    currentPaperWidth,
+    currentCanvasAvailableWidth,
+    deviceSegmentStyle,
+    paperStageStyle,
+    paperStyle,
+    startSidebarResize,
+    restoreWorkspace
+  } = useEditorWorkspace()
   const leftTab = ref<'components' | 'layers'>('components')
   const rightTab = ref<'props' | 'source'>('props')
   const sourceDraft = ref('')
   const sourceDirty = ref(false)
   const sourceError = ref('')
-  const workspaceRef = ref<HTMLElement | null>(null)
-  const toolbarRef = ref<HTMLElement | null>(null)
-  const canvasRef = ref<HTMLElement | null>(null)
-  const paperRef = ref<HTMLElement | null>(null)
-  const workspaceWidth = ref(0)
-  const canvasAvailableWidth = ref(0)
-  const deviceSegmentOffset = ref(0)
-  const leftSidebarWidth = ref(DEFAULT_LEFT_SIDEBAR_WIDTH)
-  const rightSidebarWidth = ref(DEFAULT_RIGHT_SIDEBAR_WIDTH)
   const initialSnapshot = ref('')
-  let workspaceResizeObserver: ResizeObserver | null = null
-  let layoutMeasureFrame = 0
 
   const sendType = computed(() => props.template.sendType)
   const variableChips = computed(() =>
@@ -1038,7 +610,6 @@
     ])
   const hasUnsavedChanges = computed(() => !props.readOnly && snapshot() !== initialSnapshot.value)
 
-  let restoredViewport = false
   function restoreEditorState() {
     if (props.readOnly) return
     const state = drafts.read(...draftSlot)
@@ -1091,13 +662,7 @@
       }
     }
     if (sourceDirty.value) rightTab.value = 'source'
-    if (typeof state.viewport === 'string' && Object.hasOwn(PAPER_WIDTHS, state.viewport)) {
-      viewport.value = state.viewport as MailViewport
-      restoredViewport = true
-    }
-    if (typeof state.leftSidebarWidth === 'number') leftSidebarWidth.value = state.leftSidebarWidth
-    if (typeof state.rightSidebarWidth === 'number')
-      rightSidebarWidth.value = state.rightSidebarWidth
+    restoreWorkspace(state)
   }
   function clearEditorState() {
     drafts.remove(...draftSlot)
@@ -1167,27 +732,6 @@
     persistEditorState,
     { deep: true }
   )
-  const currentPaperWidth = computed(() => effectivePaperWidthForViewport(viewport.value))
-  const deviceSegmentStyle = computed<CSSProperties>(() => ({
-    transform: `translateX(${deviceSegmentOffset.value}px)`
-  }))
-  const paperStageStyle = computed<CSSProperties>(() => ({
-    minWidth: `${currentPaperWidth.value}px`
-  }))
-  const paperStyle = computed<CSSProperties>(() => ({
-    width: `${currentPaperWidth.value}px`
-  }))
-  /** 根据 block 类型返回对应的 placeholder key */
-  const contentPlaceholder = computed(() => {
-    const type = selectedBlock.value?.type
-    if (type === 'markdown')
-      return t('pages.config.mailTemplate.editor.properties.markdownPlaceholder')
-    if (type === 'code') return t('pages.config.mailTemplate.editor.properties.codePlaceholder')
-    if (type === 'preview')
-      return t('pages.config.mailTemplate.editor.properties.previewPlaceholder')
-    return t('pages.config.mailTemplate.editor.properties.contentPlaceholder')
-  })
-
   // ── Block 操作 ──
   function addBlock(type: EmailBlockType, atIndex?: number) {
     if (visualReadOnly.value) return
@@ -1290,19 +834,6 @@
     sourceDirty.value = false
     sourceError.value = ''
   }
-  function hasProp(prop: string): boolean {
-    const block = selectedBlock.value
-    if (!block) return false
-    const meta = getBlockTypeMeta(block.type)
-    return block.type === 'source'
-      ? prop === 'content'
-      : !!meta && Object.hasOwn(meta.defaultProps, prop)
-  }
-
-  function hasAnyProp(propsList: string[]): boolean {
-    return propsList.some((p) => hasProp(p))
-  }
-
   function renameLayer(block: EmailBlock) {
     if (visualReadOnly.value) return
     selectBlock(block.id)
@@ -1342,17 +873,6 @@
   }
 
   // ── 变量 ──
-  function variableToken(name: string): string {
-    return `{{${name}}}`
-  }
-
-  function insertVariable(name: string) {
-    if (visualReadOnly.value) return
-    const block = selectedBlock.value
-    if (!block) return
-    block.props.content = (block.props.content || '') + `{{${name}}}`
-  }
-
   // ── 组件与图层拖拽 ──
   const draggingType = ref<EmailBlockType | null>(null)
   const draggingLayer = ref(false)
@@ -1384,291 +904,6 @@
     } catch {
       return text
     }
-  }
-
-  // ── 组件样式映射 ──
-  function headingStyle(block: EmailBlock): Record<string, string> {
-    return {
-      textAlign: block.props.textAlign || 'left',
-      color: block.props.color || '#111827',
-      margin: '16px 0 8px',
-      fontWeight: '600'
-    }
-  }
-
-  function textStyle(block: EmailBlock): Record<string, string> {
-    return {
-      textAlign: block.props.textAlign || 'left',
-      color: block.props.color || '#374151',
-      fontSize: block.props.fontSize || '14px',
-      lineHeight: '24px',
-      margin: '16px 0',
-      whiteSpace: 'pre-line'
-    }
-  }
-
-  function buttonStyle(block: EmailBlock): Record<string, string> {
-    return {
-      display: 'inline-block',
-      padding: '12px 24px',
-      backgroundColor: block.props.backgroundColor || '#1d4ed8',
-      color: block.props.color || '#ffffff',
-      borderRadius: '6px',
-      textDecoration: 'none',
-      fontWeight: '500',
-      fontSize: '14px'
-    }
-  }
-
-  function linkStyle(block: EmailBlock): Record<string, string> {
-    return {
-      display: 'inline-block',
-      color: block.props.color || '#2563eb',
-      textDecoration: 'underline',
-      textAlign: block.props.textAlign || 'left',
-      margin: '12px 0',
-      fontSize: '14px'
-    }
-  }
-
-  function normalizeTextAlign(
-    value: string | undefined,
-    fallback: CSSProperties['textAlign'] = 'left'
-  ): CSSProperties['textAlign'] {
-    return value === 'left' || value === 'center' || value === 'right' ? value : fallback
-  }
-
-  function alignWrapStyle(block: EmailBlock): CSSProperties {
-    return {
-      textAlign: normalizeTextAlign(block.props.textAlign, 'center'),
-      margin: '16px 0'
-    }
-  }
-
-  function sectionStyle(block: EmailBlock): Record<string, string> {
-    return {
-      backgroundColor: block.props.backgroundColor || '#f9fafb',
-      padding: block.props.padding || '16px',
-      borderRadius: '8px',
-      fontSize: '14px',
-      lineHeight: '24px',
-      color: '#374151',
-      whiteSpace: 'pre-line'
-    }
-  }
-
-  function containerStyle(block: EmailBlock): CSSProperties {
-    return {
-      width: '100%',
-      margin: '16px auto',
-      backgroundColor: block.props.backgroundColor || '#ffffff'
-    }
-  }
-
-  function containerInnerStyle(block: EmailBlock): Record<string, string> {
-    return {
-      padding: block.props.padding || '20px',
-      fontSize: '14px',
-      lineHeight: '24px',
-      color: '#374151',
-      whiteSpace: 'pre-line'
-    }
-  }
-
-  function inlineCodeStyle(block: EmailBlock): CSSProperties {
-    return {
-      display: 'inline-block',
-      margin: '10px 0',
-      padding: '2px 7px',
-      color: block.props.color || '#111827',
-      backgroundColor: block.props.backgroundColor || '#f1f5f9',
-      borderRadius: '5px',
-      fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: '13px',
-      lineHeight: '20px'
-    }
-  }
-
-  function columnCellStyle(block: EmailBlock): Record<string, string> {
-    return {
-      padding: '0 8px',
-      textAlign: block.props.textAlign || 'left',
-      fontSize: '14px',
-      lineHeight: '24px',
-      color: '#374151',
-      whiteSpace: 'pre-line'
-    }
-  }
-
-  function codeStyle(block: EmailBlock): Record<string, string> {
-    return {
-      margin: '16px 0',
-      padding: '16px',
-      backgroundColor: block.props.backgroundColor || '#0f172a',
-      color: '#e2e8f0',
-      borderRadius: '8px',
-      overflowX: 'auto',
-      fontFamily: 'SFMono-Regular, Menlo, Consolas, monospace',
-      fontSize: block.props.fontSize || '13px',
-      lineHeight: '1.6'
-    }
-  }
-
-  const highlightable = (block: EmailBlock) =>
-    /^(javascript|typescript|html|css|json|java|sql|bash|python|xml|yaml|markdown)$/.test(
-      block.props.lang || 'javascript'
-    )
-  const pickerColor = (value: string) =>
-    /^(?:#[0-9a-f]{3,8}|rgba?\([0-9.,% ]+\))$/i.test(value) ? value : undefined
-  type CodeBlockProps = InstanceType<typeof EmailCodeBlock>['$props']
-  function codeLanguage(block: EmailBlock): CodeBlockProps['lang'] {
-    return (block.props.lang || 'javascript') as CodeBlockProps['lang']
-  }
-
-  function currentWorkspaceWidth() {
-    return workspaceWidth.value || workspaceRef.value?.clientWidth || window.innerWidth
-  }
-
-  function currentCanvasAvailableWidth() {
-    return canvasAvailableWidth.value || readCanvasAvailableWidth()
-  }
-
-  function readCanvasAvailableWidth(fallbackWorkspaceWidth = currentWorkspaceWidth()) {
-    if (!canvasRef.value) {
-      return Math.max(
-        0,
-        fallbackWorkspaceWidth -
-          leftSidebarWidth.value -
-          rightSidebarWidth.value -
-          RESIZE_HANDLE_TOTAL_WIDTH -
-          CANVAS_GUTTER_WIDTH
-      )
-    }
-
-    const style = window.getComputedStyle(canvasRef.value)
-    const paddingLeft = Number.parseFloat(style.paddingLeft) || 0
-    const paddingRight = Number.parseFloat(style.paddingRight) || 0
-    return Math.max(0, canvasRef.value.clientWidth - paddingLeft - paddingRight)
-  }
-
-  function effectivePaperWidthForViewport(mode: MailViewport) {
-    const paperWidth = PAPER_WIDTHS[mode]
-    if (mode !== 'mobile') return paperWidth
-
-    const availableWidth = currentCanvasAvailableWidth()
-    return availableWidth > 0 ? Math.min(paperWidth, availableWidth) : paperWidth
-  }
-
-  function requiredCanvasWidth(mode: MailViewport = viewport.value) {
-    return effectivePaperWidthForViewport(mode) + CANVAS_GUTTER_WIDTH
-  }
-
-  function viewportForWidth(width = currentCanvasAvailableWidth()): MailViewport {
-    if (width >= PAPER_WIDTHS.desktop) return 'desktop'
-    if (width >= PAPER_WIDTHS.tablet) return 'tablet'
-    return 'mobile'
-  }
-
-  function normalizeViewportForWidth(forceDefault = false) {
-    const width = currentCanvasAvailableWidth()
-    if (forceDefault || width < PAPER_WIDTHS[viewport.value]) {
-      viewport.value = viewportForWidth(width)
-    }
-  }
-
-  function maxSidebarWidth(side: 'left' | 'right', otherWidth?: number) {
-    const availableWidth = currentWorkspaceWidth()
-    const oppositeWidth =
-      otherWidth ?? (side === 'left' ? rightSidebarWidth.value : leftSidebarWidth.value)
-    const availableSidebarWidth =
-      availableWidth - oppositeWidth - RESIZE_HANDLE_TOTAL_WIDTH - requiredCanvasWidth()
-    const configuredMax = side === 'left' ? LEFT_SIDEBAR_MAX_WIDTH : RIGHT_SIDEBAR_MAX_WIDTH
-    return Math.max(SIDEBAR_MIN_WIDTH, Math.min(configuredMax, availableSidebarWidth))
-  }
-
-  function clamp(value: number, min: number, max: number) {
-    return Math.min(Math.max(value, min), max)
-  }
-
-  function clampSidebarWidths() {
-    normalizeViewportForWidth()
-    leftSidebarWidth.value = clamp(
-      leftSidebarWidth.value,
-      SIDEBAR_MIN_WIDTH,
-      maxSidebarWidth('left')
-    )
-    rightSidebarWidth.value = clamp(
-      rightSidebarWidth.value,
-      SIDEBAR_MIN_WIDTH,
-      maxSidebarWidth('right')
-    )
-  }
-
-  function startSidebarResize(side: 'left' | 'right', event: PointerEvent) {
-    event.preventDefault()
-    const startX = event.clientX
-    const startWidth = side === 'left' ? leftSidebarWidth.value : rightSidebarWidth.value
-    const otherWidth = side === 'left' ? rightSidebarWidth.value : leftSidebarWidth.value
-
-    const onMove = (moveEvent: PointerEvent) => {
-      const delta = moveEvent.clientX - startX
-      const nextWidth = side === 'left' ? startWidth + delta : startWidth - delta
-      if (side === 'left') {
-        leftSidebarWidth.value = clamp(
-          nextWidth,
-          SIDEBAR_MIN_WIDTH,
-          maxSidebarWidth('left', otherWidth)
-        )
-      } else {
-        rightSidebarWidth.value = clamp(
-          nextWidth,
-          SIDEBAR_MIN_WIDTH,
-          maxSidebarWidth('right', otherWidth)
-        )
-      }
-    }
-
-    const stop = () => {
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', stop)
-      document.body.style.cursor = ''
-      document.body.style.userSelect = ''
-    }
-
-    document.body.style.cursor = 'col-resize'
-    document.body.style.userSelect = 'none'
-    document.addEventListener('pointermove', onMove)
-    document.addEventListener('pointerup', stop)
-  }
-
-  function updateWorkspaceWidth() {
-    const nextWorkspaceWidth = workspaceRef.value?.clientWidth || window.innerWidth
-    workspaceWidth.value = nextWorkspaceWidth
-    canvasAvailableWidth.value = readCanvasAvailableWidth(nextWorkspaceWidth)
-    scheduleLayoutMeasurement()
-  }
-
-  function updateDeviceSegmentOffset() {
-    if (!toolbarRef.value || !paperRef.value) {
-      deviceSegmentOffset.value = 0
-      return
-    }
-
-    const toolbarRect = toolbarRef.value.getBoundingClientRect()
-    const paperRect = paperRef.value.getBoundingClientRect()
-    const toolbarCenter = toolbarRect.left + toolbarRect.width / 2
-    const paperCenter = paperRect.left + paperRect.width / 2
-    deviceSegmentOffset.value = Math.round(paperCenter - toolbarCenter)
-  }
-
-  function scheduleLayoutMeasurement() {
-    if (layoutMeasureFrame) {
-      window.cancelAnimationFrame(layoutMeasureFrame)
-    }
-    layoutMeasureFrame = window.requestAnimationFrame(() => {
-      layoutMeasureFrame = 0
-      updateDeviceSegmentOffset()
-    })
   }
 
   // ── 保存 ──
@@ -1740,53 +975,6 @@
       previewPending.value = false
     }
   }
-  watch(viewport, () => {
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  watch(workspaceWidth, () => {
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  watch(canvasAvailableWidth, (width, oldWidth) => {
-    normalizeViewportForWidth(viewportForWidth(width) !== viewportForWidth(oldWidth))
-    clampSidebarWidths()
-    scheduleLayoutMeasurement()
-  })
-
-  onMounted(() => {
-    updateWorkspaceWidth()
-    if (typeof ResizeObserver !== 'undefined') {
-      workspaceResizeObserver = new ResizeObserver(updateWorkspaceWidth)
-      if (workspaceRef.value) {
-        workspaceResizeObserver.observe(workspaceRef.value)
-      }
-      if (canvasRef.value) {
-        workspaceResizeObserver.observe(canvasRef.value)
-      }
-      if (toolbarRef.value) {
-        workspaceResizeObserver.observe(toolbarRef.value)
-      }
-      if (paperRef.value) {
-        workspaceResizeObserver.observe(paperRef.value)
-      }
-    }
-    window.addEventListener('resize', updateWorkspaceWidth)
-    normalizeViewportForWidth(!restoredViewport)
-    clampSidebarWidths()
-  })
-
-  onBeforeUnmount(() => {
-    workspaceResizeObserver?.disconnect()
-    if (layoutMeasureFrame) {
-      window.cancelAnimationFrame(layoutMeasureFrame)
-    }
-    window.removeEventListener('resize', updateWorkspaceWidth)
-    document.body.style.cursor = ''
-    document.body.style.userSelect = ''
-  })
 
   defineExpose({
     hasUnsavedChanges: () => hasUnsavedChanges.value,
@@ -1795,34 +983,6 @@
       drafts.close()
     }
   })
-
-  // ── 对齐图标（内联 SVG 渲染函数） ──
-  function defineAlignIcon(align: 'left' | 'center' | 'right') {
-    const rows =
-      align === 'left'
-        ? ['M3 5h12', 'M3 9h8', 'M3 13h12', 'M3 17h8']
-        : align === 'center'
-          ? ['M3 5h14', 'M5 9h10', 'M3 13h14', 'M5 17h10']
-          : ['M5 5h12', 'M9 9h8', 'M5 13h12', 'M9 17h8']
-    return defineComponent({
-      name: `Align${align}`,
-      render() {
-        return h(
-          'svg',
-          {
-            viewBox: '0 0 20 22',
-            width: '1em',
-            height: '1em',
-            fill: 'none',
-            stroke: 'currentColor',
-            'stroke-width': 1.6,
-            'stroke-linecap': 'round'
-          },
-          rows.map((d) => h('path', { d }))
-        )
-      }
-    })
-  }
 </script>
 
 <style scoped lang="scss">
@@ -2359,127 +1519,6 @@
       color: var(--el-text-color-disabled);
     }
 
-    // 属性组
-    &__group {
-      padding: 14px 14px 6px;
-      border-bottom: 1px solid $border;
-    }
-
-    &__group-title {
-      margin-bottom: 12px;
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--el-text-color-secondary);
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-    }
-
-    &__field {
-      margin-bottom: 14px;
-
-      > label {
-        display: block;
-        margin-bottom: 5px;
-        font-size: 12px;
-        color: var(--el-text-color-regular);
-      }
-
-      &--inline {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-
-        > label {
-          margin-bottom: 0;
-        }
-      }
-    }
-
-    &__field-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-
-      &--badge-only {
-        justify-content: flex-end;
-        margin-bottom: 5px;
-      }
-    }
-
-    &__field-badge {
-      padding: 1px 6px;
-      font-family: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
-      font-size: 10px;
-      font-weight: 600;
-      color: var(--el-color-primary);
-      text-transform: uppercase;
-      background: var(--el-color-primary-light-9);
-      border-radius: 3px;
-    }
-
-    &__input-mono {
-      :deep(textarea) {
-        font-family: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
-        font-size: 12px;
-      }
-    }
-
-    &__var-chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 7px;
-    }
-
-    &__chip {
-      padding: 3px 7px;
-      font-family: 'JetBrains Mono', 'Fira Code', Menlo, monospace;
-      font-size: 11px;
-      color: var(--el-color-primary);
-      cursor: pointer;
-      background: var(--el-color-primary-light-9);
-      border: 1px solid var(--el-color-primary-light-7);
-      border-radius: 4px;
-      transition: all 0.14s;
-
-      &:hover {
-        background: var(--el-color-primary-light-8);
-      }
-    }
-
-    // 对齐按钮组
-    &__align {
-      display: inline-flex;
-      gap: 8px;
-      padding: 2px;
-      background: var(--el-fill-color);
-      border-radius: 6px;
-    }
-
-    &__align-btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 30px;
-      height: 26px;
-      color: var(--el-text-color-regular);
-      cursor: pointer;
-      background: transparent;
-      border: none;
-      border-radius: 4px;
-      transition: all 0.14s;
-
-      &:hover {
-        color: var(--el-color-primary);
-      }
-
-      &.is-active {
-        color: var(--el-color-primary);
-        background: var(--el-bg-color);
-        box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
-      }
-    }
-
     // 源码
     &__source-panel {
       display: flex;
@@ -2532,21 +1571,6 @@
       color: var(--el-color-danger);
     }
 
-    // 代码块（画布内，与序列化的 <pre> 一致）
-    &__code {
-      padding: 16px;
-      margin: 16px 0;
-      overflow-x: auto;
-      font-family: SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 13px;
-      line-height: 1.6;
-      color: #e2e8f0;
-      word-break: break-word;
-      white-space: pre-wrap;
-      background: #0f172a;
-      border-radius: 8px;
-    }
-
     // Template lists keep browser defaults rather than the application's list reset.
     // Authored inline margins and padding still take precedence.
     &__passive {
@@ -2570,12 +1594,6 @@
       :deep(code) {
         font-family: SFMono-Regular, Menlo, Consolas, monospace;
       }
-    }
-
-    &__input-mono :deep(.el-textarea__inner) {
-      font-family: 'JetBrains Mono', 'Fira Code', Menlo, Consolas, monospace;
-      font-size: 12.5px;
-      line-height: 1.6;
     }
 
     // ══ 响应式 ══
