@@ -34,23 +34,18 @@
  *
  * - 批量处理：每次处理 10 个代码块，避免长时间阻塞
  * - 延迟处理：使用 requestAnimationFrame 分批处理
- * - 重试机制：自动重试处理失败的代码块
+ * - 按需加载：加载失败时保留原文，网络恢复或内容更新时重试
  * - 智能监听：只在有新代码块时才触发处理
  *
  * @module directives/highlight
  */
 
 import { $t } from '@/locales'
-import { App, Directive } from 'vue'
-import hljs from 'highlight.js'
+import type { App, Directive } from 'vue'
+import type { HLJSApi } from 'highlight.js'
 import { logger } from '@/utils/sys/logger'
 
 export type HighlightDirective = Directive<HTMLElement>
-
-// 高亮代码
-function highlightCode(block: HTMLElement) {
-  hljs.highlightElement(block)
-}
 
 // 插入行号
 function insertLineNumbers(block: HTMLElement) {
@@ -100,149 +95,108 @@ function isBlockProcessed(block: HTMLElement): boolean {
   )
 }
 
-// 标记代码块为已处理
-function markBlockAsProcessed(block: HTMLElement) {
-  block.setAttribute('data-highlighted', 'true')
-}
-
-// 处理单个代码块
-function processBlock(block: HTMLElement) {
-  if (isBlockProcessed(block)) {
-    return
-  }
-
+function processBlock(block: HTMLElement, hljs: HLJSApi) {
   try {
-    highlightCode(block)
+    hljs.highlightElement(block)
     insertLineNumbers(block)
     addCopyButton(block)
-    markBlockAsProcessed(block)
+    block.dataset.highlighted = 'true'
   } catch (error) {
     logger.warn('highlight', error)
   }
 }
 
-// 查找并处理所有代码块
-function processAllCodeBlocks(el: HTMLElement) {
-  const blocks = Array.from(el.querySelectorAll<HTMLElement>('pre code'))
-  const unprocessedBlocks = blocks.filter((block) => !isBlockProcessed(block))
+function pendingBlocks(el: HTMLElement) {
+  return Array.from(el.querySelectorAll<HTMLElement>('pre code')).filter(
+    (block) => !isBlockProcessed(block)
+  )
+}
 
-  if (unprocessedBlocks.length === 0) {
-    return
-  }
+function observeBlocks(el: HTMLElement, load: () => Promise<HLJSApi>) {
+  let stopped = false
+  let loading = false
+  let highlighter: HLJSApi | undefined
+  let frame: number | undefined
 
-  if (unprocessedBlocks.length <= 10) {
-    // 如果代码块数量少于等于10，直接处理所有代码块
-    unprocessedBlocks.forEach((block) => processBlock(block))
-  } else {
-    // 定义每次处理的代码块数
-    const batchSize = 10
-    let currentIndex = 0
-
-    const processBatch = () => {
-      const batch = unprocessedBlocks.slice(currentIndex, currentIndex + batchSize)
-
-      batch.forEach((block) => {
-        processBlock(block)
-      })
-
-      // 更新索引并继续处理下一批
-      currentIndex += batchSize
-      if (currentIndex < unprocessedBlocks.length) {
-        // 使用 requestAnimationFrame 确保下一帧再处理
-        requestAnimationFrame(processBatch)
+  async function refresh() {
+    if (stopped || loading) return
+    let blocks = pendingBlocks(el)
+    if (!blocks.length) return
+    if (!highlighter) {
+      loading = true
+      try {
+        highlighter = await load()
+      } catch (error) {
+        // Leave the original text intact. Vite still emits preloadError for the update prompt.
+        logger.warn('highlight', error)
+        return
+      } finally {
+        loading = false
       }
+      if (stopped) return
+
+      // v-html may have replaced the whole subtree while the chunk was loading.
+      blocks = pendingBlocks(el)
     }
-
-    // 开始处理第一批代码块
-    processBatch()
-  }
-}
-
-// 重试处理函数
-function retryProcessing(el: HTMLElement, maxRetries: number = 3, delay: number = 200) {
-  let retryCount = 0
-
-  const tryProcess = () => {
-    processAllCodeBlocks(el)
-
-    // 检查是否还有未处理的代码块
-    const remainingBlocks = Array.from(el.querySelectorAll<HTMLElement>('pre code')).filter(
-      (block) => !isBlockProcessed(block)
-    )
-
-    if (remainingBlocks.length > 0 && retryCount < maxRetries) {
-      retryCount++
-      setTimeout(tryProcess, delay * retryCount) // 递增延迟
+    const hljs = highlighter
+    let index = 0
+    function batch() {
+      const end = Math.min(index + 10, blocks.length)
+      while (index < end) {
+        const block = blocks[index++]
+        if (el.contains(block) && !isBlockProcessed(block)) processBlock(block, hljs)
+      }
+      frame = index < blocks.length ? requestAnimationFrame(batch) : undefined
     }
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    batch()
   }
 
-  tryProcess()
-}
-
-// 代码高亮、插入行号、复制按钮
-const highlightDirective: HighlightDirective = {
-  mounted(el: HTMLElement) {
-    // 立即尝试处理一次
-    processAllCodeBlocks(el)
-
-    // 延迟处理，确保 v-html 内容已经渲染
-    setTimeout(() => {
-      retryProcessing(el)
-    }, 100)
-
-    // 使用 MutationObserver 监听 DOM 变化
-    const observer = new MutationObserver((mutations) => {
-      let hasNewCodeBlocks = false
-
-      mutations.forEach((mutation) => {
-        if (mutation.type === 'childList') {
-          mutation.addedNodes.forEach((node) => {
-            if (node.nodeType === Node.ELEMENT_NODE) {
-              const element = node as HTMLElement
-              // 检查新添加的节点是否包含代码块
-              if (element.tagName === 'PRE' || element.querySelector('pre code')) {
-                hasNewCodeBlocks = true
-              }
-            }
-          })
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of Array.from(record.addedNodes)) {
+        if (
+          node instanceof Element &&
+          ((node.matches('pre code') && !node.hasAttribute('data-highlighted')) ||
+            node.querySelector('pre code:not([data-highlighted])'))
+        ) {
+          void refresh()
+          return
         }
-      })
-
-      if (hasNewCodeBlocks) {
-        // 延迟处理新添加的代码块
-        setTimeout(() => {
-          processAllCodeBlocks(el)
-        }, 50)
       }
-    })
+    }
+  })
+  observer.observe(el, { childList: true, subtree: true })
+  window.addEventListener('online', refresh)
+  void refresh()
 
-    // 开始观察
-    observer.observe(el, {
-      childList: true,
-      subtree: true
-    })
-
-    // 将 observer 存储到元素上，以便在 unmounted 时清理
-    ;(el as any)._highlightObserver = observer
-  },
-
-  updated(el: HTMLElement) {
-    // 当组件更新时，重新处理代码块
-    setTimeout(() => {
-      processAllCodeBlocks(el)
-    }, 50)
-  },
-
-  unmounted(el: HTMLElement) {
-    // 清理 MutationObserver
-    const observer = (el as any)._highlightObserver
-    if (observer) {
+  return {
+    refresh,
+    stop() {
+      stopped = true
       observer.disconnect()
-      delete (el as any)._highlightObserver
+      window.removeEventListener('online', refresh)
+      if (frame !== undefined) cancelAnimationFrame(frame)
     }
   }
 }
 
-export function setupHighlightDirective(app: App) {
-  app.directive('highlight', highlightDirective)
+export function setupHighlightDirective(
+  app: App,
+  load = async () => (await import('highlight.js')).default
+) {
+  const observers = new WeakMap<HTMLElement, ReturnType<typeof observeBlocks>>()
+  const directive: HighlightDirective = {
+    mounted(el) {
+      observers.set(el, observeBlocks(el, load))
+    },
+    updated(el) {
+      void observers.get(el)?.refresh()
+    },
+    unmounted(el) {
+      observers.get(el)?.stop()
+      observers.delete(el)
+    }
+  }
+  app.directive('highlight', directive)
 }
