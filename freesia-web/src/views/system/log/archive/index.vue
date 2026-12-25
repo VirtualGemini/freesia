@@ -151,7 +151,10 @@
       { label: label('progress'), value: `${row.processed} / ${row.expected}` },
       { label: label('volumes'), value: parts.value.length },
       { label: label('created'), value: formatDisplayTime(row.createdAt) },
+      { label: label('started'), value: formatDisplayTime(row.startedAt) },
       { label: label('finished'), value: finished(row) },
+      { label: label('retryAt'), value: formatDisplayTime(row.retryAt) },
+      { label: label('retryCount'), value: row.retryCount },
       ...(row.failure ? [{ label: label('reason'), value: label(row.failure), full: true }] : [])
     ]
   })
