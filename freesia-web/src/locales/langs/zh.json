@@ -1497,6 +1497,7 @@
           "creator": "创建人",
           "created": "创建时间",
           "finished": "完成时间",
+          "operations": "操作记录",
           "started": "最近开始时间",
           "retryAt": "最近重试时间",
           "retryCount": "重试次数",

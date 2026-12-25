@@ -264,7 +264,7 @@
   function resetSearch() {
     searchForm.value = {}
     replaceSearchParams({})
-    if (Object.keys(linkedQuery(route.query)).length) {
+    if (Object.keys(linkedQuery(route.query, kind)).length) {
       return router.replace({ path: route.path })
     }
     return getData()
@@ -290,7 +290,7 @@
   let inactive = false
   function enter() {
     if (!canQuery.value || route.path !== `/log/${kind}`) return
-    const query = linkedQuery(route.query)
+    const query = linkedQuery(route.query, kind)
     const link = JSON.stringify(query)
     if (link !== previousLink) {
       previousLink = link

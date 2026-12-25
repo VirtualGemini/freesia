@@ -21,6 +21,25 @@ test('only single, nonempty session and trace values are accepted from a related
   assert.deepEqual(linkedQuery({ traceId: ['t', 'u'], sessionId: '' }), {})
 })
 
+test('only operation logs accept a complete archive target with a single exact job ID', () => {
+  const targetId = '01912412-2333-7123-8000-123123123abc'
+  const target = { targetType: 'LOG_ARCHIVE', targetId }
+  assert.deepEqual(
+    linkedQuery({ ...target, targetId: targetId.toUpperCase() }, 'operation'),
+    target
+  )
+  for (const kind of ['api', 'login']) assert.deepEqual(linkedQuery(target, kind), {})
+  for (const query of [
+    { targetId },
+    { targetType: target.targetType },
+    { ...target, targetType: 'FILE' },
+    { ...target, targetId: [targetId] },
+    { ...target, targetType: [target.targetType] },
+    { ...target, targetId: targetId + ':1' }
+  ])
+    assert.deepEqual(linkedQuery(query, 'operation'), {})
+})
+
 test('only an adjacent page with the same filters and page size uses the last boundary', async () => {
   const calls = []
   const page = adjacentPages(async ({ cursor, current }) => {

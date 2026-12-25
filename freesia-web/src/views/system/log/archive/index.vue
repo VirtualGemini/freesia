@@ -88,6 +88,7 @@
   defineOptions({ name: 'LogArchive' })
   const { t } = useI18n()
   const { hasAuth } = useAuth()
+  const router = useRouter()
   const prefix = 'pages.system.log.archive.'
   const label = (key: string) => t(prefix + key)
   const canQuery = computed(() => hasAuth('system:log:archive:query'))
@@ -251,6 +252,17 @@
         ...viewAction,
         label: prefix + 'detail',
         onSelect: () => show(row)
+      },
+      {
+        key: 'operations',
+        auth: 'system:log:operation:query',
+        label: prefix + 'operations',
+        icon: 'ri:history-line',
+        onSelect: () =>
+          router.push({
+            path: '/log/operation',
+            query: { targetType: 'LOG_ARCHIVE', targetId: row.id }
+          })
       }
     ]
     if (row.state === 'DONE')
