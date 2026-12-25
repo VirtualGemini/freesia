@@ -7,6 +7,7 @@ import com.freesia.system.TestInfrastructure;
 import com.freesia.system.audit.api.LoginAudits;
 import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.OperationReceipts;
+import com.freesia.system.audit.api.OperationTransactions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -33,6 +34,7 @@ class AuditTransactionTest {
     @Autowired OperationAudits operations;
     @Autowired LoginAudits logins;
     @Autowired OperationReceipts receipts;
+    @Autowired OperationTransactions commands;
     @Autowired PlatformTransactionManager transactions;
     @Autowired JdbcClient jdbc;
 
@@ -59,6 +61,21 @@ class AuditTransactionTest {
         assertThat(receipts.confirms(result.correlationId(), result.action(), result.outcomeCode())).isFalse();
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_login_log WHERE trace_id=?")
                 .param(trace).query(String.class).list()).containsExactly("INVALID_CREDENTIALS");
+    }
+
+    @Test void participatingCommandNeverConfirmsItsOwnUncommittedReceipt() {
+        var tx = new TransactionTemplate(transactions);
+        var trace = UUID.randomUUID().toString();
+        var failure = new IllegalStateException("outer transaction still active");
+        tx.executeWithoutResult(status -> {
+            assertThatThrownBy(() -> commands.execute(tx, "fixture:save", id -> {
+                operations.inTransaction(new OperationAudit(null, "fixture:save", "item", null,
+                        true, "OK", trace, Instant.now(), id, null));
+                throw failure;
+            }, rejected -> { throw new AssertionError(rejected); })).isSameAs(failure);
+            status.setRollbackOnly();
+        });
+        assertThat(outcomes(trace)).isEmpty();
     }
 
     @Test void duplicateDeliveryFactsRequireTheSameOutcome() {
