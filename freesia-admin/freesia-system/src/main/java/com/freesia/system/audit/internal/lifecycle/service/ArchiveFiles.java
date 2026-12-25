@@ -1,6 +1,7 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
 import com.freesia.system.audit.api.Creator;
+import com.freesia.system.audit.api.OperationAudits;
 import com.freesia.system.audit.api.ArchiveStorage;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.framework.security.GlobalResourceAccess;
@@ -31,9 +32,12 @@ final class ArchiveFiles {
     private final ArchiveQueries queries;
     private final TransactionTemplate tx;
     private final JsonMapper json;
+    private final OperationAudits operations;
 
     ArchiveFiles(ArchiveStorage storage, ArchiveWrites writes, ArchiveQueries queries, JsonMapper json,
-                 PlatformTransactionManager manager, GlobalResourceAccess grants, AuditAuthority authority) {
+                 PlatformTransactionManager manager, GlobalResourceAccess grants, AuditAuthority authority,
+                 OperationAudits operations) {
+        this.operations = operations;
         this.authority = authority;
         this.grants = grants;
         this.storage = storage; this.writes = writes; this.queries = queries; this.json = json;
@@ -124,6 +128,9 @@ final class ArchiveFiles {
                 int remaining = queries.coverage(volume.objectId());
                 if (writes.uncover(volume.objectId()) != remaining || writes.damaged(volume) != 1)
                     throw ArchiveError.INTEGRITY.error();
+                var job = queries.job(volume.archiveId());
+                operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-damaged"),
+                        job.id(), "ARCHIVE_INTEGRITY", UUID.randomUUID()));
             }
         });
         throw ArchiveError.INTEGRITY.error();
