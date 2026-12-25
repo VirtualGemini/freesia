@@ -12,7 +12,7 @@
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
   import { useWindowSize } from '@vueuse/core'
   import { useRoute, useRouter } from 'vue-router'
-  import { useHorizontalDragScroll } from '@/hooks'
+  import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
   import { fetchPersonalProfile } from '@/api/profile'
   import { useAccountStore } from '@/store/modules/user'
   import { captureSession, isSameSession } from '@/utils/http/browser-session'

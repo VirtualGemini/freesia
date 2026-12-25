@@ -1,4 +1,4 @@
-import { normalizePath, type Plugin } from 'vite'
+import { normalizePath, type Plugin, type Rollup } from 'vite'
 
 type Graph = Map<string, Set<string>>
 
@@ -15,7 +15,7 @@ export function dependencyBoundaries(root: string): Plugin {
   return {
     name: 'freesia:dependency-boundaries',
     apply: 'build',
-    generateBundle() {
+    generateBundle(_, bundle) {
       const graph: Graph = new Map()
       for (const id of this.getModuleIds()) {
         const from = source(id)
@@ -29,6 +29,7 @@ export function dependencyBoundaries(root: string): Plugin {
         }
       }
       checkGraph(graph)
+      checkStartupChunks(bundle)
     }
   }
 }
@@ -62,5 +63,32 @@ function checkGraph(graph: Graph) {
       path.pop()
     }
     for (const node of graph.keys()) if (layer.test(node)) follow(node)
+  }
+}
+
+// Check emitted static imports, not chunk names or byte thresholds. Chart routes and
+// the highlighter's dynamic import are deliberately outside these startup paths.
+function checkStartupChunks(bundle: Rollup.OutputBundle) {
+  const visited = new Set<string>()
+  function visit(name: string, path: string[]) {
+    const chunk = bundle[name]
+    if (chunk?.type !== 'chunk' || visited.has(name)) return
+    visited.add(name)
+    const chain = [...path, name]
+    for (const id of chunk.moduleIds) {
+      const match = normalizePath(id).match(/\/node_modules\/(highlight\.js|echarts)\//)
+      if (match)
+        throw new Error('Unexpected startup dependency: ' + [...chain, match[1]].join(' -> '))
+    }
+    for (const dependency of chunk.imports) visit(dependency, chain)
+  }
+  for (const chunk of Object.values(bundle)) {
+    if (chunk.type !== 'chunk') continue
+    const view = chunk.moduleIds.find((id) =>
+      /\/src\/views\/(index|auth\/login|system\/account(?:-center)?)\/index\.vue$/.test(
+        normalizePath(id)
+      )
+    )
+    if (chunk.isEntry || view) visit(chunk.fileName, [view ?? 'entry'])
   }
 }

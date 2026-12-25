@@ -69,7 +69,7 @@
         }"
         @click="(e: MouseEvent) => showMenu(e, activeTab)"
       >
-        <FreesiaSvgIcon icon="iconamoon:arrow-down-2-thin" class="text-2xl text-g-700" />
+        <FreesiaSvgIcon icon="ri:arrow-down-s-line" class="text-2xl text-g-700" />
       </div>
     </div>
 

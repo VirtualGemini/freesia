@@ -574,7 +574,7 @@
   import { useI18n } from 'vue-i18n'
   import { HttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
-  import { useHorizontalDragScroll } from '@/hooks'
+  import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
   import {
     fetchAdminDisableTotp,
     fetchAdminResetPassword,

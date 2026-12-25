@@ -81,7 +81,9 @@ async function mountDrawer(
       useAuth: () => ({ hasAuth: (permission) => permissions.includes(permission) })
     },
     '@/store/modules/user': { useAccountStore: () => ({ activeUserId: 'editor' }) },
-    '@/hooks': { useHorizontalDragScroll: () => ({ isDragging: ref(false) }) },
+    '@/hooks/core/useHorizontalDragScroll': {
+      useHorizontalDragScroll: () => ({ isDragging: ref(false) })
+    },
     '@/utils/http/error': { HttpError: Error },
     '@/api/system-manage': {
       async fetchGetAccountDetailCard(id) {
