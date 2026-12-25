@@ -55,7 +55,7 @@ const response = (data) => ({
   json: async () => ({ code: 200, msg: 'OK', data })
 })
 const external = {
-  '@/locales': { __esModule: true, default: { global: { locale: 'zh' } }, $t: (key) => key },
+  '@/locales': { currentLanguage: () => 'zh', $t: (key) => key },
   '@/utils/storage/storage-config': { StorageConfig: { LOGOUT_SIGNAL_KEY: fenceKey } },
   'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
   '@/utils/sys/logger': { logger: { error() {} } },

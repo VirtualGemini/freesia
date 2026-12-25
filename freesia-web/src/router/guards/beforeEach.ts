@@ -311,7 +311,6 @@ function registerDynamicNavigation(menuList: AppRouteRecord[], router: Router): 
   const menuStore = useMenuStore()
   menuStore.setMenuList(menuList)
   if (menuList.length === 0) menuStore.setHomePath('/403')
-  menuStore.addRemoveRouteFns(routeRegistry?.getRemoveRouteFns() || [])
 
   IframeRouteManager.getInstance().save()
   useWorktabStore().validateWorktabs(router)
@@ -441,26 +440,11 @@ async function fetchUserInfo(): Promise<void> {
 /**
  * 重置路由相关状态
  */
-export function resetRouterState(delay: number): void {
-  const reset = () => {
-    routeRegistry?.unregister()
-    IframeRouteManager.getInstance().clear()
-
-    const menuStore = useMenuStore()
-    menuStore.removeAllDynamicRoutes()
-    menuStore.setMenuList([])
-
-    // 重置路由初始化状态，允许重新登录后再次初始化
-    resetRouteInitState()
-  }
-  // Auth boundaries reset synchronously; never let a delayed logout timer erase a new login.
-  if (delay <= 0) reset()
-  else {
-    const session = captureSession()
-    setTimeout(() => {
-      if (!session || isSameSession(session)) reset()
-    }, delay)
-  }
+export function resetRouterState(): void {
+  routeRegistry?.unregister()
+  IframeRouteManager.getInstance().clear()
+  useMenuStore().setMenuList([])
+  resetRouteInitState()
 }
 
 /** Refresh this session's M-filtered navigation after menu maintenance, without reloading the app. */
@@ -480,7 +464,6 @@ export async function refreshDynamicNavigation(router: Router, titlesOnly = fals
     useWorktabStore().validateWorktabs(router)
   } else {
     routeRegistry?.unregister()
-    menuStore.removeAllDynamicRoutes()
     IframeRouteManager.getInstance().clear()
     registerDynamicNavigation(menuList, router)
   }

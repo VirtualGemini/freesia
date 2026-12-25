@@ -108,7 +108,6 @@
   "socketPing": "发送ping消息",
   "socketPingFailed": "发送ping消息失败:",
   "localeRead": "[i18n] 从版本化存储获取语言设置失败:",
-  "localeLegacy": "[i18n] 从系统存储获取语言设置失败:",
   "localeDefault": "[i18n] 使用默认语言:",
   "highlight": "处理代码块时出错:",
   "storageLegacy": "[Storage] 解析旧格式存储数据失败:",

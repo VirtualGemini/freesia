@@ -4,7 +4,7 @@
  * Storage holds a non-secret generation/revision, never credentials/account snapshots.
  */
 import { computed, shallowRef } from 'vue'
-import i18n, { $t } from '@/locales'
+import { $t, currentLanguage } from '@/locales'
 import { clearActivityThrottle } from './activity'
 import { HttpError, responseError, showError } from './error'
 import { logger, type LogKey } from '@/utils/sys/logger'
@@ -294,14 +294,13 @@ async function postSession<T>(
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), 15000)
   try {
-    const locale = i18n.global.locale
     const response = await fetch(new URL(path, base), {
       method: 'POST',
       credentials: 'same-origin',
       signal: controller.signal,
       headers: {
         'X-Freesia-CSRF': '1',
-        'Accept-Language': typeof locale === 'string' ? locale : locale.value,
+        'Accept-Language': currentLanguage(),
         'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
         ...(selection?.sessionId ? { 'X-Freesia-Session': selection.sessionId } : {}),
         ...(selection?.token ? { Authorization: selection.token } : {}),

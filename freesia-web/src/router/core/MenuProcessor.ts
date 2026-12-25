@@ -12,7 +12,7 @@ import { useAppMode } from '@/hooks/core/useAppMode'
 import { fetchGetMenuList } from '@/api/system-manage'
 import { asyncRoutes } from '../routes/asyncRoutes'
 import { RoutesAlias } from '../routesAlias'
-import { formatMenuTitle } from '@/utils'
+import { formatMenuTitle } from '@/utils/router'
 import { logger, logText } from '@/utils/sys/logger'
 
 export class MenuProcessor {

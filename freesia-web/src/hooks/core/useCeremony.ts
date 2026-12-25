@@ -43,7 +43,7 @@ import { useTimeoutFn, useIntervalFn, useDateFormat } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useSettingStore } from '@/store/modules/setting'
-import { mittBus } from '@/utils/sys'
+import mittBus from '@/utils/sys/mittBus'
 import { festivalConfigList } from '@/config/modules/festival'
 
 /**
@@ -66,7 +66,7 @@ const FESTIVAL_CONFIG = {
  */
 export function useCeremony() {
   const settingStore = useSettingStore()
-  const { holidayFireworksLoaded, isShowFireworks } = storeToRefs(settingStore)
+  const { holidayFireworksLoaded, festivalDate } = storeToRefs(settingStore)
 
   let fireworksInterval: { pause: () => void } | null = null
 
@@ -101,6 +101,8 @@ export function useCeremony() {
     const currentDate = useDateFormat(new Date(), 'YYYY-MM-DD').value
     return festivalConfigList.find((item) => isDateInRange(currentDate, item.date, item.endDate))
   })
+
+  const isShowFireworks = computed(() => festivalDate.value !== currentFestivalData.value?.date)
 
   /**
    * 更新节日日期到 store
