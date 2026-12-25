@@ -297,6 +297,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   mocks['@/components/core/tables/freesia-tree-table/index.vue'] = load(
     'components/core/tables/freesia-tree-table/index.vue'
   ).default
+  mocks['./FileConfigDialog.vue'] = load('views/config/file-config/FileConfigDialog.vue').default
   mocks['./MailTemplatePage.vue'] = load('views/config/mail-template/MailTemplatePage.vue').default
   const modules = [
     load('router/modules/mail.ts').mailRoutes,
