@@ -81,6 +81,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { createReusableTemplate, useMediaQuery } from '@vueuse/core'
   import type { PopoverInstance } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -112,7 +113,7 @@
   const popover = ref<PopoverInstance>()
   const panel = ref<InstanceType<typeof IconPickerPanel>>()
   const { top, bottom, update } = useElementBounding(trigger)
-  const { height } = useWindowSize()
+  const { height } = useViewportSize()
   const room = computed(() => Math.max(354, top.value - 20, height.value - bottom.value - 20))
   useResizeObserver(
     () => panel.value?.$el,

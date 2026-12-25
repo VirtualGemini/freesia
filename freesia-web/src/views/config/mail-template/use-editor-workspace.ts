@@ -1,4 +1,13 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type CSSProperties } from 'vue'
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onDeactivated,
+  onMounted,
+  ref,
+  watch,
+  type CSSProperties
+} from 'vue'
 import { PAPER_WIDTHS, type MailViewport } from './editor-constants'
 
 const DEFAULT_LEFT_SIDEBAR_WIDTH = 248
@@ -23,7 +32,8 @@ export function useEditorWorkspace() {
   const rightSidebarWidth = ref(DEFAULT_RIGHT_SIDEBAR_WIDTH)
 
   let workspaceResizeObserver: ResizeObserver | null = null
-  let layoutMeasureFrame = 0
+  let layoutMeasureFrame: number | undefined
+  let active = false
 
   let restoredViewport = false
 
@@ -172,6 +182,7 @@ export function useEditorWorkspace() {
   }
 
   function updateWorkspaceWidth() {
+    if (!active) return
     const nextWorkspaceWidth = workspaceRef.value?.clientWidth || window.innerWidth
     workspaceWidth.value = nextWorkspaceWidth
     canvasAvailableWidth.value = readCanvasAvailableWidth(nextWorkspaceWidth)
@@ -192,11 +203,9 @@ export function useEditorWorkspace() {
   }
 
   function scheduleLayoutMeasurement() {
-    if (layoutMeasureFrame) {
-      window.cancelAnimationFrame(layoutMeasureFrame)
-    }
+    if (!active || layoutMeasureFrame !== undefined) return
     layoutMeasureFrame = window.requestAnimationFrame(() => {
-      layoutMeasureFrame = 0
+      layoutMeasureFrame = undefined
       updateDeviceSegmentOffset()
     })
   }
@@ -212,41 +221,46 @@ export function useEditorWorkspace() {
   })
 
   watch(canvasAvailableWidth, (width, oldWidth) => {
-    normalizeViewportForWidth(viewportForWidth(width) !== viewportForWidth(oldWidth))
+    // The initial measurement is not a breakpoint change for a restored draft.
+    normalizeViewportForWidth(
+      oldWidth > 0 && viewportForWidth(width) !== viewportForWidth(oldWidth)
+    )
     clampSidebarWidths()
     scheduleLayoutMeasurement()
   })
 
-  onMounted(() => {
+  function observeWorkspace() {
+    if (active) return
+    active = true
     updateWorkspaceWidth()
     if (typeof ResizeObserver !== 'undefined') {
-      workspaceResizeObserver = new ResizeObserver(updateWorkspaceWidth)
-      if (workspaceRef.value) {
-        workspaceResizeObserver.observe(workspaceRef.value)
-      }
-      if (canvasRef.value) {
-        workspaceResizeObserver.observe(canvasRef.value)
-      }
-      if (toolbarRef.value) {
-        workspaceResizeObserver.observe(toolbarRef.value)
-      }
-      if (paperRef.value) {
-        workspaceResizeObserver.observe(paperRef.value)
+      workspaceResizeObserver ??= new ResizeObserver(updateWorkspaceWidth)
+      for (const element of [workspaceRef, canvasRef, toolbarRef, paperRef]) {
+        if (element.value) workspaceResizeObserver.observe(element.value)
       }
     }
     window.addEventListener('resize', updateWorkspaceWidth)
-    normalizeViewportForWidth(!restoredViewport)
-    clampSidebarWidths()
-  })
+  }
 
-  onBeforeUnmount(() => {
+  function pauseWorkspace() {
+    active = false
     workspaceResizeObserver?.disconnect()
-    if (layoutMeasureFrame) {
+    if (layoutMeasureFrame !== undefined) {
       window.cancelAnimationFrame(layoutMeasureFrame)
+      layoutMeasureFrame = undefined
     }
     window.removeEventListener('resize', updateWorkspaceWidth)
     stopResize?.()
+  }
+
+  onMounted(() => {
+    observeWorkspace()
+    normalizeViewportForWidth(!restoredViewport)
+    clampSidebarWidths()
   })
+  onActivated(observeWorkspace)
+  onDeactivated(pauseWorkspace)
+  onBeforeUnmount(pauseWorkspace)
 
   return {
     workspaceRef,

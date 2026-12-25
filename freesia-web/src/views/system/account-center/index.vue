@@ -10,7 +10,7 @@
     watch
   } from 'vue'
   import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useRoute, useRouter } from 'vue-router'
   import { useHorizontalDragScroll } from '@/hooks/core/useHorizontalDragScroll'
   import { fetchPersonalProfile } from '@/api/profile'
@@ -24,7 +24,7 @@
   defineOptions({ name: 'AccountCenter' })
 
   const { t, locale } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const route = useRoute()
   const router = useRouter()
   const accountStore = useAccountStore()

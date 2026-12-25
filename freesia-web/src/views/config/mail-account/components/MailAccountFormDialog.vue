@@ -294,7 +294,7 @@
   import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -318,7 +318,7 @@
   const emit = defineEmits<{ saved: []; closed: [] }>()
   const { hasAuth } = useAuth()
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const isMobile = computed(() => width.value <= 640)
   const dialogWidth = computed(() =>
     isMobile.value ? 'calc(100vw - 24px)' : 'min(920px, calc(100% - 24px))'

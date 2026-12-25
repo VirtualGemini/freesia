@@ -16,7 +16,7 @@
  */
 
 import { ref, reactive, computed, onMounted, onUnmounted, nextTick, readonly } from 'vue'
-import { useWindowSize } from '@vueuse/core'
+import { useViewportSize } from '@/hooks/core/useViewportSize'
 import { useTableColumns } from './useTableColumns'
 import type { ColumnOption } from '@/types/component'
 import {
@@ -178,7 +178,7 @@ function useTableImpl<TApiFn extends (params: any) => Promise<any>>(
   })
 
   // 移动端分页 (响应式)
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const mobilePagination = computed(() => ({
     ...pagination,
     small: width.value < 768

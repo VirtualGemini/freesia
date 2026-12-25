@@ -30,7 +30,7 @@ async function mountEditor(t, { props = {}, available = true, replies = [] } = {
   const imports = {
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
-    '@vueuse/core': { useWindowSize: () => ({ width: vue.ref(900) }) },
+    '@/hooks/core/useViewportSize': { useViewportSize: () => ({ width: vue.ref(900) }) },
     'element-plus': {
       ElMessage: { success: (s) => messages.push(s), error: (s) => messages.push(s) }
     },

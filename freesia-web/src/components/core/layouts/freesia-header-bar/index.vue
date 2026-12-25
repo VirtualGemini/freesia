@@ -170,10 +170,11 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import { useI18n } from 'vue-i18n'
   import { useRouter } from 'vue-router'
-  import { useFullscreen, useWindowSize } from '@vueuse/core'
+  import { useFullscreen } from '@vueuse/core'
   import { LanguageEnum, MenuTypeEnum } from '@/enums/appEnum'
   import { useSettingStore } from '@/store/modules/setting'
   import { useUserStore } from '@/store/modules/user'
@@ -211,7 +212,7 @@
       }
     }
   })
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const settingStore = useSettingStore()
   const userStore = useUserStore()

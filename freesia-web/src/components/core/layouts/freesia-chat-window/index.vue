@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { Picture, Paperclip, Close } from '@element-plus/icons-vue'
   import type { ScrollbarInstance } from 'element-plus'
   import { mittBus } from '@/utils/sys'
@@ -120,7 +121,7 @@
   const USER_NAME = 'Ricky'
 
   // 响应式布局
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const isMobile = computed(() => width.value < MOBILE_BREAKPOINT)
 
   // 组件状态

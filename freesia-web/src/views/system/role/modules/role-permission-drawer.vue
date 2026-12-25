@@ -59,7 +59,7 @@
 </template>
 <script setup lang="ts">
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
   import request from '@/utils/http'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
@@ -81,7 +81,7 @@
   const { t } = useI18n()
   const account = useAccountStore()
   const { hasAuth } = useAuth()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
   const tabTransitionReady = ref(false)
   const drawerSize = computed(() => {
     if (width.value <= 640) return '100%'

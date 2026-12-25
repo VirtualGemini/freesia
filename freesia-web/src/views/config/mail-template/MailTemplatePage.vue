@@ -238,7 +238,7 @@
   import { ElMessage, ElSwitch, ElTag, type FormInstance, type FormRules } from 'element-plus'
   import { useRoute, useRouter } from 'vue-router'
   import { useI18n } from 'vue-i18n'
-  import { useWindowSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useTable } from '@/hooks/core/useTable'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -312,7 +312,7 @@
   const route = useRoute()
   const router = useRouter()
   const { t } = useI18n()
-  const { width } = useWindowSize()
+  const { width } = useViewportSize()
 
   const isMobile = computed(() => width.value <= 640)
   const dialogWidth = computed(() => (isMobile.value ? 'calc(100vw - 24px)' : '880px'))

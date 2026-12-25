@@ -31,7 +31,7 @@ const external = {
   '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/api/mail': api,
   '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: () => true }) },
-  '@vueuse/core': { useWindowSize: () => ({ width: ref(1100) }) },
+  '@/hooks/core/useViewportSize': { useViewportSize: () => ({ width: ref(1100) }) },
   'vue-i18n': { useI18n: () => ({ t: (key) => key }) },
   'element-plus': { ...element, ElMessage: { success: (s) => messages.push(s) } }
 }
