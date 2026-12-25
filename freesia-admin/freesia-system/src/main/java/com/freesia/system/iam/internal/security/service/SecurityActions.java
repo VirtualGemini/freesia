@@ -4,6 +4,7 @@ import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.iam.api.IamErrorCode;
 import com.freesia.system.iam.internal.identity.query.IdentityQueries;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
@@ -28,12 +29,14 @@ public class SecurityActions {
     private final SecurityQueries security;
     private final Sessions sessions;
     private final OperationAudits operations;
+    private final OperationTransactions commands;
     private final TransactionTemplate transaction;
     public SecurityActions(IdentityQueries accounts, SecurityQueries security, Sessions sessions,
-                           OperationAudits operations, PlatformTransactionManager transactions,
+                           OperationAudits operations, OperationTransactions commands, PlatformTransactionManager transactions,
                            RuntimeLogMessages logs) {
         this.logs = logs;
         this.accounts = accounts; this.security = security; this.sessions = sessions; this.operations = operations;
+        this.commands = commands;
         transaction = new TransactionTemplate(transactions);
     }
     public <T> T run(UUID owner, String access, String action, String trace, Function<SecurityRecord, T> work) {
@@ -46,18 +49,17 @@ public class SecurityActions {
 
     private <T> T execute(UUID actor, UUID owner, String access, String action, String trace,
                           Function<SecurityRecord, T> work) {
-        try {
-            return transaction.execute(status -> {
-                var locked = accounts.lock(owner);
-                if (!locked.enabled() || locked.deleted()) throw new ApiException(IamErrorCode.SESSION_INVALID);
-                if (actor != null && (access == null || !actor.equals(sessions.authenticate(access)))) {
-                    throw new ApiException(IamErrorCode.SESSION_INVALID);
-                }
-                T result = work.apply(security.record(owner));
-                operations.inTransaction(new OperationAudit(actor, action, "account", owner.toString(), true, "OK", trace, Instant.now()));
-                return result;
-            });
-        } catch (RuntimeException failure) {
+        return commands.execute(transaction, action, command -> {
+            var locked = accounts.lock(owner);
+            if (!locked.enabled() || locked.deleted()) throw new ApiException(IamErrorCode.SESSION_INVALID);
+            if (actor != null && (access == null || !actor.equals(sessions.authenticate(access)))) {
+                throw new ApiException(IamErrorCode.SESSION_INVALID);
+            }
+            T result = work.apply(security.record(owner));
+            operations.inTransaction(new OperationAudit(actor, action, "account", owner.toString(),
+                    true, "OK", trace, Instant.now(), command, null));
+            return result;
+        }, failure -> {
             RuntimeException error = failure instanceof DataIntegrityViolationException
                     ? new ApiException(SecurityError.STATE_CHANGED) : failure;
             try {
@@ -67,7 +69,7 @@ public class SecurityActions {
                 LoggerFactory.getLogger(SecurityActions.class).error(
                         logs.resolve("iam.message.log.security-audit-failed", action));
             }
-            throw error;
-        }
+            return error;
+        });
     }
 }

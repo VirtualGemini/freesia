@@ -1,6 +1,7 @@
 package com.freesia.system.iam.internal.security.service;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.system.audit.api.OperationTransactions.RequiresConfirmedCommit;
 import com.freesia.system.iam.internal.security.dto.EmailCodeResult;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.system.iam.internal.security.dto.SecurityInputs;
@@ -25,7 +26,7 @@ public class IdentityProofs {
         this.codes = codes;
     }
 
-    public record ProofResult(String proofTicket, int expiresInSeconds) {
+    public record ProofResult(String proofTicket, int expiresInSeconds) implements RequiresConfirmedCommit {
         @Override public String toString() { return "ProofResult[redacted]"; }
     }
 
