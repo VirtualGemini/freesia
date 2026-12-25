@@ -23,7 +23,7 @@
 import { createI18n } from 'vue-i18n'
 import type { I18n, I18nOptions } from 'vue-i18n'
 import { LanguageEnum } from '@/enums/appEnum'
-import { getSystemStorage } from '@/utils/storage'
+import { unref } from 'vue'
 import { StorageKeyManager } from '@/utils/storage/storage-key-manager'
 
 // 同步导入语言文件
@@ -101,19 +101,6 @@ const getDefaultLanguage = (): LanguageEnum => {
     logger.warn('localeRead', error)
   }
 
-  // 尝试从系统存储中获取语言设置
-  try {
-    const sys = getSystemStorage()
-    if (sys) {
-      const { user } = JSON.parse(sys)
-      if (user?.language && Object.values(LanguageEnum).includes(user.language)) {
-        return user.language
-      }
-    }
-  } catch (error) {
-    logger.warn('localeLegacy', error)
-  }
-
   // 返回默认语言
   logger.debug('localeDefault', LanguageEnum.ZH)
   return LanguageEnum.ZH
@@ -134,6 +121,9 @@ const i18nOptions: I18nOptions = {
  * i18n 实例
  */
 const i18n: I18n = createI18n(i18nOptions)
+
+// Both session and business requests use the live locale, even before Pinia is installed.
+export const currentLanguage = () => unref(i18n.global.locale)
 
 /**
  * 翻译函数类型

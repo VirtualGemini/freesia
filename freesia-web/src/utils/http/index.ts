@@ -3,7 +3,6 @@
  * refresh + replay, fenced to the original account/session. 10003 is never replayed.
  */
 import axios, { type AxiosRequestConfig } from 'axios'
-import { useUserStore } from '@/store/modules/user'
 import {
   HttpError,
   handleError,
@@ -13,7 +12,7 @@ import {
   type ErrorResponse
 } from './error'
 import { ApiStatus } from './status'
-import { $t } from '@/locales'
+import { $t, currentLanguage } from '@/locales'
 import type { BaseResponse } from '@/types'
 import {
   assertSessionNotLoggingOut,
@@ -50,12 +49,11 @@ function normalizeError(error: unknown): HttpError {
 }
 
 async function send<T>(config: ExtendedAxiosRequestConfig, snapshot: SessionSnapshot | null) {
-  const userStore = useUserStore()
   const headers = {
     ...config.headers,
     Authorization: snapshot?.token || undefined,
     'X-Time-Zone': Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-    'Accept-Language': userStore.language || 'zh'
+    'Accept-Language': currentLanguage()
   }
   if (config.responseType === 'blob') {
     // Keep binary reads inside the same account fence and 10002-only refresh policy as JSON.

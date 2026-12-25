@@ -28,7 +28,7 @@
  *
  * @module utils/storage/storage-key-manager
  */
-import { StorageConfig } from '@/utils/storage'
+import { StorageConfig } from './storage-config'
 import { logger } from '@/utils/sys/logger'
 import { removeLegacyUserCredentials } from './user-preferences'
 

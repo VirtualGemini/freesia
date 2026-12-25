@@ -108,7 +108,6 @@
   "socketPing": "Sending ping",
   "socketPingFailed": "Failed to send ping:",
   "localeRead": "[i18n] Failed to read the stored language:",
-  "localeLegacy": "[i18n] Failed to read the system language:",
   "localeDefault": "[i18n] Using the default language:",
   "highlight": "Failed to process code block:",
   "storageLegacy": "[Storage] Could not read legacy storage:",
