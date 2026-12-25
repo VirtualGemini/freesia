@@ -21,7 +21,7 @@
       :validate-on-rule-change="false"
       :label-width="formLabelWidth"
       label-position="right"
-      class="mail-account-form"
+      class="mail-account-form freesia-wide-form"
       autocomplete="off"
       :inert="submitting || undefined"
       :aria-busy="submitting"
@@ -215,86 +215,11 @@
     </template>
   </ElDialog>
 </template>
-<style scoped lang="scss">
-  .mail-account-form {
-    max-width: 820px;
-    margin: 0 auto;
-  }
-
-  .mail-account-dialog {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100dvh - 24px);
-
-    :deep(.el-dialog__body) {
-      min-height: 0;
-      padding-top: 12px;
-      overflow-y: auto;
-    }
-
-    :deep(.el-dialog__footer) {
-      padding-top: 8px;
-    }
-
-    :deep(.el-form-item__label) {
-      color: var(--el-text-color-regular);
-    }
-  }
-
-  @media (width <= 640px) {
-    .mail-account-form {
-      max-width: 100%;
-    }
-
-    .mail-account-dialog {
-      :deep(.el-form-item) {
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        margin-bottom: 18px;
-      }
-
-      :deep(.el-form-item__label) {
-        display: flex;
-        justify-content: flex-start;
-        width: 100% !important;
-        height: auto !important;
-        min-height: 0;
-        padding-top: 0;
-        padding-bottom: 8px;
-        line-height: 1.4 !important;
-        text-align: left;
-        white-space: normal;
-      }
-
-      :deep(.el-form-item__label-wrap) {
-        display: block;
-        width: 100% !important;
-        margin: 0;
-      }
-
-      :deep(.el-form-item__label > .flex) {
-        display: inline-flex;
-        flex-wrap: wrap;
-        gap: 4px;
-        align-items: center;
-      }
-
-      :deep(.el-form-item__content) {
-        display: flex;
-        width: 100%;
-        min-width: 0;
-        margin-left: 0 !important;
-      }
-    }
-  }
-</style>
-
 <script setup lang="ts">
   import { useOverlayRules } from '@/hooks/core/useOverlayRules'
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
-  import { useViewportSize } from '@/hooks/core/useViewportSize'
+  import { useFormDialogLayout } from '@/hooks/core/useFormDialogLayout'
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -318,13 +243,7 @@
   const emit = defineEmits<{ saved: []; closed: [] }>()
   const { hasAuth } = useAuth()
   const { t } = useI18n()
-  const { width } = useViewportSize()
-  const isMobile = computed(() => width.value <= 640)
-  const dialogWidth = computed(() =>
-    isMobile.value ? 'calc(100vw - 24px)' : 'min(920px, calc(100% - 24px))'
-  )
-  const formHalfSpan = computed(() => (isMobile.value ? 24 : 12))
-  const formLabelWidth = computed(() => (isMobile.value ? '140px' : 'auto'))
+  const { dialogWidth, formHalfSpan, formLabelWidth } = useFormDialogLayout()
   const { pending: submitting, submit } = useFormSubmission(dialogVisible)
   const formRef = ref<FormInstance>()
   const formModel = reactive(accountForm())

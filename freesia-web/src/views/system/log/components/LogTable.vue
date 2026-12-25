@@ -50,9 +50,8 @@
 </template>
 
 <script setup lang="ts">
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -183,13 +182,7 @@
           minWidth: 185,
           formatter: (row: LogRecord) => formatDisplayTime(row.createTime)
         },
-        {
-          prop: 'operation',
-          label: 'pages.system.log.common.columns.operation',
-          fixed: 'right',
-          width: 120,
-          formatter: (row: LogRecord) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+        operationColumn('pages.system.log.common.columns.operation', buildActionList)
       ]
     }
   })

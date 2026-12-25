@@ -81,9 +81,8 @@
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
   import { useAuth } from '@/hooks/core/useAuth'
   import { browserSessionId } from '@/utils/http/browser-session'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import {
     type FileConfig,
@@ -309,19 +308,13 @@
           sortable: true,
           formatter: (row: FileConfig) => formatDisplayTime(row.updateTime)
         },
-        {
-          prop: 'operation',
+        operationColumn('pages.config.fileConfig.columns.operation', buildActionList, {
           available: () =>
             ['update', 'master', 'test', 'delete'].some((action) =>
               hasAuth(`system:file-config:${action}`)
             ),
-          label: 'pages.config.fileConfig.columns.operation',
-          width: 120,
-          get fixed() {
-            return isMobile.value ? false : ('right' as const)
-          },
-          formatter: (row: FileConfig) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+          pinRight: () => !isMobile.value
+        })
       ]
     }
   })

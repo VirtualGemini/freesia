@@ -154,6 +154,9 @@ const metadata = {
   variables: ['username', 'appName'],
   previewSample: { username: 'Guest', appName: 'Mail', code: '001234', validityMinutes: 7 }
 }
+stubs['@/components/core/forms/freesia-button-more/operation-column'] = load(
+  '../../../../components/core/forms/freesia-button-more/operation-column.ts'
+)
 stubs['../metadata'] = stubs['./metadata'] = load('../metadata.ts')
 external['../use-tab-drafts'] = external['./use-tab-drafts'] = load('../use-tab-drafts.ts')
 stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(

@@ -80,9 +80,8 @@
   import { useAccountStore } from '@/store/modules/user'
   import { isHttpError } from '@/utils/http/error'
   import { logger } from '@/utils/sys/logger'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import MailAccountFormDialog from './components/MailAccountFormDialog.vue'
   import { isMailAddress, stripAddressSpaces } from './form'
@@ -249,15 +248,10 @@
           sortBy: (row: MailAccount) => Date.parse(row.updateTime),
           formatter: (row: MailAccount) => time(row.updateTime)
         },
-        {
-          prop: 'operation',
+        operationColumn('pages.config.mailAccount.columns.operation', buildActionList, {
           available: () =>
-            ['update', 'test', 'delete'].some((action) => hasAuth(`system:mail-account:${action}`)),
-          label: 'pages.config.mailAccount.columns.operation',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: MailAccount) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+            ['update', 'test', 'delete'].some((action) => hasAuth(`system:mail-account:${action}`))
+        })
       ]
     }
   })

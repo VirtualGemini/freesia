@@ -119,6 +119,11 @@ html.dark .el-card {
   border-radius: var(--el-border-radius-small) !important;
 }
 
+.freesia-wide-form {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
 .el-dialog {
   border-radius: 100px !important;
   border-radius: calc(var(--custom-radius) / 1.2 + 2px) !important;
@@ -554,6 +559,19 @@ html.dark .el-card {
   &.el-drawer-fade-enter-from::before,
   &.el-drawer-fade-leave-to::before {
     opacity: 0;
+  }
+}
+
+// 仅业务表单和详情抽屉使用该尺寸，设置面板与图标选择器保留各自布局。
+.el-drawer {
+  --freesia-drawer-width: 760px;
+
+  @media (width <= 960px) {
+    --freesia-drawer-width: 86%;
+  }
+
+  @media (width <= 640px) {
+    --freesia-drawer-width: 100%;
   }
 }
 

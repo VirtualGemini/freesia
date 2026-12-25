@@ -96,9 +96,8 @@
   import { refreshDynamicNavigation } from '@/router/guards/beforeEach'
   import { useRouter } from 'vue-router'
   import { getActiveStatusConfig } from './active-status'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import {
     viewAction,
     editAction,
@@ -299,13 +298,7 @@
           sortable: true,
           formatter: (row: AccountListItem) => formatDisplayTime(row.updateTime)
         },
-        {
-          prop: 'operation',
-          label: 'pages.system.account.columns.operation',
-          width: 120,
-          fixed: 'right',
-          formatter: (row: AccountListItem) => h(FreesiaButtonMore, { list: buildActionList(row) })
-        }
+        operationColumn('pages.system.account.columns.operation', buildActionList)
       ]
     }
   })

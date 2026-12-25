@@ -112,9 +112,8 @@
   import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { useI18n } from 'vue-i18n'
   import { ElMessage } from 'element-plus'
-  import FreesiaButtonMore, {
-    type ButtonMoreItem
-  } from '@/components/core/forms/freesia-button-more/index.vue'
+  import type { ButtonMoreItem } from '@/components/core/forms/freesia-button-more/index.vue'
+  import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { editAction, deleteAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import FreesiaTreeTable from '@/components/core/tables/freesia-tree-table/index.vue'
   import { useTreeExpansion } from '@/hooks/core/useTreeExpansion'
@@ -221,14 +220,9 @@
       sortable: 'custom',
       formatter: (row: Organization) => formatDisplayTime(row.updatedAt)
     },
-    {
-      prop: 'operation',
-      available: () => ['create', 'update', 'delete'].some(allowed),
-      label: 'pages.system.organization.fields.operation',
-      width: 120,
-      fixed: 'right',
-      formatter: (row: Organization) => h(FreesiaButtonMore, { list: buildActionList(row) })
-    }
+    operationColumn('pages.system.organization.fields.operation', buildActionList, {
+      available: () => ['create', 'update', 'delete'].some(allowed)
+    })
   ])
 
   const displayColumns = computed(() =>

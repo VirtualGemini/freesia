@@ -2,7 +2,7 @@
   <ElDrawer
     v-model="visible"
     :title="title"
-    :size="drawerSize"
+    size="var(--freesia-drawer-width)"
     destroy-on-close
     append-to-body
     @closed="$emit('closed')"
@@ -41,7 +41,6 @@
 </template>
 
 <script setup lang="ts">
-  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import FreesiaDrawerTabs from '@/components/core/layouts/freesia-drawer-tabs/index.vue'
 
   const visible = defineModel<boolean>('visible', { required: true })
@@ -54,14 +53,8 @@
     firstTab: string
   }>()
   defineEmits<{ closed: [] }>()
-  const { width } = useViewportSize()
   const activeTab = ref(props.firstTab)
   const tabTransitionReady = ref(false)
-  const drawerSize = computed(() => {
-    if (width.value <= 640) return '100%'
-    if (width.value <= 960) return '86%'
-    return '760px'
-  })
 
   watch([visible, () => props.firstTab], ([open]) => {
     if (open) activeTab.value = props.firstTab
