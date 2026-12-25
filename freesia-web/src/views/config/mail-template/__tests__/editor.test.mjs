@@ -899,6 +899,9 @@ test('built-ins and locked layouts show the selected block without mutation cont
         assert.match(label.textContent, /beyond twenty characters$/)
         assert.equal(badge.textContent, label.textContent)
       }
+      editor.root.querySelector('.mail-editor__layer').dispatchEvent(new win.MouseEvent('dblclick'))
+      await flush()
+      assert.equal(editor.root.querySelector('.mail-editor__layer-input'), null)
       assert.equal(editor.root.querySelector('.mail-editor__node-actions'), null)
     } finally {
       editor.close()
@@ -1203,5 +1206,77 @@ test('a draft storage failure does not report on every keystroke or turn a saved
   } finally {
     storage.setItem = write
     page.close()
+  }
+})
+
+test('renaming a layer survives drafts and saves without altering the email', async () => {
+  sessionStorage.clear()
+  const calls = []
+  mockApi.fetchMailTemplateUpdateContent = async (body) => calls.push(body)
+  const template = {
+    id: 'rename',
+    name: 'Rename',
+    sendType: 'EMAIL_CHANGED_NOTICE',
+    language: 'en',
+    templateType: 'CUSTOM',
+    subject: 'Notice',
+    content: '<p>First</p><p>Second</p>'
+  }
+  const open = () => mount(Editor, { template, metadata, readOnly: false })
+  let editor = open()
+  const find = (selector) => editor.root.querySelector('.mail-editor__' + selector)
+  const rename = async (value, key = 'Enter') => {
+    find('layer-label').dispatchEvent(new win.MouseEvent('dblclick', { bubbles: true }))
+    await flush()
+    const input = find('layer-input')
+    assert.equal(document.activeElement, input)
+    input.value = value
+    if (key) input.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true }))
+    else input.blur()
+    await flush()
+  }
+  try {
+    const label = 'Internal <name> that only editors should see'
+    await rename('  ' + label + '  ')
+    assert.equal(find('layer-label').textContent, label)
+    assert.equal(find('node-badge').textContent, label)
+    await rename('Cancel', 'Escape')
+    assert.equal(find('layer-label').textContent, label)
+    editor.close()
+    editor = open()
+    assert.equal(find('layer-label').textContent, label)
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[0], {
+      id: template.id,
+      content: template.content,
+      layerNames: [label, '']
+    })
+    editor.close()
+    template.layerNames = calls[0].layerNames
+    editor = open()
+    assert.equal(find('layer-label').textContent, label)
+    await rename('  ', '')
+    assert.match(find('node-badge').textContent, /First$/)
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[1].layerNames, [])
+    await rename('Lead')
+    find('node-actions button[aria-label$=".duplicateBlock"]').click()
+    await flush()
+    find('node-actions button[aria-label$=".moveDown"]').click()
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[2].layerNames, ['Lead', '', 'Lead'])
+    const source = find('source-textarea')
+    source.value = '<p>Second</p><p>First</p><p>First</p>'
+    source.dispatchEvent(new win.Event('input', { bubbles: true }))
+    await flush()
+    click(editor.root, '.save')
+    await flush()
+    assert.deepEqual(calls[3].layerNames, ['', 'Lead', 'Lead'])
+  } finally {
+    editor.close()
   }
 })
