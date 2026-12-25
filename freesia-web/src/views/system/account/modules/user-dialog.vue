@@ -14,6 +14,9 @@
     @closed="handleClosed"
   >
     <ElForm
+      :inert="busy || undefined"
+      :aria-busy="busy"
+      :validate-on-rule-change="false"
       :disabled="!canSubmit"
       ref="formRef"
       :model="formData"
@@ -73,13 +76,13 @@
     </ElForm>
     <template #footer>
       <div class="dialog-footer">
-        <ElButton :disabled="submitting || validating" @click="dialogVisible = false">{{
+        <ElButton :disabled="busy" @click="dialogVisible = false">{{
           t('common.cancel')
         }}</ElButton>
         <ElButton
           type="primary"
-          :disabled="!canSubmit || validating || submitting"
-          :aria-busy="validating || submitting"
+          :disabled="!canSubmit || busy"
+          :aria-busy="busy"
           @click="handleSubmit"
           >{{ t('table.form.submit') }}</ElButton
         >
@@ -89,6 +92,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import request from '@/utils/http'
   import OrganizationSelect from '../../organization/OrganizationSelect.vue'
   import { getOrganizationOptions, type Organization } from '@/api/organization'
@@ -220,9 +224,8 @@
     { immediate: true }
   )
 
-  const validating = ref(false)
   const beforeClose = () => {
-    if (!props.submitting && !validating.value) dialogVisible.value = false
+    if (!busy.value) dialogVisible.value = false
   }
   const handleClosed = () => {
     if (props.visible) return
@@ -232,12 +235,13 @@
     organizations.value = []
     emit('closed')
   }
-  const handleSubmit = async () => {
-    if (!formRef.value || validating.value || props.submitting) return
-    validating.value = true
-    try {
+  const { pending: validating, submit: validate } = useFormSubmission(dialogVisible)
+  const busy = computed(() => validating.value || props.submitting)
+  const handleSubmit = () =>
+    validate(async (current) => {
+      if (!formRef.value || props.submitting || !canSubmit.value) return
       const valid = await formRef.value.validate().catch(() => false)
-      if (!valid || !canSubmit.value) return
+      if (!valid || !current() || props.submitting || !canSubmit.value) return
 
       emit('submit', {
         username: formData.username.trim(),
@@ -246,8 +250,5 @@
         remark: formData.remark.trim() || undefined,
         roleCodes: canAssign.value ? [...formData.roleCodes] : []
       })
-    } finally {
-      validating.value = false
-    }
-  }
+    })
 </script>
