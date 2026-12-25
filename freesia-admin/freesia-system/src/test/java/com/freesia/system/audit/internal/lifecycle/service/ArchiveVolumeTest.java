@@ -1,5 +1,6 @@
 package com.freesia.system.audit.internal.lifecycle.service;
 
+import com.freesia.common.error.ApiException;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(properties = "freesia.audit.worker-delay=600000")
 @DirtiesContext
@@ -40,6 +42,22 @@ class ArchiveVolumeTest {
                 """).update();
         worker.scheduled(day);
         job = jdbc.sql("SELECT id FROM freesia.sys_log_archive WHERE state='QUEUED'").query(UUID.class).single();
+    }
+
+    @Test void pendingArchivesPollNormallyButMissingCompletionBacksOffWithoutRepeatingCleanup() {
+        var start = ArchiveSchedule.scheduledAt(day);
+        worker.pollCleanup(start);
+        assertThat(queries.policy(false).lastRun()).isNull();
+        worker.runNext();
+        suppress("UPDATE OF last_run ON freesia.sys_log_policy FOR EACH ROW", () ->
+                assertThatThrownBy(() -> worker.pollCleanup(start.plusSeconds(5))).isInstanceOf(ApiException.class));
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isZero();
+        worker.pollCleanup(start.plusSeconds(10));
+        assertThat(queries.policy(false).lastRun()).isNull();
+        worker.pollCleanup(start.plusSeconds(65));
+        assertThat(queries.policy(false).lastRun()).isEqualTo(day);
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:login:cleanup'")
+                .query(String.class).list()).containsExactly("OK");
     }
 
     @Test void missingVolumeRegistrationRollsBackProgressAndDiscardsTheUpload() {
