@@ -3,6 +3,8 @@ package com.freesia.system.audit.internal.lifecycle.service;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
+import com.freesia.system.audit.internal.management.dto.LogKind;
+import com.freesia.system.audit.internal.management.query.LogQueries;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +28,7 @@ class ArchiveVolumeTest {
     @DynamicPropertySource static void config(DynamicPropertyRegistry registry) { ENV.register(registry); }
     @Autowired ArchiveWorker worker;
     @Autowired ArchiveQueries queries;
+    @Autowired LogQueries logs;
     @Autowired JdbcClient jdbc;
     private final LocalDate day = LocalDate.now(ZoneOffset.UTC).minusDays(1);
     private UUID job;
@@ -44,6 +47,15 @@ class ArchiveVolumeTest {
         job = jdbc.sql("SELECT id FROM freesia.sys_log_archive WHERE state='QUEUED'").query(UUID.class).single();
     }
 
+    @Test void operationExportsNeverIncludeOnlineContext() {
+        var start = java.time.Instant.now().minusSeconds(300);
+        var rows = logs.archive(LogKind.OPERATION, start, start.plusSeconds(600), null, 100);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.getFirst().operationContext()).isNull();
+        assertThat(jdbc.sql("SELECT operation_context->>'mode' FROM freesia.sys_operation_log").query(String.class).single())
+                .isEqualTo("AUTO");
+    }
+
     private java.util.List<String> events() {
         return jdbc.sql("""
                 SELECT split_part(action, ':', -1) || ':' || outcome_code FROM freesia.sys_operation_log
@@ -56,11 +68,16 @@ class ArchiveVolumeTest {
         suppress("INSERT ON freesia.sys_operation_log FOR EACH ROW", () ->
                 assertThatThrownBy(worker::runNext).isInstanceOf(RuntimeException.class));
         assertThat(queries.job(job).state()).isEqualTo("RUNNING");
+        var firstStart = queries.job(job).startedAt();
+        assertThat(firstStart).isNotNull();
         assertThat(events()).containsExactly("archive-auto:OK");
         jdbc.sql("UPDATE freesia.sys_log_archive SET lease_until=now()-interval '1 minute'").update();
         worker.runNext();
         assertThat(queries.job(job).state()).isEqualTo("DONE");
         assertThat(events()).containsExactly("archive-auto:OK", "archive-complete:OK");
+        assertThat(queries.job(job).startedAt()).isAfter(firstStart);
+        assertThat(queries.job(job).retryCount()).isZero();
+        assertThat(queries.job(job).retryAt()).isNull();
         assertOnline(1);
     }
 
@@ -113,19 +130,33 @@ class ArchiveVolumeTest {
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.policy(false).lastRun()).isNull();
         // Move the failure to the preceding schedule day to exercise the normal automatic retry.
+        var firstStart = queries.job(job).startedAt();
         jdbc.sql("UPDATE freesia.sys_log_archive SET finished_at=now()-interval '3 days'").update();
         suppress("UPDATE ON freesia.sys_log_archive FOR EACH ROW", () -> worker.scheduled(day));
+        assertThat(queries.job(job).retryCount()).isZero();
+        assertThat(queries.job(job).retryAt()).isNull();
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.policy(false).lastRun()).isNull();
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:login:cleanup'")
                 .query(String.class).list()).containsExactly("FAILED");
         worker.scheduled(day);
         assertThat(queries.job(job).state()).isEqualTo("QUEUED");
+        var queued = queries.job(job);
+        assertThat(queued.retryCount()).isOne();
+        assertThat(queued.retryAt()).isAfter(firstStart);
+        assertThat(queued.startedAt()).isEqualTo(firstStart);
         worker.runNext();
         worker.scheduled(day);
+        assertThat(queries.job(job).startedAt()).isAfter(queued.retryAt());
         assertThat(queries.job(job).state()).isEqualTo("DONE");
         assertThat(events()).containsExactly("archive-auto:OK", "archive-failed:ARCHIVE_WRITE",
                 "archive-retry:ARCHIVE_BUSY", "archive-retry:OK", "archive-complete:OK");
+        assertThat(jdbc.sql("""
+                SELECT coalesce(operation_context->>'mode' || ':' || (operation_context->>'processedRecords')
+                    || ':' || coalesce(operation_context->>'failureReason','-'), 'rejected')
+                FROM freesia.sys_operation_log WHERE target_id=? ORDER BY id
+                """).param(job.toString()).query(String.class).list())
+                .containsExactly("AUTO:0:-", "AUTO:0:WRITE", "rejected", "AUTO:0:-", "AUTO:1:-");
         assertThat(queries.policy(false).lastRun()).isEqualTo(day);
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isZero();
     }
@@ -145,6 +176,10 @@ class ArchiveVolumeTest {
         assertThat(queries.job(job).state()).isEqualTo("FAILED");
         assertThat(queries.job(job).processed()).isZero();
         assertThat(events()).containsExactly("archive-auto:OK", "archive-complete:OK", "archive-damaged:ARCHIVE_INTEGRITY");
+        assertThat(jdbc.sql("""
+                SELECT operation_context @> '{"part":1,"records":1,"processedRecords":0,"failureReason":"CORRUPT"}'::jsonb
+                FROM freesia.sys_operation_log WHERE target_id=? AND action='system:log:login:archive-damaged'
+                """).param(job.toString()).query(Boolean.class).single()).isTrue();
         assertOnline(0);
     }
 

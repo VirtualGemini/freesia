@@ -15,7 +15,7 @@ public class ArchiveQueries {
     private final JdbcClient jdbc;
     private static final String JOB = """
             SELECT id,kind,start_at,end_at,config_id,config_name,actor_id,username,retry_actor,state,expected,processed,
-                   size_bytes,created_at,finished_at,failure FROM freesia.sys_log_archive
+                   size_bytes,created_at,started_at,retry_at,retry_count,finished_at,failure FROM freesia.sys_log_archive
             """;
     public ArchiveQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
 

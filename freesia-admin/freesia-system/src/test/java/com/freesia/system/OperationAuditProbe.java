@@ -2,6 +2,7 @@ package com.freesia.system;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationContext;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -42,6 +43,11 @@ public interface OperationAuditProbe {
                 @Override public void inTransaction(OperationAudit fact) {
                     check(fact);
                     delegate.inTransaction(fact);
+                }
+
+                @Override public void inTransaction(OperationAudit fact, OperationContext context) {
+                    check(fact);
+                    delegate.inTransaction(fact, context);
                 }
 
                 @Override public void failureIndependently(OperationAudit rejection) {

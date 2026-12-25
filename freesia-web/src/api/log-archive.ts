@@ -60,6 +60,9 @@ export interface ArchiveJob {
   processed: number
   sizeBytes: number
   createdAt: string
+  startedAt?: string | null
+  retryAt?: string | null
+  retryCount: number
   finishedAt?: string
   failure?: string
 }

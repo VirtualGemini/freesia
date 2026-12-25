@@ -619,6 +619,7 @@ CREATE TABLE freesia.sys_operation_log (
     trace_id varchar(64),
     source_ip varchar(45),
     correlation_id uuid,
+    operation_context jsonb CHECK (jsonb_typeof(operation_context) = 'object' AND octet_length(operation_context::text) <= 2048),
     occurred_at timestamptz NOT NULL,
     cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
@@ -666,6 +667,7 @@ COMMENT ON INDEX freesia.uk_login_log_logout_session IS '同一非空 session_id
 
 COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS '可信客户端来源，系统任务为空。';
 COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS '可空业务事实关联，独立于可复用的请求 Trace。';
+COMMENT ON COLUMN freesia.sys_operation_log.operation_context IS '可选的白名单业务快照，不记录请求、凭据或异常消息。';
 
 CREATE INDEX ix_login_log_trace ON freesia.sys_login_log(trace_id,event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_trace IS 'trace_id 等值筛选后按事件时间、UUID 倒序翻页。';
@@ -1308,6 +1310,9 @@ CREATE TABLE freesia.sys_log_archive (
     actor_id uuid,
     username text,
     retry_actor uuid,
+    started_at timestamptz,
+    retry_at timestamptz,
+    retry_count integer NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
     state text NOT NULL DEFAULT 'QUEUED' CHECK (state IN ('QUEUED','RUNNING','DONE','FAILED')),
     expected bigint NOT NULL CHECK (expected>0),
     processed bigint NOT NULL DEFAULT 0,
@@ -1333,6 +1338,9 @@ COMMENT ON COLUMN freesia.sys_log_archive.config_name IS '目标名称快照。'
 COMMENT ON COLUMN freesia.sys_log_archive.actor_id IS '创建者，空为系统。';
 COMMENT ON COLUMN freesia.sys_log_archive.username IS '账号快照。';
 COMMENT ON COLUMN freesia.sys_log_archive.retry_actor IS '最近一次手动重试的操作者。';
+COMMENT ON COLUMN freesia.sys_log_archive.started_at IS '最近一次实际开始执行的时间。';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_at IS '最近一次手动或自动重试提交时间。';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_count IS '已提交的手动和自动重试次数，不含租约接管。';
 COMMENT ON COLUMN freesia.sys_log_archive.state IS '任务状态。';
 COMMENT ON COLUMN freesia.sys_log_archive.expected IS '预计记录数。';
 COMMENT ON COLUMN freesia.sys_log_archive.processed IS '已校验记录数。';

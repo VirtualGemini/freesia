@@ -6,7 +6,9 @@ import com.freesia.system.audit.api.AuditOrigins;
 import com.freesia.system.audit.api.AuditRequest;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationContext;
 import com.freesia.system.audit.api.OperationReceipts;
+import com.freesia.system.audit.internal.operation.dto.OperationContexts;
 import com.freesia.system.audit.internal.operation.mapper.OperationAuditWrites;
 import org.springframework.dao.DataRetrievalFailureException;
 import org.springframework.stereotype.Component;
@@ -33,10 +35,16 @@ public class RecordOperationAudit implements OperationAudits {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void inTransaction(OperationAudit fact) {
+        inTransaction(fact, null);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void inTransaction(OperationAudit fact, OperationContext context) {
         if (!fact.success() && fact.correlationId() == null) {
             throw new IllegalArgumentException("An uncorrelated failure must be recorded independently");
         }
-        record(fact);
+        record(fact, context);
     }
 
     @Override
@@ -45,10 +53,10 @@ public class RecordOperationAudit implements OperationAudits {
         if (rejection.success() || rejection.correlationId() != null) {
             throw new IllegalArgumentException("A success or receipt must join its business transaction");
         }
-        record(rejection);
+        record(rejection, null);
     }
 
-    private void record(OperationAudit event) {
+    private void record(OperationAudit event, OperationContext context) {
         var request = RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs
                 ? attrs.getRequest() : null;
         Long elapsed = OperationTimer.elapsed(request);
@@ -58,7 +66,8 @@ public class RecordOperationAudit implements OperationAudits {
             subject = authority.snapshot(event.actorId());
         }
         var creator = event.actorId() == null ? Creator.SYSTEM : Creator.from(subject);
-        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request), elapsed, creator);
+        int rows = writes.insertOperation(event, subject, request == null ? null : origins.from(request), elapsed, creator,
+                OperationContexts.encode(event.targetType(), context));
         if (event.correlationId() == null) {
             if (rows != 1) throw new IllegalStateException("Missing operation audit");
         } else if (!receipts.confirms(event.correlationId(), event.action(), event.outcomeCode())) {

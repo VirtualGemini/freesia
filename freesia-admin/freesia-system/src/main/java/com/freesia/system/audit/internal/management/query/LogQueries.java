@@ -10,6 +10,7 @@ import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.dto.LogOptions;
 import com.freesia.system.audit.internal.management.dto.LogPage;
 import com.freesia.system.audit.internal.management.dto.LogRecord;
+import com.freesia.system.audit.internal.operation.dto.OperationContexts;
 import com.freesia.system.audit.internal.operation.dto.OperationObservation;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -67,8 +68,10 @@ public class LogQueries {
     }
 
     public LogRecord.Detail detail(LogKind kind, DataRange scope, UUID id) {
-        return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, fields(kind, true), "")
-                .query((rs, n) -> new LogRecord.Detail(row(kind, rs, true), ClientAgent.forDetail(rs.getString("user_agent"))))
+        String projection = fields(kind, true) + (kind == LogKind.OPERATION ? ",operation_context" : "");
+        return new LogConditions(kind, scope).exact("id", "id", id).select(jdbc, projection, "")
+                .query((rs, n) -> new LogRecord.Detail(row(kind, rs, true), ClientAgent.forDetail(rs.getString("user_agent")),
+                        kind == LogKind.OPERATION ? OperationContexts.read(rs.getString("target_type"), rs.getString("operation_context")) : null))
                 .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
 
@@ -107,7 +110,7 @@ public class LogQueries {
                 .query(Integer.class).list();
     }
 
-    /** Keep archive content on exactly the same allow-list as the detail endpoint. */
+    /** Preserve original targets and the existing export schema; context is for online details only. */
     public List<LogRecord.Detail> archive(LogKind kind, java.time.Instant start, java.time.Instant end, LogRecord after, int limit) {
         return jdbc.sql("SELECT " + fields(kind, false) + " FROM " + kind.table + " l" + """
                  WHERE (created_at,id)>=(:cursorTime,:cursorId) AND created_at<:end AND NOT EXISTS (
@@ -116,7 +119,7 @@ public class LogQueries {
                 """).param("cursorTime", (after == null ? start : after.createTime()).atOffset(ZoneOffset.UTC))
                 .param("cursorId", after == null ? new UUID(0,0) : after.id()).param("end", end.atOffset(ZoneOffset.UTC))
                 .param("kind", kind.key).param("limit", limit)
-                .query((rs,n) -> new LogRecord.Detail(row(kind, rs, false), ClientAgent.forDetail(rs.getString("user_agent")))).list();
+                .query((rs,n) -> new LogRecord.Detail(row(kind, rs, false), ClientAgent.forDetail(rs.getString("user_agent")), null)).list();
     }
 
     private static final String TARGETS = LogConditions.TARGET_TYPE + " AS target_type,"

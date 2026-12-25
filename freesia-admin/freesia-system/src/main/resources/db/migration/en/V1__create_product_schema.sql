@@ -619,6 +619,7 @@ CREATE TABLE freesia.sys_operation_log (
     trace_id varchar(64),
     source_ip varchar(45),
     correlation_id uuid,
+    operation_context jsonb CHECK (jsonb_typeof(operation_context) = 'object' AND octet_length(operation_context::text) <= 2048),
     occurred_at timestamptz NOT NULL,
     cost_time_ms bigint CHECK (cost_time_ms >= 0),
     username varchar(50),
@@ -666,6 +667,7 @@ COMMENT ON INDEX freesia.uk_login_log_logout_session IS 'Allows at most one LOGO
 
 COMMENT ON COLUMN freesia.sys_operation_log.source_ip IS 'Trusted client address, null for background tasks.';
 COMMENT ON COLUMN freesia.sys_operation_log.correlation_id IS 'Optional business fact correlation, independent of reusable request traces.';
+COMMENT ON COLUMN freesia.sys_operation_log.operation_context IS 'Optional allowlisted snapshot without requests, credentials or exception messages.';
 
 CREATE INDEX ix_login_log_trace ON freesia.sys_login_log(trace_id,event_time DESC,id DESC);
 COMMENT ON INDEX freesia.ix_login_log_trace IS 'Descending event and UUID order for a given trace_id.';
@@ -1308,6 +1310,9 @@ CREATE TABLE freesia.sys_log_archive (
     actor_id uuid,
     username text,
     retry_actor uuid,
+    started_at timestamptz,
+    retry_at timestamptz,
+    retry_count integer NOT NULL DEFAULT 0 CHECK (retry_count >= 0),
     state text NOT NULL DEFAULT 'QUEUED' CHECK (state IN ('QUEUED','RUNNING','DONE','FAILED')),
     expected bigint NOT NULL CHECK (expected>0),
     processed bigint NOT NULL DEFAULT 0,
@@ -1333,6 +1338,9 @@ COMMENT ON COLUMN freesia.sys_log_archive.config_name IS 'Destination name snaps
 COMMENT ON COLUMN freesia.sys_log_archive.actor_id IS 'Creator or null for scheduler.';
 COMMENT ON COLUMN freesia.sys_log_archive.username IS 'Creator name snapshot.';
 COMMENT ON COLUMN freesia.sys_log_archive.retry_actor IS 'Most recent manual retry actor.';
+COMMENT ON COLUMN freesia.sys_log_archive.started_at IS 'Most recent execution start, including lease recovery.';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_at IS 'Most recent manual or automatic retry submission.';
+COMMENT ON COLUMN freesia.sys_log_archive.retry_count IS 'Submitted manual and automatic retries, excluding lease recovery.';
 COMMENT ON COLUMN freesia.sys_log_archive.state IS 'Job state.';
 COMMENT ON COLUMN freesia.sys_log_archive.expected IS 'Estimated count.';
 COMMENT ON COLUMN freesia.sys_log_archive.processed IS 'Verified records.';
