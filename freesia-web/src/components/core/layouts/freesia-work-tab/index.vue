@@ -94,7 +94,8 @@
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuItemType } from '../../others/freesia-menu-right/index.vue'
   import { useCommon } from '@/hooks/core/useCommon'
-  import { WorkTab } from '@/types'
+  import type { WorkTab } from '@/types'
+  import { logger } from '@/utils/sys/logger'
 
   defineOptions({ name: 'FreesiaWorkTab' })
 
@@ -356,25 +357,35 @@
 
   // 标签页操作逻辑
   const useTabOperations = (adjustPositionAfterClose: () => void) => {
-    const clickTab = (item: WorkTab) => {
-      router.push({
-        path: item.path,
-        query: item.query as LocationQueryRaw
-      })
+    const { homePath, refresh } = useCommon()
+    const clickTab = async (item: Partial<WorkTab>) => {
+      if (!item.path) {
+        logger.warn('tabInvalidPath')
+        return
+      }
+      try {
+        await router.push({
+          path: item.path,
+          query: item.query as LocationQueryRaw
+        })
+      } catch (error) {
+        logger.error('tabJump', error)
+      }
     }
 
     const closeWorktab = (type: TabCloseType, tabPath: string) => {
       const path = typeof tabPath === 'string' ? tabPath : route.path
 
       const closeActions = {
-        current: () => store.removeTab(path),
+        current: () => store.removeTab(path, homePath.value),
         left: () => store.removeLeft(path),
         right: () => store.removeRight(path),
         other: () => store.removeOthers(path),
-        all: () => store.removeAll()
+        all: () => store.removeAll(homePath.value)
       }
 
-      closeActions[type]?.()
+      const target = closeActions[type]?.()
+      if (target) void clickTab(target)
 
       setTimeout(() => {
         adjustPositionAfterClose()
@@ -392,7 +403,7 @@
       const { key } = item
 
       if (key === 'refresh') {
-        useCommon().refresh()
+        refresh()
         return
       }
 

@@ -38,10 +38,8 @@
  */
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { router } from '@/router'
-import { LocationQueryRaw, Router } from 'vue-router'
-import { WorkTab } from '@/types'
-import { useCommon } from '@/hooks/core/useCommon'
+import type { LocationQueryRaw, Router } from 'vue-router'
+import type { WorkTab } from '@/types'
 import { logger } from '@/utils/sys/logger'
 
 interface WorktabState {
@@ -87,25 +85,6 @@ export const useWorktabStore = defineStore(
      */
     const isTabClosable = (tab: WorkTab): boolean => {
       return !tab.fixedTab
-    }
-
-    /**
-     * 安全的路由跳转
-     */
-    const safeRouterPush = (tab: Partial<WorkTab>): void => {
-      if (!tab.path) {
-        logger.warn('tabInvalidPath')
-        return
-      }
-
-      try {
-        router.push({
-          path: tab.path,
-          query: tab.query as LocationQueryRaw
-        })
-      } catch (error) {
-        logger.error('tabJump', error)
-      }
     }
 
     /**
@@ -182,7 +161,7 @@ export const useWorktabStore = defineStore(
     /**
      * 关闭指定的选项卡
      */
-    const removeTab = (path: string): void => {
+    const removeTab = (path: string, homePath: string): Partial<WorkTab> | undefined => {
       const targetTab = getTab(path)
       const targetIndex = findTabIndex(path)
 
@@ -204,13 +183,11 @@ export const useWorktabStore = defineStore(
         addKeepAliveExclude(targetTab)
       }
 
-      const { homePath } = useCommon()
-
       // 如果关闭后无标签页，跳转首页
       if (!hasOpenedTabs.value) {
-        if (path !== homePath.value) {
+        if (path !== homePath) {
           current.value = {}
-          safeRouterPush({ path: homePath.value })
+          return { path: homePath }
         }
         return
       }
@@ -219,7 +196,7 @@ export const useWorktabStore = defineStore(
       if (current.value.path === path) {
         const newIndex = targetIndex >= opened.value.length ? opened.value.length - 1 : targetIndex
         current.value = opened.value[newIndex]
-        safeRouterPush(current.value)
+        return current.value
       }
     }
 
@@ -326,15 +303,14 @@ export const useWorktabStore = defineStore(
     /**
      * 关闭所有可关闭的标签页
      */
-    const removeAll = (): void => {
-      const { homePath } = useCommon()
+    const removeAll = (homePath: string): Partial<WorkTab> | undefined => {
       const hasFixedTabs = opened.value.some((tab) => tab.fixedTab)
 
       // 获取可关闭的标签页
       const closableTabs = opened.value.filter((tab) => {
         if (!isTabClosable(tab)) return false
         // 如果有固定标签，则所有可关闭的都可以关闭；否则保留首页
-        return hasFixedTabs || tab.path !== homePath.value
+        return hasFixedTabs || tab.path !== homePath
       })
 
       if (closableTabs.length === 0) {
@@ -347,22 +323,21 @@ export const useWorktabStore = defineStore(
 
       // 保留不可关闭的标签页和首页（当没有固定标签时）
       opened.value = opened.value.filter((tab) => {
-        return !isTabClosable(tab) || (!hasFixedTabs && tab.path === homePath.value)
+        return !isTabClosable(tab) || (!hasFixedTabs && tab.path === homePath)
       })
 
       // 处理激活状态
       if (!hasOpenedTabs.value) {
         current.value = {}
-        safeRouterPush({ path: homePath.value })
-        return
+        return { path: homePath }
       }
 
       // 选择激活的标签页：优先首页，其次第一个可用标签
-      const homeTab = opened.value.find((tab) => tab.path === homePath.value)
+      const homeTab = opened.value.find((tab) => tab.path === homePath)
       const targetTab = homeTab || opened.value[0]
 
       current.value = targetTab
-      safeRouterPush(targetTab)
+      return targetTab
     }
 
     /**
