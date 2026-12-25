@@ -6,12 +6,23 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 
 /** Test-only barriers and fault injection around the real synchronous audit writer. */
 public interface OperationAuditProbe {
     void beforeOperation(OperationAudit fact) throws InterruptedException;
+
+    static void failAfterCommit(Runnable injected) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override public void afterCommit() {
+                injected.run();
+                throw new IllegalStateException("Fixture lost commit acknowledgement");
+            }
+        });
+    }
 
     @TestConfiguration(proxyBeanMethods = false)
     class Configuration {

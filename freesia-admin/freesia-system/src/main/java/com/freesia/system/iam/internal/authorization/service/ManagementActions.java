@@ -2,6 +2,7 @@ package com.freesia.system.iam.internal.authorization.service;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.system.audit.api.OperationAudits;
+import com.freesia.system.audit.api.OperationTransactions;
 import com.freesia.system.audit.api.AuditAuthority;
 import com.freesia.system.audit.api.Creator;
 import com.freesia.common.error.ApiException;
@@ -32,9 +33,12 @@ public class ManagementActions {
     private final PermissionQueries permissions;
     private final OperationAudits operations;
     private final TransactionTemplate transaction;
+    private final OperationTransactions commands;
 
     public ManagementActions(GlobalResourceAccess access, PermissionQueries permissions, OperationAudits operations,
-                             PlatformTransactionManager transactions, AuditAuthority authority, RuntimeLogMessages logs) {
+                             PlatformTransactionManager transactions, AuditAuthority authority, RuntimeLogMessages logs,
+                             OperationTransactions commands) {
+        this.commands = commands;
         this.authority = authority;
         this.logs = logs;
         this.access = access; this.permissions = permissions; this.operations = operations;
@@ -63,21 +67,22 @@ public class ManagementActions {
 
     public <T> T runBatch(UUID actor, String permission, String type, List<String> targets, String trace, Supplier<T> work) {
         var audit = audit(actor, permission, type, trace);
-        try {
-            return transaction.execute(status -> {
-                lockAndAuthorize(actor, permission);
-                T result = work.get();
-                for (String target : targets) {
-                    audit.succeeded(target == null && result instanceof UUID ? result.toString() : target);
-                }
-                return result;
-            });
-        } catch (RuntimeException failure) {
+        return commands.execute(transaction, permission, command -> {
+            lockAndAuthorize(actor, permission);
+            T result = work.get();
+            // The first receipt proves the entire atomic batch. Every target has its own fact.
+            for (int i = 0; i < targets.size(); i++) {
+                String target = targets.get(i);
+                audit.succeeded(target == null && result instanceof UUID ? result.toString() : target,
+                        i == 0 ? command : UUID.randomUUID());
+            }
+            return result;
+        }, failure -> {
             RuntimeException error = failure instanceof DataIntegrityViolationException
                     ? new ApiException(IamErrorCode.DUPLICATE_RESOURCE) : failure;
             for (String target : targets) audit.failed(target, error);
-            throw error;
-        }
+            return error;
+        });
     }
 
     /** Carry the same attribution through success in the caller's transaction and failure after rollback. */
@@ -99,7 +104,11 @@ public class ManagementActions {
         }
 
         public void succeeded(String target) {
-            operations.inTransaction(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now()));
+            succeeded(target, null);
+        }
+
+        private void succeeded(String target, UUID receipt) {
+            operations.inTransaction(new OperationAudit(actor, permission, type, target, true, "OK", trace, Instant.now(), receipt, null));
         }
 
         public void failed(String target, RuntimeException error) {
