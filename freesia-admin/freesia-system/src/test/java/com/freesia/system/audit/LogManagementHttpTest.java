@@ -73,7 +73,14 @@ class LogManagementHttpTest {
     @TestConfiguration
     static class AuditFault implements OperationAuditProbe {
         static volatile boolean failCreation;
+        static volatile String loseCommit;
+        static volatile boolean injected;
+        static volatile boolean rejectFailure;
         @Override public void beforeOperation(OperationAudit event) {
+            if (event.success() && event.action().equals(loseCommit))
+                OperationAuditProbe.failAfterCommit(() -> injected = true);
+            if (!event.success() && rejectFailure && event.action().equals("settings:log:retention"))
+                throw new IllegalStateException("fixture audit unavailable");
             if (event.success() && failCreation && event.action().equals("system:organization:create")) {
                 throw new IllegalStateException("test-only-secret");
             }
@@ -179,6 +186,33 @@ class LogManagementHttpTest {
 
     private HttpResponse<String> ownerLogin() throws Exception {
         return login("audit-owner", "Audit-initial-password!");
+    }
+
+    @Test
+    void committedSearchAndSettingsChangesReturnOnceEvenIfAnAfterCommitCallbackThrows() throws Exception {
+        for (String action : List.of("system:log:login:query", "settings:log:retention")) {
+            AuditFault.injected = false;
+            AuditFault.loseCommit = action;
+            try {
+                var response = action.endsWith(":query")
+                        ? call("GET", "/api/log/login/list?current=1&size=10&__operationLogQuery=true", token, null)
+                        : call("PUT", "/api/settings/log/retention", token, "{\"retentionDays\":180}");
+                assertThat(AuditFault.injected).as(action).isTrue();
+                assertThat(response.statusCode()).isEqualTo(200);
+                assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE trace_id=?")
+                        .param(trace(response)).query(String.class).list()).containsExactly("OK");
+            } finally { AuditFault.loseCommit = null; }
+        }
+    }
+
+    @Test
+    void failedAuditCannotMaskAnInvalidRetentionPeriod() throws Exception {
+        AuditFault.rejectFailure = true;
+        try {
+            var response = call("PUT", "/api/settings/log/retention", token, "{\"retentionDays\":179}");
+            assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(json.readTree(response.body()).path("code").asInt()).isEqualTo(14001);
+        } finally { AuditFault.rejectFailure = false; }
     }
 
     @Test
