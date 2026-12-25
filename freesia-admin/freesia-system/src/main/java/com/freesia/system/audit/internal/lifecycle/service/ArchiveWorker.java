@@ -34,6 +34,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ArchiveWorker {
     private static final int BATCH = 1000;
     private final AtomicBoolean running = new AtomicBoolean();
+    private final CleanupRetry retry = new CleanupRetry();
     private final ArchiveQueries queries;
     private final ArchiveWrites writes;
     private final LogQueries logs;
@@ -60,9 +61,7 @@ public final class ArchiveWorker {
         Thread.startVirtualThread(() -> {
             try {
                 runNext();
-                LocalDate date = ArchiveSchedule.lastScheduledDate(Instant.now());
-                var last = queries.policy(false).lastRun();
-                if (last == null || last.isBefore(date)) scheduled(date);
+                pollCleanup(Instant.now());
             } catch (RuntimeException unavailable) {
                 LoggerFactory.getLogger(ArchiveWorker.class).error(messages.resolve("audit.message.log.worker"));
             } finally { running.set(false); }
@@ -94,29 +93,49 @@ public final class ArchiveWorker {
         }
     }
 
+    // Only the single polling thread manages backoff. It never delays the durable archive queue.
+    void pollCleanup(Instant now) {
+        if (!retry.due(now)) return;
+        LocalDate date = ArchiveSchedule.lastScheduledDate(now);
+        try {
+            var last = queries.policy(false).lastRun();
+            if ((last == null || last.isBefore(date)) && cleanup(date) == Result.BLOCKED) {
+                retry.defer(now);
+                return;
+            }
+            retry.reset();
+        } catch (RuntimeException unavailable) {
+            // Includes missing failure audits, uncertain commits and failed watermark updates.
+            retry.defer(now);
+            throw unavailable;
+        }
+    }
+
     /** Daily 03:00 UTC cutoff, including one catch-up after downtime. Never exposed as an HTTP operation. */
     public void scheduled(LocalDate date) {
+        if (!ArchiveSchedule.scheduledAt(date).isAfter(Instant.now())) cleanup(date);
+    }
+
+    private Result cleanup(LocalDate date) {
         Instant run = ArchiveSchedule.scheduledAt(date);
-        if (run.isAfter(Instant.now())) return;
-        boolean settled = true;
+        Result outcome = Result.FINISHED;
         for (var kind : LogKind.values()) {
             try {
-                // Limit each turn so pending archives, other log types and other nodes can make progress.
-                for (int n = 0; n < 16; n++) {
-                    var result = batch(kind, run);
-                    if (result == Result.FINISHED) break;
-                    if (result != Result.MORE || n == 15) { settled = false; break; }
-                }
+                Result result = Result.MORE;
+                for (int n = 0; n < 16 && result == Result.MORE; n++) result = batch(kind, run);
+                if (result == Result.BLOCKED) outcome = Result.BLOCKED;
+                else if (result != Result.FINISHED && outcome == Result.FINISHED) outcome = Result.WAITING;
             } catch (RuntimeException failed) {
                 if (failed instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
-                settled = false;
+                outcome = Result.BLOCKED;
                 audit(kind, "cleanup", date.toString(), null);
             }
         }
-        if (settled) tx.executeWithoutResult(status -> {
+        if (outcome == Result.FINISHED) tx.executeWithoutResult(status -> {
             var last = queries.policy(true).lastRun();
             if ((last == null || last.isBefore(date)) && writes.completed(date) != 1) throw ArchiveError.BUSY.error();
         });
+        return outcome;
     }
     private enum Result { FINISHED, WAITING, MORE, BLOCKED }
     private Result batch(LogKind kind, Instant run) {
