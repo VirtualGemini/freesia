@@ -44,6 +44,7 @@ const identity = reactive({ account: 'test', session: 'tab', pending: false })
 const owner = () => ({ ...identity })
 const mockApi = {}
 const external = {
+  '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/utils/sys/logger': { logger: { error() {} } },
   'vue-i18n': { useI18n: () => ({ t: (k) => k }) },
   'element-plus': {

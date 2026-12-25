@@ -91,6 +91,7 @@
       @closed="handleDialogClosed"
     >
       <ElForm
+        :key="opening"
         ref="formRef"
         :disabled="!canWriteForm(dialogMode)"
         :aria-busy="submitLoading"
@@ -228,6 +229,7 @@
 </template>
 
 <script setup lang="ts">
+  import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import { confirmAction } from '@/utils/ui/confirm'
   import { computed, h, onMounted, reactive, ref, watch } from 'vue'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
@@ -431,7 +433,7 @@
   const canWriteForm = (mode: DialogMode) =>
     (mode === 'create' || canQuery.value) &&
     canAccess(mode === 'edit' ? 'system:mail-template:update' : 'system:mail-template:create')
-  const submitLoading = ref(false)
+  const { pending: submitLoading, submit } = useFormSubmission(dialogVisible)
   const currentEditId = ref('')
   const formSort = ref(1)
   const freesiaTableRef = ref()
@@ -450,6 +452,7 @@
   const previewVisible = ref(false)
   const previewExample = ref<DisplayExample | null>(null)
   const formSourceId = ref('')
+  const opening = ref(0)
   let formVersion = 0
   let builtinVersion = 0
   let builtinKey = ''
@@ -787,7 +790,7 @@
     if (!(error instanceof HttpError)) ElMessage.error(t(editorIssue(error)))
   }
   async function openForm(mode: DialogMode, id = '') {
-    if (!canWriteForm(mode)) return
+    if (dialogVisible.value || !canWriteForm(mode)) return
     const version = ++formVersion
     await withPageLoading(async () => {
       try {
@@ -841,6 +844,8 @@
         if (mode === 'create' && !(await loadBuiltin())) return
         if (!drafts.live() || version !== formVersion) return
         if (stored === null) draftBaseline = formSnapshot()
+        if (!canWriteForm(mode)) return
+        opening.value++
         dialogVisible.value = true
         drafts.write('session', 'form', { mode, id })
       } catch (err) {
@@ -869,6 +874,11 @@
     if (dialogVisible.value) return
     formRef.value?.clearValidate()
     fillForm()
+    draftBaseline = ''
+    currentEditId.value = ''
+    formSourceId.value = ''
+    baseSubject = ''
+    builtinKey = ''
   }
   function buildPayload(): MailTemplateSaveCommand {
     const payload = {
@@ -957,46 +967,46 @@
     }
   }
 
-  async function handleSubmit() {
-    if (!formRef.value || submitLoading.value || !drafts.live() || !canWriteForm(dialogMode.value))
-      return
-    submitLoading.value = true
-    try {
-      if (!(await formRef.value.validate().catch(() => false))) return
-      if (dialogMode.value === 'create' && builtinKey !== categoryKey() && !(await loadBuiltin()))
-        return
-      if (!canWriteForm(dialogMode.value)) return
-      const payload = buildPayload(),
-        submitted = formSnapshot(),
-        mode = dialogMode.value,
-        id = formSourceId.value
-      if (mode === 'edit') await fetchMailTemplateUpdate({ ...payload, id: currentEditId.value })
-      else currentEditId.value = await fetchMailTemplateCreate(payload)
-      if (!drafts.live()) return
-      drafts.remove(mode, id)
-      draftBaseline = submitted
-      ElMessage.success(
-        t(
-          mode === 'edit'
-            ? 'pages.config.mailTemplate.messages.updateSuccess'
-            : 'pages.config.mailTemplate.messages.createSuccess'
+  const handleSubmit = () =>
+    submit(async (current) => {
+      const allowed = () => current() && drafts.live() && canWriteForm(dialogMode.value)
+      if (!formRef.value || !allowed()) return
+      try {
+        if (!(await formRef.value.validate().catch(() => false)) || !allowed()) return
+        if (dialogMode.value === 'create' && builtinKey !== categoryKey() && !(await loadBuiltin()))
+          return
+        if (!allowed()) return
+        const payload = buildPayload(),
+          submitted = formSnapshot(),
+          mode = dialogMode.value,
+          id = formSourceId.value
+        let savedId = currentEditId.value
+        if (mode === 'edit') await fetchMailTemplateUpdate({ ...payload, id: savedId })
+        else savedId = await fetchMailTemplateCreate(payload)
+        if (!current() || !drafts.live()) return
+        currentEditId.value = savedId
+        drafts.remove(mode, id)
+        draftBaseline = submitted
+        ElMessage.success(
+          t(
+            mode === 'edit'
+              ? 'pages.config.mailTemplate.messages.updateSuccess'
+              : 'pages.config.mailTemplate.messages.createSuccess'
+          )
         )
-      )
-      if (submitted === formSnapshot()) {
-        handleDialogClose()
-      } else {
-        dialogMode.value = 'edit'
-        formSourceId.value = currentEditId.value
-        drafts.write('session', 'form', { mode: 'edit', id: currentEditId.value })
-        writeFormDraft()
+        if (submitted === formSnapshot()) {
+          handleDialogClose()
+        } else {
+          dialogMode.value = 'edit'
+          formSourceId.value = currentEditId.value
+          drafts.write('session', 'form', { mode: 'edit', id: currentEditId.value })
+          writeFormDraft()
+        }
+        if (canQuery.value) await refreshTableData()
+      } catch (err) {
+        if (current() && drafts.live()) reportLocal(err)
       }
-      if (canQuery.value) await refreshTableData()
-    } catch (err) {
-      reportLocal(err)
-    } finally {
-      submitLoading.value = false
-    }
-  }
+    })
   async function confirmExitEditor() {
     if (!mailEditorRef.value?.hasUnsavedChanges()) return true
     try {
