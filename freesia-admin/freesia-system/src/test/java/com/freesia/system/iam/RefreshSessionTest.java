@@ -583,6 +583,46 @@ class RefreshSessionTest {
     }
 
     @Test
+    void logoutRetryRequiresTheSameAccountAndASuccessfulLogoutFact() throws Exception {
+        var login = login();
+        String sid = data(login).path("sessionId").asString();
+        String refresh = refresh(login);
+        jdbc.sql("CREATE FUNCTION skip_logout() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END; $$").update();
+        jdbc.sql("""
+                CREATE TRIGGER skip_logout BEFORE INSERT ON freesia.sys_login_log
+                FOR EACH ROW WHEN (NEW.event_type='LOGOUT') EXECUTE FUNCTION skip_logout()
+                """).update();
+        try {
+            var failed = call("POST", "/api/auth/logout", null, refresh, null, sid);
+            assertThat(failed.statusCode()).isEqualTo(503);
+            assertThat(failed.headers().allValues("Set-Cookie")).isEmpty();
+            assertInvalid(call("GET", "/api/account/info", data(login).path("token").asString(), null, null));
+            assertInvalid(call("POST", "/api/auth/refresh", null, refresh, null));
+        } finally {
+            jdbc.sql("DROP FUNCTION skip_logout() CASCADE").update();
+        }
+        String logout = " WHERE session_id=? AND event_type='LOGOUT'";
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log" + logout).param(sid).query(Integer.class).single()).isZero();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_login_log(account_id,session_id,event_type,result,outcome_code,client_ip,event_time)
+                VALUES (uuidv7(),?,'LOGOUT',1,'SUCCESS','127.0.0.1',now())
+                """).param(sid).update();
+        try {
+            assertThat(call("POST", "/api/auth/logout", null, refresh, null, sid).statusCode()).isEqualTo(503);
+            jdbc.sql("UPDATE freesia.sys_login_log SET account_id=(SELECT id FROM freesia.sys_account WHERE username='refresh-owner'),result=0"
+                    + logout).param(sid).update();
+            assertThat(call("POST", "/api/auth/logout", null, refresh, null, sid).statusCode()).isEqualTo(503);
+            jdbc.sql("UPDATE freesia.sys_login_log SET result=1,outcome_code='OTHER'" + logout).param(sid).update();
+            assertThat(call("POST", "/api/auth/logout", null, refresh, null, sid).statusCode()).isEqualTo(503);
+        } finally {
+            jdbc.sql("DELETE FROM freesia.sys_login_log" + logout).param(sid).update();
+        }
+        assertThat(call("POST", "/api/auth/logout", null, refresh, null, sid).statusCode()).isEqualTo(200);
+        assertThat(call("POST", "/api/auth/logout", null, refresh, null, sid).statusCode()).isEqualTo(200);
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log" + logout).param(sid).query(Integer.class).single()).isOne();
+    }
+
+    @Test
     void cookieLogoutAuditFailureIsRetryableForAtMost24HoursWithoutRestoringCredentials() throws Exception {
         var observer = login();
         var first = login();
