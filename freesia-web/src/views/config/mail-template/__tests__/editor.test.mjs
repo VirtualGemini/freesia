@@ -158,6 +158,7 @@ stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
 stubs['./MailLayerName.vue'] = load('../components/MailLayerName.vue')
 stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
 stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
+stubs['./MailCanvasBlock.vue'] = load('../components/MailCanvasBlock.vue')
 const Editor = load('../components/MailEditor.vue').default
 stubs['./components/MailEditor.vue'] = Editor
 const Page = load('../MailTemplatePage.vue').default
