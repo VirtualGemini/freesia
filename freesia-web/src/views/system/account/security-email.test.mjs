@@ -116,6 +116,9 @@ async function mountDrawer(
     source('../profile-fields.ts')
   )
   imports['../account-profile'] = load(source('./account-profile.ts'), imports)
+  imports['./account-profile-form.vue'] = {
+    default: loadComponent('./modules/account-profile-form.vue', imports)
+  }
   imports['@/components/core/layouts/freesia-drawer-tabs/index.vue'] = {
     default: loadComponent(
       '../../../components/core/layouts/freesia-drawer-tabs/index.vue',

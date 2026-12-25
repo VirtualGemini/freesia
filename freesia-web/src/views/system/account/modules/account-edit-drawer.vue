@@ -51,145 +51,11 @@
         >
           <!-- 个人资料 -->
           <ElTabPane :label="t('pages.system.account.editDrawer.tabs.profile')" name="profile">
-            <ElForm
+            <AccountProfileForm
               ref="profileFormRef"
-              :model="profileForm"
-              :rules="profileRules"
+              v-model="profileForm"
               :disabled="!hasAuth('system:account:update')"
-              label-position="top"
-              class="edit-form edit-form--compact"
-            >
-              <ElFormItem
-                :label="t('pages.system.accountCenter.basicSettings.fields.nickname')"
-                prop="nickname"
-              >
-                <ElInput
-                  v-model="profileForm.nickname"
-                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.nickname')"
-                />
-              </ElFormItem>
-              <div class="form-grid">
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.realName')"
-                  prop="realName"
-                >
-                  <ElInput
-                    v-model="profileForm.realName"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.realName')
-                    "
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.sex')"
-                  prop="gender"
-                >
-                  <ElSelect
-                    v-model="profileForm.gender"
-                    clearable
-                    :value-on-clear="null"
-                    class="w-full"
-                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.sex')"
-                  >
-                    <ElOption
-                      v-for="opt in genderOptions"
-                      :key="opt.value"
-                      :label="opt.label"
-                      :value="opt.value"
-                    />
-                  </ElSelect>
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.email')"
-                  prop="email"
-                >
-                  <ElInput
-                    v-model="profileForm.email"
-                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.email')"
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.mobile')"
-                  prop="phone"
-                >
-                  <ElInput
-                    v-model="profileForm.phone"
-                    :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.mobile')"
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.position')"
-                  prop="position"
-                >
-                  <ElInput
-                    v-model="profileForm.position"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.position')
-                    "
-                  />
-                </ElFormItem>
-                <ElFormItem
-                  :label="t('pages.system.accountCenter.basicSettings.fields.company')"
-                  prop="company"
-                >
-                  <ElInput
-                    v-model="profileForm.company"
-                    :placeholder="
-                      t('pages.system.accountCenter.basicSettings.placeholders.company')
-                    "
-                  />
-                </ElFormItem>
-              </div>
-              <ElFormItem
-                :label="t('pages.system.accountCenter.basicSettings.fields.address')"
-                prop="address"
-              >
-                <ElInput
-                  v-model="profileForm.address"
-                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.address')"
-                />
-              </ElFormItem>
-              <ElFormItem
-                :label="t('pages.system.accountCenter.basicSettings.fields.signature')"
-                prop="signature"
-              >
-                <ElInput
-                  v-model="profileForm.signature"
-                  :placeholder="
-                    t('pages.system.accountCenter.basicSettings.placeholders.signature')
-                  "
-                />
-              </ElFormItem>
-              <ElFormItem
-                :label="t('pages.system.accountCenter.basicSettings.fields.description')"
-                prop="introduction"
-              >
-                <ElInput
-                  v-model="profileForm.introduction"
-                  type="textarea"
-                  :rows="4"
-                  :placeholder="
-                    t('pages.system.accountCenter.basicSettings.placeholders.description')
-                  "
-                />
-              </ElFormItem>
-              <ElFormItem
-                :label="t('pages.system.accountCenter.basicSettings.fields.tags')"
-                prop="tags"
-              >
-                <ElSelect
-                  v-model="profileForm.tags"
-                  :multiple-limit="10"
-                  multiple
-                  filterable
-                  allow-create
-                  default-first-option
-                  :max-collapse-tags="3"
-                  class="w-full"
-                  :placeholder="t('pages.system.accountCenter.basicSettings.placeholders.tags')"
-                />
-              </ElFormItem>
-            </ElForm>
+            />
           </ElTabPane>
 
           <!-- 账号设置 -->
@@ -512,7 +378,7 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { isAvatarPath } from '@/api/profile'
   import { validSecurityEmail } from '@/views/system/security-email'
-  import { profileLengthRule } from '../../profile-fields'
+  import AccountProfileForm from './account-profile-form.vue'
   import { accountPatch, applyAccountPatch, profileDraft } from '../account-profile'
   import AvatarEditor from '@/views/system/account-center/components/AvatarEditor.vue'
   import FreesiaAccountAvatar from '@/components/core/media/freesia-account-avatar/index.vue'
@@ -583,10 +449,10 @@
     return '760px'
   })
 
-  const profileFormRef = ref<FormInstance>()
+  const profileFormRef = ref<InstanceType<typeof AccountProfileForm>>()
   const accountFormRef = ref<FormInstance>()
 
-  const profileForm = reactive(profileDraft())
+  const profileForm = ref(profileDraft())
 
   const emptyAccount = () => ({
     username: '',
@@ -599,13 +465,6 @@
   const accountForm = reactive(emptyAccount())
   const passwordValue = ref('')
   const isSuperAccount = computed(() => localDetail.value?.account.roleCodes.includes('R_SUPER'))
-
-  const genderOptions = computed(() => [
-    { value: 0, label: t('pages.system.accountCenter.sex.unknown') },
-    { value: 1, label: t('pages.system.accountCenter.sex.male') },
-    { value: 2, label: t('pages.system.accountCenter.sex.female') },
-    { value: 3, label: t('pages.system.accountCenter.sex.other') }
-  ])
 
   const statusOptions = [
     { value: 1, labelKey: 'pages.system.account.status.enabled' },
@@ -649,26 +508,6 @@
     )
   })
 
-  const lengthRule = (max: number) => profileLengthRule(max, t)
-  const profileRules = computed<FormRules>(() => ({
-    realName: [lengthRule(50)],
-    nickname: [lengthRule(100)],
-    email: [lengthRule(254)],
-    phone: [lengthRule(32)],
-    address: [lengthRule(255)],
-    introduction: [lengthRule(1000)],
-    signature: [lengthRule(255)],
-    position: [lengthRule(50)],
-    company: [lengthRule(100)],
-    tags: [
-      {
-        validator: (_, tags: string[]) => tags.every((tag) => tag.trim().length <= 16),
-        message: t('pages.system.accountCenter.basicSettings.validation.tagLength'),
-        trigger: 'change'
-      }
-    ]
-  }))
-
   const accountRules = computed<FormRules>(() => ({
     username: [
       {
@@ -707,7 +546,7 @@
   const syncFromDetail = () => {
     const detail = localDetail.value
     if (!detail) return
-    Object.assign(profileForm, profileDraft(detail.profile))
+    profileForm.value = profileDraft(detail.profile)
     emailDraft.value = null
     accountForm.username = detail.account.username || ''
     accountForm.roleIds = (detail.account.roles || []).map((role) => role.roleId)
@@ -808,7 +647,7 @@
     passwordValue.value = ''
     emailDraft.value = null
     localDetail.value = undefined
-    Object.assign(profileForm, profileDraft())
+    profileForm.value = profileDraft()
     Object.assign(accountForm, emptyAccount())
     originalRoleIds.value = []
     roleList.value = []
@@ -829,7 +668,7 @@
     let savedOtherChanges = false
     try {
       const targetId = accountId.value
-      const submitted = accountPatch(localDetail.value, profileForm, accountForm)
+      const submitted = accountPatch(localDetail.value, profileForm.value, accountForm)
       const submittedRoleIds = [...accountForm.roleIds]
       const submittedRoles = roleList.value.filter((role) => submittedRoleIds.includes(role.roleId))
       const nextStatus = accountForm.accountStatus as 1 | 2 | 3
@@ -896,7 +735,7 @@
             ...(phone !== undefined && { phone: phone ?? undefined })
           })
         }
-        Object.assign(profileForm, profileDraft(localDetail.value.profile))
+        profileForm.value = profileDraft(localDetail.value.profile)
         dirty.value = true
         savedOtherChanges = true
       }
@@ -1248,14 +1087,6 @@
     width: 100%;
   }
 
-  .form-grid {
-    display: grid;
-
-    /* 响应式：每列至少 220px，容器更窄时自动降为单列，避免输入框被无限压缩 */
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
-    column-gap: 20px;
-  }
-
   .account-edit-actions {
     width: min(100%, 760px);
     padding: 0 24px;
@@ -1361,10 +1192,6 @@
     .account-edit-page {
       width: 100%;
       padding: 16px 16px 24px;
-    }
-
-    .form-grid {
-      grid-template-columns: 1fr;
     }
   }
 </style>
