@@ -105,19 +105,20 @@ public final class ArchiveWorker {
                 for (int n = 0; n < 16; n++) {
                     var result = batch(kind, run);
                     if (result == Result.FINISHED) break;
-                    if (result == Result.WAITING || n == 15) { settled = false; break; }
+                    if (result != Result.MORE || n == 15) { settled = false; break; }
                 }
             } catch (RuntimeException failed) {
                 if (failed instanceof ApiException api && api.errorCode() == OperationError.UNCONFIRMED) throw api;
+                settled = false;
                 audit(kind, "cleanup", date.toString(), null);
             }
         }
         if (settled) tx.executeWithoutResult(status -> {
             var last = queries.policy(true).lastRun();
-            if (last == null || last.isBefore(date)) writes.completed(date);
+            if ((last == null || last.isBefore(date)) && writes.completed(date) != 1) throw ArchiveError.BUSY.error();
         });
     }
-    private enum Result { FINISHED, WAITING, MORE }
+    private enum Result { FINISHED, WAITING, MORE, BLOCKED }
     private Result batch(LogKind kind, Instant run) {
         LogPolicy policy = queries.policy(false);
         if (!policy.cleanupEnabled()) return Result.FINISHED;
@@ -129,12 +130,12 @@ public final class ArchiveWorker {
             var failed = queries.failedAutomatic(kind, end);
             if (failed.isPresent()) {
                 var job = failed.get();
-                if (!job.finishedAt().isBefore(run)) return Result.FINISHED;
+                if (!job.finishedAt().isBefore(run)) return Result.BLOCKED;
                 return tx.execute(status -> {
                     if (!policy.equals(queries.policy(true)) || queries.active(kind, job.window())) return Result.WAITING;
                     var target = storage.enabled(policy.configId());
                     if (target == null) throw ArchiveError.DESTINATION.error();
-                    writes.retry(job.id(), target.id(), target.name(), null);
+                    if (writes.retry(job.id(), target.id(), target.name(), null) != 1) throw ArchiveError.BUSY.error();
                     return Result.WAITING;
                 });
             }
@@ -152,7 +153,7 @@ public final class ArchiveWorker {
             for (var object : rows.stream().map(Candidate::objectId).distinct().toList()) {
                 var volume = queries.volume(object);
                 var job = queries.job(volume.archiveId());
-                if ("FAILED".equals(job.state())) return Result.FINISHED;
+                if ("FAILED".equals(job.state())) return Result.BLOCKED;
                 if (!"DONE".equals(job.state())) return Result.WAITING;
                 files.verified(volume);
             }

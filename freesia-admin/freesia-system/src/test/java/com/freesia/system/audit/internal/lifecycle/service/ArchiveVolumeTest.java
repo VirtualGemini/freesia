@@ -60,6 +60,27 @@ class ArchiveVolumeTest {
         assertOnline(1);
     }
 
+    @Test void failedAutomaticArchiveDoesNotCompleteCleanupOrRetryBeforeTheNextCutoff() {
+        suppress("INSERT ON freesia.sys_log_volume FOR EACH ROW", worker::runNext);
+        worker.scheduled(day);
+        assertThat(queries.job(job).state()).isEqualTo("FAILED");
+        assertThat(queries.policy(false).lastRun()).isNull();
+        // Move the failure to the preceding schedule day to exercise the normal automatic retry.
+        jdbc.sql("UPDATE freesia.sys_log_archive SET finished_at=now()-interval '3 days'").update();
+        suppress("UPDATE ON freesia.sys_log_archive FOR EACH ROW", () -> worker.scheduled(day));
+        assertThat(queries.job(job).state()).isEqualTo("FAILED");
+        assertThat(queries.policy(false).lastRun()).isNull();
+        assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:login:cleanup'")
+                .query(String.class).list()).containsExactly("FAILED");
+        worker.scheduled(day);
+        assertThat(queries.job(job).state()).isEqualTo("QUEUED");
+        worker.runNext();
+        worker.scheduled(day);
+        assertThat(queries.job(job).state()).isEqualTo("DONE");
+        assertThat(queries.policy(false).lastRun()).isEqualTo(day);
+        assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_login_log").query(Integer.class).single()).isZero();
+    }
+
     @Test void damagedVolumeAndCoverageAreInvalidatedTogether() {
         worker.runNext();
         var object = queries.volumes(job).getFirst().objectId();
