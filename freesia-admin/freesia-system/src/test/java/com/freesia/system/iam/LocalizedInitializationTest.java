@@ -176,16 +176,14 @@ class LocalizedInitializationTest {
                 SELECT indexdef FROM pg_indexes WHERE schemaname='freesia' ORDER BY indexname
                 """).query(String.class).list());
         assertThat(jdbc.sql("SELECT count(*) FROM freesia.sys_file_access").query(Integer.class).single()).isZero();
-        assertThat(jdbc.sql("""
-                SELECT c.storage || ':' || c.enabled || ':' || c.is_default || ':' || r.base_path
-                FROM freesia.sys_file_config c JOIN freesia.sys_file_config_revision r
-                ON c.id=r.config_id AND c.revision=r.revision ORDER BY c.storage
-                """).query(String.class).list()).containsExactly("1:true:false:", "10:true:true:uploads",
-                        "11:false:false:/uploads", "12:false:false:/uploads", "20:false:false:uploads");
+        verifyStorageExamples(jdbc);
         snapshot.put("storage", jdbc.sql("""
                 SELECT (to_jsonb(r) - ARRAY['id','config_id','created_at'])::text
                 FROM freesia.sys_file_config_revision r JOIN freesia.sys_file_config c ON r.config_id=c.id
                 ORDER BY c.storage
+                """).query(String.class).list());
+        snapshot.put("log-policy", jdbc.sql("""
+                SELECT to_jsonb(p)::text FROM freesia.sys_log_policy p ORDER BY scope_key
                 """).query(String.class).list());
         snapshot.put("roles", jdbc.sql("""
                 SELECT (to_jsonb(r) - ARRAY['id','role_name','created_at','updated_at'])::text
@@ -218,5 +216,29 @@ class LocalizedInitializationTest {
                 SELECT to_jsonb(p)::text FROM freesia.sys_verification_policy p ORDER BY scene
                 """).query(String.class).list());
         return snapshot;
+    }
+
+    private void verifyStorageExamples(JdbcClient jdbc) {
+        record Storage(int storage, boolean enabled, boolean master, String basePath, String endpoint,
+                       Integer port, String ftpMode, String bucket, String region) {}
+
+        // Include missing or stale revision links, even if both language scripts have the same defect.
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM freesia.sys_file_config c FULL JOIN freesia.sys_file_config_revision r
+                ON c.id=r.config_id AND c.revision=r.revision
+                WHERE c.id IS NULL OR r.id IS NULL OR c.deleted OR c.revision<>1 OR btrim(c.name)=''
+                    OR r.authority IS NOT NULL OR r.path_style
+                """).query(Integer.class).single()).as("invalid initial storage revisions").isZero();
+        assertThat(jdbc.sql("""
+                SELECT c.storage,c.enabled,c.is_default AS master,r.base_path,r.endpoint,r.port,r.ftp_mode,r.bucket,r.region
+                FROM freesia.sys_file_config c JOIN freesia.sys_file_config_revision r
+                ON c.id=r.config_id AND c.revision=r.revision ORDER BY c.storage
+                """).query(Storage.class).list()).containsExactly(
+                new Storage(1, true, false, "", null, null, null, null, null),
+                new Storage(10, true, true, "uploads", null, null, null, null, null),
+                new Storage(11, false, false, "/uploads", "ftp.example.invalid", 21, "Passive", null, null),
+                new Storage(12, false, false, "/uploads", "sftp.example.invalid", 22, null, null, null),
+                new Storage(20, false, false, "uploads", "https://s3.example.invalid", null, null,
+                        "freesia-uploads", "us-east-1"));
     }
 }
