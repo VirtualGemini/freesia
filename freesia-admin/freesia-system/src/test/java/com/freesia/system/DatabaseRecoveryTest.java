@@ -1,5 +1,10 @@
 package com.freesia.system;
 
+import com.freesia.system.notification.api.MailPurpose;
+import com.freesia.system.notification.internal.template.dto.MailTemplate;
+import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
+import com.freesia.system.notification.internal.template.query.TemplateQueries;
+import com.freesia.system.notification.internal.template.service.MailTemplates;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,6 +16,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -25,6 +32,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(source, released);
         assertThat(baseline.migrate().migrationsExecuted).isOne();
+        var catalog = new BuiltinTemplates(baseline).all();
         Map<String, String> expected;
         try (var connection = new SingleConnectionDataSource(source.connect(), true)) {
             var original = JdbcClient.create(connection);
@@ -40,6 +48,7 @@ class DatabaseRecoveryTest {
             var db = JdbcClient.create(connection);
             assertThat(snapshot(db)).isEqualTo(expected);
             PermissionContract.verifyInstallation(db, language);
+            verifyCatalog(db, restart, catalog, language);
         }
     }
 
@@ -51,6 +60,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(env, released);
         baseline.migrate();
+        var catalog = new BuiltinTemplates(baseline).all();
         try (var connection = new SingleConnectionDataSource(env.connect(), true)) {
             var db = JdbcClient.create(connection);
             populate(db, language);
@@ -89,7 +99,27 @@ class DatabaseRecoveryTest {
             expected.remove("public.flyway_schema_history");
             assertThat(snapshot(db)).containsAllEntriesOf(expected);
             PermissionContract.verifyInstallation(db, language);
+            verifyCatalog(db, upgrade, catalog, language);
         }
+    }
+
+    private static void verifyCatalog(JdbcClient db, Flyway flyway, Collection<MailTemplate> expected, String language) {
+        // Built-ins live in resources. Their timestamps come from V1, not the latest migration or restart.
+        var catalog = new BuiltinTemplates(flyway);
+        assertThat(catalog.all()).containsExactlyInAnyOrderElementsOf(expected);
+        for (var purpose : MailPurpose.values()) {
+            if (!purpose.isTemplate()) continue;
+            for (String locale : List.of("zh", "en")) {
+                var template = catalog.get(purpose, locale);
+                var preview = MailTemplates.preview(purpose, locale, template.subject(), template.content());
+                assertThat(preview.text()).as("%s/%s", purpose, locale).contains("User").doesNotContain("{{");
+                assertThat(preview.html()).doesNotContain("{{");
+            }
+        }
+        var queries = new TemplateQueries(db, catalog);
+        var custom = queries.enabled(MailPurpose.LOGIN_CODE, language).orElseThrow();
+        assertThat(queries.get(custom.id()).layerNames()).containsExactly("验证码");
+        assertThat(queries.enabled(MailPurpose.LOGIN_CODE, language.equals("zh") ? "en" : "zh")).isEmpty();
     }
 
     private static boolean indexExists(JdbcClient jdbc) {
