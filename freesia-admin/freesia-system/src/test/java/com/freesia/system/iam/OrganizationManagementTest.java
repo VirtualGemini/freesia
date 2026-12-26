@@ -821,6 +821,26 @@ class OrganizationManagementTest {
     }
 
     @Test
+    void accountSearchJoinsProfilesOnlyWhenNeededForMatchingOrDisplayingThePage() throws Exception {
+        String id = createAccount("page-profile", null);
+        String missing = createAccount("page-no-profile", null);
+        database.sql("DELETE FROM freesia.sys_profile WHERE account_id=:id").param("id", UUID.fromString(missing)).update();
+        database.sql("""
+                INSERT INTO freesia.sys_profile(account_id,email) VALUES(:id,'Profile@example.org')
+                ON CONFLICT(account_id) DO UPDATE SET email=excluded.email
+                """).param("id", UUID.fromString(id)).update();
+        database.sql("UPDATE freesia.sys_account SET remark='Operator' WHERE id=:id")
+                .param("id", UUID.fromString(id)).update();
+        String path = "/api/account/list?username=page-&size=1";
+        assertThat(accountPage(token, path).path("total").asInt()).isEqualTo(2);
+        var page = accountPage(token, path + "&email=PROFILE&remark=operator&status=1");
+        assertThat(page.path("total").asInt()).isOne();
+        assertThat(page.at("/records/0/accountId").asString()).isEqualTo(id);
+        assertThat(page.at("/records/0/email").asString()).isEqualTo("Profile@example.org");
+        assertThat(accountPage(token, path + "&email=missing").path("total").asInt()).isZero();
+    }
+
+    @Test
     void presenceFilterCountsOnlyVisibleMatchesBeforePagingAndFollowsTransfersAndRevocation(@Autowired JdbcClient jdbc) throws Exception {
         String root = json.readTree(call("GET", "/api/organization/tree", token, null).body()).path("data").get(0).path("id").asString();
         String team = createOrganization(root, "PRESENCE", "Presence");
