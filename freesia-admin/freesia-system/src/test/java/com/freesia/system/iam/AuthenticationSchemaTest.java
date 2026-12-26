@@ -1,5 +1,6 @@
 package com.freesia.system.iam;
 
+import com.freesia.system.EntityMappings;
 import com.freesia.system.TestInfrastructure;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,11 @@ class AuthenticationSchemaTest {
     }
     @Autowired JdbcClient jdbc;
     @Autowired Flyway flyway;
+
+    @Test
+    void writeEntitiesMatchInstalledColumnsWithApplicationTypeHandlers() {
+        EntityMappings.verify(jdbc);
+    }
 
     @Test
     void theUnreleasedSchemaIsInitializedByOneMigration() {
