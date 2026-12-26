@@ -1,49 +1,122 @@
 package com.freesia.system.iam.internal.role.query;
 
 import com.freesia.common.error.ApiException;
-import com.freesia.system.iam.internal.menu.query.MenuTitles;
 import com.freesia.common.error.CommonErrorCode;
-import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
-import com.freesia.system.iam.internal.role.dto.RoleDetail;
-import com.freesia.system.iam.internal.role.dto.PermissionOption;
+import com.freesia.common.result.PageResult;
 import com.freesia.system.iam.internal.authorization.query.PermissionQueries;
+import com.freesia.system.iam.internal.menu.query.MenuTitles;
+import com.freesia.system.iam.internal.role.dto.PermissionOption;
+import com.freesia.system.iam.internal.role.dto.RoleDetail;
+import com.freesia.system.iam.internal.role.dto.RoleSearch;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Component
 public class RoleManagementQueries {
+    private static final String DETAILS = """
+            r.id,r.role_code,r.role_name,r.description,r.enabled,r.built_in,r.data_scope,r.created_at,r.updated_at,
+            ARRAY(SELECT organization_id FROM freesia.sys_role_scope_organization WHERE role_id=r.id ORDER BY organization_id) organizations,
+            ARRAY(SELECT menu_id FROM freesia.sys_role_menu_permission WHERE role_id=r.id ORDER BY menu_id) menus
+            """;
     private final JdbcClient jdbc;
-    private final AuthorizationQueries authorization;
-    public RoleManagementQueries(JdbcClient jdbc, AuthorizationQueries authorization) {
-        this.jdbc = jdbc; this.authorization = authorization;
+
+    public RoleManagementQueries(JdbcClient jdbc) {
+        this.jdbc = jdbc;
     }
 
     public RoleDetail detail(UUID id) {
-        return jdbc.sql("SELECT * FROM freesia.sys_role WHERE id=:id AND NOT deleted").param("id", id)
-                .query((rs, row) -> new RoleDetail(id, rs.getString("role_code"), rs.getString("role_name"),
-                        rs.getString("description"), rs.getBoolean("enabled"), rs.getBoolean("built_in") ? 0 : 1,
-                        rs.getString("data_scope"), authorization.custom(id), uses(id),
-                        rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant()))
+        return jdbc.sql("SELECT " + DETAILS + " FROM freesia.sys_role r WHERE id=:id AND NOT deleted")
+                .param("id", id).query((rs, row) -> read(rs))
                 .optional().orElseThrow(() -> new ApiException(CommonErrorCode.NOT_FOUND));
     }
-    private List<UUID> uses(UUID id) {
-        return jdbc.sql("SELECT menu_id FROM freesia.sys_role_menu_permission WHERE role_id=:id ORDER BY menu_id")
-                .param("id", id).query(UUID.class).list();
+
+    private static RoleDetail read(ResultSet rs) throws SQLException {
+        return new RoleDetail(rs.getObject("id", UUID.class), rs.getString("role_code"), rs.getString("role_name"),
+                rs.getString("description"), rs.getBoolean("enabled"), rs.getBoolean("built_in") ? 0 : 1,
+                rs.getString("data_scope"), ids(rs, "organizations"), ids(rs, "menus"),
+                rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant());
     }
+
+    private static List<UUID> ids(ResultSet rs, String column) throws SQLException {
+        var array = rs.getArray(column);
+        try { return List.of((UUID[]) array.getArray()); }
+        finally { array.free(); }
+    }
+
     public RoleDetail forWrite(UUID id) {
         var role = detail(id);
         if (role.type() == 0) throw new ApiException(CommonErrorCode.FORBIDDEN);
         return role;
     }
 
-    public List<RoleDetail> list(String name, String code) {
-        return jdbc.sql("""
-                SELECT id FROM freesia.sys_role WHERE NOT deleted
-                AND (:name='' OR role_name ILIKE :namePattern) AND (:code='' OR role_code ILIKE :codePattern) ORDER BY created_at DESC,id DESC
-                """).param("name", name).param("namePattern", "%"+name+"%").param("code", code).param("codePattern", "%"+code+"%")
-                .query(UUID.class).list().stream().map(this::detail).toList();
+    public PageResult<RoleDetail> list(RoleSearch search, int current, int size) {
+        int limit = Math.clamp(size, 1, 100);
+        var params = new HashMap<String, Object>();
+        String where = " WHERE NOT deleted";
+        if (!search.roleName().isEmpty()) {
+            where += " AND role_name ILIKE :name";
+            params.put("name", "%" + search.roleName() + "%");
+        }
+        if (!search.roleCode().isEmpty()) {
+            where += " AND role_code ILIKE :code";
+            params.put("code", "%" + search.roleCode() + "%");
+        }
+        if (search.description() != null && !search.description().isEmpty()) {
+            // Literal substring, not an ILIKE pattern. Use locale-independent Unicode casing.
+            where += " AND strpos(lower(description COLLATE pg_unicode_fast),:description)>0";
+            params.put("description", search.description().toLowerCase(Locale.ROOT));
+        }
+        if (search.enabled() != null) {
+            where += " AND enabled=:enabled";
+            params.put("enabled", search.enabled());
+        }
+        if (search.type() != null) {
+            where += " AND (CASE WHEN built_in THEN 0 ELSE 1 END)=:type";
+            params.put("type", search.type());
+        }
+        where += interval(params, "created_at", search.createTimeStart(), search.createTimeEnd());
+        where += interval(params, "updated_at", search.updateTimeStart(), search.updateTimeEnd());
+
+        // One snapshot, including empty pages. Only page rows need the two independent grant lists.
+        String sql = "WITH filtered AS NOT MATERIALIZED (SELECT * FROM freesia.sys_role" + where + """
+                ), page AS (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT :limit OFFSET :offset)
+                SELECT totals.total,
+                """ + DETAILS + """
+                FROM (SELECT count(*) AS total FROM filtered) totals LEFT JOIN page r ON true
+                ORDER BY r.created_at DESC,r.id DESC
+                """;
+        return jdbc.sql(sql).params(params).param("limit", limit).param("offset", Math.max(0L, current - 1L) * limit)
+                .query(rs -> {
+                    var records = new ArrayList<RoleDetail>();
+                    long total = 0;
+                    while (rs.next()) {
+                        total = rs.getLong("total");
+                        if (rs.getObject("id") != null) records.add(read(rs));
+                    }
+                    return new PageResult<>(records, current, limit, total);
+                });
+    }
+
+    private static String interval(Map<String, Object> params, String column, Instant start, Instant end) {
+        String sql = "";
+        // PostgreSQL timestamps are microseconds. Round inclusive bounds inward, not to the nearest tick.
+        if (start != null) {
+            var floor = start.truncatedTo(ChronoUnit.MICROS);
+            sql += " AND " + column + (floor.equals(start) ? ">=:" : ">:") + column + "Start";
+            params.put(column + "Start", floor.atOffset(ZoneOffset.UTC));
+        }
+        if (end != null) {
+            sql += " AND " + column + "<=:" + column + "End";
+            params.put(column + "End", end.truncatedTo(ChronoUnit.MICROS).atOffset(ZoneOffset.UTC));
+        }
+        return sql;
     }
 
     public List<PermissionOption> options() {
