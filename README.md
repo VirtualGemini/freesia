@@ -9,16 +9,9 @@
   <a href="https://github.com/VirtualGemini/freesia/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VirtualGemini/freesia" /></a>
 </p>
 
-## Tech stack
+Freesia pairs a Vue 3 frontend with a modular Spring Boot backend. Manage accounts and roles, and control access to individual menus and actions. Business modules can opt into organization-based data access.
 
-| Layer | Technologies |
-| --- | --- |
-| Frontend | Vue 3.5.22 · TypeScript 5.9.3 · Vite 7.3.8 · Pinia 3.0.3 |
-| UI | Element Plus 2.11.4 · Tailwind CSS 4.3.5 |
-| Backend | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 · Sa-Token 1.46.0 |
-| Data access | Spring JDBC 7.1.1 (JdbcClient) · MyBatis-Flex 1.11.8 · Flyway 12.11.0 |
-| Database and cache | PostgreSQL 18.4 · Valkey 8.1.6 |
-| Build and deployment | Node.js 26.15.1 · pnpm 11.29.1 · Maven 3.9.16 · Docker Compose · Nginx (`stable-alpine`) |
+[Quick start](#quick-start) · [Tech stack](#tech-stack) · [Local development](#local-development) · [Milestones](#milestones) · [Documentation](#documentation) · [License](#license)
 
 ## Quick start
 
@@ -37,11 +30,25 @@ Run the last command only on first installation. Set a password for the `Freesia
 - To free memory without deleting data, run `docker compose --env-file docker.env stop`. Resume with `docker compose --env-file docker.env start --wait`. After source or configuration changes, rerun `up -d --build --wait` instead.
 - The sample configuration is for local use only. Do not expose it to the public internet.
 
+## Tech stack
+
+| Category | Technologies and versions |
+| --- | --- |
+| Frontend framework | Vue 3.5.22 · TypeScript 5.9.3 · Vue Router 4.5.1 · Pinia 3.0.3 |
+| Backend framework | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
+| Web and security | Spring Web MVC 7.1.1 · Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
+| Data access and migrations | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 · Flyway 12.11.0 |
+| Database and caching | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
+| Email, files and network services | Jakarta Mail API 2.1.5 · Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 · ip2region 3.3.7 |
+| Build and package management | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 |
+| Testing and quality checks | JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · jsdom 26.1.0 · Playwright 1.66.1 · ESLint · Prettier |
+| Deployment and collaboration | Docker Compose · Nginx · GitHub Actions · MIT License |
+
 ## Local development
 
 Use JDK 25, Maven 3.9+, Node.js 26.15.1 and pnpm 11.29.1. Prepare PostgreSQL 18 (`localhost:15432`, database and user `freesia`) and Valkey (`localhost:16379`) using the [development configuration](./freesia-admin/freesia-server/src/main/resources/application-dev.yml).
 
-**Backend** · From the repository root, run the following. Skip `bootstrap-admin` if an administrator already exists.
+**[Backend](./freesia-admin/)** · From the repository root, run the following. Skip `bootstrap-admin` if an administrator already exists.
 
 ```sh
 cd freesia-admin
@@ -50,7 +57,7 @@ java -jar freesia-server/target/freesia-admin.jar bootstrap-admin
 mvn -pl freesia-server spring-boot:run
 ```
 
-**Frontend** · Open another terminal at the repository root.
+**[Frontend](./freesia-web/)** · Open another terminal at the repository root.
 
 ```sh
 cd freesia-web
@@ -59,6 +66,8 @@ pnpm dev
 ```
 
 Open [localhost:3000](http://localhost:3000). Vite proxies `/api` to `localhost:8080`.
+
+Open [Swagger UI](http://localhost:8080/swagger-ui.html) for the local API docs. Run `make check` from the repository root for the full check suite. Backend integration tests require Docker.
 
 ## Milestones
 
