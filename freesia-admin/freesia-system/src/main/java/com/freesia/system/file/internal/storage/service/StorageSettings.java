@@ -69,11 +69,11 @@ public final class StorageSettings {
             return work.get();
         });
     }
-    private <T> T change(String token, String operation, UUID id, Function<UUID, T> work) {
+    private <T> T change(String token, String permission, UUID id, Function<UUID, T> work) {
         UUID actor = actions.actor(token);
-        return actions.change(actor, PREFIX + operation, id, () -> {
+        return actions.change(actor, permission, id, () -> {
             // A single shared write target, not a collection owned by individual creators or departments.
-            actions.shared(actor, PREFIX + operation);
+            actions.shared(actor, permission);
             return work.apply(actor);
         });
     }
@@ -97,7 +97,7 @@ public final class StorageSettings {
         }
     }
     public UUID create(String token, Input input) {
-        return change(token, "create", input.id, actor -> {
+        return change(token, PREFIX + "create", input.id, actor -> {
             var creator = actions.creator(actor);
             UUID id = queries.allocate();
             var location = parse(input, id, null);
@@ -150,7 +150,7 @@ public final class StorageSettings {
     }
 
     public boolean enabled(String token, UUID id, int enabled) {
-        return change(token, "enable", id, actor -> {
+        return change(token, PREFIX + "enable", id, actor -> {
             if (enabled != 0 && enabled != 1) throw FileError.INVALID.error();
             if (enabled == 1) configured(id);
             if (writes.enable(id, enabled == 1) != 1) throw FileError.SETTINGS_MISSING.error();
