@@ -11,7 +11,25 @@
 
 Freesia 采用 Vue 3 前端和 Spring Boot 模块化单体后端。账号、角色、菜单和按钮权限开箱即用，业务模块可按需接入组织数据权限。
 
-[快速开始](#快速开始) · [技术栈](#技术栈) · [本地开发](#本地开发) · [里程碑](#里程碑) · [文档](#文档) · [许可证](#许可证)
+<p align="center">[技术栈](#技术栈) · [快速开始](#快速开始) · [本地开发](#本地开发) · [里程碑](#里程碑) · [文档](#文档) · [许可证](#许可证)</p>
+
+## 技术栈
+
+| 类别 | 技术与版本 |
+| --- | --- |
+| 前端基础 | Vue 3.5.22 · TypeScript 5.9.3 |
+| 前端路由与状态 | Vue Router 4.5.1 · Pinia 3.0.3 |
+| 后端框架 | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
+| Web 层 | Spring Web MVC 7.1.1 |
+| 认证与安全 | Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
+| 数据访问 | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 |
+| 数据库迁移 | Flyway 12.11.0 |
+| 数据库与缓存 | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
+| 邮件服务 | Jakarta Mail API 2.1.5 |
+| 文件与网络存储 | Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 |
+| IP 地理位置 | ip2region 3.3.7 |
+| 构建与测试 | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 · JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · Playwright 1.66.1 |
+| 部署与持续集成 | Docker Compose · Nginx · GitHub Actions |
 
 ## 快速开始
 
@@ -29,20 +47,6 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 - 默认初始化中文数据。如需英文数据，在首次启动前将 `docker.env` 中的 `FREESIA_DB_LANGUAGE` 改为 `en`。已有数据库请保持原设置。
 - 暂停使用时，执行 `docker compose --env-file docker.env stop` 释放内存并保留数据，执行 `docker compose --env-file docker.env start --wait` 恢复。更新代码或配置后，请改用上面的 `up -d --build --wait` 命令。
 - 示例配置仅供本机体验，不要直接暴露到公网。
-
-## 技术栈
-
-| 类别 | 技术与版本 |
-| --- | --- |
-| 前端框架 | Vue 3.5.22 · TypeScript 5.9.3 · Vue Router 4.5.1 · Pinia 3.0.3 |
-| 后端框架 | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
-| Web 与安全 | Spring Web MVC 7.1.1 · Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
-| 数据访问与迁移 | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 · Flyway 12.11.0 |
-| 数据库与缓存 | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
-| 邮件、文件与网络服务 | Jakarta Mail API 2.1.5 · Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 · ip2region 3.3.7 |
-| 构建与包管理 | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 |
-| 测试与质量检查 | JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · jsdom 26.1.0 · Playwright 1.66.1 · ESLint · Prettier |
-| 部署与协作 | Docker Compose · Nginx · GitHub Actions · MIT License |
 
 ## 本地开发
 
