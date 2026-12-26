@@ -18,6 +18,7 @@ export default async ({ mode }: { mode: string }) => {
   const { VITE_VERSION, VITE_PORT, VITE_BASE_URL, VITE_API_URL, VITE_API_PROXY_URL } = env
   const isDevelopment = mode === 'development'
   const isTypecheck = mode === 'typecheck'
+  const lowMemoryBuild = process.env.FREESIA_LOW_MEMORY_BUILD === '1'
   const devToolsPlugins = []
 
   if (isDevelopment) {
@@ -73,6 +74,7 @@ export default async ({ mode }: { mode: string }) => {
       chunkSizeWarningLimit: 2000,
       minify: isTypecheck ? false : 'terser',
       terserOptions: {
+        maxWorkers: lowMemoryBuild ? 1 : undefined,
         compress: {
           // 与 logger 的生产策略一致：保留错误，去掉调试输出。
           drop_console: ['log', 'debug', 'info', 'warn'],
@@ -149,6 +151,7 @@ export default async ({ mode }: { mode: string }) => {
       ]
     },
     css: {
+      preprocessorMaxWorkers: lowMemoryBuild ? 0 : true,
       preprocessorOptions: {
         // sass variable and mixin
         scss: {
