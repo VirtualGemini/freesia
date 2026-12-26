@@ -11,7 +11,25 @@
 
 Freesia pairs a Vue 3 frontend with a modular Spring Boot backend. Manage accounts and roles, and control access to individual menus and actions. Business modules can opt into organization-based data access.
 
-[Quick start](#quick-start) · [Tech stack](#tech-stack) · [Local development](#local-development) · [Milestones](#milestones) · [Documentation](#documentation) · [License](#license)
+<p align="center">[Tech stack](#tech-stack) · [Quick start](#quick-start) · [Local development](#local-development) · [Milestones](#milestones) · [Documentation](#documentation) · [License](#license)</p>
+
+## Tech stack
+
+| Category | Technologies and versions |
+| --- | --- |
+| Frontend foundation | Vue 3.5.22 · TypeScript 5.9.3 |
+| Frontend routing and state | Vue Router 4.5.1 · Pinia 3.0.3 |
+| Backend framework | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
+| Web layer | Spring Web MVC 7.1.1 |
+| Authentication and security | Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
+| Data access | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 |
+| Database migrations | Flyway 12.11.0 |
+| Database and caching | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
+| Email services | Jakarta Mail API 2.1.5 |
+| File and network storage | Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 |
+| IP geolocation | ip2region 3.3.7 |
+| Build and testing | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 · JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · Playwright 1.66.1 |
+| Deployment and continuous integration | Docker Compose · Nginx · GitHub Actions |
 
 ## Quick start
 
@@ -29,20 +47,6 @@ Run the last command only on first installation. Set a password for the `Freesia
 - New databases use Chinese by default. For English, set `FREESIA_DB_LANGUAGE=en` in `docker.env` before the first start. Keep this setting unchanged for existing databases.
 - To free memory without deleting data, run `docker compose --env-file docker.env stop`. Resume with `docker compose --env-file docker.env start --wait`. After source or configuration changes, rerun `up -d --build --wait` instead.
 - The sample configuration is for local use only. Do not expose it to the public internet.
-
-## Tech stack
-
-| Category | Technologies and versions |
-| --- | --- |
-| Frontend framework | Vue 3.5.22 · TypeScript 5.9.3 · Vue Router 4.5.1 · Pinia 3.0.3 |
-| Backend framework | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
-| Web and security | Spring Web MVC 7.1.1 · Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
-| Data access and migrations | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 · Flyway 12.11.0 |
-| Database and caching | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
-| Email, files and network services | Jakarta Mail API 2.1.5 · Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 · ip2region 3.3.7 |
-| Build and package management | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 |
-| Testing and quality checks | JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · jsdom 26.1.0 · Playwright 1.66.1 · ESLint · Prettier |
-| Deployment and collaboration | Docker Compose · Nginx · GitHub Actions · MIT License |
 
 ## Local development
 
