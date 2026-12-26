@@ -65,6 +65,7 @@
   import { ElTag, ElMessage } from 'element-plus'
   import { useTable } from '@/hooks/core/useTable'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
+  import { logPermissions } from '../constants'
   import { useAuth } from '@/hooks/core/useAuth'
   import { formatDisplayTime, pickerInstant } from '@/utils/time'
   import { formatBytes } from '../utils'
@@ -266,7 +267,7 @@
         icon: 'ri:download-2-line',
         onSelect: () => show(row, true)
       })
-    if (row.state === 'FAILED' && hasAuth(`system:log:${row.kind}:archive`))
+    if (row.state === 'FAILED' && hasAuth(logPermissions[row.kind]?.archive))
       items.push({
         key: 'retry',
         auth: 'system:log:archive:retry',

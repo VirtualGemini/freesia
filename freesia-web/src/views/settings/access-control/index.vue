@@ -21,7 +21,7 @@
               }}</div>
               <ElSwitch
                 v-model="policy[field]"
-                :disabled="loading || !hasAuth(`settings:access-control:${key}`)"
+                :disabled="loading || !hasAuth(permissions[key])"
                 :inert="!!saving || undefined"
                 :aria-busy="saving === key"
                 :aria-label="t(`pages.settings.accessControl.sections.${field}.title`)"
@@ -38,7 +38,7 @@
               :title="t('pages.settings.accessControl.unsaved')"
             >
               <ElButton
-                v-if="hasAuth(`settings:access-control:${key}`)"
+                v-if="hasAuth(permissions[key])"
                 :disabled="!!saving"
                 @click="save(key, field)"
                 >{{ t('pages.settings.accessControl.retry') }}</ElButton
@@ -72,6 +72,11 @@
     { key: 'email-login', field: 'emailLoginEnabled' },
     { key: 'forgot-password', field: 'forgotPasswordEnabled' }
   ] as const
+  const permissions: Record<AccessSwitch, string> = {
+    'password-login': 'settings:access-control:password-login',
+    'email-login': 'settings:access-control:email-login',
+    'forgot-password': 'settings:access-control:forgot-password'
+  }
   const loading = ref(false)
   const loadFailed = ref(false)
   const saving = ref<AccessSwitch>()
@@ -90,7 +95,7 @@
   })
 
   async function save(key: AccessSwitch, field: keyof AccessControlConfig) {
-    if (saving.value || !policy.value || !hasAuth(`settings:access-control:${key}`)) return
+    if (saving.value || !policy.value || !hasAuth(permissions[key])) return
     saving.value = key
     try {
       await fetchUpdateAccessControl(key, policy.value[field])

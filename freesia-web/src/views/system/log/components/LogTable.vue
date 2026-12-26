@@ -21,7 +21,7 @@
         @refresh="refresh"
       >
         <template #left>
-          <ArchiveDialog v-if="canQuery && hasAuth(`system:log:${kind}:archive`)" :kind="kind" />
+          <ArchiveDialog v-if="canQuery && hasAuth(logPermissions[kind].archive)" :kind="kind" />
         </template>
       </FreesiaTableHeader>
       <FreesiaTable
@@ -54,6 +54,7 @@
   import { operationColumn } from '@/components/core/forms/freesia-button-more/operation-column'
   import { viewAction } from '@/components/core/forms/freesia-button-more/row-actions'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
+  import { logPermissions } from '../constants'
   import { useAuth } from '@/hooks/core/useAuth'
   import { useTable } from '@/hooks/core/useTable'
   import { ElTag } from 'element-plus'
@@ -98,7 +99,7 @@
   const { t, te, locale } = useI18n()
   const route = useRoute()
   const router = useRouter()
-  const canQuery = computed(() => hasAuth(`system:log:${kind}:query`))
+  const canQuery = computed(() => hasAuth(logPermissions[kind].query))
   const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
   const showSearchBar = useSearchBarVisibility()

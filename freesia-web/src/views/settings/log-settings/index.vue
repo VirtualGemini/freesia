@@ -90,7 +90,12 @@
   const label = (key: string) => t(`pages.settings.logs.${key}`)
   const { hasAuth } = useAuth()
   const sections: PolicySection[] = ['retention', 'cleanup', 'archive']
-  const canEdit = (key: PolicySection) => hasAuth(`settings:log:${key}`)
+  const permissions: Record<PolicySection, string> = {
+    retention: 'settings:log:retention',
+    cleanup: 'settings:log:cleanup',
+    archive: 'settings:log:archive'
+  }
+  const canEdit = (key: PolicySection) => hasAuth(permissions[key])
   const policy = ref<LogPolicy>()
   const stored = ref<LogPolicy>()
   const nextCleanupAt = ref('')
