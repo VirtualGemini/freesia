@@ -279,6 +279,12 @@ class LogManagementHttpTest {
         assertThat(first.path("total").asInt()).isEqualTo(2);
         var next = list(token, "login", "sessionId=" + sid + "&current=2&size=1&cursor=" + first.path("nextCursor").asString());
         assertThat(next.path("records").get(0)).isEqualTo(login);
+        var jump = list(token, "login", "sessionId=" + sid + "&current=2&size=1");
+        assertThat(jump.path("records")).isEqualTo(next.path("records"));
+        assertThat(jump.path("total")).isEqualTo(first.path("total"));
+        var beyond = list(token, "login", "sessionId=" + sid + "&current=3&size=1");
+        assertThat(beyond.path("records").isEmpty()).isTrue();
+        assertThat(beyond.path("total")).isEqualTo(first.path("total"));
         var filtered = list(token, "api", "httpStatus=401&businessCode=10003&requestMethod=GET&traceId=" + trace(denied));
         assertThat(filtered.path("total").asInt()).isOne();
         assertThat(data(call("GET", "/api/log/api/http-statuses", token, null)).toString()).contains("401");
@@ -603,6 +609,8 @@ class LogManagementHttpTest {
                 "targetType=MAIL_TEMPLATE&outcomeCode=VERIFICATION_FAILED")) {
             var page = list(token, "operation", "targetId=" + target + "&" + filter);
             assertThat(page.path("total").asInt()).isEqualTo(2);
+            var jump = list(token, "operation", "targetId=" + target + "&" + filter + "&current=2&size=1");
+            assertThat(jump.at("/records/0")).isEqualTo(page.at("/records/1"));
             for (var row : page.path("records")) {
                 assertThat(row.path("targetType").asString()).isEqualTo("MAIL_TEMPLATE");
                 assertThat(row.path("outcomeCode").asString()).isEqualTo("VERIFICATION_FAILED");

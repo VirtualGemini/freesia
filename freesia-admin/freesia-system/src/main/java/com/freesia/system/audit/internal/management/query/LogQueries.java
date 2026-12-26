@@ -38,7 +38,8 @@ public class LogQueries {
         var cursor = params.get("cursor");
         var seek = cursor == null ? null : Cursor.decode(cursor);
         String after = " AND (" + kind.time + ",id)<(:when,:atId)";
-        var query = filter.page(jdbc, fields(kind, true), seek == null ? order + " OFFSET :skip" : after + order);
+        var query = filter.page(jdbc, fields(kind, true), seek == null ? order + " OFFSET :skip" : after + order,
+                seek == null && page > 1);
         if (seek == null) query.param("skip", (long) (page - 1) * size);
         else query.param("when", seek.time().atOffset(ZoneOffset.UTC)).param("atId", seek.id());
         return query.param("limit", size + 1).query(rs -> {
