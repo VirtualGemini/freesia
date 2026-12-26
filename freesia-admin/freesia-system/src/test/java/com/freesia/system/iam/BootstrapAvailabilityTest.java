@@ -5,7 +5,7 @@ import com.freesia.system.TestInfrastructure;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
@@ -44,8 +44,9 @@ class BootstrapAvailabilityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 300})
-    void anyNonblankSecretCanInitializeAnAdministratorWithoutStrengthChecks(int length) throws Exception {
+    @CsvSource({"zh,1,系统组织", "en,300,System Organization"})
+    void anyNonblankSecretCanInitializeAnAdministratorWithoutStrengthChecks(
+            String language, int length, String rootName) throws Exception {
         var database = TestInfrastructure.isolated();
         Path secret = temporary.resolve("nonblank.secret");
         String password = "1".repeat(length);
@@ -63,7 +64,9 @@ class BootstrapAvailabilityTest {
                 "--spring.data.redis.port=" + database.redisPort(),
                 "--spring.data.redis.database=" + database.redisDatabase(),
                 "--spring.main.banner-mode=off");
-        Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile()).start();
+        var builder = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output.toFile());
+        builder.environment().put("FREESIA_DB_LANGUAGE", language);
+        Process process = builder.start();
         boolean ended = process.waitFor(30, TimeUnit.SECONDS);
         if (!ended) process.destroyForcibly();
         assertThat(ended).isTrue();
@@ -79,8 +82,9 @@ class BootstrapAvailabilityTest {
                 JOIN freesia.sys_organization o ON o.id=a.organization_id AND o.is_root
                 JOIN freesia.sys_account_role ar ON ar.account_id=a.id
                 JOIN freesia.sys_role r ON r.id=ar.role_id AND r.built_in AND r.role_code='R_SUPER'
-                WHERE a.username='Freesia' AND o.name='系统组织'
-                """)
+                JOIN freesia.sys_profile p ON p.account_id=a.id
+                WHERE a.username='Freesia' AND o.name=:root AND p.language=:language
+                """).param("root", rootName).param("language", language)
                 .query(String.class).single()).startsWith("$argon2id$");
         assertThat(jdbc.sql("SELECT completed_at IS NOT NULL FROM freesia.sys_bootstrap WHERE purpose='first-super'")
                 .query(Boolean.class).single()).isTrue();
