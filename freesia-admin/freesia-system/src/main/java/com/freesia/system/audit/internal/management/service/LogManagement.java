@@ -74,7 +74,7 @@ public final class LogManagement {
 
     private <T> T execute(String token, LogKind kind, String target,
                           Function<com.freesia.framework.security.DataRange, T> work) {
-        String permission = kind.permission("query");
+        String permission = kind.queryPermission();
         UUID actor = sessions.authenticate(token, false);
         Supplier<T> authorized = () -> {
             grants.stabilizeGrants();

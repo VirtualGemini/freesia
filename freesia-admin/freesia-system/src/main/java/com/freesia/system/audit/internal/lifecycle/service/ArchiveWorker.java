@@ -81,7 +81,7 @@ public final class ArchiveWorker {
                 files.store(job, lease, rows);
                 cursor = rows.getLast().summary();
             }
-            String action = job.type().permission("archive-complete");
+            String action = job.type().auditAction("archive-complete");
             commands.execute(tx, action, command -> {
                 if (writes.finish(job.id(), lease, "DONE", null) != 1) throw ArchiveError.BUSY.error();
                 operations.inTransaction(ArchiveAudit.system(action, job.id(), "OK", command),
@@ -93,7 +93,7 @@ public final class ArchiveWorker {
             String reason = storage.enabled(job.configId()) == null ? "DISABLED" : "WRITE";
             tx.executeWithoutResult(status -> {
                 if (writes.finish(job.id(), lease, "FAILED", reason) == 1) {
-                    operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-failed"),
+                    operations.inTransaction(ArchiveAudit.system(job.type().auditAction("archive-failed"),
                             job.id(), "ARCHIVE_" + reason, UUID.randomUUID()), ArchiveAudit.snapshot(queries.job(job.id())));
                 }
             });
@@ -157,7 +157,7 @@ public final class ArchiveWorker {
             if (failed.isPresent()) {
                 var job = failed.get();
                 if (!job.finishedAt().isBefore(run)) return Result.BLOCKED;
-                return automatic(kind.permission("archive-retry"), job.id(), receipt -> {
+                return automatic(kind.auditAction("archive-retry"), job.id(), receipt -> {
                     if (!policy.equals(queries.policy(true)) || queries.active(kind, job.window())) return Result.WAITING;
                     var target = storage.enabled(policy.configId());
                     if (target == null) throw ArchiveError.DESTINATION.error();
@@ -168,7 +168,7 @@ public final class ArchiveWorker {
             }
             if (rows.stream().anyMatch(row -> row.objectId() == null)) {
                 UUID id = queries.allocate();
-                return automatic(kind.permission("archive-auto"), id, receipt -> {
+                return automatic(kind.auditAction("archive-auto"), id, receipt -> {
                     if (!policy.equals(queries.policy(true))) return Result.WAITING;
                     var first = queries.earliest(kind, end);
                     if (first.isEmpty()) return Result.FINISHED;
@@ -187,7 +187,7 @@ public final class ArchiveWorker {
                 files.verified(volume);
             }
         }
-        return commands.execute(tx, kind.permission("cleanup"), command -> {
+        return commands.execute(tx, kind.auditAction("cleanup"), command -> {
             if (!policy.equals(queries.policy(true)) || !rows.equals(queries.expired(kind, end))) return Result.WAITING;
             var first = queries.earliest(kind, end);
             if (first.isEmpty()) return Result.FINISHED;
@@ -210,7 +210,7 @@ public final class ArchiveWorker {
     }
     private void auditCleanup(LogKind kind, String target, UUID command) {
         boolean success = command != null;
-        var fact = new OperationAudit(null, kind.permission("cleanup"), kind.name() + "_LOG", target,
+        var fact = new OperationAudit(null, kind.auditAction("cleanup"), kind.name() + "_LOG", target,
                 success, success ? "OK" : "FAILED", null, Instant.now(), command, null);
         if (success) operations.inTransaction(fact);
         else operations.failureIndependently(fact);
