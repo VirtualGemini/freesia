@@ -1,22 +1,29 @@
 package com.freesia.system;
 
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
 import java.util.Map;
 import java.util.TreeMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DatabaseRecoveryTest {
     @ParameterizedTest
     @ValueSource(strings = {"zh", "en"})
     void backupRestoresDataAndMigrationHistoryWithoutReinitializing(String language) throws Exception {
         var source = TestInfrastructure.isolated();
-        var baseline = migrateWith(source, language);
+        String released = "classpath:db/migration/" + language;
+        var baseline = runner(source, released);
         assertThat(baseline.migrate().migrationsExecuted).isOne();
         Map<String, String> expected;
         try (var connection = new SingleConnectionDataSource(source.connect(), true)) {
@@ -26,7 +33,7 @@ class DatabaseRecoveryTest {
         }
 
         var restored = source.restoredCopy();
-        var restart = migrateWith(restored, language);
+        var restart = runner(restored, released);
         restart.validate();
         assertThat(restart.migrate().migrationsExecuted).isZero();
         try (var connection = new SingleConnectionDataSource(restored.connect(), true)) {
@@ -36,10 +43,67 @@ class DatabaseRecoveryTest {
         }
     }
 
-    private static Flyway migrateWith(TestInfrastructure env, String language) {
+    @ParameterizedTest
+    @ValueSource(strings = {"zh", "en"})
+    void existingDataSurvivesRejectedHistoryFailedDdlAndAnAppendOnlyUpgrade(
+            String language, @TempDir Path scripts) throws Exception {
+        var env = TestInfrastructure.isolated();
+        String released = "classpath:db/migration/" + language;
+        var baseline = runner(env, released);
+        baseline.migrate();
+        try (var connection = new SingleConnectionDataSource(env.connect(), true)) {
+            var db = JdbcClient.create(connection);
+            populate(db, language);
+            var expected = snapshot(db);
+
+            // Rehearsal scripts exist only under JUnit's temporary directory, never in db/migration.
+            String index = "CREATE INDEX rehearsal_upload_time ON freesia.sys_file(uploaded_at);";
+            var v2 = scripts.resolve("V2__rehearse_upgrade.sql");
+            Files.writeString(v2, index);
+            var changed = scripts.resolve("V1__create_product_schema.sql");
+            Files.writeString(changed, "SELECT 1;");
+            String rehearsal = "filesystem:" + scripts;
+            assertThatThrownBy(() -> runner(env, rehearsal).migrate()).isInstanceOf(FlywayException.class)
+                    .hasMessageContaining("checksum mismatch");
+            assertUnchanged(db, expected);
+            Files.delete(changed);
+
+            Files.writeString(v2, index + "\n" + """
+                    UPDATE freesia.sys_profile SET nickname='not committed';
+                    SELECT 1 / 0;
+                    """);
+            assertThatThrownBy(() -> runner(env, released, rehearsal).migrate()).isInstanceOf(FlywayException.class)
+                    .rootCause().isInstanceOfSatisfying(SQLException.class, error ->
+                            assertThat(error.getSQLState()).as("division by zero").isEqualTo("22012"));
+            assertUnchanged(db, expected);
+            baseline.validate();
+
+            // Only a rolled-back, never-applied migration may be corrected and retried.
+            Files.writeString(v2, index);
+            var upgrade = runner(env, released, rehearsal);
+            assertThat(upgrade.migrate().migrationsExecuted).isOne();
+            assertThat(indexExists(db)).isTrue();
+            assertThat(db.sql("SELECT version FROM public.flyway_schema_history WHERE success ORDER BY installed_rank")
+                    .query(String.class).list()).containsExactly("1", "2");
+            assertThat(runner(env, released, rehearsal).migrate().migrationsExecuted).isZero();
+            expected.remove("public.flyway_schema_history");
+            assertThat(snapshot(db)).containsAllEntriesOf(expected);
+            PermissionContract.verifyInstallation(db, language);
+        }
+    }
+
+    private static boolean indexExists(JdbcClient jdbc) {
+        return jdbc.sql("SELECT to_regclass('freesia.rehearsal_upload_time') IS NOT NULL").query(Boolean.class).single();
+    }
+
+    private static void assertUnchanged(JdbcClient db, Map<String, String> expected) {
+        assertThat(indexExists(db)).isFalse();
+        assertThat(snapshot(db)).isEqualTo(expected);
+    }
+
+    private static Flyway runner(TestInfrastructure env, String... locations) {
         return Flyway.configure().dataSource(env.url(), env.username(), env.password())
-                .defaultSchema("public").locations("classpath:db/migration/" + language)
-                .failOnMissingLocations(true).load();
+                .defaultSchema("public").locations(locations).failOnMissingLocations(true).load();
     }
 
     private static void populate(JdbcClient jdbc, String language) {
