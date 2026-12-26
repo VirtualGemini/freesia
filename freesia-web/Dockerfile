@@ -14,7 +14,9 @@ COPY src/ src/
 ENV VITE_API_URL="" VITE_BASE_URL="/"
 # 与后端共用 BuildKit 排他锁；仅镜像构建限制并发，不改变本地开发及 CI。
 RUN --mount=type=cache,id=freesia-build-slot,target=/run/freesia-build,sharing=locked \
-    FREESIA_LOW_MEMORY_BUILD=1 NODE_OPTIONS=--max-old-space-size=1536 pnpm build
+    FREESIA_LOW_MEMORY_BUILD=1 GOMEMLIMIT=96MiB GOMAXPROCS=2 \
+    node --optimize-for-size --max-old-space-size=1280 node_modules/vite/bin/vite.js build \
+    && node_modules/.bin/vue-tsc --noEmit
 
 FROM nginx:stable-alpine
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
