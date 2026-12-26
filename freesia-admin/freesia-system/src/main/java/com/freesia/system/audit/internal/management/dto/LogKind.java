@@ -20,7 +20,11 @@ public enum LogKind {
         this.ip = ip;
     }
 
-    public String permission(String action) { return "system:log:" + key + ":" + action; }
+    public String queryPermission() { return auditAction("query"); }
+    public String archivePermission() { return auditAction("archive"); }
+
+    /** System events share the log prefix but are never assignable button permissions. */
+    public String auditAction(String action) { return "system:log:" + key + ":" + action; }
 
     public static LogKind from(String value) {
         for (var kind : values()) if (kind.key.equals(value)) return kind;

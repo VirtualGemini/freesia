@@ -73,8 +73,8 @@ final class ArchiveFiles {
         var actor = job.retryActor() != null ? job.retryActor() : job.actorId();
         if (actor != null) {
             grants.stabilizeGrants();
-            grants.requirePermission(actor, job.type().permission("query"));
-            grants.requirePermission(actor, job.type().permission("archive"));
+            grants.requirePermission(actor, job.type().queryPermission());
+            grants.requirePermission(actor, job.type().archivePermission());
             if (job.retryActor() != null) {
                 grants.requirePermission(actor, "system:log:archive:query");
                 grants.requirePermission(actor, "system:log:archive:retry");
@@ -129,7 +129,7 @@ final class ArchiveFiles {
                 if (writes.uncover(volume.objectId()) != remaining || writes.damaged(volume) != 1)
                     throw ArchiveError.INTEGRITY.error();
                 var job = queries.job(volume.archiveId());
-                operations.inTransaction(ArchiveAudit.system(job.type().permission("archive-damaged"),
+                operations.inTransaction(ArchiveAudit.system(job.type().auditAction("archive-damaged"),
                         job.id(), "ARCHIVE_INTEGRITY", UUID.randomUUID()), ArchiveAudit.snapshot(job, volume));
             }
         });

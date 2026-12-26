@@ -32,8 +32,12 @@ class MailGroupController {
     public record Input(UUID id,String name,Object active,Object sort,String remark) {}
     @Operation(summary = "notification.message.openapi.mail-group.options")
     @GetMapping("/options") R<List<Option>> options(@RequestHeader("Authorization") String token,@RequestParam String operation){
-        if(!Set.of("create","update").contains(operation))throw invalid();
-        return R.ok(access.read(access.actor(token),"system:mail-account:"+operation,groups::options));
+        String permission = switch (operation) {
+            case "create" -> "system:mail-account:create";
+            case "update" -> "system:mail-account:update";
+            default -> throw invalid();
+        };
+        return R.ok(access.read(access.actor(token), permission, groups::options));
     }
     @Operation(summary = "notification.message.openapi.mail-group.list")
     @GetMapping("/list") R<List<Group>> list(@RequestHeader("Authorization") String token){return R.ok(access.read(access.actor(token),PERM+"query",groups::list));}

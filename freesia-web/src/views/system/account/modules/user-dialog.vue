@@ -123,7 +123,7 @@
   const organizations = ref<Organization[]>([])
   const { hasAuth } = useAuth()
   const canSubmit = computed(() =>
-    hasAuth(`system:account:${props.type === 'add' ? 'create' : 'update'}`)
+    hasAuth(props.type === 'add' ? 'system:account:create' : 'system:account:update')
   )
   const canAssign = computed(() => hasAuth('system:account:assign-role'))
 

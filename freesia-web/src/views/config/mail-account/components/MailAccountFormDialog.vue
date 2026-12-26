@@ -250,7 +250,9 @@
   const manual = reactive({ host: false, port: false, tls: false })
   const tlsFields = ['tls', 'starttls'] as const
   const allowed = computed(() =>
-    hasAuth(`system:mail-account:${props.dialogMode === 'create' ? 'create' : 'update'}`)
+    hasAuth(
+      props.dialogMode === 'create' ? 'system:mail-account:create' : 'system:mail-account:update'
+    )
   )
 
   // Match SaveMailAccount: changing the sender's display details is not a login change.

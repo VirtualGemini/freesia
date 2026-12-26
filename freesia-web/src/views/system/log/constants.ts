@@ -1,4 +1,10 @@
-import type { LogResult } from '@/api/log'
+import type { LogKind, LogResult } from '@/api/log'
+
+export const logPermissions = {
+  login: { query: 'system:log:login:query', archive: 'system:log:login:archive' },
+  operation: { query: 'system:log:operation:query', archive: 'system:log:operation:archive' },
+  api: { query: 'system:log:api:query', archive: 'system:log:api:archive' }
+} satisfies Record<LogKind, { query: string; archive: string }>
 
 export const LOG_RESULT_OPTIONS = [
   { label: 'pages.system.log.common.result.success', value: 1 },

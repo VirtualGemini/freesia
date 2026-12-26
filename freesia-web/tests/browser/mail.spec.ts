@@ -1,11 +1,31 @@
 import { capture, expect, signIn, test } from './fixtures'
 
-test.beforeEach(async ({ page, api }) => {
+test('query alone permits preview but not editing, copying or deleting templates', async ({
+  api,
+  page
+}) => {
+  await openTemplates(page, api, true)
+  await expect(page.getByRole('button', { name: /^(新增模板|批量删除)$/ })).toHaveCount(0)
+  await page.getByRole('button', { name: '更多', exact: true }).hover()
+  await expect(page.locator('.el-dropdown-menu').getByRole('menuitem')).toHaveText(['预览模版'])
+})
+
+async function openTemplates(
+  page: import('@playwright/test').Page,
+  api: Map<string, unknown>,
+  readOnly = false
+) {
   signIn(api, [
     'system:mail-template:query',
-    'system:mail-template:create',
-    'system:mail-template:editor'
+    ...(readOnly ? [] : ['system:mail-template:create', 'system:mail-template:editor'])
   ])
+  mockTemplates(api)
+  await page.setViewportSize({ width: 1440, height: 850 })
+  await page.goto('/#/mail/mail-template')
+  await expect(page.getByText('预览测试', { exact: true })).toBeVisible()
+}
+
+function mockTemplates(api: Map<string, unknown>) {
   const template = {
     id: '019ba000-0000-7000-8000-000000000002',
     name: '预览测试',
@@ -36,14 +56,13 @@ test.beforeEach(async ({ page, api }) => {
   })
   api.set('GET /api/mail-template/get', { ...template, content: '<p>安全提醒</p><p>正文</p>' })
   api.set('POST /api/mail-template/preview', { subject: template.subject, html: '<p>预览正文</p>' })
-  await page.setViewportSize({ width: 1440, height: 850 })
-  await page.goto('/#/mail/mail-template')
-  await expect(page.getByText(template.name, { exact: true })).toBeVisible()
-})
+}
 
 test('template form preserves text, button gaps and gutters across the column breakpoint', async ({
-  page
+  page,
+  api
 }) => {
+  await openTemplates(page, api)
   await page.getByRole('button', { name: '新增模板' }).click()
   const dialog = page.locator('.mail-template-dialog')
   const input = dialog.locator('input').first()
@@ -89,8 +108,10 @@ const sizes = [
 ] as const
 
 test('list preview resizes one centered document without clipping or reloading', async ({
-  page
+  page,
+  api
 }) => {
+  await openTemplates(page, api)
   await page.getByRole('button', { name: '更多', exact: true }).hover()
   await page.getByRole('menuitem', { name: '预览模版' }).click()
   const dialog = page.locator('.mail-preview-dialog')
@@ -160,8 +181,10 @@ test('list preview resizes one centered document without clipping or reloading',
 })
 
 test('editor keeps layer names and previews the selected paper without another switch', async ({
-  page
+  page,
+  api
 }) => {
+  await openTemplates(page, api)
   await page.getByRole('button', { name: '更多', exact: true }).hover()
   await page.getByRole('menuitem', { name: '查看模版' }).click()
   await page.setViewportSize({ width: 1920, height: 1080 })

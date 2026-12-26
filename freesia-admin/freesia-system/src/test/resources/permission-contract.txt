@@ -1,0 +1,17 @@
+/config/file-config system:file-config query create update enable master test delete
+/config/mail-account system:mail-account query create update delete enable test
+/config/mail-group system:mail-group query create update enable delete
+/config/mail-record system:mail-record query
+/config/mail-template system:mail-template query create update delete enable editor
+/settings/access-control settings:access-control query password-login email-login forgot-password
+/settings/log-settings settings:log query retention cleanup archive
+/settings/verification-settings system:verification query update
+/system/account system:account query create update assign-role transfer enable disable delete reset-password reset-totp disable-email-mfa manage-security-email
+/system/file-manage system:file query upload download delete publish
+/system/log/api system:log:api query archive
+/system/log/archive system:log:archive query download retry
+/system/log/login system:log:login query archive
+/system/log/operation system:log:operation query archive
+/system/menu system:menu query create update delete
+/system/organization system:organization query create update delete
+/system/role system:role query create update status permission delete

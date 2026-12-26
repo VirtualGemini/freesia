@@ -316,7 +316,7 @@
     },
     operationColumn('pages.system.menu.columns.operation', buildActionList, {
       available: () =>
-        ['create', 'update', 'delete'].some((action) => hasAuth(`system:menu:${action}`))
+        ['system:menu:create', 'system:menu:update', 'system:menu:delete'].some(hasAuth)
     })
   ])
 

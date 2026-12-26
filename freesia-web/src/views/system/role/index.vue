@@ -244,9 +244,12 @@
         },
         operationColumn('pages.system.role.columns.operation', buildActionList, {
           available: () =>
-            ['permission', 'update', 'status', 'delete'].some((action) =>
-              hasAuth(`system:role:${action}`)
-            )
+            [
+              'system:role:permission',
+              'system:role:update',
+              'system:role:status',
+              'system:role:delete'
+            ].some(hasAuth)
         })
       ]
     },

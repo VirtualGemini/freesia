@@ -24,7 +24,8 @@ public final class SaveMailAccount {
         this.management=management; this.query=query; this.accounts=accounts; this.writes=writes; this.credentials=credentials;
     }
     public UUID save(UUID actor, AccountCommand in, boolean create, String trace) {
-        return management.write(actor,PERM+(create?"create":"update"),"MAIL_ACCOUNT",in.id()==null?null:in.id().toString(),trace,()->{
+        String permission = create ? PERM + "create" : PERM + "update";
+        return management.write(actor,permission,"MAIL_ACCOUNT",in.id()==null?null:in.id().toString(),trace,()->{
             if(create!=(in.id()==null)) throw invalid();
             UUID id=create?query.allocateId():in.id();
             SenderAccount old=create?null:requireAccount(id);

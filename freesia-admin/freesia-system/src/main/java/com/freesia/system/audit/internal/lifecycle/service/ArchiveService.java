@@ -85,8 +85,8 @@ public final class ArchiveService {
         return true;
     }
     public ArchivePreview preview(String token, LogKind kind, ArchivePeriod period) {
-        return execute(token, kind.permission("archive"), null, actor -> {
-            grants.requirePermission(actor, kind.permission("query"));
+        return execute(token, kind.archivePermission(), null, actor -> {
+            grants.requirePermission(actor, kind.queryPermission());
             var window = period.resolve(authority.timeZone(actor).orElse(null));
             var config = queries.policy(false).configId();
             var target = storage.enabled(config);
@@ -95,8 +95,8 @@ public final class ArchiveService {
     }
     public UUID create(String token, LogKind kind, ArchivePeriod period, UUID config) {
         UUID id = queries.allocate();
-        return executeJob(token, kind.permission("archive"), id, actor -> {
-            grants.requirePermission(actor, kind.permission("query"));
+        return executeJob(token, kind.archivePermission(), id, actor -> {
+            grants.requirePermission(actor, kind.queryPermission());
             var window = period.resolve(authority.timeZone(actor).orElse(null));
             if (config == null || !config.equals(queries.policy(true).configId())) throw ArchiveError.DESTINATION.error();
             enqueue(id, kind, window, config, Creator.forActor(authority, actor));
@@ -115,7 +115,7 @@ public final class ArchiveService {
     public ArchivePage list(String token, ArchiveFilter filter) {
         return execute(token, RECORDS + "query", null, actor -> {
             var allowed = rights.permissionsOf(actor);
-            var kinds = Arrays.stream(LogKind.values()).filter(k -> allowed.contains(k.permission("query"))).map(k -> k.key).toList();
+            var kinds = Arrays.stream(LogKind.values()).filter(k -> allowed.contains(k.queryPermission())).map(k -> k.key).toList();
             return queries.list(filter, kinds);
         });
     }
@@ -129,7 +129,7 @@ public final class ArchiveService {
         return executeJob(token, RECORDS + "retry", id, actor -> {
             var policy = queries.policy(true);
             var job = authorized(actor, id);
-            grants.requirePermission(actor, job.type().permission("archive"));
+            grants.requirePermission(actor, job.type().archivePermission());
             if (!"FAILED".equals(job.state()) || queries.active(job.type(), job.window())) throw ArchiveError.BUSY.error();
             var target = storage.enabled(policy.configId());
             if (target == null) throw ArchiveError.DESTINATION.error();
@@ -165,7 +165,7 @@ public final class ArchiveService {
     private ArchiveJob authorized(UUID actor, UUID id) {
         grants.requirePermission(actor, RECORDS + "query");
         var job = queries.job(id);
-        grants.requirePermission(actor, job.type().permission("query"));
+        grants.requirePermission(actor, job.type().queryPermission());
         return job;
     }
     private record Audited<T>(T value, OperationContext context) {}

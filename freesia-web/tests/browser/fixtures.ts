@@ -40,7 +40,7 @@ export async function capture(name: string, region: Locator) {
   await region.screenshot({ path: test.info().outputPath(name + '.png') })
 }
 
-export function signIn(api: Map<string, unknown>, buttons: string[]) {
+export function signIn(api: Map<string, unknown>, buttons: string[], menus = defaultMenus) {
   api.set('POST /api/session/activity', null)
   const expires = new Date(Date.now() + 3600000).toISOString()
   api.set('POST /api/auth/refresh', {
@@ -57,34 +57,59 @@ export function signIn(api: Map<string, unknown>, buttons: string[]) {
     buttons,
     permissions: buttons
   })
-  api.set('GET /api/v3/system/menus/simple', [
+  api.set('GET /api/v3/system/menus/simple', menus)
+}
+
+const defaultMenus = [
+  {
+    path: '/system',
+    name: 'System',
+    component: '/index/index',
+    meta: { title: '系统管理' },
+    children: [
+      {
+        path: 'account',
+        name: 'Account',
+        component: '/system/account',
+        meta: { title: '账号管理', keepAlive: true }
+      }
+    ]
+  },
+  {
+    path: '/mail',
+    name: 'Mail',
+    component: '/index/index',
+    meta: { title: '邮箱管理' },
+    children: [
+      {
+        path: 'mail-template',
+        name: 'EmailTemplate',
+        component: '/config/mail-template',
+        meta: { title: '邮件模版', keepAlive: true }
+      }
+    ]
+  }
+]
+
+export function authorize(api: Map<string, unknown>, component: string, ...buttons: string[]) {
+  const log = component.startsWith('/system/log/')
+  const root = log ? '/log' : '/test'
+  const path = log ? component.slice('/system/log/'.length) : 'page'
+  signIn(api, buttons, [
     {
-      path: '/system',
-      name: 'System',
+      path: root,
+      name: 'Test',
       component: '/index/index',
-      meta: { title: '系统管理' },
+      meta: { title: '测试' },
       children: [
         {
-          path: 'account',
-          name: 'Account',
-          component: '/system/account',
-          meta: { title: '账号管理', keepAlive: true }
-        }
-      ]
-    },
-    {
-      path: '/mail',
-      name: 'Mail',
-      component: '/index/index',
-      meta: { title: '邮箱管理' },
-      children: [
-        {
-          path: 'mail-template',
-          name: 'EmailTemplate',
-          component: '/config/mail-template',
-          meta: { title: '邮件模版', keepAlive: true }
+          path,
+          name: 'TestPage',
+          component,
+          meta: { title: '权限测试', keepAlive: true }
         }
       ]
     }
   ])
+  return '/#' + root + '/' + path
 }
