@@ -403,6 +403,22 @@ class OrganizationManagementTest {
     }
 
     @Test
+    void mixedAssignmentsValidateEveryRoleBeforeChangingMemberships() throws Exception {
+        String target = createAccount("batch-assignee", null);
+        String active = createRole("BATCH_ACTIVE", "SELF", List.of());
+        String disabled = createRole("BATCH_DISABLED", "SELF", List.of());
+        assertThat(assign(token, target, List.of(disabled), List.of()).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", "/api/role/" + disabled + "/status", token, "{\"enabled\":false}").statusCode()).isEqualTo(200);
+        assertThat(assign(token, target, List.of(active, disabled), List.of()).statusCode()).isEqualTo(409);
+        assertThat(assign(token, target, List.of(active, UUID.randomUUID().toString()), List.of(disabled)).statusCode())
+                .isEqualTo(404);
+        String path = "/api/account/" + target + "/detail-card";
+        assertThat(call("GET", path, token, null).body()).contains(disabled).doesNotContain(active);
+        assertThat(assign(token, target, List.of(active, active), List.of(disabled)).statusCode()).isEqualTo(200);
+        assertThat(call("GET", path, token, null).body()).contains(active).doesNotContain(disabled);
+    }
+
+    @Test
     void customOrganizationScopesAreExplicitAndAReferencedOrganizationCannotBeDeleted() throws Exception {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String selected=createOrganization(root,"CUSTOM_SCOPE","Selected");
@@ -802,6 +818,26 @@ class OrganizationManagementTest {
         assertThat(candidates.body()).contains(reader);
         assertThat(assign(access,target,List.of(reader),List.of()).statusCode()).isEqualTo(200);
         assertThat(scopes.resolve(UUID.fromString(target), "system:file:query").all()).isTrue();
+    }
+
+    @Test
+    void accountSearchJoinsProfilesOnlyWhenNeededForMatchingOrDisplayingThePage() throws Exception {
+        String id = createAccount("page-profile", null);
+        String missing = createAccount("page-no-profile", null);
+        database.sql("DELETE FROM freesia.sys_profile WHERE account_id=:id").param("id", UUID.fromString(missing)).update();
+        database.sql("""
+                INSERT INTO freesia.sys_profile(account_id,email) VALUES(:id,'Profile@example.org')
+                ON CONFLICT(account_id) DO UPDATE SET email=excluded.email
+                """).param("id", UUID.fromString(id)).update();
+        database.sql("UPDATE freesia.sys_account SET remark='Operator' WHERE id=:id")
+                .param("id", UUID.fromString(id)).update();
+        String path = "/api/account/list?username=page-&size=1";
+        assertThat(accountPage(token, path).path("total").asInt()).isEqualTo(2);
+        var page = accountPage(token, path + "&email=PROFILE&remark=operator&status=1");
+        assertThat(page.path("total").asInt()).isOne();
+        assertThat(page.at("/records/0/accountId").asString()).isEqualTo(id);
+        assertThat(page.at("/records/0/email").asString()).isEqualTo("Profile@example.org");
+        assertThat(accountPage(token, path + "&email=missing").path("total").asInt()).isZero();
     }
 
     @Test

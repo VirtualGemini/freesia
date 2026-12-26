@@ -85,7 +85,7 @@ public class AuthorizationQueries implements DataScope {
             default -> throw new ApiException(CommonErrorCode.BAD_REQUEST);
         };
     }
-    public List<UUID> custom(UUID role) {
+    private List<UUID> custom(UUID role) {
         return jdbc.sql("SELECT organization_id FROM freesia.sys_role_scope_organization WHERE role_id=:id")
                 .param("id", role).query(UUID.class).list();
     }

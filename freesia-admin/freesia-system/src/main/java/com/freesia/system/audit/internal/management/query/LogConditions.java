@@ -145,10 +145,14 @@ final class LogConditions {
     }
 
     // Keep page and total on one statement snapshot. Separate subplans let the limited page seek its index.
-    JdbcClient.StatementSpec page(JdbcClient jdbc, String fields, String suffix) {
+    JdbcClient.StatementSpec page(JdbcClient jdbc, String fields, String suffix, boolean skipRows) {
         String source = " FROM " + kind.table + where;
+        // For numbered jumps, skip keys in the scoped index before reading wide rows or formatting targets.
+        String page = skipRows
+                ? " FROM " + kind.table + " JOIN (SELECT id" + source + suffix + ") keys USING (id)"
+                : source + suffix;
         return jdbc.sql("SELECT totals.total, rows.* FROM (SELECT count(*) AS total" + source + ") totals"
-                + " LEFT JOIN (SELECT " + fields + source + suffix + ") rows ON true"
+                + " LEFT JOIN (SELECT " + fields + page + ") rows ON true"
                 + " ORDER BY rows.event_at DESC, rows.id DESC").params(parameters);
     }
 

@@ -27,10 +27,16 @@ public final class PageQuery {
         return jdbc.sql(fields + from + suffix).params(args);
     }
     public <T> Page<T> fetch(JdbcClient jdbc, String fields, String order, Integer number, Integer limit, RowMapper<T> mapper) {
+        return fetch(jdbc, fields, order, number, limit, "", mapper);
+    }
+
+    /** Optional outer query completes a limited page without widening the count or sort. */
+    public <T> Page<T> fetch(JdbcClient jdbc, String fields, String order, Integer number, Integer limit,
+                             String afterPage, RowMapper<T> mapper) {
         int page = number == null ? 1 : number, size = limit == null ? 20 : limit;
         if (size < 1 || size > 200 || page < 1) throw FileError.INVALID_INPUT.error();
         long total = select(jdbc, "SELECT count(*)", "").query(Long.class).single();
-        var rows = select(jdbc, fields, " ORDER BY " + order + " LIMIT :limit OFFSET :offset")
+        var rows = select(jdbc, fields, " ORDER BY " + order + " LIMIT :limit OFFSET :offset" + afterPage)
                 .param("limit", size).param("offset", (long) (page - 1) * size).query(mapper).list();
         return new Page<>(rows, total, page, size);
     }

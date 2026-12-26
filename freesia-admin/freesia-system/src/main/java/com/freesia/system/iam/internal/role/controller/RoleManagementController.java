@@ -32,9 +32,7 @@ class RoleManagementController {
             @RequestParam(required=false)java.time.Instant updateTimeEnd,
             @RequestParam(defaultValue="1") int current, @RequestParam(defaultValue="20") int size) {
         var search=new RoleSearch(roleName,roleCode,description,enabled,type,createTimeStart,createTimeEnd,updateTimeStart,updateTimeEnd);
-        var all = roles.list(roleName, roleCode).stream().filter(search::matches).toList();
-        int limit=Math.clamp(size,1,100), start=(int)Math.min(all.size(),Math.max(0L,(long)(current-1)*limit));
-        return R.ok(new PageResult<>(all.subList(start,Math.min(all.size(),start+limit)),current,limit,all.size()));
+        return R.ok(roles.list(search, current, size));
     }
     @RequireAuthenticated
     @Operation(summary = "iam.message.openapi.role-management.create")

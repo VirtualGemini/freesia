@@ -279,6 +279,12 @@ class LogManagementHttpTest {
         assertThat(first.path("total").asInt()).isEqualTo(2);
         var next = list(token, "login", "sessionId=" + sid + "&current=2&size=1&cursor=" + first.path("nextCursor").asString());
         assertThat(next.path("records").get(0)).isEqualTo(login);
+        var jump = list(token, "login", "sessionId=" + sid + "&current=2&size=1");
+        assertThat(jump.path("records")).isEqualTo(next.path("records"));
+        assertThat(jump.path("total")).isEqualTo(first.path("total"));
+        var beyond = list(token, "login", "sessionId=" + sid + "&current=3&size=1");
+        assertThat(beyond.path("records").isEmpty()).isTrue();
+        assertThat(beyond.path("total")).isEqualTo(first.path("total"));
         var filtered = list(token, "api", "httpStatus=401&businessCode=10003&requestMethod=GET&traceId=" + trace(denied));
         assertThat(filtered.path("total").asInt()).isOne();
         assertThat(data(call("GET", "/api/log/api/http-statuses", token, null)).toString()).contains("401");
@@ -590,6 +596,23 @@ class LogManagementHttpTest {
     }
 
     @Test
+    void filterOptionsDropBlankLabelsAndOutcomesIndependently() throws Exception {
+        jdbc.sql("""
+                INSERT INTO freesia.sys_operation_log(action,result,outcome_code,occurred_at) VALUES
+                ('system: :query',1,'OPTION_ONLY',now()),
+                ('system:moduleOnly:query',1,'   ',now()),
+                ('system:moduleOnly:update',1,'OPTION_ONLY',now()),
+                ('system: :create',1,'SECOND_ONLY',now()),
+                ('system:blankCode:query',1,'',now())
+                """).update();
+        var options = data(call("GET", "/api/log/operation/filter-options", token, null));
+        assertThat(options.path("modules").valueStream().map(JsonNode::asString).toList())
+                .containsOnlyOnce("moduleOnly", "blankCode").noneMatch(String::isBlank);
+        assertThat(options.path("outcomeCodes").valueStream().map(JsonNode::asString).toList())
+                .containsOnlyOnce("OPTION_ONLY", "SECOND_ONLY").isSorted().noneMatch(String::isBlank);
+    }
+
+    @Test
     void oldAndNewAuditCodesShareFiltersWithoutChangingTheCapturedRows() throws Exception {
         var target = UUID.randomUUID().toString();
         var owner = UUID.fromString(data(call("GET", "/api/account/info", token, null)).path("accountId").asString());
@@ -603,6 +626,8 @@ class LogManagementHttpTest {
                 "targetType=MAIL_TEMPLATE&outcomeCode=VERIFICATION_FAILED")) {
             var page = list(token, "operation", "targetId=" + target + "&" + filter);
             assertThat(page.path("total").asInt()).isEqualTo(2);
+            var jump = list(token, "operation", "targetId=" + target + "&" + filter + "&current=2&size=1");
+            assertThat(jump.at("/records/0")).isEqualTo(page.at("/records/1"));
             for (var row : page.path("records")) {
                 assertThat(row.path("targetType").asString()).isEqualTo("MAIL_TEMPLATE");
                 assertThat(row.path("outcomeCode").asString()).isEqualTo("VERIFICATION_FAILED");

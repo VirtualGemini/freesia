@@ -23,18 +23,28 @@ public final class FileQueries {
     private static final String FIELDS = """
             SELECT f.*,o.content_type,o.size_bytes,o.state,c.storage,
             """ + StorageQueries.POSITION;
-    private static final String FROM = """
+    private static final String FILES = """
              FROM freesia.sys_file f JOIN freesia.sys_file_object o ON o.id=f.object_id
+            """;
+    private static final String STORAGE = """
              JOIN freesia.sys_file_config_revision r ON r.id=o.revision_id
              JOIN freesia.sys_file_config c ON c.id=r.config_id
-            """ + StorageQueries.ACCESS + """
+            """;
+    private static final String VISIBLE = """
              WHERE f.deleted_at IS NULL AND o.purpose IN ('FILE','AVATAR') AND o.state IN ('READY','DELETE_FAILED','DELETING')
             """;
+    private static final String FROM = FILES + STORAGE + StorageQueries.ACCESS + VISIBLE;
+    private static final String PAGE = """
+            SELECT o.*,r.config_id,c.storage FROM (
+                SELECT f.id,f.name,f.uploader_id,f.organization_id,f.uploaded_at,f.visibility,
+                       o.content_type,o.size_bytes,o.state,o.revision_id
+            """;
+    private static final String PAGE_STORAGE = ") o " + STORAGE + " ORDER BY o.uploaded_at DESC,o.id DESC";
     private final JdbcClient jdbc;
     public FileQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-    private PageQuery scoped(Scope scope) {
-        var query = new PageQuery(FROM);
+    private PageQuery scoped(Scope scope, String from) {
+        var query = new PageQuery(from);
         var params = new HashMap<String, Object>();
         query.where(scope.range().predicate("f.uploader_id", "f.organization_id", params), params);
         return query;
@@ -44,17 +54,19 @@ public final class FileQueries {
                 (input.sizeMaxBytes() < 0 || input.sizeMinBytes() != null && input.sizeMinBytes() > input.sizeMaxBytes())) {
             throw FileError.INVALID_INPUT.error();
         }
-        var query = scoped(scope);
+        var query = scoped(scope, FILES + VISIBLE);
         query.filter("name", "f.name ILIKE '%' || :name || '%'", input.name());
         query.filter("type", "o.content_type=:type", input.type());
         query.filter("min", "o.size_bytes>=:min", input.sizeMinBytes());
         query.filter("max", "o.size_bytes<=:max", input.sizeMaxBytes());
         query.filter("start", "f.uploaded_at>=:start", input.uploadTimeStart());
         query.filter("end", "f.uploaded_at<=:end", input.uploadTimeEnd());
-        return query.fetch(jdbc, FIELDS, "f.uploaded_at DESC,f.id DESC", input.page(), input.size(), FileQueries::view);
+        // Both storage links are mandatory foreign keys. Only the page needs their public metadata.
+        return query.fetch(jdbc, PAGE, "f.uploaded_at DESC,f.id DESC", input.page(), input.size(),
+                PAGE_STORAGE, FileQueries::view);
     }
     public List<String> types(Scope scope) {
-        return scoped(scope).select(jdbc, "SELECT DISTINCT o.content_type", " ORDER BY o.content_type").query(String.class).list();
+        return scoped(scope, FILES + VISIBLE).select(jdbc, "SELECT DISTINCT o.content_type", " ORDER BY o.content_type").query(String.class).list();
     }
     public Entry avatar(UUID id) {
         return jdbc.sql(FIELDS + FROM + " AND f.id=:id AND o.purpose='AVATAR' AND o.state='READY'")
@@ -65,7 +77,7 @@ public final class FileQueries {
                 .param("id", id).query(FileQueries::entry).optional();
     }
     public Entry get(UUID id, Scope scope) {
-        var query = scoped(scope);
+        var query = scoped(scope, FROM);
         query.filter("id", "f.id=:id", id);
         return query.select(jdbc, FIELDS, "").query(FileQueries::entry).optional().orElseThrow(FileError.MISSING::error);
     }

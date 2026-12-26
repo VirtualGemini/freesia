@@ -38,20 +38,31 @@ public class AccountManagementQueries {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, timeout = SessionActivity.QUERY_SECONDS)
     public PageResult<ManagedAccount> list(UUID actor, AccountSearch search, long current, long size) {
         var asOf = activity.now();
-        if (!List.of("", "1", "2", "3").contains(search.status())) throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        String status = switch (search.status()) {
+            case "" -> "";
+            case "1" -> " AND a.enabled AND NOT a.abnormal";
+            case "2" -> " AND NOT a.enabled";
+            case "3" -> " AND a.enabled AND a.abnormal";
+            default -> throw new ApiException(CommonErrorCode.BAD_REQUEST);
+        };
         var filter = search.activeStatus().isEmpty() ? null : PresenceStatus.fromCode(search.activeStatus());
         authorization.require(actor, "system:account:query");
         Map<String, Object> params = new HashMap<>();
-        params.put("username", "%" + search.username() + "%");
-        params.put("email", "%" + search.email() + "%");
-        params.put("remark", "%" + search.remark() + "%");
-        params.put("status", search.status());
-        String condition = """
-                FROM freesia.sys_account a LEFT JOIN freesia.sys_profile p ON p.account_id=a.id
-                LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id
-                WHERE NOT a.deleted AND a.username ILIKE :username AND coalesce(p.email,'') ILIKE :email
-                AND coalesce(a.remark,'') ILIKE :remark AND (:status='' OR CASE WHEN NOT a.enabled THEN '2' WHEN a.abnormal THEN '3' ELSE '1' END=:status)
-                """;
+        String condition = " FROM freesia.sys_account a";
+        if (!search.email().isEmpty()) condition += " LEFT JOIN freesia.sys_profile p ON p.account_id=a.id";
+        condition += " WHERE NOT a.deleted" + status;
+        if (!search.username().isEmpty()) {
+            condition += " AND a.username ILIKE :username";
+            params.put("username", "%" + search.username() + "%");
+        }
+        if (!search.email().isEmpty()) {
+            condition += " AND coalesce(p.email,'') ILIKE :email";
+            params.put("email", "%" + search.email() + "%");
+        }
+        if (!search.remark().isEmpty()) {
+            condition += " AND coalesce(a.remark,'') ILIKE :remark";
+            params.put("remark", "%" + search.remark() + "%");
+        }
         if (search.createdAfter() != null) {
             condition += " AND a.created_at>=:createdAfter";
             params.put("createdAfter", search.createdAfter().atOffset(ZoneOffset.UTC));
@@ -75,15 +86,19 @@ public class AccountManagementQueries {
             activity.checkQueryBudget(asOf);
             return new PageResult<>(List.of(), page, limit, selection.total());
         }
-        params.put("ids", statuses.keySet());
+        // IDs already passed every filter in this repeatable-read snapshot.
         var rows=jdbc.sql("""
                 SELECT a.id,a.username,a.remark,a.organization_id,a.enabled,a.abnormal,a.created_at,a.updated_at,
                 p.nickname,p.email,p.phone,p.avatar_file_id,o.name organization_name,
                 EXISTS(SELECT 1 FROM freesia.sys_bootstrap b WHERE b.account_id=a.id) OR
                 EXISTS(SELECT 1 FROM freesia.sys_account_role ar JOIN freesia.sys_role r ON r.id=ar.role_id
                        WHERE ar.account_id=a.id AND r.role_code='R_SUPER') protected_account
-                """ + condition + " AND a.id IN (:ids)" + ORDER)
-                .params(params).query((rs,row) -> {
+                FROM freesia.sys_account a
+                LEFT JOIN freesia.sys_profile p ON p.account_id=a.id
+                LEFT JOIN freesia.sys_organization o ON o.id=a.organization_id
+                WHERE a.id IN (:ids)
+                """ + ORDER)
+                .param("ids", statuses.keySet()).query((rs,row) -> {
                     return new ManagedAccount(rs.getObject("id",UUID.class),rs.getString("username"),rs.getString("remark"),
                             rs.getObject("organization_id",UUID.class),rs.getString("organization_name"),rs.getString("email"),rs.getString("nickname"),
                             ProfileFields.avatar(rs.getObject("id", UUID.class), rs.getObject("avatar_file_id", UUID.class)),
