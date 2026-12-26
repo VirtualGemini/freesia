@@ -656,13 +656,17 @@ class RefreshSessionTest {
         String token = data(login()).path("token").asString();
         String id = data(call("GET", "/api/account/list?username=refresh-owner", token, null, null))
                 .at("/records/0/accountId").asString();
-        for (String path : java.util.List.of("/api/account/" + id + "/detail-card",
-                "/api/account/list?username=no-such-user&activeStatus=1")) {
+        String empty = "/api/account/list?username=no-such-user&activeStatus=1";
+        for (String path : java.util.List.of("/api/account/" + id + "/detail-card", empty + "&email=example")) {
             // The lock only synchronizes the test clock with a real read. Observe results over HTTP.
             try (var executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor();
                  var connection = ENV.connect(); var lock = connection.createStatement()) {
                 connection.setAutoCommit(false);
                 lock.execute("LOCK TABLE freesia.sys_profile IN ACCESS EXCLUSIVE MODE");
+                // An empty page without an email filter must not wait for profile access.
+                var unblocked = call("GET", empty, token, null, null);
+                assertThat(unblocked.statusCode()).isEqualTo(200);
+                assertThat(data(unblocked).path("total").asLong()).isZero();
                 var pending = executor.submit(() -> call("GET", path, token, null, null));
                 long limit = System.nanoTime() + Duration.ofSeconds(5).toNanos();
                 while (!jdbc.sql("""
