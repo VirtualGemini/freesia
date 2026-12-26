@@ -4,6 +4,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -74,6 +75,20 @@ public final class TestInfrastructure {
     public String redisHost() { return valkey.getHost(); }
     public int redisPort() { return valkey.getFirstMappedPort(); }
     public int redisDatabase() { return index; }
+
+    /** Dump only this disposable database and restore to a fresh sibling, never over the source. */
+    TestInfrastructure restoredCopy() throws IOException, InterruptedException {
+        var copy = isolated();
+        if (copy.postgres != postgres) throw new IllegalStateException("Expected the shared PostgreSQL fixture");
+        var result = postgres.execInContainer("sh", "-ec", """
+                archive=$(mktemp)
+                trap 'rm -f "$archive"' EXIT
+                pg_dump -U "$1" --format=custom --file="$archive" "$2"
+                pg_restore -U "$1" --single-transaction --exit-on-error --dbname="$3" "$archive"
+                """, "restore-fixture", username(), database, copy.database);
+        if (result.getExitCode() != 0) throw new IOException("Fixture backup or restore failed: " + result.getStderr());
+        return copy;
+    }
 
     public void register(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", this::url);
