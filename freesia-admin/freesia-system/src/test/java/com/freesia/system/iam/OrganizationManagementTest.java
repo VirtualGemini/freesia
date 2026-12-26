@@ -403,6 +403,22 @@ class OrganizationManagementTest {
     }
 
     @Test
+    void mixedAssignmentsValidateEveryRoleBeforeChangingMemberships() throws Exception {
+        String target = createAccount("batch-assignee", null);
+        String active = createRole("BATCH_ACTIVE", "SELF", List.of());
+        String disabled = createRole("BATCH_DISABLED", "SELF", List.of());
+        assertThat(assign(token, target, List.of(disabled), List.of()).statusCode()).isEqualTo(200);
+        assertThat(call("PUT", "/api/role/" + disabled + "/status", token, "{\"enabled\":false}").statusCode()).isEqualTo(200);
+        assertThat(assign(token, target, List.of(active, disabled), List.of()).statusCode()).isEqualTo(409);
+        assertThat(assign(token, target, List.of(active, UUID.randomUUID().toString()), List.of(disabled)).statusCode())
+                .isEqualTo(404);
+        String path = "/api/account/" + target + "/detail-card";
+        assertThat(call("GET", path, token, null).body()).contains(disabled).doesNotContain(active);
+        assertThat(assign(token, target, List.of(active, active), List.of(disabled)).statusCode()).isEqualTo(200);
+        assertThat(call("GET", path, token, null).body()).contains(active).doesNotContain(disabled);
+    }
+
+    @Test
     void customOrganizationScopesAreExplicitAndAReferencedOrganizationCannotBeDeleted() throws Exception {
         String root=json.readTree(call("GET","/api/organization/tree",token,null).body()).path("data").get(0).path("id").asString();
         String selected=createOrganization(root,"CUSTOM_SCOPE","Selected");

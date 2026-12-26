@@ -20,6 +20,7 @@ import java.util.*;
 
 @Component
 public class RoleManagementQueries {
+    private static final int ASSIGNMENT_BATCH = 512;
     private static final String DETAILS = """
             r.id,r.role_code,r.role_name,r.description,r.enabled,r.built_in,r.data_scope,r.created_at,r.updated_at,
             ARRAY(SELECT organization_id FROM freesia.sys_role_scope_organization WHERE role_id=r.id ORDER BY organization_id) organizations,
@@ -48,6 +49,21 @@ public class RoleManagementQueries {
         var array = rs.getArray(column);
         try { return List.of((UUID[]) array.getArray()); }
         finally { array.free(); }
+    }
+
+    public record AssignmentState(boolean builtIn, boolean enabled) {}
+
+    public Map<UUID, AssignmentState> assignmentStates(List<UUID> ids) {
+        var result = new HashMap<UUID, AssignmentState>();
+        for (int start = 0; start < ids.size(); start += ASSIGNMENT_BATCH) {
+            var batch = ids.subList(start, Math.min(start + ASSIGNMENT_BATCH, ids.size()));
+            jdbc.sql("SELECT id,built_in,enabled FROM freesia.sys_role WHERE id IN (:ids) AND NOT deleted")
+                    .param("ids", batch).query(rs -> {
+                        result.put(rs.getObject("id", UUID.class),
+                                new AssignmentState(rs.getBoolean("built_in"), rs.getBoolean("enabled")));
+                    });
+        }
+        return result;
     }
 
     public RoleDetail forWrite(UUID id) {

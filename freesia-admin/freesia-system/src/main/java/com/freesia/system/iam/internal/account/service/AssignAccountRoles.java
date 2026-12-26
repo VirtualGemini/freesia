@@ -7,7 +7,6 @@ import com.freesia.system.iam.internal.account.dto.RoleAssignmentInput;
 import com.freesia.system.iam.internal.account.mapper.AccountRoleWrites;
 import com.freesia.system.iam.internal.authorization.query.AuthorizationQueries;
 import com.freesia.system.iam.internal.authorization.service.ManagementActions;
-import com.freesia.system.iam.internal.role.dto.RoleDetail;
 import com.freesia.system.iam.internal.role.query.RoleManagementQueries;
 import org.springframework.stereotype.Component;
 
@@ -38,10 +37,13 @@ public class AssignAccountRoles {
         }
         Set<UUID> add=new HashSet<>(input.addRoleIds()),remove=new HashSet<>(input.removeRoleIds());
         if(add.stream().anyMatch(remove::contains))throw new ApiException(CommonErrorCode.BAD_REQUEST);
-        for(UUID id:java.util.stream.Stream.concat(add.stream(),remove.stream()).toList()) {
-            RoleDetail role=roles.detail(id);
-            if(role.type()==0)throw new ApiException(CommonErrorCode.FORBIDDEN);
-            if(add.contains(id)&&!role.enabled())throw new ApiException(CommonErrorCode.CONFLICT);
+        var ids = java.util.stream.Stream.concat(add.stream(), remove.stream()).toList();
+        var states = roles.assignmentStates(ids);
+        for (UUID id : ids) {
+            var role = states.get(id);
+            if (role == null) throw new ApiException(CommonErrorCode.NOT_FOUND);
+            if (role.builtIn()) throw new ApiException(CommonErrorCode.FORBIDDEN);
+            if (add.contains(id) && !role.enabled()) throw new ApiException(CommonErrorCode.CONFLICT);
         }
         for(UUID role:remove)writes.unbind(target,role);
         for(UUID role:add)writes.bind(target,role,creator);
