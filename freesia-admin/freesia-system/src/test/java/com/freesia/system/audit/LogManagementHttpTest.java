@@ -596,6 +596,23 @@ class LogManagementHttpTest {
     }
 
     @Test
+    void filterOptionsDropBlankLabelsAndOutcomesIndependently() throws Exception {
+        jdbc.sql("""
+                INSERT INTO freesia.sys_operation_log(action,result,outcome_code,occurred_at) VALUES
+                ('system: :query',1,'OPTION_ONLY',now()),
+                ('system:moduleOnly:query',1,'   ',now()),
+                ('system:moduleOnly:update',1,'OPTION_ONLY',now()),
+                ('system: :create',1,'SECOND_ONLY',now()),
+                ('system:blankCode:query',1,'',now())
+                """).update();
+        var options = data(call("GET", "/api/log/operation/filter-options", token, null));
+        assertThat(options.path("modules").valueStream().map(JsonNode::asString).toList())
+                .containsOnlyOnce("moduleOnly", "blankCode").noneMatch(String::isBlank);
+        assertThat(options.path("outcomeCodes").valueStream().map(JsonNode::asString).toList())
+                .containsOnlyOnce("OPTION_ONLY", "SECOND_ONLY").isSorted().noneMatch(String::isBlank);
+    }
+
+    @Test
     void oldAndNewAuditCodesShareFiltersWithoutChangingTheCapturedRows() throws Exception {
         var target = UUID.randomUUID().toString();
         var owner = UUID.fromString(data(call("GET", "/api/account/info", token, null)).path("accountId").asString());

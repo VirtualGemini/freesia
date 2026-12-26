@@ -89,21 +89,26 @@ public class LogQueries {
     }
 
     public LogOptions options(LogKind kind, DataRange scope) {
-        var filter = new LogConditions(kind, scope);
-        return switch (kind) {
-            case LOGIN -> new LogOptions(values(filter, "stage"), List.of(), outcomes(filter));
-            case OPERATION -> new LogOptions(List.of(), values(filter, LogConditions.MODULE), outcomes(filter));
+        String label = switch (kind) {
+            case LOGIN -> "stage";
+            case OPERATION -> LogConditions.MODULE;
             case API -> throw LogConditions.invalid();
         };
-    }
-
-    private List<String> outcomes(LogConditions filter) {
-        return values(filter, "outcome_code").stream().map(LogCodes::outcome).distinct().sorted().toList();
-    }
-
-    private List<String> values(LogConditions filter, String column) {
-        return filter.select(jdbc, "DISTINCT " + column, " AND btrim(" + column + ") <> '' ORDER BY 1")
-                .query(String.class).list();
+        // One scoped scan, independent sets (not every combination of label and outcome).
+        String groups = " GROUP BY GROUPING SETS ((" + label + "),(outcome_code))"
+                + " HAVING btrim(" + label + ")<>'' OR btrim(outcome_code)<>'' ORDER BY 1";
+        return new LogConditions(kind, scope).select(jdbc, label + ",outcome_code", groups).query(rs -> {
+            var labels = new ArrayList<String>();
+            var outcomes = new TreeSet<String>();
+            while (rs.next()) {
+                String value = rs.getString(1);
+                if (value != null) labels.add(value);
+                else outcomes.add(LogCodes.outcome(rs.getString(2)));
+            }
+            return kind == LogKind.LOGIN
+                    ? new LogOptions(labels, List.of(), List.copyOf(outcomes))
+                    : new LogOptions(List.of(), labels, List.copyOf(outcomes));
+        });
     }
 
     public List<Integer> statuses(DataRange scope) {
