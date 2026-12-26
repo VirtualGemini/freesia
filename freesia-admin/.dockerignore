@@ -1,3 +1,7 @@
+# Maven reactor and production sources only.
+**
+!**/pom.xml
+!**/src/main/**
 **/target
 **/log
 **/logs

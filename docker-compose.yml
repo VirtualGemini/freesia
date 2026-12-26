@@ -43,6 +43,7 @@ services:
       context: ./freesia-admin # 多阶段构建，不依赖宿主机已有 target 产物
     restart: unless-stopped
     environment:
+      JAVA_TOOL_OPTIONS: ${FREESIA_ADMIN_JAVA_OPTIONS:-} # 构建参数不传入运行时，生产默认由 JVM 自行调优
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE} # 默认 test，生产文件设为 prod
       FREESIA_API_DOCS_ENABLED: # 未设置时沿用所选 profile，不以测试环境默认值覆盖生产
       FREESIA_LOG_FILE:

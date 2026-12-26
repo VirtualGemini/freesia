@@ -34,6 +34,7 @@ docker compose --env-file docker.env run --rm --no-deps freesia-admin bootstrap-
 最后一条命令只需在首次安装时执行。按提示为管理员账号 `Freesia` 设置密码，然后打开 [http://127.0.0.1:18080](http://127.0.0.1:18080) 登录。
 
 - 默认初始化中文数据。如需英文数据，在首次启动前将 `docker.env` 中的 `FREESIA_DB_LANGUAGE` 改为 `en`。已有数据库请保持原设置。
+- 暂停使用时，执行 `docker compose --env-file docker.env stop` 释放内存并保留数据，执行 `docker compose --env-file docker.env start --wait` 恢复。更新代码或配置后，请改用上面的 `up -d --build --wait` 命令。
 - 示例配置仅供本机体验，不要直接暴露到公网。
 
 ## 本地开发
