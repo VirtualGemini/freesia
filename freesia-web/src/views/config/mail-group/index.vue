@@ -127,8 +127,7 @@
           formatter: (row: MailGroup) => time(row.updateTime)
         },
         operationColumn('pages.config.mailAccount.group.columns.operation', buildActionList, {
-          available: () =>
-            ['update', 'delete'].some((action) => hasAuth(`system:mail-group:${action}`))
+          available: () => ['system:mail-group:update', 'system:mail-group:delete'].some(hasAuth)
         })
       ]
     }
@@ -204,7 +203,7 @@
   const emptyGroup = { id: '', name: '', active: true, sort: 1, remark: '' }
   const formModel = reactive({ ...emptyGroup })
   const canSave = computed(() =>
-    hasAuth(`system:mail-group:${formMode.value === 'create' ? 'create' : 'update'}`)
+    hasAuth(formMode.value === 'create' ? 'system:mail-group:create' : 'system:mail-group:update')
   )
   const formRules = computed<FormRules>(() => ({
     name: [
@@ -259,7 +258,7 @@
     formVisible.value = true
   }
   function openEdit(row: MailGroup) {
-    if (!canAct('update')) return
+    if (!canAct('system:mail-group:update')) return
     formMode.value = 'edit'
     Object.assign(formModel, {
       id: row.id,
@@ -270,13 +269,8 @@
     })
     formVisible.value = true
   }
-  function canAct(action: string, current = viewVersion) {
-    return (
-      !!owner.value &&
-      current === viewVersion &&
-      canQuery.value &&
-      hasAuth(`system:mail-group:${action}`)
-    )
+  function canAct(permission: string, current = viewVersion) {
+    return !!owner.value && current === viewVersion && canQuery.value && hasAuth(permission)
   }
   function beforeFormClose() {
     if (!submitting.value) formVisible.value = false
@@ -320,13 +314,13 @@
       }
     })
   async function handleToggleActive(row: MailGroup, value: boolean) {
-    if (!canAct('enable') || switching.has(row.id)) return
+    if (!canAct('system:mail-group:enable') || switching.has(row.id)) return
     const current = viewVersion
     const active = value ? 1 : 0
     switching.add(row.id)
     try {
       await fetchMailGroupSetActive(row.id, active)
-      if (!canAct('enable', current)) return
+      if (!canAct('system:mail-group:enable', current)) return
       row.active = active
       ElMessage.success(
         t(`pages.config.mailAccount.group.messages.${value ? 'activeSuccess' : 'inactiveSuccess'}`)
@@ -342,7 +336,7 @@
     return deleteGroups([...selectedRows.value], true)
   }
   async function deleteGroups(rows: MailGroup[], batch: boolean) {
-    if (!canAct('delete') || deleting || !rows.length) return
+    if (!canAct('system:mail-group:delete') || deleting || !rows.length) return
     const current = viewVersion
     deleting = true
     try {
@@ -357,10 +351,10 @@
           type: 'warning'
         }
       )
-      if (!canAct('delete', current)) return
+      if (!canAct('system:mail-group:delete', current)) return
       if (batch) await fetchMailGroupDeleteBatch(rows.map((row) => row.id))
       else await fetchMailGroupDelete(rows[0].id)
-      if (!canAct('delete', current)) return
+      if (!canAct('system:mail-group:delete', current)) return
       ElMessage.success(
         t(
           `pages.config.mailAccount.group.messages.${batch ? 'batchDeleteSuccess' : 'deleteSuccess'}`

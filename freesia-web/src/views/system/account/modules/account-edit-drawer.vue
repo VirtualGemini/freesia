@@ -675,7 +675,7 @@
       const nextStatus = accountForm.accountStatus as 1 | 2 | 3
       const statusChanged =
         statusUncertain.value || String(nextStatus) !== localDetail.value.account.status
-      const statusAction = nextStatus === 2 ? 'disable' : 'enable'
+      const statusPermission = nextStatus === 2 ? 'system:account:disable' : 'system:account:enable'
       const basicChanged = Object.keys(submitted).length > 0
       const destination = accountForm.organizationId || null
       const organizationChanged = destination !== localDetail.value.account.organizationId
@@ -692,7 +692,7 @@
       const missingPermission = [
         basicChanged && 'system:account:update',
         organizationChanged && 'system:account:transfer',
-        statusChanged && `system:account:${statusAction}`
+        statusChanged && statusPermission
       ].find((permission) => permission && !hasAuth(permission))
       if (missingPermission) {
         logger.error('accountSaveDenied', missingPermission)

@@ -22,7 +22,11 @@
         @refresh="load"
       >
         <template #left>
-          <ElButton v-if="canQuery && allowed('create')" @click="open()" v-ripple>
+          <ElButton
+            v-if="canQuery && hasAuth('system:organization:create')"
+            @click="open()"
+            v-ripple
+          >
             {{ t('pages.system.organization.actions.add') }}
           </ElButton>
           <ElButton v-if="canQuery" @click="toggleExpand" v-ripple>
@@ -134,9 +138,8 @@
   const { t } = useI18n()
   const { hasAuth } = useAuth()
   const account = useAccountStore()
-  const allowed = (action: string) => hasAuth(`system:organization:${action}`)
   const organizations = shallowRef<Organization[]>([])
-  const canQuery = computed(() => allowed('query'))
+  const canQuery = computed(() => hasAuth('system:organization:query'))
   const { width } = useViewportSize()
   const showSearchBar = useSearchBarVisibility()
   interface Filters {
@@ -221,7 +224,12 @@
       formatter: (row: Organization) => formatDisplayTime(row.updatedAt)
     },
     operationColumn('pages.system.organization.fields.operation', buildActionList, {
-      available: () => ['create', 'update', 'delete'].some(allowed)
+      available: () =>
+        [
+          'system:organization:create',
+          'system:organization:update',
+          'system:organization:delete'
+        ].some(hasAuth)
     })
   ])
 
@@ -276,8 +284,9 @@
   const editingRoot = ref(false)
   const canSave = computed(() =>
     editing.value
-      ? allowed('update') && (!editingRoot.value || account.info.roles?.includes('R_SUPER'))
-      : allowed('create')
+      ? hasAuth('system:organization:update') &&
+        (!editingRoot.value || account.info.roles?.includes('R_SUPER'))
+      : hasAuth('system:organization:create')
   )
   watch(canSave, (allowed) => {
     if (!allowed) visible.value = false
@@ -356,20 +365,23 @@
 
   function buildActionList(row: Organization): ButtonMoreItem[] {
     const items: ButtonMoreItem[] = []
-    if (allowed('create'))
+    if (hasAuth('system:organization:create'))
       items.push({
         key: 'add',
         label: 'pages.system.organization.actions.addChild',
         icon: 'ri:add-line',
         onSelect: () => open(undefined, row)
       })
-    if (allowed('update') && (!row.root || account.info.roles?.includes('R_SUPER')))
+    if (
+      hasAuth('system:organization:update') &&
+      (!row.root || account.info.roles?.includes('R_SUPER'))
+    )
       items.push({
         ...editAction,
         label: 'pages.system.organization.actions.edit',
         onSelect: () => open(row)
       })
-    if (!row.root && allowed('delete'))
+    if (!row.root && hasAuth('system:organization:delete'))
       items.push({
         ...deleteAction,
         label: 'pages.system.organization.actions.delete',

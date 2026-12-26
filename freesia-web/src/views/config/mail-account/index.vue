@@ -250,7 +250,11 @@
         },
         operationColumn('pages.config.mailAccount.columns.operation', buildActionList, {
           available: () =>
-            ['update', 'test', 'delete'].some((action) => hasAuth(`system:mail-account:${action}`))
+            [
+              'system:mail-account:update',
+              'system:mail-account:test',
+              'system:mail-account:delete'
+            ].some(hasAuth)
         })
       ]
     }
@@ -386,7 +390,11 @@
   async function openAccount(mode: DialogMode, row?: MailAccount) {
     const operation = mode === 'create' ? 'create' : 'update'
     const allowed = () =>
-      owner.value && hasAuth(`system:mail-account:${operation}`) && (!row || canQuery.value)
+      owner.value &&
+      hasAuth(
+        operation === 'create' ? 'system:mail-account:create' : 'system:mail-account:update'
+      ) &&
+      (!row || canQuery.value)
     if (!allowed() || dialogVisible.value) return
     const current = ++openVersion
     try {
@@ -406,21 +414,16 @@
     }
   }
 
-  function canAct(action: string, version = viewVersion) {
-    return (
-      !!owner.value &&
-      canQuery.value &&
-      viewVersion === version &&
-      hasAuth(`system:mail-account:${action}`)
-    )
+  function canAct(permission: string, version = viewVersion) {
+    return !!owner.value && canQuery.value && viewVersion === version && hasAuth(permission)
   }
   async function handleEnabledChange(row: MailAccount, enabled: boolean) {
-    if (!canAct('enable') || pendingSwitches.has(row.id)) return
+    if (!canAct('system:mail-account:enable') || pendingSwitches.has(row.id)) return
     const version = viewVersion
     pendingSwitches.add(row.id)
     try {
       await fetchMailAccountUpdateEnabled(row.id, enabled ? 1 : 0)
-      if (!canAct('enable', version)) return
+      if (!canAct('system:mail-account:enable', version)) return
       row.enabled = enabled ? 1 : 0
       ElMessage.success(
         t(`pages.config.mailAccount.messages.${enabled ? 'enabledSuccess' : 'disabledSuccess'}`)
@@ -434,7 +437,7 @@
   }
 
   async function handleTest(row: MailAccount) {
-    if (testPending || !canAct('test')) return
+    if (testPending || !canAct('system:mail-account:test')) return
     testPending = true
     const current = viewVersion
     const language = locale.value
@@ -454,21 +457,21 @@
           inputErrorMessage: t('pages.config.mailAccount.messages.testEmailInvalid')
         }
       )
-      if (!canAct('test', current)) return
+      if (!canAct('system:mail-account:test', current)) return
       sending = ElMessage({
         message: t('pages.config.mailAccount.messages.testSending'),
         type: 'info',
         duration: 0
       })
       const facts = await fetchMailAccountTest(row.id, stripAddressSpaces(value), language)
-      if (!canAct('test', current)) return
+      if (!canAct('system:mail-account:test', current)) return
       if (facts.recordConfirmed !== true) logger.error('mailTestRecordUnconfirmed')
       if (facts.auditConfirmed !== true) logger.error('mailTestAuditUnconfirmed')
       const { success, message } = testResult(facts)
       if (success) ElMessage.success(message)
       else ElMessage.warning(message)
     } catch (failure) {
-      if (!canAct('test', current) || !isHttpError(failure)) return
+      if (!canAct('system:mail-account:test', current) || !isHttpError(failure)) return
       ElMessage(testFailure(failure))
     } finally {
       sending?.close()
@@ -480,7 +483,7 @@
     return deleteRows([...selectedRows.value], true)
   }
   async function deleteRows(rows: MailAccount[], batch: boolean) {
-    if (deletePending || !rows.length || !canAct('delete')) return
+    if (deletePending || !rows.length || !canAct('system:mail-account:delete')) return
     const current = viewVersion
     deletePending = true
     try {
@@ -495,10 +498,10 @@
           type: 'warning'
         }
       )
-      if (!canAct('delete', current)) return
+      if (!canAct('system:mail-account:delete', current)) return
       if (batch) await fetchMailAccountDeleteBatch(rows.map((row) => row.id))
       else await fetchMailAccountDelete(rows[0].id)
-      if (!canAct('delete', current)) return
+      if (!canAct('system:mail-account:delete', current)) return
       ElMessage.success(
         t(batch ? 'common.batchDeleteSuccess' : 'pages.config.mailAccount.messages.deleteSuccess')
       )

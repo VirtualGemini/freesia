@@ -403,7 +403,12 @@
           action === 'delete'
             ? await fetchAccountDeletionPreview(ids)
             : await fetchAccountStatusPreview(ids, action)
-        if (!current() || !canQuery.value || !hasAuth(`system:account:${action}`)) return
+        if (
+          !current() ||
+          !canQuery.value ||
+          !hasAuth(action === 'delete' ? 'system:account:delete' : 'system:account:disable')
+        )
+          return
         if (!batch && 'blockedAccounts' in preview && preview.blockedAccounts.length) {
           ElMessage.warning(t('pages.system.account.lifecycle.disableBeforeDelete'))
           return
@@ -455,7 +460,7 @@
     saveForm(async (current) => {
       if (
         !canQuery.value ||
-        !hasAuth(`system:account:${dialogType.value === 'add' ? 'create' : 'update'}`)
+        !hasAuth(dialogType.value === 'add' ? 'system:account:create' : 'system:account:update')
       )
         return
       try {

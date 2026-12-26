@@ -310,9 +310,12 @@
         },
         operationColumn('pages.config.fileConfig.columns.operation', buildActionList, {
           available: () =>
-            ['update', 'master', 'test', 'delete'].some((action) =>
-              hasAuth(`system:file-config:${action}`)
-            ),
+            [
+              'system:file-config:update',
+              'system:file-config:master',
+              'system:file-config:test',
+              'system:file-config:delete'
+            ].some(hasAuth),
           pinRight: () => !isMobile.value
         })
       ]
