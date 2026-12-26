@@ -5,7 +5,11 @@ ENV HUSKY=0
 RUN npm install --global pnpm@11.29.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store
-COPY . .
+COPY .env .env.production index.html LICENSE tsconfig.json vite.config.ts ./
+COPY tooling/ tooling/
+COPY vendor/ vendor/
+COPY public/ public/
+COPY src/ src/
 # 两种部署均使用正式静态构建，同源 API 不包含环境地址或任何后端凭据。
 ENV VITE_API_URL="" VITE_BASE_URL="/"
 RUN pnpm build
