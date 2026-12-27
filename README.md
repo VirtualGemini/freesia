@@ -11,8 +11,6 @@
 
 Freesia pairs a Vue 3 frontend with a modular Spring Boot backend. Manage accounts and roles, and control access to individual menus and actions. Business modules can opt into organization-based data access.
 
-<p align="center">[Tech stack](#tech-stack) · [Quick start](#quick-start) · [Local development](#local-development) · [Milestones](#milestones) · [Documentation](#documentation) · [License](#license)</p>
-
 ## Tech stack
 
 | Category | Technologies and versions |
