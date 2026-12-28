@@ -65,20 +65,21 @@ def wait_app(cid):
 
 
 @contextmanager
-def application(run, params, language, build):
+def application(run, params, language, build, *, observe=False):
     image = docker("build", "-q", str(HERE.parent / "freesia-admin")).splitlines()[-1]
     network = "freesia-http-" + run
     with ExitStack() as stack:
         nid = docker("network", "create", "--internal", "--label", "org.freesia.http=" + network, network)
         stack.callback(docker, "network", "rm", nid)
         # The initial password is only needed on the first boot.
-        pg = service(stack, network, "postgres", IMAGE, 2, "768m", """
+        instrumentation = " -c shared_preload_libraries=pg_stat_statements" if observe else ""
+        pg = service(stack, network, "postgres", IMAGE, 2, "768m", f"""
             if [ ! -f "$PGDATA/PG_VERSION" ]; then
                 until test -s /tmp/secret; do sleep .1; done
                 export POSTGRES_PASSWORD="$(cat /tmp/secret)"
                 rm /tmp/secret
             fi
-            exec docker-entrypoint.sh postgres -c timezone=UTC -c freesia.fixture=http
+            exec docker-entrypoint.sh postgres -c timezone=UTC -c freesia.fixture=http{instrumentation}
         """, "-e", f"POSTGRES_USER={DATABASE}")
         db_secret = secrets.token_hex(32)
         release(pg, db_secret)
@@ -91,6 +92,8 @@ def application(run, params, language, build):
         owner = secrets.token_hex(24)
         connect = db_secret + "\n" + cache_secret + "\n"
         flags = (*APP, "-e", "FREESIA_DB_LANGUAGE=" + language)
+        if observe:
+            flags += ("-e", "MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE=health,info,metrics")
         app = service(stack, network, "admin", image, 2, "768m",
                       "until test -s /tmp/secret; do sleep .2; done; exec </tmp/secret; rm /tmp/secret; "
                       + CONNECT + "exec " + JAVA, *flags)
@@ -105,6 +108,8 @@ def application(run, params, language, build):
             execute(pg, "ALTER SYSTEM RESET listen_addresses;")
             docker("restart", pg)
             wait_ready(pg)
+        if observe:
+            execute(pg, "CREATE EXTENSION pg_stat_statements")
         release(app, connect)
         wait_app(app)
         load = service(stack, network, "k6", K6, 1, "256m", "exec sleep infinity")
