@@ -44,7 +44,9 @@
       </ElDropdown>
 
       <div v-if="shouldShow('fullscreen')" class="button" @click="toggleFullScreen">
-        <FreesiaSvgIcon :icon="isFullScreen ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'" />
+        <FreesiaSvgIcon
+          :icon="fullScreenTarget ? 'ri:fullscreen-exit-line' : 'ri:fullscreen-line'"
+        />
       </div>
 
       <!-- 列设置 -->
@@ -118,7 +120,7 @@
 
 <script lang="ts" setup>
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
-  import { computed, ref, onMounted, onUnmounted } from 'vue'
+  import { computed, shallowRef, onDeactivated, onBeforeUnmount } from 'vue'
   import { storeToRefs } from 'pinia'
   import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { TableSizeEnum } from '@/enums/formEnum'
@@ -266,65 +268,39 @@
     useTableStore().setTableSize(command)
   }
 
-  /** 加载中 */
-  const isFullScreen = ref(false)
+  // A cached header can outlive its page in the DOM. Release only the element
+  // that acquired the scroll lock, never the incoming route's page.
+  const fullScreenTarget = shallowRef<Element>()
+  let originalOverflow = ''
 
-  /** 保存原始的 overflow 样式，用于退出全屏时恢复 */
-  const originalOverflow = ref('')
+  function exitFullScreen() {
+    if (!fullScreenTarget.value) return
+    document.removeEventListener('keydown', handleEscapeKey)
+    document.body.style.overflow = originalOverflow
+    fullScreenTarget.value.classList.remove('el-full-screen')
+    fullScreenTarget.value = undefined
+    tableStore.setIsFullScreen(false)
+  }
 
-  /**
-   * 切换全屏状态
-   * 进入全屏时会隐藏页面滚动条，退出时恢复原状态
-   */
-  const toggleFullScreen = () => {
+  function toggleFullScreen() {
+    if (fullScreenTarget.value) return exitFullScreen()
     const el = document.querySelector(`.${props.fullClass}`)
     if (!el) return
 
-    isFullScreen.value = !isFullScreen.value
-
-    if (isFullScreen.value) {
-      // 进入全屏：保存原始样式并隐藏滚动条
-      originalOverflow.value = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-      el.classList.add('el-full-screen')
-      tableStore.setIsFullScreen(true)
-    } else {
-      // 退出全屏：恢复原始样式
-      document.body.style.overflow = originalOverflow.value
-      el.classList.remove('el-full-screen')
-      tableStore.setIsFullScreen(false)
-    }
-  }
-
-  /**
-   * ESC键退出全屏的事件处理器
-   * 需要保存引用以便在组件卸载时正确移除监听器
-   */
-  const handleEscapeKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && isFullScreen.value) {
-      toggleFullScreen()
-    }
-  }
-
-  /** 组件挂载时注册全局事件监听器 */
-  onMounted(() => {
+    fullScreenTarget.value = el
+    originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    el.classList.add('el-full-screen')
+    tableStore.setIsFullScreen(true)
     document.addEventListener('keydown', handleEscapeKey)
-  })
+  }
 
-  /** 组件卸载时清理资源 */
-  onUnmounted(() => {
-    // 移除事件监听器
-    document.removeEventListener('keydown', handleEscapeKey)
+  function handleEscapeKey(e: KeyboardEvent) {
+    if (e.key === 'Escape') exitFullScreen()
+  }
 
-    // 如果组件在全屏状态下被卸载，恢复页面滚动状态
-    if (isFullScreen.value) {
-      document.body.style.overflow = originalOverflow.value
-      const el = document.querySelector(`.${props.fullClass}`)
-      if (el) {
-        el.classList.remove('el-full-screen')
-      }
-    }
-  })
+  onDeactivated(exitFullScreen)
+  onBeforeUnmount(exitFullScreen)
 </script>
 
 <style scoped>

@@ -164,6 +164,7 @@
   z-index: 2300;
   margin-top: 0;
   padding: 15px;
+  overflow: auto;
   box-sizing: border-box;
   background-color: var(--default-box-color);
   display: flex;
@@ -177,6 +178,11 @@
   flex-direction: column;
   margin-top: 12px;
   border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
+
+  // Let the page scroll instead of clipping the table and pager below tall filters.
+  &:has(.freesia-table) {
+    min-height: 320px;
+  }
 
   .el-card__body {
     height: 100%;
@@ -201,10 +207,6 @@
     // Auto height would turn the virtual spacers into a full-tree viewport.
     &:has(.windowed-tree) {
       height: var(--freesia-full-height);
-
-      .freesia-table-card {
-        min-height: 320px;
-      }
     }
   }
 }
