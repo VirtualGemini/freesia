@@ -37,6 +37,20 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         run: python3 scripts/repository_policy.py main-update "$BEFORE_SHA" "$HEAD_SHA"
 
+  benchmarks:
+    name: Benchmark fixtures
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - name: Verify isolation, scale guards and both V1 datasets
+        run: python3 -m unittest discover -s benchmarks -v
+      - name: Check the public smoke command
+        run: make benchmark-smoke
+
   backend:
     name: Backend
     runs-on: ubuntu-latest
