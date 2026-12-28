@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Fast public-boundary checks. Persistence and the transport are intentionally absent: invalid input must not reach either. */
 class MailSenderInputTest {
-    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null);
+    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null, language -> "Freesia");
 
     @Test void synchronousFailuresUseErrorIdentityNotSharedCodes() {
         var invalid = sender.deliver(request(List.of("invalid"), null, List.of()));

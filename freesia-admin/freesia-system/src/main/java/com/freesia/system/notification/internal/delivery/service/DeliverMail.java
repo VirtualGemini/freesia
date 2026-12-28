@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.delivery.service;
 
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -26,6 +27,7 @@ import static com.freesia.system.notification.internal.delivery.service.MailTran
 public final class DeliverMail implements MailSender {
     private static final Logger log = LoggerFactory.getLogger(DeliverMail.class);
     private final RuntimeLogMessages logs;
+    private final ProductNames products;
     private final MailInputs inputs;
     private final ManagedMailExecutor executor;
     private final DeliveryLedger records;
@@ -34,7 +36,8 @@ public final class DeliverMail implements MailSender {
     private final MailTransport transport;
 
     DeliverMail(MailInputs inputs, ManagedMailExecutor executor, DeliveryLedger records, MailAudit audit,
-                AttemptSelection selection, MailTransport transport, RuntimeLogMessages logs) {
+                AttemptSelection selection, MailTransport transport, RuntimeLogMessages logs, ProductNames products) {
+        this.products = products;
         this.logs = logs;
         this.inputs = inputs; this.executor = executor; this.records = records; this.audit = audit;
         this.selection = selection; this.transport = transport;
@@ -63,9 +66,10 @@ public final class DeliverMail implements MailSender {
     @Override public MailResult test(UUID accountId, String to, String language, MailSource source) {
         if (accountId == null || to == null) throw MailInputs.invalid();
         boolean zh = "zh".equals(language);
+        String product = products.forLanguage(language);
         var request = new MailRequest(MailPurpose.ACCOUNT_TEST, language, List.of(to), List.of(), List.of(),
-                zh ? "Freesia 测试邮件" : "Freesia test email",
-                zh ? "这封邮件用于测试 Freesia 能否正常发信。" : "This email tests whether Freesia can send mail.",
+                product + (zh ? " 测试邮件" : " test email"),
+                zh ? "这封邮件用于测试 " + product + " 能否正常发信。" : "This email tests whether " + product + " can send mail.",
                 null, Map.of(), List.of(), source);
         return sync(request, accountId);
     }
