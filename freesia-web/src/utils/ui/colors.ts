@@ -261,29 +261,31 @@ export function themeAccent(seed: string, dark: boolean) {
  * @param theme 主题颜色
  * @param isDark 是否为暗色主题
  */
-export function handleElementThemeColor(theme: string, isDark: boolean = false): void {
-  document.documentElement.style.setProperty('--el-color-primary', theme)
+export function handleElementThemeColor(
+  theme: string,
+  isDark: boolean = false,
+  style = document.documentElement.style
+): void {
+  style.setProperty('--el-color-primary', theme)
 
   for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(
-      `--el-color-primary-light-${i}`,
-      getLightColor(theme, i / 10, isDark)
-    )
+    style.setProperty(`--el-color-primary-light-${i}`, getLightColor(theme, i / 10, isDark))
   }
 
   for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(
-      `--el-color-primary-dark-${i}`,
-      getDarkColor(theme, i / 10)
-    )
+    style.setProperty(`--el-color-primary-dark-${i}`, getDarkColor(theme, i / 10))
   }
 }
 
 /** Resolve all accent tokens together, without writing the rendered shade back to the store. */
-export function setElementThemeColor(seed: string, dark: boolean, override?: string): void {
+export function setElementThemeColor(
+  seed: string,
+  dark: boolean,
+  override?: string,
+  style = document.documentElement.style
+): void {
   const color = override || themeAccent(seed, dark)
-  const style = document.documentElement.style
-  handleElementThemeColor(color, dark)
+  handleElementThemeColor(color, dark, style)
   style.setProperty('--el-color-primary-rgb', hexToRgb(color).join(', '))
 
   const violet = !override && presetKey(seed) === freesiaViolet

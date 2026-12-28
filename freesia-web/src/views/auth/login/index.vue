@@ -1,15 +1,15 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex flex-col min-h-dvh">
+  <div class="flex flex-col min-h-dvh" :inert="!!preview || undefined">
     <div class="flex w-full flex-1 min-h-[650px]">
-      <LoginLeftView class="!h-auto" />
+      <LoginLeftView :brand="preview?.values" :dark="preview?.dark" class="!h-auto" />
 
       <div class="relative flex-1">
-        <AuthTopBar />
+        <AuthTopBar :brand="preview?.values" :dark="preview?.dark" />
 
         <div class="auth-right-wrap">
           <div class="form">
-            <AuthLoggedInGuard>
+            <AuthLoggedInGuard :preview="!!preview">
               <h3 class="title">{{ $t('login.title') }}</h3>
               <p class="sub-title">{{
                 $t(
@@ -108,7 +108,7 @@
         </div>
       </div>
     </div>
-    <BrandFooter />
+    <BrandFooter :draft="preview?.values" />
   </div>
 </template>
 
@@ -125,11 +125,16 @@
   import { grantAuthRouteAccess } from '../shared/routeAccess'
   import { readRememberedAccount, setRememberedAccount } from '../shared/rememberedAccount'
   import { mfaNotice, pendingMfa } from '../shared/pendingMfa'
+  import type { BrandValues } from '@/config/product'
 
   defineOptions({ name: 'Login' })
 
+  const props = defineProps<{
+    preview?: { values: BrandValues; dark: boolean }
+  }>()
   const settingStore = useSettingStore()
-  const { isDark } = storeToRefs(settingStore)
+  const { isDark: userDark } = storeToRefs(settingStore)
+  const isDark = computed(() => props.preview?.dark ?? userDark.value)
   const { t, locale } = useI18n()
 
   const { config, configFailed, loadConfig } = useAccessConfig()
@@ -145,13 +150,13 @@
   watch(locale, () => formRef.value?.clearValidate())
 
   const formData = reactive({
-    username: readRememberedAccount(),
+    username: props.preview ? '' : readRememberedAccount(),
     password: ''
   })
 
   const rememberAccount = ref(Boolean(formData.username))
   watch(rememberAccount, (remember) => {
-    if (!remember) setRememberedAccount('')
+    if (!props.preview && !remember) setRememberedAccount('')
   })
 
   const rules = computed<FormRules>(() => ({
@@ -161,6 +166,7 @@
 
   const loading = ref(false)
   onMounted(() => {
+    if (props.preview) return
     const reason = mfaNotice.value
     if (!reason) return
     mfaNotice.value = null
@@ -173,7 +179,7 @@
 
   // 登录
   const handleSubmit = async () => {
-    if (loading.value || !formRef.value) return
+    if (props.preview || loading.value || !formRef.value) return
     loading.value = true
 
     try {

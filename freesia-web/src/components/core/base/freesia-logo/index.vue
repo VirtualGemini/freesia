@@ -5,17 +5,17 @@
       :style="logoStyle"
       :src="logoUrl"
       @error="fallback"
-      :alt="product.name"
+      :alt="brandText('product', brand)"
       class="block object-contain"
     />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { brandImage, product, defaultLogo } from '@/config/product'
+  import { brandImage, brandText, defaultLogo, type BrandValues } from '@/config/product'
   import { useSettingStore } from '@/store/modules/setting'
   const settings = useSettingStore()
-  const logoUrl = computed(() => brandImage('logo', settings.isDark))
+  const logoUrl = computed(() => brandImage('logo', props.dark ?? settings.isDark, props.brand))
   function fallback(event: Event) {
     const img = event.target as HTMLImageElement
     if (img.getAttribute('src') !== defaultLogo) img.src = defaultLogo
@@ -23,11 +23,14 @@
   defineOptions({ name: 'FreesiaLogo' })
 
   interface Props {
+    brand?: BrandValues
+    dark?: boolean
     /** logo 大小 */
     size?: number | string
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    dark: undefined,
     size: 36
   })
 

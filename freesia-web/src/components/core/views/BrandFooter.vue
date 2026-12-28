@@ -23,11 +23,11 @@
   </footer>
 </template>
 <script setup lang="ts">
-  import { brandLink, brandText, published, type BrandValues } from '@/config/product'
+  import { brandLink, published, type BrandValues } from '@/config/product'
   const props = defineProps<{ draft?: BrandValues }>()
   const values = computed(() => props.draft ?? published.value)
   const link = computed(() => brandLink('copyrightUrl', values.value))
-  const owner = computed(() => brandText('copyright', values.value))
+  const owner = computed(() => values.value.copyright)
   const current = String(new Date().getFullYear())
   const years = computed(() =>
     values.value.year && values.value.year !== current ? values.value.year + '–' + current : current

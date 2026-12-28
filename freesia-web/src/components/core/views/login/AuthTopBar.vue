@@ -4,8 +4,8 @@
     class="absolute w-full flex-cb top-4.5 z-10 flex-c !justify-end max-[1180px]:!justify-between"
   >
     <div class="flex-cc min-w-0 !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
-      <FreesiaLogo class="icon" size="46" />
-      <h1 class="text-xl truncate ml-2" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
+      <FreesiaLogo :brand="brand" :dark="dark" class="icon" size="46" />
+      <h1 class="text-xl truncate ml-2" data-language-static>{{ brandText('system', brand) }}</h1>
     </div>
 
     <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">
@@ -51,7 +51,7 @@
         @click="themeAnimation"
       >
         <FreesiaSvgIcon
-          :icon="isDark ? 'ri:sun-fill' : 'ri:moon-line'"
+          :icon="(props.dark ?? isDark) ? 'ri:sun-fill' : 'ri:moon-line'"
           class="text-xl text-g-800 transition-colors duration-300"
         />
       </div>
@@ -71,9 +71,13 @@
   import { themeAnimation } from '@/utils/ui/animation'
   import { LanguageEnum } from '@/enums/appEnum'
   import AppConfig from '@/config'
+  import { brandText, type BrandValues } from '@/config/product'
 
   defineOptions({ name: 'AuthTopBar' })
 
+  const props = withDefaults(defineProps<{ brand?: BrandValues; dark?: boolean }>(), {
+    dark: undefined
+  })
   const settingStore = useSettingStore()
   const userStore = useUserStore()
   const { isDark, brandAccent, systemThemeColor } = storeToRefs(settingStore)

@@ -1,6 +1,6 @@
 <!-- 授权页：已登录账号卡片守卫，挂载时若已登录则替换路由内容 -->
 <template>
-  <template v-if="showLoggedInCard">
+  <template v-if="!preview && showLoggedInCard">
     <h3 class="title">{{ $t('login.loggedIn.title') }}</h3>
     <p class="sub-title">{{ $t('login.loggedIn.subTitle') }}</p>
     <div style="margin-top: 25px">
@@ -27,6 +27,7 @@
   import { useAccountStore } from '@/store/modules/user'
 
   defineOptions({ name: 'AuthLoggedInGuard' })
+  defineProps<{ preview?: boolean }>()
 
   const { t } = useI18n()
   const router = useRouter()

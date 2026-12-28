@@ -2,169 +2,130 @@
   <ElDialog
     v-model="visible"
     :title="t('brand.preview')"
-    width="min(940px,94vw)"
+    width="min(1100px,94vw)"
     align-center
     append-to-body
+    destroy-on-close
+    @closed="target = undefined"
   >
     <div class="flex flex-wrap items-center justify-center gap-4 mb-4">
       <ViewportSwitch v-model="device" :widths="widths" />
       <ElSwitch v-model="dark" :active-text="t('brand.dark')" :inactive-text="t('brand.light')" />
     </div>
-    <div
-      class="frame"
-      :class="{ night: dark }"
-      :style="{ width: widths[device] + 'px', '--accent': accent }"
-    >
-      <div class="bar">
-        <img :src="brandImage('favicon', false, draft) || logo" alt="" />
-        <span class="truncate">{{ text('title') || text('system') }}</span>
+    <div ref="screen" class="preview-screen">
+      <div
+        class="preview-frame"
+        :style="{ width: width * scale + 'px', height: height * scale + 'px' }"
+      >
+        <iframe
+          :title="t('brand.preview')"
+          sandbox="allow-same-origin"
+          tabindex="-1"
+          inert
+          srcdoc="<!doctype html><html><head></head><body></body></html>"
+          :style="{ width: width + 'px', height: height + 'px', transform: 'scale(' + scale + ')' }"
+          @load="mountFrame"
+        />
+        <Teleport v-if="target" :to="target">
+          <Login :preview="{ values: draft, dark }" />
+        </Teleport>
       </div>
-      <div class="screen">
-        <div
-          v-if="device === 'desktop'"
-          class="art"
-          :class="{ decorated: draft.showDecorations !== 'false' }"
-        >
-          <img
-            v-if="draft.showIllustration !== 'false'"
-            :src="brandImage('illustration', dark, draft) || loginIcon"
-            alt=""
-          />
-          <strong>{{ text('headline') || t('login.leftView.title') }}</strong>
-          <small>{{ text('subtitle') || t('login.leftView.subTitle') }}</small>
-        </div>
-        <div class="credentials">
-          <div class="flex items-center gap-2">
-            <img :src="logo" :alt="text('product')" class="size-8 object-contain" />
-            <strong>{{ text('system') }}</strong>
-          </div>
-          <h3 class="text-lg mt-5">{{ t('login.title') }}</h3>
-          <div class="field">{{ t('login.placeholder.username') }}</div>
-          <div class="field">{{ t('login.placeholder.password') }}</div>
-          <div class="sign-in">{{ t('login.btnText') }}</div>
-        </div>
-      </div>
-      <BrandFooter :draft="draft" />
     </div>
   </ElDialog>
 </template>
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import { brandImage, brandText, type BrandValues } from '@/config/product'
+  import { useElementSize } from '@vueuse/core'
+  import { type BrandValues } from '@/config/product'
+  import { freesiaViolet } from '@/config/modules/themeColors'
+  import { setElementThemeColor } from '@/utils/ui/colors'
   import { useSettingStore } from '@/store/modules/setting'
-  import loginIcon from '@imgs/svg/login_icon.svg'
-  import { colors } from './draft'
+  import Login from '@/views/auth/login/index.vue'
+
   const visible = defineModel<boolean>({ required: true })
   const props = defineProps<{ draft: BrandValues }>()
   const { t } = useI18n()
-  const widths = { desktop: 860, tablet: 600, mobile: 360 }
+  const widths = { desktop: 1440, tablet: 820, mobile: 390 }
+  const heights = { desktop: 900, tablet: 1080, mobile: 844 }
   const device = ref<keyof typeof widths>('desktop')
   const dark = ref(useSettingStore().isDark)
-  const logo = computed(() => brandImage('logo', dark.value, props.draft))
-  const accent = computed(() =>
-    dark.value
-      ? props.draft.darkColor || colors.darkColor
-      : props.draft.lightColor || colors.lightColor
+  const screen = ref<HTMLElement>()
+  const target = shallowRef<HTMLElement>()
+  const size = useElementSize(screen)
+  const width = computed(() => widths[device.value])
+  const height = computed(() => heights[device.value])
+  const scale = computed(() =>
+    Math.min(1, size.width.value / width.value, size.height.value / height.value)
   )
-  const text = (key: string) => brandText(key, props.draft)
+
+  // A blank viewport runs no app bootstrap or scripts. Vue renders the actual login
+  // component here, with its own media queries, stylesheet cascade and theme tokens.
+  async function mountFrame(event: Event) {
+    const frame = event.target as HTMLIFrameElement
+    const doc = frame.contentDocument
+    if (!doc) return
+    const styles = document.head.querySelectorAll('style,link[rel="stylesheet"]')
+    await Promise.all(
+      Array.from(styles, (node) => {
+        const copy = node.cloneNode(true) as HTMLElement
+        const ready =
+          copy.tagName === 'LINK'
+            ? new Promise<void>((resolve) => {
+                copy.onload = copy.onerror = () => resolve()
+              })
+            : undefined
+        doc.head.append(copy)
+        return ready
+      })
+    )
+    if (frame.isConnected && frame.contentDocument === doc) target.value = doc.body
+  }
+  watchEffect(
+    () => {
+      if (!target.value) return
+      const root = target.value.ownerDocument.documentElement
+      root.classList.toggle('dark', dark.value)
+      root.style.setProperty(
+        '--custom-radius',
+        document.documentElement.style.getPropertyValue('--custom-radius')
+      )
+      setElementThemeColor(
+        freesiaViolet,
+        dark.value,
+        props.draft[dark.value ? 'darkColor' : 'lightColor'] || undefined,
+        root.style
+      )
+    },
+    { flush: 'sync' }
+  )
 </script>
 <style scoped lang="scss">
-  .frame {
-    --surface: #fff;
-    --ink: #242735;
+  .preview-screen {
+    display: grid;
+    place-items: center;
+    height: 68dvh;
+  }
 
-    max-width: 100%;
-    max-height: 62vh;
-    margin: auto;
-    overflow: auto;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-    background: var(--surface);
-    border: 1px solid var(--el-border-color);
+  .preview-frame {
+    overflow: hidden;
     border-radius: var(--el-border-radius-base);
-
-    @media (prefers-reduced-motion: no-preference) {
-      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    &.night {
-      --surface: #17181c;
-      --ink: #eee;
-    }
+    box-shadow: 0 0 0 1px var(--el-border-color);
   }
 
-  .bar {
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    padding: 8px 12px;
-    font-size: 12px;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-  }
-
-  .bar img {
-    width: 16px;
-    height: 16px;
-    object-fit: contain;
-  }
-
-  .screen {
-    display: flex;
-    min-height: 340px;
-  }
-
-  .art,
-  .credentials {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    gap: 12px;
-    justify-content: center;
-    min-width: 0;
-    padding: 24px;
-  }
-
-  .art {
-    align-items: center;
-    text-align: center;
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  }
-
-  .art img {
-    width: 70%;
-    height: 150px;
-    object-fit: contain;
-  }
-
-  .decorated {
-    background-image: radial-gradient(
-      circle at 95% 9%,
-      color-mix(in srgb, var(--accent) 25%, transparent) 12%,
-      transparent 12.3%
-    );
-  }
-
-  .credentials {
-    max-width: 340px;
-    margin: auto;
-  }
-
-  .field,
-  .sign-in {
-    padding: 10px;
-    font-size: 12px;
-    border: 1px solid var(--el-border-color);
-    border-radius: var(--el-border-radius-base);
-  }
-
-  .field {
-    opacity: 0.65;
-  }
-
-  .sign-in {
-    color: var(--surface);
-    text-align: center;
-    background: var(--accent);
+  iframe {
+    display: block;
+    pointer-events: none;
     border: 0;
+    transform-origin: top left;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .preview-frame,
+    iframe {
+      transition:
+        width 0.28s ease,
+        height 0.28s ease,
+        transform 0.28s ease;
+    }
   }
 </style>
