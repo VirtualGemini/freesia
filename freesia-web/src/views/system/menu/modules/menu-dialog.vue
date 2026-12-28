@@ -70,7 +70,7 @@
   import { useFormSubmission } from '@/hooks/core/useFormSubmission'
   import type { FormRules } from 'element-plus'
   import LabelTooltip from '@/components/core/forms/freesia-label-tooltip/index.vue'
-  import MenuTitleField from './menu-title-field.vue'
+  import MenuTitleField from '@/components/core/base/LocalizedField.vue'
   import { menuNodeType, type MenuNodeType } from '../menu-node'
   import type { AppRouteRecord } from '@/types/router'
   import type { FormItem } from '@/components/core/forms/freesia-form/index.vue'

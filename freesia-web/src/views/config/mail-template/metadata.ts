@@ -22,13 +22,18 @@ export function createEmptyMailTemplateMetadata(): MailTemplateMetadata {
 }
 
 export interface DisplayExample {
+  language: MailTemplateExample['language']
   subject: string
   document: string
 }
 export async function prepareExample(input: MailTemplateExample): Promise<DisplayExample> {
   validateTemplate(input)
   const example = await previewMailTemplate(input)
-  return { subject: example.subject, document: previewDocument(example.html) }
+  return {
+    language: input.language,
+    subject: example.subject,
+    document: previewDocument(example.html)
+  }
 }
 
 export type EditorTemplate = MailTemplateExample &

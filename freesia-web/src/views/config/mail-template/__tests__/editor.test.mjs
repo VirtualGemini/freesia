@@ -44,6 +44,7 @@ const identity = reactive({ account: 'test', session: 'tab', pending: false })
 const owner = () => ({ ...identity })
 const mockApi = {}
 const external = {
+  '@/config/product': { brandText: () => 'Mail' },
   '@/hooks/core/useOverlayRules': require('../../../../hooks/core/useOverlayRules.ts'),
   '@/hooks/core/useFormSubmission': require('../../../../hooks/core/useFormSubmission.ts'),
   '@/utils/sys/logger': { logger: { error() {} } },
@@ -163,7 +164,9 @@ stubs['@/components/core/base/freesia-spring-highlight/index.vue'] = load(
   '../../../../components/core/base/freesia-spring-highlight/index.vue'
 )
 stubs['./MailLayerName.vue'] = load('../components/MailLayerName.vue')
-stubs['./MailViewportSwitch.vue'] = load('../components/MailViewportSwitch.vue')
+stubs['@/components/core/base/ViewportSwitch.vue'] = load(
+  '../../../../components/core/base/ViewportSwitch.vue'
+)
 stubs['./MailPreviewDialog.vue'] = load('../components/MailPreviewDialog.vue')
 stubs['./MailBlockProperties.vue'] = load('../components/MailBlockProperties.vue')
 stubs['./MailCanvasBlock.vue'] = load('../components/MailCanvasBlock.vue')
@@ -758,7 +761,7 @@ test('list preview switches the same isolated document between all three paper w
   const preview = mount(Preview, { visible: true, metadata, example })
   try {
     const frame = preview.root.querySelector('iframe')
-    const switches = preview.root.querySelectorAll('.mail-viewport-switch button')
+    const switches = preview.root.querySelectorAll('.viewport-switch button')
     assert.equal(switches.length, 3)
     const devices = preview.root.querySelector('.mail-preview__devices')
     assert.ok(devices.previousElementSibling.textContent.endsWith('preview.title'))
@@ -810,7 +813,7 @@ test('editor preview follows the current paper width without a second switch', a
       await flush()
       click(editor.root, 'editor.preview')
       await flush()
-      assert.equal(editor.root.querySelectorAll('.mail-viewport-switch').length, 1)
+      assert.equal(editor.root.querySelectorAll('.viewport-switch').length, 1)
       assert.equal(editor.root.querySelector('.mail-editor__paper').style.width, `${width}px`)
       assert.equal(
         editor.root

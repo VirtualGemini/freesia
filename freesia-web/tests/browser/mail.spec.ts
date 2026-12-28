@@ -210,7 +210,7 @@ test('editor keeps layer names and previews the selected paper without another s
     await page.getByText('预览', { exact: true }).click()
     const dialog = page.locator('.mail-preview-dialog')
     await expect(dialog.locator('iframe')).toHaveJSProperty('clientWidth', width)
-    await expect(dialog.locator('.mail-viewport-switch')).toHaveCount(0)
+    await expect(dialog.locator('.viewport-switch')).toHaveCount(0)
     await dialog.locator('.el-dialog__footer button').click()
     await expect(dialog).toBeHidden()
     await expect(label).toHaveText(alias)

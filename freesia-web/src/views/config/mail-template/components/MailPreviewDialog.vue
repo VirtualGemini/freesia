@@ -13,6 +13,7 @@
         t('pages.config.mailTemplate.preview.title')
       }}</span>
       <MailViewportSwitch
+        :widths="PAPER_WIDTHS"
         v-if="editorWidth === undefined"
         v-model="viewport"
         class="mail-preview__devices"
@@ -30,7 +31,9 @@
             <span class="mail-preview__label">{{
               t('pages.config.mailTemplate.preview.from')
             }}</span>
-            <span class="mail-preview__value">{{ metadata.previewSample.appName }}</span>
+            <span class="mail-preview__value">{{
+              brandText('product', undefined, example?.language)
+            }}</span>
           </div>
           <div class="mail-preview__row">
             <span class="mail-preview__label">{{ t('pages.config.mailTemplate.preview.to') }}</span>
@@ -58,11 +61,12 @@
 </template>
 
 <script setup lang="ts">
+  import { brandText } from '@/config/product'
   import { computed, ref } from 'vue'
   import { useI18n } from 'vue-i18n'
   import { useElementSize } from '@vueuse/core'
   import { PAPER_WIDTHS, type MailViewport } from '../editor-constants'
-  import MailViewportSwitch from './MailViewportSwitch.vue'
+  import MailViewportSwitch from '@/components/core/base/ViewportSwitch.vue'
   import type { DisplayExample } from '../metadata'
   import type { MailTemplateMetadata } from '@/api/mailTemplate'
 

@@ -94,6 +94,10 @@
     }
   },
   "common": {
+    "translations": "Languages",
+    "desktop": "Desktop",
+    "tablet": "Tablet",
+    "mobile": "Mobile",
     "exportSuccess": "Exported {count} rows.",
     "exportFailed": "Could not export the file. Try again later.",
     "exportEmpty": "No data to export.",
@@ -795,7 +799,6 @@
             "fixedTab": "Fixed Tab",
             "isHideTab": "Hide Tab",
             "isFullPage": "Full Page",
-            "translations": "Languages",
             "authName": "Button Name",
             "authLabel": "Permission Mark",
             "authSort": "Button Order",
@@ -1969,9 +1972,6 @@
           "moveUp": "Move Up",
           "moveDown": "Move Down",
           "insertVariable": "Insert Variable",
-          "desktop": "Desktop",
-          "tablet": "Tablet",
-          "mobile": "Mobile",
           "sourceApply": "Apply Source",
           "sourceReset": "Reset",
           "sourceApplySuccess": "Source synced to canvas.",
