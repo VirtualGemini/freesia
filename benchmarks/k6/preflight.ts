@@ -1,6 +1,10 @@
 import { input, login, logs, request, response, target, validate } from './api.ts'
 
-export const options = { scenarios: { verify: { executor: 'shared-iterations', vus: 1, iterations: 1, maxDuration: '15m' } } }
+export const options = {
+  scenarios: {
+    verify: { executor: 'shared-iterations', vus: 1, iterations: 1, maxDuration: '15m' }
+  }
+}
 
 // Use the same public role, permission and account commands as the management UI.
 export default function () {
@@ -12,16 +16,18 @@ export default function () {
   const role = response(request('POST', '/role', owner, {
     roleName: 'Fixture reader', roleCode: 'FIXTURE_READER', enabled: true, description: ''
   }))
-  response(request('PUT', '/role/' + role + '/permissions', owner, {
-    dataScope: 'SELF', menuIds: [menu.id], customOrganizationIds: []
-  }))
   response(request('POST', '/account', owner, {
     username: 'fixture-reader', password: input.password,
     organizationId: input.organization, roleIds: [role]
   }))
 
-  const token = login()
+  // Deny the same endpoint before granting access. No other log kind is granted.
   response(request('GET', logs + 'list'), 401, 10003)
+  response(request('GET', logs + 'list', login()), 403)
+  response(request('PUT', '/role/' + role + '/permissions', owner, {
+    dataScope: 'SELF', menuIds: [menu.id], customOrganizationIds: []
+  }))
+  const token = login()
   response(request('GET', '/log/operation/list', token), 403)
   for (const name of Object.keys(input.cases)) {
     validate(request('GET', target(token, name), token), name)
