@@ -16,7 +16,7 @@
   >
     <div class="table-content" :class="awaitingRows ? 'is-awaiting-rows' : 'freesia-data-enter'">
       <ElTable ref="elTableRef" v-bind="mergedTableProps">
-        <template v-for="col in columns" :key="col.prop || col.type">
+        <template v-for="col in displayedColumns" :key="col.prop || col.type">
           <!-- 渲染全局序号列 -->
           <ElTableColumn v-if="col.type === 'globalIndex'" v-bind="resolveColumnProps(col)">
             <template #default="{ $index }">
@@ -259,14 +259,18 @@
   const stripe = computed(() => props.stripe ?? isZebra.value)
   // 表格尺寸
   const size = computed(() => props.size ?? tableSize.value)
-  // A cached list clears its data on deactivation. Hold only the rendered rows
-  // through the route transition, never the request or the next page's data.
+  // Clearing a cached list also shrinks data-fitted columns. Keep both until the
+  // last visible frame so the browser does not clamp the horizontal scroll offset.
   const leavingPage = inject<Ref<Element | undefined> | null>('freesia-leaving-page', null)
-  const displayedRows = computed<FreesiaTableProps['data']>((previous) => {
-    if (previous && props.pagination && leavingPage?.value?.contains(tableRootRef.value ?? null))
-      return previous
-    return props.data
-  })
+  const leaving = computed(
+    () => props.pagination && leavingPage?.value?.contains(tableRootRef.value ?? null)
+  )
+  const displayedRows = computed<FreesiaTableProps['data']>((previous) =>
+    leaving.value && previous ? previous : props.data
+  )
+  const displayedColumns = computed<ColumnOption[]>((previous) =>
+    leaving.value && previous ? previous : props.columns
+  )
   const isEmpty = computed(() => displayedRows.value?.length === 0)
 
   // The parent starts its query in mounted/activated. Resolve entry only once
