@@ -14,29 +14,29 @@
   </style>
   <defs>
     <linearGradient id="fb-left" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#F9DDF0" />
-      <stop offset="100%" stop-color="#D1C3F9" />
+      <stop offset="0%" stop-color="#F8C7E9" />
+      <stop offset="100%" stop-color="#EEE5FF" />
     </linearGradient>
     <linearGradient id="fb-right" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#D8DFFF" />
-      <stop offset="100%" stop-color="#AAB7F8" />
+      <stop offset="0%" stop-color="#AEBEFA" />
+      <stop offset="100%" stop-color="#D3E2FF" />
     </linearGradient>
     <linearGradient id="fb-main" x1="15%" y1="100%" x2="85%" y2="0%">
-      <stop offset="0%" stop-color="#FACCE8" />
-      <stop offset="55%" stop-color="#D6CFFD" />
-      <stop offset="100%" stop-color="#B9C7FC" />
+      <stop offset="0%" stop-color="#F9C8E6" />
+      <stop offset="55%" stop-color="#C9BCF9" />
+      <stop offset="100%" stop-color="#EAEAFF" />
     </linearGradient>
   </defs>
 
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(-26) scale(0.92)"
-    class="left" fill="url(#fb-left)" stroke="#EBD6FC" stroke-opacity="0.45" stroke-width="0.7" opacity="0.90" />
+    class="left" fill="url(#fb-left)" stroke="#D2B8FB" stroke-opacity="0.45" stroke-width="0.7" opacity="0.90" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(38) scale(0.90)"
     class="right" fill="url(#fb-right)" stroke="#AAB7F8" stroke-opacity="0.45" stroke-width="0.7" opacity="0.82" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
-    class="main" fill="url(#fb-main)" stroke="#D5B9F9" stroke-opacity="0.35" stroke-width="0.7" opacity="0.68" />
+    class="main" fill="url(#fb-main)" stroke="#B39FF3" stroke-opacity="0.35" stroke-width="0.7" opacity="0.66" />
   <!-- 极细贴边白高光 -->
   <path d="M 0 -0.28 C 23.7 -14.1, 17.7 -55.7, 0 -55.7 C -17.7 -55.7, -23.7 -14.1, 0 -0.28 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
