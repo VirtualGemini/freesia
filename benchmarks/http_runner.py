@@ -11,6 +11,7 @@ from contextlib import nullcontext
 import hot_reads
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
+from http_budget import compare
 from http_cases import expectations, pages
 from http_metrics import observe
 from http_stack import application
@@ -133,6 +134,7 @@ def main(argv=None):
         with application(run, params, args.language, build, observe=report["observe"]) as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
+        report["latency_budget"] = compare(report)
     except (Exception, KeyboardInterrupt) as exc:
         report["failure"] = dict(kind=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
         if isinstance(exc, InvalidTrial):

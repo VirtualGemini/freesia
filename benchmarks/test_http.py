@@ -10,9 +10,11 @@ from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+import hot_reads
 import http_runner
 from benchmark import dataset, parameters
 from database import cluster, docker, execute
+from http_budget import LIMITS_MS, compare
 from http_cases import expectations, pages
 from http_stack import K6, provision, service
 from k6_runner import InvalidTrial, audit, install, summary
@@ -61,6 +63,20 @@ class HttpTest(unittest.TestCase):
                              dict(latency=dict(times, max=float("nan")))):
                 with self.assertRaises(ValueError):
                     summary(dict(raw, **mutation), n)
+
+    def test_budget_covers_all_cases_and_checks_both_tails_per_round(self):
+        self.assertEqual(set(LIMITS_MS), set(hot_reads.PATHS) | set(pages(100_000_000)))
+        for name, (p95, p99) in LIMITS_MS.items():
+            trials = [dict(case=name, round=i, samples=1000, p95_ms=p95, p99_ms=p99) for i in (1, 2, 3)]
+            trials[1]["p95_ms"] += .01
+            trials[2]["p99_ms"] += .01
+            report = dict(clients=8, rounds=3, runner=dict(inputs_dirty=False), cases=[name], results=trials)
+            self.assertEqual(compare(report)["cases"][name]["comparisons"], ["within", "exceeded", "exceeded"])
+            for change in (dict(clients=1), dict(clients=32), dict(runner=dict(inputs_dirty=True)),
+                           dict(results=[dict(t, samples=999, p99_ms=None) for t in trials])):
+                self.assertEqual(compare(dict(report, **change))["cases"][name]["comparisons"], ["insufficient"] * 3)
+            with self.assertRaises(ValueError):
+                compare(dict(report, results=trials[:2]))
 
     def test_audit_requires_unique_traces_and_correct_actor(self):
         for counts in ("7|7|7", "8|7|8", "8|8|7", "9|9|9"):
