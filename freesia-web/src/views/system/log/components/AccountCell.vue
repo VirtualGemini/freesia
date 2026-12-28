@@ -19,7 +19,9 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+    justify-content: center;
     min-width: 0;
+    min-height: 40px; /* Name, gap and account ID, including anonymous events. */
   }
 
   .account-name {
