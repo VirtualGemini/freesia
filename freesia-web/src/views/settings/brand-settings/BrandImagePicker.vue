@@ -1,5 +1,5 @@
 <template>
-  <div class="brand-art" :class="{ illustration, night }">
+  <div class="brand-art" :class="{ night }">
     <slot />
     <button
       v-if="editable"
@@ -17,13 +17,14 @@
     v-if="editable"
     v-model="visible"
     :title="title"
-    :width="illustration ? 'min(856px, 94vw)' : 'min(584px, 94vw)'"
+    class="brand-image-dialog"
+    width="312px"
     append-to-body
     destroy-on-close
     align-center
     :close-on-press-escape="false"
     :close-on-click-modal="false"
-    @closed="candidate = ''"
+    @closed="reset"
   >
     <input
       ref="input"
@@ -33,24 +34,43 @@
       :disabled="busy"
       @change="select"
     />
-    <div class="image-editor" :class="{ illustration }">
-      <button
-        type="button"
+    <div class="image-editor" :style="{ '--box': box + 'px' }">
+      <div
         class="image-stage"
-        :class="{ filled: candidate, night: candidate && night }"
-        :aria-label="t('brand.upload')"
-        :disabled="busy"
+        :class="{ night }"
         :aria-busy="decoding"
-        @click="input?.click()"
         @dragover.prevent
         @drop.prevent="choose($event.dataTransfer?.files[0])"
       >
-        <img v-if="candidate" :src="candidate" :alt="title" class="size-full object-contain" />
-        <FreesiaSvgIcon icon="ri:image-add-line" class="text-3xl" />
-      </button>
+        <FreesiaCutterImg
+          v-if="candidate"
+          :key="candidate"
+          ref="cutter"
+          :img-url="candidate"
+          :box-width="box"
+          :box-height="box"
+          canvas-only
+          cover
+          :tool="false"
+          :original-graph="false"
+          :show-preview="false"
+          @preview="crop = $event"
+          @error="invalid"
+        />
+        <button
+          type="button"
+          class="choose-image"
+          :class="{ filled: candidate }"
+          :aria-label="t('brand.upload')"
+          :disabled="busy"
+          @click="input?.click()"
+        >
+          <FreesiaSvgIcon icon="ri:image-add-line" class="text-3xl" />
+        </button>
+      </div>
       <figure class="flex flex-col items-center gap-3">
-        <div class="image-preview" :class="{ illustration, night }">
-          <img v-if="candidate" :src="candidate" :alt="title" class="size-full object-contain" />
+        <div class="image-preview" :class="{ night }">
+          <img v-if="crop" :src="crop" :alt="title" class="size-full object-contain" />
           <slot v-else />
         </div>
         <figcaption class="text-sm text-g-600">{{ t('brand.preview') }}</figcaption>
@@ -58,7 +78,7 @@
     </div>
     <template #footer>
       <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
-      <ElButton type="primary" :disabled="busy || !candidate" @click="confirm">
+      <ElButton type="primary" :disabled="busy || !crop" @click="confirm">
         {{ t('common.confirmAction') }}
       </ElButton>
     </template>
@@ -67,15 +87,19 @@
 
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
+  import FreesiaCutterImg from '@/components/core/media/freesia-cutter-img/index.vue'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { rasterize } from './image'
 
   const props = defineProps<{ field: string; editable: boolean; disabled: boolean }>()
   const model = defineModel<string>({ required: true })
   const { t } = useI18n()
   const title = computed(() => t('brand.' + props.field))
-  const illustration = computed(
-    () => props.field === 'illustration' || props.field === 'darkIllustration'
-  )
+  const cutter = ref<InstanceType<typeof FreesiaCutterImg>>()
+  const crop = ref('')
+  const { width } = useViewportSize()
+  // Outer margins, dialog padding and the gap between two square panes.
+  const box = computed(() => Math.min(128, Math.floor((width.value - 24 - 32 - 24) / 2)))
   const night = computed(() => props.field.startsWith('dark'))
   const input = ref<HTMLInputElement>()
   const visible = ref(false)
@@ -97,7 +121,10 @@
     decoding.value = true
     try {
       const png = await rasterize(file)
-      if (element?.isConnected && visible.value && !props.disabled) candidate.value = png
+      if (element?.isConnected && visible.value && !props.disabled && png !== candidate.value) {
+        crop.value = ''
+        candidate.value = png
+      }
     } catch {
       if (element?.isConnected && visible.value) ElMessage.warning(t('brand.invalidImage'))
     } finally {
@@ -105,9 +132,21 @@
     }
   }
 
+  function reset() {
+    crop.value = ''
+    candidate.value = ''
+  }
+
+  function invalid() {
+    reset()
+    ElMessage.warning(t('brand.invalidImage'))
+  }
+
   function confirm() {
-    if (busy.value || !candidate.value) return
-    model.value = candidate.value
+    if (busy.value || !crop.value) return
+    const png = cutter.value?.snapshot()
+    if (!png) return
+    model.value = png
     visible.value = false
   }
 </script>
@@ -119,14 +158,20 @@
     @include image-edit-trigger;
   }
 
+  :global(.brand-image-dialog.el-dialog) {
+    max-width: 312px;
+  }
+
+  :global(.brand-image-dialog .el-dialog__body) {
+    padding: 0 !important;
+  }
+
   .brand-art,
   .image-preview,
   .image-stage {
     position: relative;
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    place-items: center;
-    padding: 8px;
+    width: var(--box, 96px);
+    aspect-ratio: 1;
     background: #f7f8fa;
     border-radius: var(--el-border-radius-base);
 
@@ -136,84 +181,54 @@
   }
 
   .brand-art {
-    width: 96px;
-    height: 68px;
+    padding: 8px;
   }
 
   .image-editor {
-    display: grid;
-    grid-template-columns: minmax(0, 400px) 128px;
+    display: flex;
     gap: 24px;
-    align-items: center;
+    align-items: flex-start;
     justify-content: center;
-
-    &.illustration {
-      grid-template-columns: repeat(2, minmax(0, 400px));
-      align-items: start;
-    }
   }
 
-  .image-stage,
-  .brand-art.illustration,
-  .image-preview.illustration {
-    height: min(400px, 48dvh);
+  .image-preview {
+    overflow: hidden;
   }
 
-  .image-stage {
+  .image-stage :deep(.toolBox) {
+    background: transparent;
+  }
+
+  .choose-image {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 0;
     color: var(--el-text-color-secondary);
     cursor: pointer;
     background: var(--el-fill-color-lighter);
     border: 1px dashed var(--el-border-color);
+    border-radius: var(--el-border-radius-base);
 
     &:enabled:is(:hover, :focus-visible) {
       color: var(--el-color-primary);
       border-color: currentcolor;
     }
 
-    &.filled :deep(.freesia-svg-icon) {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
-      padding: 6px;
-      font-size: 40px;
+    &.filled {
+      inset: auto 4px 4px auto;
+      z-index: 101;
+      width: 28px;
+      height: 28px;
       color: #fff;
-      background: rgb(0 0 0 / 35%);
+      background: rgb(0 0 0 / 45%);
+      border: 0;
       border-radius: 50%;
-      opacity: 0;
-      transition: opacity 0.18s ease;
-    }
 
-    &:is(:hover, :focus-visible) :deep(.freesia-svg-icon) {
-      opacity: 1;
-    }
-  }
-
-  .image-preview {
-    width: 128px;
-    aspect-ratio: 1;
-  }
-
-  .brand-art.illustration,
-  .image-preview.illustration {
-    width: 100%;
-    aspect-ratio: auto;
-  }
-
-  @media (width <= 640px) {
-    .image-editor,
-    .image-editor.illustration {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 12px;
-    }
-
-    .image-stage,
-    .brand-art.illustration,
-    .image-preview.illustration {
-      height: clamp(100px, 50dvh - 120px, 300px);
-    }
-
-    .image-preview {
-      width: 88px;
+      :deep(.freesia-svg-icon) {
+        font-size: 18px;
+      }
     }
   }
 </style>

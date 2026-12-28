@@ -106,7 +106,7 @@ test('the built-in illustration and decorations are independent in the login pre
   await switches.nth(0).click()
   await switches.nth(1).click()
   await preview.click()
-  await expect(frame.locator('.geometric-decorations')).toBeVisible()
+  await expect(frame.locator('.geometric-decorations .circle-top-right')).toBeVisible()
   await expect(frame.locator('.left-img')).toHaveCount(0)
 })
 
@@ -397,29 +397,42 @@ test('image selection only changes the draft after preview confirmation', async 
     expect(await editor.textContent()).toBe('')
     await expect(editor).toHaveAttribute('aria-haspopup', 'dialog')
   }
-  expect((await trigger.boundingBox())!.width).toBeGreaterThan(60)
+  for (const art of await grid.locator('.brand-art').all()) {
+    await expect(art).toHaveCSS('width', '96px')
+    await expect(art).toHaveCSS('height', '96px')
+  }
   const sample = (fill: string) => ({
     name: 'test.svg',
     mimeType: 'image/svg+xml',
     buffer: Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect fill="${fill}" width="200" height="100"/></svg>`
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect fill="${fill}" width="200" height="100"/><rect fill="white" x="90" width="20" height="100"/></svg>`
     )
   })
   const save = page.locator('.brand-actions .el-button--primary')
   const dialog = page.getByRole('dialog', { name: '日间标识' })
   const preview = dialog.locator('.image-preview img')
   const stage = dialog.locator('.image-stage')
+  async function checkSquares() {
+    const size = await stage.evaluate((el) => getComputedStyle(el).width)
+    await expect(stage).toHaveCSS('height', size)
+    await expect(dialog.locator('.image-preview')).toHaveCSS('width', size)
+    await expect(dialog.locator('.image-preview')).toHaveCSS('height', size)
+    await expect(dialog.locator('.el-dialog')).toHaveCSS('max-width', '312px')
+  }
   async function choose(fill: string) {
     const chooser = page.waitForEvent('filechooser')
-    await stage.click()
+    await stage.locator('button.choose-image').click()
     await (await chooser).setFiles(sample(fill))
-    await expect(stage.locator('img')).toBeVisible()
+    await expect(stage.locator('canvas.canvas')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: '确认' })).toBeEnabled()
+    await checkSquares()
     await expect(stage).toHaveAttribute('aria-busy', 'false')
   }
   await trigger.click()
   await expect(preview).toHaveAttribute('src', /freesia-mark.svg$/)
   await expect(dialog.getByText('选择图片', { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled()
+  await checkSquares()
   await capture('brand-image-before-upload', dialog)
   await choose('purple')
   await expect(preview).toHaveAttribute('src', /^data:image\/png;base64,/)
@@ -433,11 +446,18 @@ test('image selection only changes the draft after preview confirmation', async 
   const first = await preview.getAttribute('src')
   await choose('teal')
   await expect(preview).not.toHaveAttribute('src', first!)
+  const center = (await preview.getAttribute('src'))!
+  const canvas = stage.locator('.canvasSelectBox')
+  const rect = (await canvas.boundingBox())!
+  await page.mouse.move(rect.x + 64, rect.y + 64)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + 24, rect.y + 64, { steps: 5 })
+  await page.mouse.up()
+  await expect(preview).not.toHaveAttribute('src', center)
   const selected = await preview.getAttribute('src')
-  await expect(stage.locator('img')).toHaveAttribute('src', selected!)
   expect(
     await preview.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)
-  ).toBe(2)
+  ).toBe(1)
   await dialog.locator('.el-dialog__header').hover()
   await capture('brand-image-picker', dialog)
   await dialog.getByRole('button', { name: '确认' }).click()
@@ -450,6 +470,7 @@ test('image selection only changes the draft after preview confirmation', async 
   await trigger.click()
   await expect(preview).toHaveAttribute('src', selected!)
   await expect(dialog.getByRole('button', { name: '确认' })).toBeInViewport({ ratio: 1 })
+  await checkSquares()
   await capture('brand-image-mobile', dialog)
   await choose('red')
   await dialog.locator('.el-dialog__headerbtn').click()
