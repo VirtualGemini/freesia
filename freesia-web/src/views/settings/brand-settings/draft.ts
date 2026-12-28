@@ -19,7 +19,7 @@ export const sections = {
   login: {
     text: ['headline', 'subtitle'],
     inputs: [],
-    images: ['illustration', 'darkIllustration'],
+    images: [],
     switches: ['showIllustration', 'showDecorations'],
     colors: []
   },

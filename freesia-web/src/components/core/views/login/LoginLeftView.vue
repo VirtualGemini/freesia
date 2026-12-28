@@ -15,7 +15,7 @@
     </div>
 
     <div v-if="(preview?.values ?? published).showIllustration !== 'false'" class="left-img">
-      <LoginIllustration :brand="preview?.values" :dark="preview?.dark ?? settings.isDark" />
+      <ThemeSvg :src="loginIcon" size="100%" />
     </div>
 
     <div class="text-wrap">
@@ -92,17 +92,15 @@
 </template>
 
 <script setup lang="ts">
-  import LoginIllustration from './LoginIllustration.vue'
+  import loginIcon from '@imgs/svg/login_icon.svg'
   import { themeAnimation } from '@/utils/ui/animation'
 
   import type { LoginPreview } from './preview'
   import { useI18n } from 'vue-i18n'
   import { brandText, published } from '@/config/product'
-  import { useSettingStore } from '@/store/modules/setting'
 
   defineProps<{ preview?: LoginPreview }>()
   const { t, locale } = useI18n()
-  const settings = useSettingStore()
 </script>
 
 <style lang="scss" scoped>

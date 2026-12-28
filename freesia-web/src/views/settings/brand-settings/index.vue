@@ -96,13 +96,7 @@
                       :editable="editable"
                       :disabled="busy"
                     >
-                      <BrandIllustration
-                        v-if="key === 'illustration' || key === 'darkIllustration'"
-                        :draft="draft"
-                        :dark="key === 'darkIllustration'"
-                      />
                       <img
-                        v-else
                         :src="
                           key === 'favicon'
                             ? brandFavicon(draft)
@@ -154,7 +148,6 @@
   import { languageOptions } from '@/locales'
   import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import BrandImagePicker from './BrandImagePicker.vue'
-  import BrandIllustration from './BrandIllustration.vue'
   import BrandPreview from './BrandPreview.vue'
 
   defineOptions({ name: 'BrandSettings' })

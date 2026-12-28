@@ -70,15 +70,44 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await expect(marks.nth(1)).toHaveAttribute('src', /freesia-mark.svg#dark$/)
   await expect(marks.nth(2)).toHaveAttribute('src', /freesia-mark.svg$/)
   await capture('brand-marks', page.locator('.brand-grid').nth(1))
-  const art = page.locator('.brand-art .theme-svg svg')
-  await expect(art).toHaveCount(2)
-  for (const [i, color] of ['rgb(25, 115, 146)', 'rgb(185, 165, 245)'].entries()) {
-    await expect(art.nth(i).locator('[fill="var(--el-color-primary)"]').first()).toHaveCSS(
-      'fill',
-      color
-    )
-  }
-  await capture('brand-art', page.locator('.brand-grid').nth(2))
+  await expect(marks).toHaveCount(3)
+  const login = page.locator('.brand-grid').nth(2)
+  await expect(login.locator('.brand-art')).toHaveCount(0)
+  await expect(login.locator('.el-switch')).toHaveCount(2)
+  await capture('brand-login', login)
+})
+
+test('the built-in illustration and decorations are independent in the login preview', async ({
+  page,
+  api
+}) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
+  )
+  api.set('GET ' + endpoint, {
+    revision: 3,
+    values: { illustration: '11111111-2222-3333-4444-555555555555' }
+  })
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.goto(url)
+  const switches = page.locator('.brand-grid').nth(2).locator('.el-switch')
+  const preview = page.locator('.brand-actions').getByText('预览')
+  const dialog = page.getByRole('dialog')
+  const frame = dialog.frameLocator('iframe')
+  await switches.nth(1).click()
+  await preview.click()
+  await expect(frame.locator('.left-img svg')).toBeVisible()
+  await expect(frame.locator('.geometric-decorations')).toHaveCount(0)
+  await dialog.locator('.el-dialog__headerbtn').click()
+  await expect(dialog).toBeHidden()
+  await switches.nth(0).click()
+  await switches.nth(1).click()
+  await preview.click()
+  await expect(frame.locator('.geometric-decorations')).toBeVisible()
+  await expect(frame.locator('.left-img')).toHaveCount(0)
 })
 
 test('all sections and both languages save together without replacing the form', async ({
@@ -359,16 +388,16 @@ test('image selection only changes the draft after preview confirmation', async 
   )
   api.set('GET ' + endpoint, initial)
   await page.goto(url)
-  const grid = page.locator('.brand-grid').nth(2)
-  const trigger = grid.getByRole('button', { name: '日间插画' })
+  const grid = page.locator('.brand-grid').nth(1)
+  const trigger = grid.getByRole('button', { name: '日间标识' })
   await expect(page.getByText('选择图片', { exact: true })).toHaveCount(0)
   const editors = page.locator('.brand-art button')
-  await expect(editors).toHaveCount(5)
+  await expect(editors).toHaveCount(3)
   for (const editor of await editors.all()) {
     expect(await editor.textContent()).toBe('')
     await expect(editor).toHaveAttribute('aria-haspopup', 'dialog')
   }
-  expect((await trigger.boundingBox())!.width).toBeGreaterThan(220)
+  expect((await trigger.boundingBox())!.width).toBeGreaterThan(60)
   const sample = (fill: string) => ({
     name: 'test.svg',
     mimeType: 'image/svg+xml',
@@ -377,16 +406,9 @@ test('image selection only changes the draft after preview confirmation', async 
     )
   })
   const save = page.locator('.brand-actions .el-button--primary')
-  const dialog = page.getByRole('dialog', { name: '日间插画' })
+  const dialog = page.getByRole('dialog', { name: '日间标识' })
   const preview = dialog.locator('.image-preview img')
   const stage = dialog.locator('.image-stage')
-  async function expectMatchingHeights() {
-    const height = await stage.evaluate((el) => getComputedStyle(el).height)
-    await expect(dialog.locator('.image-preview.illustration')).toHaveCSS('height', height)
-    for (const art of await grid.locator('.brand-art.illustration').all()) {
-      await expect(art).toHaveCSS('height', height)
-    }
-  }
   async function choose(fill: string) {
     const chooser = page.waitForEvent('filechooser')
     await stage.click()
@@ -395,14 +417,13 @@ test('image selection only changes the draft after preview confirmation', async 
     await expect(stage).toHaveAttribute('aria-busy', 'false')
   }
   await trigger.click()
-  await expect(dialog.locator('.image-preview svg')).toBeVisible()
+  await expect(preview).toHaveAttribute('src', /freesia-mark.svg$/)
   await expect(dialog.getByText('选择图片', { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled()
-  await expectMatchingHeights()
   await capture('brand-image-before-upload', dialog)
   await choose('purple')
   await expect(preview).toHaveAttribute('src', /^data:image\/png;base64,/)
-  await expect(grid.locator('.brand-art .theme-svg svg')).toHaveCount(2)
+  await expect(grid.locator('.brand-art img').first()).toHaveAttribute('src', /freesia-mark.svg$/)
   await page.keyboard.press('Escape')
   await dialog.getByRole('button', { name: '取消' }).click()
   await expect(dialog).toBeHidden()
@@ -418,18 +439,16 @@ test('image selection only changes the draft after preview confirmation', async 
     await preview.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)
   ).toBe(2)
   await dialog.locator('.el-dialog__header').hover()
-  await expectMatchingHeights()
   await capture('brand-image-picker', dialog)
   await dialog.getByRole('button', { name: '确认' }).click()
   await expect(dialog).toBeHidden()
   await expect(save).toBeEnabled()
   const images = grid.locator('.brand-art img')
-  await expect(images).toHaveCount(2)
+  await expect(images).toHaveCount(3)
   for (const image of await images.all()) await expect(image).toHaveAttribute('src', selected!)
   await page.setViewportSize({ width: 390, height: 844 })
   await trigger.click()
   await expect(preview).toHaveAttribute('src', selected!)
-  await expectMatchingHeights()
   await expect(dialog.getByRole('button', { name: '确认' })).toBeInViewport({ ratio: 1 })
   await capture('brand-image-mobile', dialog)
   await choose('red')
@@ -437,7 +456,7 @@ test('image selection only changes the draft after preview confirmation', async 
   await expect(dialog).toBeHidden()
   await expect(images.first()).toHaveAttribute('src', selected!)
   await grid.getByRole('button', { name: '移除' }).click()
-  await expect(grid.locator('.brand-art .theme-svg svg')).toHaveCount(2)
+  await expect(grid.locator('.brand-art img').first()).toHaveAttribute('src', /freesia-mark.svg$/)
   await expect(save).toBeDisabled()
 })
 

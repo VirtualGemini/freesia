@@ -38,8 +38,8 @@ export function brandLink(key: string, values = published.value) {
   return ''
 }
 
-export function brandImage(slot: string, dark: boolean, values = published.value) {
-  const night = dark ? values['dark' + slot[0].toUpperCase() + slot.slice(1)] : ''
+export function brandImage(slot: 'logo' | 'favicon', dark: boolean, values = published.value) {
+  const night = dark && slot === 'logo' ? values.darkLogo : ''
   const id = night || values[slot]
   if (id?.startsWith('data:image/png;base64,')) return id
   if (/^[0-9a-f-]{36}$/i.test(id)) return `/api/brand/images/${id}`
