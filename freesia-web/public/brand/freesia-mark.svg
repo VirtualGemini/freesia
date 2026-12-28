@@ -1,10 +1,15 @@
 <svg id="dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <style>
-    :target stop { stop-color: #fff; }
-    :target stop:first-child { stop-opacity: 0.65; }
+    :target #fb-left stop:first-child { stop-color: #FFCDE9; }
+    :target #fb-left stop:last-child { stop-color: #FFF4FA; }
+    :target #fb-right stop:first-child { stop-color: #B3C7FF; }
+    :target #fb-right stop:last-child { stop-color: #EFF7FF; }
+    :target #fb-main stop:first-child { stop-color: #FCD7F0; stop-opacity: 0.72; }
+    :target #fb-main stop:nth-child(2) { stop-color: #E1D9FC; stop-opacity: 0.85; }
+    :target #fb-main stop:last-child { stop-color: #FAF8FF; }
     :target path[stroke] { stroke: #fff; }
-    :target .left { opacity: 0.72; }
-    :target .right { opacity: 0.56; }
+    :target .left { opacity: 0.90; }
+    :target .right { opacity: 0.86; }
     :target .main, :target .bud { opacity: 0.96; }
   </style>
   <defs>
