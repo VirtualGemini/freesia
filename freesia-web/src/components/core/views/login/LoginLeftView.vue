@@ -53,6 +53,7 @@
     width: min(62vw, 100vw - 520px);
     overflow: hidden;
     background: var(--paper);
+    container-type: size;
 
     @media (width < 1180px) {
       display: none;
@@ -78,6 +79,8 @@
     text-align: center;
     text-wrap: balance;
     overflow-wrap: anywhere;
+    // Keep the top inset when custom titles or subtitles wrap onto many lines.
+    transform: translateY(max(-10%, 50% - 50cqh + 24px));
   }
 
   .logo {

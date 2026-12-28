@@ -68,7 +68,9 @@ test('sign-in branding stops growing on wide screens while the form stays fixed'
     await expect(copy.locator('.subtitle')).toHaveCSS('font-size', '18px')
     await expect(page.locator('.auth-right-wrap')).toHaveCSS('width', '440px')
     expect((await copy.locator('img').boundingBox())!.width).toBeLessThanOrEqual(90)
-    expect((await copy.boundingBox())!.width).toBeLessThanOrEqual(800)
+    const bounds = (await copy.boundingBox())!
+    expect(bounds.width).toBeLessThanOrEqual(800)
+    expect(Math.abs(bounds.y + bounds.height * 0.6 - height / 2)).toBeLessThan(1)
   }
   await page.setViewportSize({ width: 1180, height: 720 })
   await expect(copy).toBeVisible()
@@ -182,7 +184,7 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await capture('brand-login', login)
 })
 
-test('the branding preview centers the login copy with or without decorations', async ({
+test('the branding preview raises the login copy with or without decorations', async ({
   page,
   api
 }) => {
@@ -218,7 +220,8 @@ test('the branding preview centers the login copy with or without decorations', 
     const offset = await copy.evaluate((el) => {
       const panel = el.parentElement!.getBoundingClientRect()
       const text = el.getBoundingClientRect()
-      return text.top + text.height / 2 - (panel.top + panel.height / 2)
+      const expectedTop = Math.max(24, panel.height / 2 - text.height * 0.6)
+      return text.top - panel.top - expectedTop
     })
     expect(Math.abs(offset)).toBeLessThan(1)
     await dialog.locator('.el-dialog__headerbtn').click()
