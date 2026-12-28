@@ -2,7 +2,7 @@
   <ElDialog
     v-model="visible"
     :title="t('brand.preview')"
-    width="min(94vw, calc(121dvh + 40px))"
+    width="min(94vw, 1480px, calc(128dvh + 40px))"
     align-center
     append-to-body
     destroy-on-close
@@ -13,15 +13,17 @@
       <ViewportSwitch v-model="device" :widths="widths" />
     </div>
     <div ref="screen" class="preview-screen">
-      <iframe
-        class="preview-frame"
-        :class="{ ready: target }"
-        :title="t('brand.preview')"
-        sandbox="allow-same-origin"
-        srcdoc="<!doctype html><html><head></head><body></body></html>"
-        :style="frameStyle"
-        @load="mountFrame"
-      />
+      <div class="preview-shell" :class="{ ready: target }" :style="shellStyle">
+        <iframe
+          class="preview-frame"
+          ref="frame"
+          :title="t('brand.preview')"
+          sandbox="allow-same-origin"
+          srcdoc="<!doctype html><html><head></head><body></body></html>"
+          :style="frameStyle"
+          @load="mountFrame"
+        />
+      </div>
       <Teleport v-if="target" :to="target">
         <Login :preview="{ values: draft, dark, toggleTheme }" />
       </Teleport>
@@ -30,8 +32,7 @@
 </template>
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import { useElementSize } from '@vueuse/core'
-  import { useViewportSize } from '@/hooks/core/useViewportSize'
+  import { useElementSize, usePreferredReducedMotion } from '@vueuse/core'
   import { type BrandValues } from '@/config/product'
   import { freesiaViolet } from '@/config/modules/themeColors'
   import { setElementThemeColor } from '@/utils/ui/colors'
@@ -49,23 +50,57 @@
   const screen = ref<HTMLElement>()
   const target = shallowRef<HTMLElement>()
   const size = useElementSize(screen)
-  const viewport = useViewportSize()
-  // Keep the desktop layout even on hosts below the login page's mobile breakpoint.
-  const widths = computed(() => ({
-    desktop: Math.max(1280, viewport.width.value),
-    tablet: 820,
-    mobile: 390
-  }))
-  const device = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
+  const frame = ref<HTMLIFrameElement>()
+  const motion = usePreferredReducedMotion()
+  // Use a laptop-sized 16:9 layout even on large monitors. Only the outer
+  // rectangle interpolates: the login page never visits intermediate breakpoints.
+  const widths = { desktop: 1280, tablet: 820, mobile: 390 }
+  const heights = { desktop: 720, tablet: 1080, mobile: 844 }
+  type Device = keyof typeof widths
+  const device = ref<Device>('desktop')
+  const displayed = ref<Device>(device.value)
+  function geometry(key: Device) {
+    const width = widths[key]
+    const height = heights[key]
+    const scale = Math.min(1.125, size.width.value / width, size.height.value / height)
+    return { width, height, scale }
+  }
+  const shellStyle = computed(() => {
+    const { width, height, scale } = geometry(device.value)
+    return { width: width * scale + 'px', height: height * scale + 'px' }
+  })
   const frameStyle = computed(() => {
-    const width = widths.value[device.value]
-    const height = { desktop: (width * 9) / 16, tablet: 1080, mobile: 844 }[device.value]
-    const scale = Math.min(1, size.width.value / width, size.height.value / height)
+    const { width, height, scale } = geometry(displayed.value)
     return {
-      '--brand-width': width * scale,
-      '--brand-height': height * scale,
-      '--brand-scale': scale || 1
+      width: width + 'px',
+      height: height + 'px',
+      transform: 'translate(-50%, -50%) scale(' + scale + ')'
     }
+  })
+
+  // Swap the viewport only at zero opacity. Interrupted switches resume at
+  // the current opacity instead of briefly exposing the previous layout.
+  watch([device, motion, target], async ([next, preference, body], _, onCleanup) => {
+    const node = frame.value
+    const opacity = node ? getComputedStyle(node).opacity : '1'
+    node?.getAnimations().forEach((animation) => animation.cancel())
+    if (!node || !body || preference === 'reduce') {
+      displayed.value = next
+      return
+    }
+    if (next === displayed.value && opacity === '1') return
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
+    })
+    const fade = node.animate([{ opacity }, { opacity: 0 }], { duration: 90, fill: 'forwards' })
+    await fade.finished.catch(() => {})
+    if (cancelled) return
+    displayed.value = next
+    await nextTick()
+    if (cancelled) return
+    fade.cancel()
+    node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 230, easing: 'ease-in-out' })
   })
 
   // A blank viewport runs no app bootstrap or scripts. Vue renders the actual login
@@ -95,6 +130,10 @@
       if (!target.value) return
       const root = target.value.ownerDocument.documentElement
       root.classList.toggle('dark', dark.value)
+      screen.value?.style.setProperty(
+        '--preview-bg',
+        getComputedStyle(target.value).backgroundColor
+      )
       root.style.setProperty(
         '--custom-radius',
         document.documentElement.style.getPropertyValue('--custom-radius')
@@ -110,51 +149,34 @@
   )
 </script>
 <style scoped lang="scss">
-  @property --brand-width {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 0;
-  }
-
-  @property --brand-height {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 0;
-  }
-
-  @property --brand-scale {
-    syntax: '<number>';
-    inherits: false;
-    initial-value: 1;
-  }
-
   .preview-screen {
-    position: relative;
-    height: min(68dvh, max(140px, 100dvh - 180px));
-    overflow: clip;
-    overflow-clip-margin: 2px;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    height: min(72dvh, 810px, max(140px, 100dvh - 180px));
   }
 
-  // Derive the layout viewport from the interpolated visible rectangle.
-  // No separate clipping box can outpace the page inside.
+  .preview-shell {
+    position: relative;
+    overflow: hidden;
+    background: var(--preview-bg);
+    border-radius: var(--el-border-radius-base);
+    box-shadow: 0 0 0 1px var(--el-border-color);
+
+    @media (prefers-reduced-motion: no-preference) {
+      &.ready {
+        transition:
+          width 320ms cubic-bezier(0.4, 0, 0.2, 1),
+          height 320ms cubic-bezier(0.4, 0, 0.2, 1);
+      }
+    }
+  }
+
   .preview-frame {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: calc(var(--brand-width) * 1px / var(--brand-scale));
     max-width: none;
-    height: calc(var(--brand-height) * 1px / var(--brand-scale));
     border: 0;
-    border-radius: calc(var(--el-border-radius-base) / var(--brand-scale));
-    box-shadow: 0 0 0 calc(1px / var(--brand-scale)) var(--el-border-color);
-    transform: translate(-50%, -50%) scale(var(--brand-scale));
-
-    @media (prefers-reduced-motion: no-preference) {
-      &.ready {
-        transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
-        transition-duration: 0.32s;
-        transition-property: --brand-width, --brand-height, --brand-scale;
-      }
-    }
   }
 </style>

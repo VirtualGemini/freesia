@@ -211,7 +211,7 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await expect(frame.locator('body')).toHaveCSS('width', '820px')
   await page.setViewportSize({ width: 1536, height: 864 })
   await dialog.locator('.viewport-switch button').first().click()
-  await expect(frame.locator('body')).toHaveCSS('width', '1536px')
+  await expect(frame.locator('body')).toHaveCSS('width', '1280px')
   await expect.poll(ratio).toBeCloseTo(16 / 9, 2)
   await frame.locator('.circle-top-right').click()
   await expect(frame.locator('html')).toHaveClass('dark')
@@ -221,6 +221,44 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await page.locator('.brand-actions').getByText('预览').click()
   await expect(frame.locator('.drag_verify')).toBeVisible()
   await expect(frame.locator('html')).not.toHaveClass('dark')
+})
+
+test('device motion never reflows visible login text through intermediate layouts', async ({
+  page,
+  api
+}) => {
+  await page.setViewportSize({ width: 2560, height: 1440 })
+  const url = authorize(api, '/settings/brand-settings', 'settings:brand:query')
+  api.set('GET ' + endpoint, initial)
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.goto(url)
+  await page.locator('.brand-actions button').click()
+  const dialog = page.getByRole('dialog')
+  const frame = dialog.frameLocator('iframe')
+  await expect(frame.locator('.auth-right-wrap .title')).toBeVisible()
+  await capture('brand-desktop-2k', dialog)
+  const screen = dialog.locator('iframe')
+  const bounds = await screen.boundingBox()
+  expect(bounds!.width).toBeGreaterThanOrEqual(1280)
+  expect(bounds!.width).toBeLessThanOrEqual(1440)
+  const layouts = await screen.evaluate(async (el: HTMLIFrameElement) => {
+    const controls = document.querySelectorAll<HTMLButtonElement>('.viewport-switch button')
+    const samples = new Set<string>()
+    for (const index of [2, 1, 0]) {
+      controls[index].click()
+      const start = performance.now()
+      do {
+        await new Promise(requestAnimationFrame)
+        const doc = el.contentDocument!
+        const title = doc.querySelector('.auth-right-wrap .title')!.getBoundingClientRect()
+        const input = doc.querySelector('input')!.getBoundingClientRect()
+        if (Number(getComputedStyle(el).opacity) > 0)
+          samples.add([el.clientWidth, title.x, title.y, input.x, input.y].join(':'))
+      } while (performance.now() - start < 400)
+    }
+    return [...samples].map((sample) => Number(sample.split(':')[0]))
+  })
+  expect(layouts.sort((a, b) => a - b)).toEqual([390, 820, 1280])
 })
 
 test('language controls respect the preference and the retired layout falls back to vertical', async ({
