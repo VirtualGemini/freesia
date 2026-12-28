@@ -120,6 +120,17 @@
     // 自定义分页组件样式
     &.custom-pagination {
       :deep(.el-pagination) {
+        flex-wrap: wrap;
+        row-gap: 15px;
+        justify-content: center;
+        max-width: 100%;
+
+        .el-pager {
+          flex-wrap: wrap;
+          justify-content: center;
+          min-width: 0;
+        }
+
         .btn-prev,
         .btn-next {
           background-color: transparent;
@@ -261,17 +272,6 @@
   :deep(.el-table.el-table--border::after),
   :deep(.el-table .el-table__border-right-patch) {
     display: none !important;
-  }
-}
-
-// 移动端分页
-@media (width <= 640px) {
-  :deep(.el-pagination) {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 15px 0;
-    align-items: center;
-    justify-content: center;
   }
 }
 
