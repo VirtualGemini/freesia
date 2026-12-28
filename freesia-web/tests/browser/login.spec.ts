@@ -45,6 +45,35 @@ test('mobile login switches language, theme and sign-in method without clipping'
   await expect(link).toBeVisible()
 })
 
+test('switching language does not validate an untouched password reset form', async ({
+  page,
+  api
+}) => {
+  api.set('GET /api/auth/access-config', {
+    loginMethods: ['password'],
+    forgotPasswordEnabled: true
+  })
+  await page.goto('/#/auth/login')
+  await page.locator('a[href*="forget-password"]').click()
+  const form = page.locator('.auth-right-wrap form')
+  await expect(form.locator('input')).toHaveCount(4)
+  await page.locator('.language-btn').click()
+  await page.getByText('English', { exact: true }).click()
+  await expect(form.locator('input').first()).toHaveAttribute('placeholder', /email/i)
+  await expect(page.locator('[data-language-reveal]')).toHaveCount(0)
+  const errors = form.locator('.el-form-item.is-error')
+  await expect(errors).toHaveCount(0)
+  await form.locator('input').first().fill('invalid')
+  await form.locator('input').nth(1).focus()
+  await expect(errors).toHaveCount(1)
+  await form.locator('.el-button--primary').click()
+  await expect(errors).toHaveCount(4)
+  await page.locator('.language-btn').click()
+  await page.getByText('简体中文', { exact: true }).click()
+  await expect(errors).toHaveCount(0)
+  await expect(form.locator('input').first()).toHaveValue('invalid')
+})
+
 test('MFA language motion reveals labels without repainting the method controls', async ({
   page,
   api

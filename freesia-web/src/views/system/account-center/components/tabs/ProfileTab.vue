@@ -14,7 +14,7 @@
   const props = defineProps<{ detail: Api.Profile.Detail }>()
   const emit = defineEmits<{ saved: [patch: Api.Profile.Update]; avatar: [path: string] }>()
   const accountStore = useAccountStore()
-  const { t } = useI18n({
+  const { t, locale } = useI18n({
     useScope: 'local',
     messages: {
       zh: {
@@ -34,6 +34,7 @@
     }
   })
   const ruleFormRef = ref<FormInstance>()
+  watch(locale, () => ruleFormRef.value?.clearValidate())
   const submitting = ref(false)
   const form = reactive(editableProfile())
   const baseline = ref('')
@@ -161,6 +162,7 @@
       :model="form"
       class="profile-form"
       :rules="rules"
+      :validate-on-rule-change="false"
       :inert="submitting || undefined"
       :aria-busy="submitting"
       label-width="86px"

@@ -69,6 +69,7 @@
           ref="unlockFormRef"
           :model="unlockForm"
           :rules="rules"
+          :validate-on-rule-change="false"
           class="w-full !px-2.5"
           @submit.prevent="handleUnlock"
         >

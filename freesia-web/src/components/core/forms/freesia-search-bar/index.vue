@@ -13,6 +13,7 @@
           ref="formRef"
           :model="modelValue"
           :label-position="labelPosition"
+          :validate-on-rule-change="false"
           v-bind="{ ...$attrs }"
         >
           <ElRow :gutter="gutter">

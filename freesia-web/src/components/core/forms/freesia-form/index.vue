@@ -8,6 +8,7 @@
       :model="modelValue"
       :label-position="labelPosition"
       :label-width="labelWidth"
+      :validate-on-rule-change="false"
       v-bind="{ ...$attrs }"
     >
       <ElRow class="flex flex-wrap" :gutter="gutter">
