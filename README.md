@@ -9,7 +9,24 @@
   <a href="https://github.com/VirtualGemini/freesia/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VirtualGemini/freesia" /></a>
 </p>
 
-Freesia pairs a Vue 3 frontend with a modular Spring Boot backend. Manage accounts and roles, and control access to individual menus and actions. Business modules can opt into organization-based data access.
+Freesia includes account and role management with permissions for individual menus and actions. Business modules can opt into organization-based data access.
+
+## Architecture
+
+### Frontend: SPA + component-based UI + centralized state
+
+The Vue application builds routes from menus authorized by the backend and loads pages on demand. Components encapsulate reusable UI, while composables share interaction logic. Pinia manages sessions, menus and user preferences. Components own their local state.
+
+### Backend: Modular monolith + package by feature
+
+Spring Modulith defines six modules that deploy as one application: identity and access management, files, notifications, audit, branding and dashboard. Each module groups code by feature and exposes explicit interfaces to other modules. Architecture tests check for boundary violations and dependency cycles.
+
+| Design | How Freesia applies it |
+| --- | --- |
+| Single-database read/write separation (selective CQRS) | Features such as account management use distinct read and write models. Queries map results directly with `JdbcClient`. Services validate writes and persist them primarily through MyBatis-Flex. Both paths share a data source and transaction manager. |
+| PostgreSQL first | Transactions and queries use the same database. Log lists use composite indexes and cursors for sequential paging while retaining direct page jumps and exact counts. |
+| Local caching and shared state | Features can opt into Caffeine for local caching. Valkey shares sessions and security state across instances and is not an automatic second-level cache. |
+| Ports and adapters | The audit module defines the archive storage interface. The file module implements it so that switching storage providers does not change the archiving logic. |
 
 ## Tech stack
 
