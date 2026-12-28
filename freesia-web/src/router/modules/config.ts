@@ -59,7 +59,6 @@ export const configRoutes: AppRouteRecord = {
       component: '/settings/brand-settings',
       meta: {
         title: 'menus.config.brand',
-        icon: 'ri:palette-line',
         keepAlive: true,
         roles: ['R_SUPER'],
         authList: [

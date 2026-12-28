@@ -10,7 +10,7 @@ import java.util.Set;
 
 public record BrandChange(Integer revision, Map<String, String> fields, Map<String, String> images) {
     private static final Set<String> LOCALIZED = Set.of("product", "system", "description", "title", "meta",
-            "introduction", "headline", "subtitle", "copyright");
+            "introduction", "headline", "subtitle");
     private static final Set<String> LINKS = Set.of("website", "repository", "docs", "copyrightUrl");
 
     public static void apply(Map<String, String> values, String key, String raw) {
@@ -27,7 +27,7 @@ public record BrandChange(Integer revision, Map<String, String> fields, Map<Stri
             case "lightColor", "darkColor" -> value.isEmpty() || value.matches("#[A-Fa-f0-9]{6}");
             case "showIllustration", "showDecorations", "showFooter" -> value.isEmpty() || Set.of("true", "false").contains(value);
             case "year" -> value.isEmpty() || value.matches("[12][0-9]{3}") && Integer.parseInt(value) <= Year.now().getValue();
-            case "icp", "police" -> value.length() <= 120;
+            case "icp", "police", "copyright" -> value.length() <= 120;
             default -> false;
         }) throw invalid();
         if (value.isEmpty() && !LINKS.contains(key)) values.remove(key);

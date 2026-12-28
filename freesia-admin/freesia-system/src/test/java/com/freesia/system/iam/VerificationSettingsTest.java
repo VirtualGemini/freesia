@@ -249,16 +249,18 @@ class VerificationSettingsTest {
         var bytes = new java.io.ByteArrayOutputStream();
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 2), "PNG", bytes);
         String png = java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
-        var fields = Map.of("product", "花", "productEn", "Flower", "docs", "https://example.org/docs");
+        var fields = Map.of("product", "花", "productEn", "Flower", "copyright", "Garden",
+                "docs", "https://example.org/docs");
         String input = json.writeValueAsString(Map.of("revision", revision, "fields", fields, "images", Map.of("logo", png)));
         assertThat(call("PUT", path, reader, input, null).statusCode()).isEqualTo(403);
         for (String bad : List.of(input.replace(png, "YmFk"), input.replace("https://example.org/docs", "javascript:alert(1)"),
-                input.replace("productEn", "unknown"), input.replace("Flower", "Issuer:Other"))) {
+                input.replace("productEn", "copyrightEn"), input.replace("productEn", "unknown"), input.replace("Flower", "Issuer:Other"))) {
             assertThat(call("PUT", path, writer, bad, null).statusCode()).isEqualTo(400);
         }
         var saved = data(call("PUT", path, writer, input, null));
         assertThat(data(call("GET", "/api/brand", null, null, null))).isEqualTo(saved);
         assertThat(saved.path("values").path("productEn").asString()).isEqualTo("Flower");
+        assertThat(saved.path("values").path("copyright").asString()).isEqualTo("Garden");
         assertThat(data(call("GET", "/api/mail-template/builtin?sendType=LOGIN_CODE&language=en", owner, null, null))
                 .path("subject").asString()).startsWith("Flower — ");
         var preview = Map.of("sendType", "LOGIN_CODE", "language", "en", "subject", "{{appName}}",
@@ -271,7 +273,7 @@ class VerificationSettingsTest {
                 HttpResponse.BodyHandlers.ofByteArray());
         assertThat(image.headers().firstValue("Content-Type")).contains("image/png");
         assertThat(image.body()).isEqualTo(bytes.toByteArray());
-        var clear = Map.of("revision", revision + 1, "fields", Map.of("product", "", "productEn", "", "docs", ""),
+        var clear = Map.of("revision", revision + 1, "fields", Map.of("product", "", "productEn", "", "copyright", "", "docs", ""),
                 "images", Map.of("logo", ""));
         data(call("PUT", path, writer, json.writeValueAsString(clear), null));
         assertThat(call("GET", url, null, null, null).statusCode()).isEqualTo(404);

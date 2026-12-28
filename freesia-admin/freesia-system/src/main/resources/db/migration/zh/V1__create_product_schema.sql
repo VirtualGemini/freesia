@@ -1539,7 +1539,7 @@ COMMENT ON COLUMN freesia.sys_brand_image.creator_id IS '创建人账号 ID，�
 
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,path,component,icon,sort)
 SELECT id,'BrandSettings','menu','品牌维护',jsonb_build_object('en','Brand settings'),
-    'brand-settings','/settings/brand-settings','ri:palette-line',4 FROM freesia.sys_menu WHERE name='Config';
+    'brand-settings','/settings/brand-settings',NULL,4 FROM freesia.sys_menu WHERE name='Config';
 INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,auth_mark,sort)
 SELECT id,'BrandSettingsQuery','button','查询品牌配置',jsonb_build_object('en','Query brand settings'),
     'settings:brand:query',0 FROM freesia.sys_menu WHERE name='BrandSettings';
