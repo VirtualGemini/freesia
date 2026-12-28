@@ -49,6 +49,32 @@ test('the built-in sign-in headline is identical in both languages', async ({ pa
   await expect(page.locator('.text-wrap p')).toHaveCount(1)
 })
 
+test('sign-in branding stops growing on wide screens while the form stays fixed', async ({
+  page,
+  api
+}) => {
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/auth/login')
+  const copy = page.locator('.login-left-view .text-wrap')
+  await expect(copy).toBeVisible()
+  for (const [width, height] of [
+    [1920, 1080],
+    [2560, 1209],
+    [5120, 2418]
+  ]) {
+    await page.setViewportSize({ width, height })
+    await expect(copy.locator('h1')).toHaveCSS('font-size', '58px')
+    await expect(copy.locator('.subtitle')).toHaveCSS('font-size', '18px')
+    await expect(page.locator('.auth-right-wrap')).toHaveCSS('width', '440px')
+    expect((await copy.locator('img').boundingBox())!.width).toBeLessThanOrEqual(90)
+    expect((await copy.boundingBox())!.width).toBeLessThanOrEqual(800)
+  }
+  await page.setViewportSize({ width: 1180, height: 720 })
+  await expect(copy).toBeVisible()
+  expect(await copy.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeLessThan(58)
+})
+
 test('localized titles and subtitles follow the locale on desktop and mobile', async ({
   page,
   api

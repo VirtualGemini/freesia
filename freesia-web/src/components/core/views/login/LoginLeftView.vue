@@ -70,10 +70,10 @@
   .text-wrap {
     position: relative;
     z-index: 1;
-    width: 85%;
+    width: min(85%, 800px);
     max-height: calc(100% - 48px);
     overflow-y: auto;
-    font-size: clamp(42px, min(3.95vw, 7vh), 88px);
+    font-size: clamp(42px, min(3.95vw, 7vh), 58px);
     color: var(--caption);
     text-align: center;
     text-wrap: balance;
@@ -94,7 +94,7 @@
   }
 
   .title.compact {
-    font-size: clamp(26px, 2vw, 42px);
+    font-size: clamp(26px, 2vw, 30px);
   }
 
   .title:has(+ .subtitle) {
@@ -102,7 +102,7 @@
   }
 
   .subtitle {
-    font-size: clamp(15px, 1.23vw, 24px);
+    font-size: clamp(15px, 1.23vw, 18px);
     line-height: 1.75;
     letter-spacing: 0.025em;
   }
