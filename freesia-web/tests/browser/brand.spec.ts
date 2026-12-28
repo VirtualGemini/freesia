@@ -223,6 +223,55 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await expect(frame.locator('html')).not.toHaveClass('dark')
 })
 
+test('preview palette and language follow the device without changing user preferences or drafts', async ({
+  page,
+  api
+}) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
+  )
+  api.set('GET ' + endpoint, initial)
+  api.set('GET /api/auth/access-config', { loginMethods: ['password', 'email_code'] })
+  await page.goto(url)
+  const open = page.locator('.brand-actions').getByText('预览')
+  await open.click()
+  const dialog = page.getByRole('dialog')
+  const frame = dialog.frameLocator('iframe')
+  const html = frame.locator('html')
+  const palette = frame.locator('.palette-btn')
+  await palette.hover()
+  await frame.locator('.color-dot[aria-label="#5D87FF"]').click()
+  await expect(html).toHaveCSS('--el-color-primary', '#5D87FF')
+  await frame.locator('.language-btn').click()
+  await frame.getByText('English', { exact: true }).click()
+  await expect(frame.locator('.login-left-view .title')).toHaveText('Orchid Admin')
+  await expect(frame.locator('.text-wrap h1')).toContainText('backend system')
+  await expect(frame.locator('.auth-right-wrap .title')).toHaveText('Welcome back')
+  await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
+  await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid')
+  await expect(frame.locator('.dv_text')).toContainText('Please slide to verify')
+  await expect(frame.locator('input').first()).toHaveAttribute('placeholder', /username/)
+  await frame.getByRole('button', { name: 'Dark' }).click()
+  await expect(html).toHaveCSS('--el-color-primary', '#9CB7FF')
+  await dialog.locator('.viewport-switch button').nth(2).click()
+  await expect(frame.locator('body')).toHaveCSS('width', '390px')
+  await expect(frame.locator('h1:visible')).toHaveText('Orchid Admin')
+  await palette.hover()
+  await frame.locator('.color-dot[aria-label="Identity"]').click()
+  await frame.getByRole('button', { name: 'Light' }).click()
+  await expect(html).toHaveCSS('--el-color-primary', '#197392')
+  await frame.locator('.language-btn').click()
+  await frame.getByText('简体中文', { exact: true }).click()
+  await expect(frame.locator('h1:visible')).toHaveText('Orchid')
+  await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
+  await dialog.locator('.el-dialog__headerbtn').click()
+  await expect(open).toBeVisible()
+  await expect(page.locator('.brand-actions .el-button--primary')).toBeDisabled()
+})
+
 test('device motion never reflows visible login text through intermediate layouts', async ({
   page,
   api
@@ -290,6 +339,11 @@ test('language controls respect the preference and the retired layout falls back
   await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid Admin')
   await expect(page.locator('.brand-grid .el-dropdown')).toHaveCount(0)
   await expect(page.locator('.menu-left')).toBeVisible()
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.locator('.brand-actions button').first().click()
+  const frame = page.frameLocator('iframe')
+  await expect(frame.locator('.auth-right-wrap .title')).toHaveText('Welcome back')
+  await expect(frame.locator('.language-btn')).toHaveCount(0)
 })
 
 test('image selection only changes the draft after preview confirmation', async ({ page, api }) => {

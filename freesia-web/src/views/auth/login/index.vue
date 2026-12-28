@@ -2,26 +2,17 @@
 <template>
   <div class="flex flex-col min-h-dvh" :class="{ 'login-preview': preview }">
     <div class="flex w-full flex-1 min-h-[650px]">
-      <LoginLeftView
-        :brand="preview?.values"
-        :dark="preview?.dark"
-        :toggle-theme="preview?.toggleTheme"
-        class="!h-auto"
-      />
+      <LoginLeftView :preview="preview" class="!h-auto" />
 
       <div class="relative flex-1">
-        <AuthTopBar
-          :brand="preview?.values"
-          :dark="preview?.dark"
-          :toggle-theme="preview?.toggleTheme"
-        />
+        <AuthTopBar :preview="preview" />
 
         <div class="auth-right-wrap" :inert="!!preview || undefined">
           <div class="form">
             <AuthLoggedInGuard :preview="!!preview">
-              <h3 class="title">{{ $t('login.title') }}</h3>
+              <h3 class="title">{{ t('login.title') }}</h3>
               <p class="sub-title">{{
-                $t(
+                t(
                   config && !config.loginMethods.includes('password')
                     ? 'login.ownerOnly'
                     : 'login.subTitle'
@@ -38,14 +29,14 @@
                 <ElFormItem prop="username">
                   <ElInput
                     class="custom-height"
-                    :placeholder="$t('login.placeholder.username')"
+                    :placeholder="t('login.placeholder.username')"
                     v-model.trim="formData.username"
                   />
                 </ElFormItem>
                 <ElFormItem prop="password">
                   <ElInput
                     class="custom-height"
-                    :placeholder="$t('login.placeholder.password')"
+                    :placeholder="t('login.placeholder.password')"
                     v-model="formData.password"
                     type="password"
                     autocomplete="off"
@@ -62,9 +53,9 @@
                     <FreesiaDragVerify
                       ref="dragVerify"
                       v-model:value="isPassing"
-                      :text="$t('login.sliderText')"
+                      :text="t('login.sliderText')"
                       textColor="var(--freesia-gray-700)"
-                      :successText="$t('login.sliderSuccessText')"
+                      :successText="t('login.sliderSuccessText')"
                       progressBarBg="var(--main-color)"
                       :background="isDark ? '#26272F' : '#F1F1F4'"
                       handlerBg="var(--default-box-color)"
@@ -74,16 +65,16 @@
                     class="absolute top-0 z-[1] px-px mt-2 text-xs text-[#f56c6c] tad-300"
                     :class="{ 'translate-y-10': !isPassing && isClickPass }"
                   >
-                    {{ $t('login.placeholder.slider') }}
+                    {{ t('login.placeholder.slider') }}
                   </p>
                 </div>
 
                 <div class="flex-cb mt-2 text-sm">
                   <ElCheckbox v-model="rememberAccount" :disabled="loading">
-                    {{ $t('login.rememberAccount') }}
+                    {{ t('login.rememberAccount') }}
                   </ElCheckbox>
                   <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
-                    $t('login.forgetPwd')
+                    t('login.forgetPwd')
                   }}</RouterLink>
                 </div>
 
@@ -96,19 +87,19 @@
                     :aria-busy="loading"
                     v-ripple
                   >
-                    {{ $t('login.btnText') }}
+                    {{ t('login.btnText') }}
                   </ElButton>
                 </div>
 
                 <div class="mt-5 min-h-5 flex-cb text-sm text-gray-600">
                   <ElButton v-if="configFailed" link type="primary" @click="loadConfig">
-                    {{ $t('login.accessRetry') }}
+                    {{ t('login.accessRetry') }}
                   </ElButton>
                   <RouterLink
                     v-else-if="config?.loginMethods.includes('email_code')"
                     class="text-theme"
                     :to="{ name: 'CodeLogin', query: { redirect: route.query.redirect } }"
-                    >{{ $t('login.emailCodeLogin') }}</RouterLink
+                    >{{ t('login.emailCodeLogin') }}</RouterLink
                   >
                 </div>
               </ElForm>
@@ -134,17 +125,18 @@
   import { grantAuthRouteAccess } from '../shared/routeAccess'
   import { readRememberedAccount, setRememberedAccount } from '../shared/rememberedAccount'
   import { mfaNotice, pendingMfa } from '../shared/pendingMfa'
-  import type { BrandValues } from '@/config/product'
+  import type { LoginPreview } from '@/components/core/views/login/preview'
 
   defineOptions({ name: 'Login' })
 
   const props = defineProps<{
-    preview?: { values: BrandValues; dark: boolean; toggleTheme: () => void }
+    preview?: LoginPreview
   }>()
   const settingStore = useSettingStore()
   const { isDark: userDark } = storeToRefs(settingStore)
   const isDark = computed(() => props.preview?.dark ?? userDark.value)
-  const { t, locale } = useI18n()
+  const { t: translate, locale } = useI18n()
+  const t = (key: string) => translate(key, {}, { locale: props.preview?.language ?? locale.value })
 
   const { config, configFailed, loadConfig } = useAccessConfig()
 

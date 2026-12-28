@@ -5,7 +5,7 @@
       :style="logoStyle"
       :src="logoUrl"
       @error="fallback"
-      :alt="brandText('product', brand)"
+      :alt="brandText('product', brand, language)"
       class="block object-contain"
     />
   </div>
@@ -25,6 +25,7 @@
 
   interface Props {
     brand?: BrandValues
+    language?: string
     dark?: boolean
     /** logo 大小 */
     size?: number | string

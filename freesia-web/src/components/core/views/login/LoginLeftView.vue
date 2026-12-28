@@ -2,21 +2,42 @@
 <template>
   <div class="login-left-view">
     <div class="logo">
-      <FreesiaLogo :brand="brand" :dark="dark" class="icon" size="46" />
-      <h1 class="title truncate" data-language-static>{{ brandText('system', brand) }}</h1>
+      <FreesiaLogo
+        :brand="preview?.values"
+        :language="preview?.language"
+        :dark="preview?.dark"
+        class="icon"
+        size="46"
+      />
+      <h1 class="title truncate" data-language-static>{{
+        brandText('system', preview?.values, preview?.language)
+      }}</h1>
     </div>
 
-    <div v-if="(brand ?? published).showIllustration !== 'false'" class="left-img">
-      <LoginIllustration :brand="brand" :dark="dark ?? settings.isDark" />
+    <div v-if="(preview?.values ?? published).showIllustration !== 'false'" class="left-img">
+      <LoginIllustration :brand="preview?.values" :dark="preview?.dark ?? settings.isDark" />
     </div>
 
     <div class="text-wrap">
-      <h1> {{ brandText('headline', brand) || $t('login.leftView.title') }} </h1>
-      <p> {{ brandText('subtitle', brand) || $t('login.leftView.subTitle') }} </p>
+      <h1>
+        {{
+          brandText('headline', preview?.values, preview?.language) ||
+          t('login.leftView.title', {}, { locale: preview?.language ?? locale })
+        }}
+      </h1>
+      <p>
+        {{
+          brandText('subtitle', preview?.values, preview?.language) ||
+          t('login.leftView.subTitle', {}, { locale: preview?.language ?? locale })
+        }}
+      </p>
     </div>
 
     <!-- 几何装饰元素 -->
-    <div v-if="(brand ?? published).showDecorations !== 'false'" class="geometric-decorations">
+    <div
+      v-if="(preview?.values ?? published).showDecorations !== 'false'"
+      class="geometric-decorations"
+    >
       <!-- 基础几何形状 -->
       <div class="geo-element circle-outline animate-fade-in-up" style="animation-delay: 0s"></div>
       <div
@@ -37,7 +58,7 @@
       <div
         class="geo-element circle-top-right animate-fade-in-down"
         style="animation-delay: 0.5"
-        @click="(toggleTheme ?? themeAnimation)()"
+        @click="(preview?.toggleTheme ?? themeAnimation)()"
       ></div>
 
       <!-- 装饰点 -->
@@ -74,12 +95,13 @@
   import LoginIllustration from './LoginIllustration.vue'
   import { themeAnimation } from '@/utils/ui/animation'
 
-  import { brandText, published, type BrandValues } from '@/config/product'
+  import type { LoginPreview } from './preview'
+  import { useI18n } from 'vue-i18n'
+  import { brandText, published } from '@/config/product'
   import { useSettingStore } from '@/store/modules/setting'
 
-  withDefaults(defineProps<{ brand?: BrandValues; dark?: boolean; toggleTheme?: () => void }>(), {
-    dark: undefined
-  })
+  defineProps<{ preview?: LoginPreview }>()
+  const { t, locale } = useI18n()
   const settings = useSettingStore()
 </script>
 

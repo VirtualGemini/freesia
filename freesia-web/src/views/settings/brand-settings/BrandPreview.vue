@@ -6,7 +6,7 @@
     align-center
     append-to-body
     destroy-on-close
-    @open="dark = settings.isDark"
+    @open="resetPreview"
     @closed="target = undefined"
   >
     <div class="flex justify-center mb-4">
@@ -25,7 +25,7 @@
         />
       </div>
       <Teleport v-if="target" :to="target">
-        <Login :preview="{ values: draft, dark, toggleTheme }" />
+        <Login :preview="preview" />
       </Teleport>
     </div>
   </ElDialog>
@@ -37,16 +37,37 @@
   import { freesiaViolet } from '@/config/modules/themeColors'
   import { setElementThemeColor } from '@/utils/ui/colors'
   import { useSettingStore } from '@/store/modules/setting'
+  import type { LoginPreview } from '@/components/core/views/login/preview'
   import Login from '@/views/auth/login/index.vue'
 
   const visible = defineModel<boolean>({ required: true })
   const props = defineProps<{ draft: BrandValues }>()
-  const { t } = useI18n()
+
+  const { t, locale } = useI18n()
   const settings = useSettingStore()
   const dark = ref(settings.isDark)
-  function toggleTheme() {
-    dark.value = !dark.value
+  const language = ref(locale.value)
+  const color = ref('')
+  function resetPreview() {
+    dark.value = settings.isDark
+    color.value = ''
+    language.value = locale.value
   }
+  const preview = computed<LoginPreview>(() => ({
+    values: props.draft,
+    dark: dark.value,
+    color: color.value,
+    language: language.value,
+    toggleTheme: () => {
+      dark.value = !dark.value
+    },
+    changeLanguage: (value) => {
+      language.value = value
+    },
+    changeColor: (value) => {
+      color.value = value
+    }
+  }))
   const screen = ref<HTMLElement>()
   const target = shallowRef<HTMLElement>()
   const size = useElementSize(screen)
@@ -129,6 +150,7 @@
     () => {
       if (!target.value) return
       const root = target.value.ownerDocument.documentElement
+      root.lang = language.value
       root.classList.toggle('dark', dark.value)
       screen.value?.style.setProperty(
         '--preview-bg',
@@ -139,9 +161,9 @@
         document.documentElement.style.getPropertyValue('--custom-radius')
       )
       setElementThemeColor(
-        freesiaViolet,
+        color.value || freesiaViolet,
         dark.value,
-        props.draft[dark.value ? 'darkColor' : 'lightColor'] || undefined,
+        color.value ? undefined : props.draft[dark.value ? 'darkColor' : 'lightColor'] || undefined,
         root.style
       )
     },
