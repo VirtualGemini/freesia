@@ -147,13 +147,26 @@ final class LogConditions {
     // Keep page and total on one statement snapshot. Separate subplans let the limited page seek its index.
     JdbcClient.StatementSpec page(JdbcClient jdbc, String fields, String suffix, boolean skipRows) {
         String source = " FROM " + kind.table + where;
-        // For numbered jumps, skip keys in the scoped index before reading wide rows or formatting targets.
-        String page = skipRows
-                ? " FROM " + kind.table + " JOIN (SELECT id" + source + suffix + ") keys USING (id)"
-                : source + suffix;
-        return jdbc.sql("SELECT totals.total, rows.* FROM (SELECT count(*) AS total" + source + ") totals"
-                + " LEFT JOIN (SELECT " + fields + page + ") rows ON true"
+        String totals = "SELECT count(*) AS total" + source;
+        String page = "SELECT " + fields + (skipRows ? " FROM " + kind.table : source + suffix);
+        String join = skipRows ? jump(source, suffix) : "true";
+        return jdbc.sql("SELECT totals.total, rows.* FROM (" + totals + ") totals"
+                + " LEFT JOIN (" + page + ") rows ON " + join
                 + " ORDER BY rows.event_at DESC, rows.id DESC").params(parameters);
+    }
+
+    // Read keys from the nearer end, including the lookahead row. Only one CASE arm runs.
+    // The reverse offset skips older rows; clamp both bounds for a partial final page.
+    private String jump(String source, String forward) {
+        return """
+                rows.id = ANY(CASE
+                    WHEN totals.total <= :skip THEN ARRAY[]::uuid[]
+                    WHEN :skip <= totals.total - :skip THEN ARRAY(SELECT id%s%s)
+                    ELSE ARRAY(SELECT id%s ORDER BY %s ASC,id ASC
+                               LIMIT least(:limit, totals.total - :skip)
+                               OFFSET greatest(0, totals.total - :skip - :limit))
+                END)
+                """.formatted(source, forward, source, kind.time);
     }
 
     static ApiException invalid() { return new ApiException(CommonErrorCode.BAD_REQUEST); }
