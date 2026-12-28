@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.template.controller;
 
 import com.freesia.common.result.R;
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.framework.security.RequireAuthenticated;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.management.service.MailManagement;
@@ -25,11 +26,14 @@ class MailTemplateController {
     // Sample metadata/preview are used by viewers and both editors. Only the create form loads a starting definition.
     private static final List<String> SAMPLE_ACCESS = List.of(ManageTemplates.QUERY, ManageTemplates.CREATE, ManageTemplates.UPDATE);
     private static final List<String> BUILTIN_ACCESS = List.of(ManageTemplates.QUERY, ManageTemplates.CREATE);
+    private final ProductNames products;
     private final MailManagement management;
     private final ManageTemplates commands;
     private final TemplateQueries queries;
     private final BuiltinTemplates builtins;
-    MailTemplateController(MailManagement management, ManageTemplates commands, TemplateQueries queries, BuiltinTemplates builtins) {
+    MailTemplateController(MailManagement management, ManageTemplates commands, TemplateQueries queries,
+                           BuiltinTemplates builtins, ProductNames products) {
+        this.products = products;
         this.management = management; this.commands = commands; this.queries = queries; this.builtins = builtins;
     }
     @Operation(summary = "notification.message.openapi.mail-template.page")
@@ -44,8 +48,9 @@ class MailTemplateController {
     }
     @Operation(summary = "notification.message.openapi.mail-template.metadata")
     @GetMapping("/metadata")
-    R<Metadata> metadata(@RequestHeader("Authorization") String token) {
-        return R.ok(management.readAny(management.actor(token), SAMPLE_ACCESS, MailTemplates::metadata));
+    R<Metadata> metadata(@RequestHeader("Authorization") String token, java.util.Locale locale) {
+        return R.ok(management.readAny(management.actor(token), SAMPLE_ACCESS,
+                () -> MailTemplates.metadata(products.forLanguage(locale.getLanguage()))));
     }
     @Operation(summary = "notification.message.openapi.mail-template.builtin")
     @GetMapping("/builtin")
@@ -57,7 +62,8 @@ class MailTemplateController {
     @PostMapping("/preview")
     R<RenderedMail> preview(@RequestHeader("Authorization") String token, @RequestBody Preview input) {
         return R.ok(management.readAny(management.actor(token), SAMPLE_ACCESS,
-                () -> MailTemplates.preview(MailPurpose.require(input.sendType()), input.language(), input.subject(), input.content())));
+                () -> MailTemplates.preview(MailPurpose.require(input.sendType()), input.language(), input.subject(), input.content(),
+                        products.forLanguage(input.language()))));
     }
     @Operation(summary = "notification.message.openapi.mail-template.create")
     @PostMapping("/create")

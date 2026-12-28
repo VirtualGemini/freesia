@@ -259,6 +259,12 @@ class VerificationSettingsTest {
         var saved = data(call("PUT", path, writer, input, null));
         assertThat(data(call("GET", "/api/brand", null, null, null))).isEqualTo(saved);
         assertThat(saved.path("values").path("productEn").asString()).isEqualTo("Flower");
+        assertThat(data(call("GET", "/api/mail-template/builtin?sendType=LOGIN_CODE&language=en", owner, null, null))
+                .path("subject").asString()).startsWith("Flower — ");
+        var preview = Map.of("sendType", "LOGIN_CODE", "language", "en", "subject", "{{appName}}",
+                "content", "<p>{{code}} {{validityMinutes}}</p>");
+        assertThat(data(call("POST", "/api/mail-template/preview", owner, json.writeValueAsString(preview), null))
+                .path("subject").asString()).isEqualTo("Flower");
         assertThat(call("PUT", path, writer, input, null).statusCode()).isEqualTo(409);
         var url = "/api/brand/images/" + saved.path("values").path("logo").asString();
         var image = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + url)).build(),

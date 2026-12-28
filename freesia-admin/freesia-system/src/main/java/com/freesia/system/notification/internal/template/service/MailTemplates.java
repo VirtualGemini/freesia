@@ -30,8 +30,14 @@ public final class MailTemplates {
     }
 
     public static RenderedMail preview(MailPurpose purpose, String language, String subject, String content) {
+        return preview(purpose, language, subject, content, SAMPLE.get("appName").toString());
+    }
+
+    public static RenderedMail preview(MailPurpose purpose, String language, String subject, String content, String product) {
         BuiltinTemplates.requireKey(purpose, language);
-        return renderDefinition(purpose, subject, content, sample(purpose));
+        var values = new HashMap<String, Object>(sample(purpose));
+        values.put("appName", product);
+        return renderDefinition(purpose, subject, content, values);
     }
     private static RenderedMail renderDefinition(MailPurpose purpose, String subject, String content, Map<String, ?> variables) {
         subjectText(subject);
@@ -45,8 +51,10 @@ public final class MailTemplates {
         return new RenderedMail(renderedSubject, parts.html(), parts.text());
     }
 
-    public static Metadata metadata() {
+    public static Metadata metadata(String product) {
+        var values = new HashMap<>(SAMPLE);
+        values.put("appName", product);
         return new Metadata(Arrays.stream(MailPurpose.values()).filter(MailPurpose::isTemplate).map(Enum::name).toList(),
-                List.of("SYSTEM", "CUSTOM"), ALL, BuiltinTemplates.LANGUAGES, SAMPLE);
+                List.of("SYSTEM", "CUSTOM"), ALL, BuiltinTemplates.LANGUAGES, values);
     }
 }

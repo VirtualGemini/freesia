@@ -30,9 +30,10 @@ public class Totp {
         byte[] bytes = new byte[20]; random.nextBytes(bytes);
         try { return Base32.encode(bytes); } finally { Arrays.fill(bytes, (byte) 0); }
     }
-    String uri(String secret, String username) {
-        return "otpauth://totp/" + SecurityDefaults.APPLICATION + ":" + URLEncoder.encode(username, StandardCharsets.UTF_8).replace("+", "%20")
-                + "?secret=" + secret + "&issuer=" + SecurityDefaults.APPLICATION + "&algorithm=SHA1&digits=6&period=30";
+    static String uri(String secret, String username, String product) {
+        String issuer = URLEncoder.encode(product, StandardCharsets.UTF_8).replace("+", "%20");
+        return "otpauth://totp/" + issuer + ":" + URLEncoder.encode(username, StandardCharsets.UTF_8).replace("+", "%20")
+                + "?secret=" + secret + "&issuer=" + issuer + "&algorithm=SHA1&digits=6&period=30";
     }
     /** Capture the clock once and return the absolute matched step for transactional consumption. */
     long verify(String secret, String supplied) {
