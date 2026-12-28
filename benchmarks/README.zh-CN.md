@@ -41,6 +41,7 @@ make benchmark-prepare SCALE=10k
 RUN=YOUR_RUN_ID
 make benchmark-sql RUN="$RUN" CASE=latest CLIENTS=8 TRANSACTIONS=125
 make benchmark-sql RUN="$RUN" CASE=detail BENCH_CACHE=restart
+python3 benchmarks/sql_runner.py "$RUN" --case last --case textMiss --compare-baseline
 make benchmark-clean RUN="$RUN"
 ```
 
@@ -51,9 +52,12 @@ make benchmark-clean RUN="$RUN"
 | 详情、首页、跨相同时间戳的游标续页 | `detail`、`latest`、`cursor` |
 | 热点账号、单组织、空权限范围 | `hot`、`organization`、`denied` |
 | 最后一天、跨月、失败记录、无匹配 | `recent`、`crossMonth`、`rare`、`none` |
+| 路径子串，无匹配 / 全匹配 | `textMiss`、`textMatch` |
 | 页码跳转 | `half`、`p90`（90% 深度）、`last`、`offset800k`（仅百万行及以上） |
 
 计时前重新核对清单与实际数据，校验 ID、顺序及精确总数。每个列表分别测量取页（20+1）、精确计数、同一快照下的完整查询，**不能将拆分耗时相加**。单独运行的 EXPLAIN 以 JSON 记录缓冲区及临时块等信息。
+
+跳页的 `page` 仅用于诊断不含计数的正向取页。只有 `full` 使用精确总数从较近的一端取键。子串筛选的首页若没有下一条记录，则直接用本页行数作为总数。增加 `--compare-baseline` 可为这些场景测量旧版完整查询（`baseline`）。对比时使用两条完整语句，不用拆分耗时替代。
 
 - `CLIENTS` 从 1（默认）逐级增加至 8、32。通过本地只读套接字使用简单协议，每个客户端每轮执行 `TRANSACTIONS` 次（1–1,000，默认 1），共三轮。先小规模试跑，单条语句限时 150 秒，单个 pgbench 进程限时 900 秒。
 - `BENCH_CACHE=warm` 在三轮测量前每个客户端预热一次，不计入样本。`restart` 每轮前只重启隔离实例，每个客户端测一次。**不会清空宿主机缓存。**

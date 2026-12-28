@@ -41,6 +41,7 @@ make benchmark-prepare SCALE=10k
 RUN=YOUR_RUN_ID
 make benchmark-sql RUN="$RUN" CASE=latest CLIENTS=8 TRANSACTIONS=125
 make benchmark-sql RUN="$RUN" CASE=detail BENCH_CACHE=restart
+python3 benchmarks/sql_runner.py "$RUN" --case last --case textMiss --compare-baseline
 make benchmark-clean RUN="$RUN"
 ```
 
@@ -51,9 +52,12 @@ make benchmark-clean RUN="$RUN"
 | Detail, latest page, next page across a timestamp tie | `detail`, `latest`, `cursor` |
 | Hot account, one organization, empty scope | `hot`, `organization`, `denied` |
 | Final day, cross-month, failures, no match | `recent`, `crossMonth`, `rare`, `none` |
+| URI substring, no matches / all rows | `textMiss`, `textMatch` |
 | Numbered jumps | `half`, `p90` (90% depth), `last`, `offset800k` (1m+ only) |
 
 The runner rechecks the manifest and live fixture. It verifies IDs, order and total before timing. Each list uses a 20+1 page, exact count and the complete single-snapshot query. **Never sum the separate timings.** The separate JSON EXPLAIN includes buffers and temporary blocks.
+
+For jumps, `page` is a forward-only diagnostic without a total. Only `full` uses the exact count to select keys from the nearer end. First-page substring searches reuse the page count when there is no lookahead row. Add `--compare-baseline` to time the previous full query as `baseline` for these cases. Compare the two complete statements, not isolated parts.
 
 - Use `CLIENTS=1` (default), then 8 and 32. Each of three rounds runs `TRANSACTIONS` per client (1–1,000; default 1) over a local read-only socket, simple protocol. Start small: a statement times out at 150 s, a pgbench process at 900 s.
 - `BENCH_CACHE=warm` runs one unmeasured transaction per client before the three rounds. `restart` restarts only the fixture before each round and measures one transaction per client. This does **not** flush host caches.
