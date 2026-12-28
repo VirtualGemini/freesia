@@ -108,6 +108,11 @@ html.dark .el-card {
 }
 // -------------------------------- 修改 el-size=default 组件默认高度 end --------------------------------
 
+// Keep selection feedback without fading the glyph fill at both ends of a language reveal.
+.el-radio-button .el-radio-button__inner {
+  transition-property: color, background-color, border-color, box-shadow;
+}
+
 .el-pagination.is-background .btn-next,
 .el-pagination.is-background .btn-prev,
 .el-pagination.is-background .el-pager li {
