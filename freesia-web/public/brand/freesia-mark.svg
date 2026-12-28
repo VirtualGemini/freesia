@@ -1,15 +1,11 @@
 <svg id="dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <style>
-    :target #fb-left stop:first-child { stop-color: #FDF2F8; }
-    :target #fb-left stop:last-child { stop-color: #EDE9FE; }
-    :target #fb-right stop:first-child { stop-color: #EEF2FF; }
-    :target #fb-right stop:last-child, :target #fb-main stop:last-child { stop-color: #C7D2FE; }
-    :target #fb-main stop:first-child { stop-color: #FBCFE8; }
-    :target #fb-main stop:nth-child(2) { stop-color: #DDD6FE; }
-    :target .left { stroke: #E9D5FF; opacity: 0.86; }
-    :target .right { stroke: #C7D2FE; opacity: 0.80; }
-    :target .main { opacity: 0.86; stroke: #D8B4FE; }
-    :target .bud { opacity: 0.84; }
+    :target stop { stop-color: #fff; }
+    :target stop:first-child { stop-opacity: 0.65; }
+    :target path[stroke] { stroke: #fff; }
+    :target .left { opacity: 0.72; }
+    :target .right { opacity: 0.56; }
+    :target .main, :target .bud { opacity: 0.96; }
   </style>
   <defs>
     <linearGradient id="fb-left" x1="0%" y1="100%" x2="100%" y2="0%">
