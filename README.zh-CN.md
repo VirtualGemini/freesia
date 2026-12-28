@@ -9,7 +9,7 @@
   <a href="https://github.com/VirtualGemini/freesia/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VirtualGemini/freesia" /></a>
 </p>
 
-Freesia 提供开箱即用的账号、角色、菜单和按钮权限管理，业务模块可按需接入基于组织的数据权限。
+<p align="center">Freesia 提供开箱即用的账号、角色、菜单和按钮权限管理，业务模块可按需接入基于组织的数据权限。</p>
 
 ## 架构设计
 
