@@ -8,10 +8,10 @@ const skip =
   'script,style,svg,canvas,iframe,select,[contenteditable],[data-language-static],.freesia-svg-icon,.el-icon,.iconfont'
 
 // Read the final layout once. Reject whole subtrees, including clipped rows, before measuring glyphs.
-function visibleLabels() {
+function visibleLabels(view: Window) {
   const labels = new Map<HTMLElement, { left: number; width: number; centerOffset?: number }>()
-  const range = document.createRange()
-  const bounds = { left: 0, top: 0, right: innerWidth, bottom: innerHeight }
+  const range = view.document.createRange()
+  const bounds = { left: 0, top: 0, right: view.innerWidth, bottom: view.innerHeight }
   function intersect(a: typeof bounds, b: typeof bounds) {
     const left = Math.max(a.left, b.left),
       right = Math.min(a.right, b.right)
@@ -21,7 +21,7 @@ function visibleLabels() {
   }
   function visit(el: HTMLElement, clip: typeof bounds) {
     if (el.matches(skip)) return
-    const style = getComputedStyle(el)
+    const style = view.getComputedStyle(el)
     if (style.display === 'none' || style.opacity === '0' || style.visibility === 'hidden') return
     if (style.position === 'fixed') clip = bounds
     const rect = el.getBoundingClientRect()
@@ -63,27 +63,30 @@ function visibleLabels() {
       return
     }
     for (const child of Array.from(el.childNodes)) {
-      if (child instanceof window.HTMLElement) visit(child, clip)
-      else if (child instanceof Text && child.data.trim()) {
+      // Teleported nodes can belong to a different realm than their document.
+      if (child.nodeType === Node.ELEMENT_NODE) visit(child as HTMLElement, clip)
+      else if (child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) {
         range.selectNodeContents(child)
         add(range.getBoundingClientRect())
       }
     }
   }
-  visit(document.body, bounds)
+  visit(view.document.body, bounds)
   return labels
 }
 
 /** Animate native glyphs only after Vue has committed the final language and layout. */
-export async function changeLanguageWithMotion(apply: () => void, enabled = true) {
+export async function changeLanguageWithMotion(apply: () => void, enabled = true, doc = document) {
+  const view = doc.defaultView
   const current = ++revision
   cancelMotion?.()
   if (
     !enabled ||
-    document.hidden ||
-    !window.HTMLElement.prototype.animate ||
-    !window.CSS?.supports('background-clip', 'text') ||
-    window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
+    doc.hidden ||
+    !view ||
+    !view.HTMLElement.prototype.animate ||
+    !view.CSS?.supports('background-clip', 'text') ||
+    view.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)').matches
   ) {
     apply()
     return
@@ -92,8 +95,8 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
   await nextTick()
   // Table column measurements can queue another Vue patch in a post-flush hook.
   await nextTick()
-  if (current !== revision || document.hidden) return
-  const labels = visibleLabels()
+  if (current !== revision || doc.hidden) return
+  const labels = visibleLabels(view)
   if (!labels.size) return
 
   // Slide a continuous gradient across the real glyphs. No old text, overlay or per-frame DOM edits.
@@ -126,9 +129,9 @@ export async function changeLanguageWithMotion(apply: () => void, enabled = true
   }
   cancelMotion = finish
   // Nested scrollers can reposition automatically when translations change width.
-  window.addEventListener('scroll', finish, { signal: events.signal })
+  view.addEventListener('scroll', finish, { signal: events.signal })
   for (const type of ['resize', 'pointerdown', 'keydown', 'input', 'visibilitychange']) {
-    window.addEventListener(type, finish, { signal: events.signal, capture: true })
+    view.addEventListener(type, finish, { signal: events.signal, capture: true })
   }
   void Promise.allSettled(animations.map((animation) => animation.finished)).then(finish)
 }

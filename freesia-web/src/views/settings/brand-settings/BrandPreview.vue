@@ -35,6 +35,7 @@
   import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { type BrandValues } from '@/config/product'
   import { freesiaViolet } from '@/config/modules/themeColors'
+  import { changeLanguageWithMotion } from '@/utils/ui/language-motion'
   import { setElementThemeColor } from '@/utils/ui/colors'
   import { useSettingStore } from '@/store/modules/setting'
   import type { LoginPreview } from '@/components/core/views/login/preview'
@@ -69,7 +70,14 @@
       dark.value = !dark.value
     },
     changeLanguage: (value) => {
-      language.value = value
+      if (language.value === value || !target.value) return
+      void changeLanguageWithMotion(
+        () => {
+          language.value = value
+        },
+        settings.languageTransition,
+        target.value.ownerDocument
+      )
     },
     changeColor: (value) => {
       color.value = value

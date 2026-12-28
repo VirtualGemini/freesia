@@ -11,9 +11,7 @@
         class="icon shrink-0"
         size="46"
       />
-      <h1 class="text-xl truncate ml-2" data-language-static>{{
-        loginTitle(preview?.values, preview?.language)
-      }}</h1>
+      <h1 class="text-xl truncate ml-2">{{ loginTitle(preview?.values, preview?.language) }}</h1>
     </div>
 
     <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">

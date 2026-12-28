@@ -1,4 +1,21 @@
+import type { Locator } from '@playwright/test'
 import { authorize, expect, test, capture } from './fixtures'
+
+// Record the actual sweep even if a slow runner resumes after it has finished.
+async function trackHeadline(target: Locator) {
+  await target.evaluate((node) => {
+    // Observe from the host: scripts cannot run inside the sandboxed preview.
+    const el =
+      node instanceof HTMLIFrameElement ? node.contentDocument!.querySelector('h1.title')! : node
+    const observer = new MutationObserver(() => {
+      if (el.hasAttribute('data-language-reveal') && el.getAnimations().length) {
+        el.setAttribute('data-swept', el.textContent?.trim() ?? '')
+        observer.disconnect()
+      }
+    })
+    observer.observe(el, { attributeFilter: ['data-language-reveal'] })
+  })
+}
 
 const initial = {
   revision: 3,
@@ -40,6 +57,7 @@ test('the built-in sign-in headline is identical in both languages', async ({ pa
   await page.goto('/#/auth/login')
   const title = page.locator('.text-wrap h1')
   await expect(title).toHaveText('Freesia Admin')
+  await trackHeadline(title)
   await page.locator('.language-btn').click()
   await page.getByText('English', { exact: true }).click()
   await expect(page.locator('.text-wrap .subtitle')).toHaveText(
@@ -47,6 +65,13 @@ test('the built-in sign-in headline is identical in both languages', async ({ pa
   )
   await expect(title).toHaveText('Freesia Admin')
   await expect(page.locator('.text-wrap p')).toHaveCount(1)
+  await expect(title).toHaveAttribute('data-swept', 'Freesia Admin')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const mobile = page.locator('h1:visible')
+  await trackHeadline(mobile)
+  await page.locator('.language-btn').click()
+  await page.getByText('简体中文', { exact: true }).click()
+  await expect(mobile).toHaveAttribute('data-swept', 'Freesia Admin')
 })
 
 test('sign-in branding stops growing on wide screens while the form stays fixed', async ({
@@ -413,9 +438,13 @@ test('preview palette and language follow the device without changing user prefe
   await palette.hover()
   await frame.locator('.color-dot[aria-label="#5D87FF"]').click()
   await expect(html).toHaveCSS('--el-color-primary', '#5D87FF')
+  const headline = frame.locator('.login-left-view .title')
+  await trackHeadline(dialog.locator('iframe'))
   await frame.locator('.language-btn').click()
   await frame.getByText('English', { exact: true }).click()
-  await expect(frame.locator('.login-left-view .title')).toHaveText('Orchid Admin')
+  await expect(headline).toHaveText('Orchid Admin')
+  await expect(headline).toHaveAttribute('data-swept', 'Orchid Admin')
+  await expect(page.locator('[data-language-reveal]')).toHaveCount(0)
   await expect(frame.locator('.text-wrap .subtitle')).toHaveText(
     'Find richness in simplicity and calm in open space'
   )

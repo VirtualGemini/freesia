@@ -9,7 +9,7 @@ test('sweep the final label in place without copying or splitting the previous t
     { pretendToBeVisual: true }
   )
   t.after(() => window.close())
-  const { document, Text, MutationObserver, AbortController } = window
+  const { document, Node, AbortController } = window
   const [button, time, offscreen, filled] = document.body.children
   const label = button.firstChild
   const animations = []
@@ -18,9 +18,10 @@ test('sweep the final label in place without copying or splitting the previous t
   Object.assign(globalThis, {
     window,
     document,
-    Text,
-    MutationObserver,
-    AbortController,
+    Node,
+    AbortController
+  })
+  Object.assign(window, {
     getComputedStyle: (el) => ({
       display: el === filled ? 'flex' : 'block',
       textAlign: el === filled || el === time ? 'center' : 'left',
@@ -83,7 +84,7 @@ test('sweep the final label in place without copying or splitting the previous t
 
   const text = label.firstChild
   // A scrolling tab strip shows only the first 10px of the label at measurement time.
-  globalThis.innerWidth = 20
+  window.innerWidth = 20
   await changeLanguageWithMotion(() => {
     text.data = 'Add Group'
   })

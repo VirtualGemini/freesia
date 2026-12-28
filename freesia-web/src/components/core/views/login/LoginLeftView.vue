@@ -13,9 +13,7 @@
         class="logo"
         size="1.547em"
       />
-      <h1 class="title" :class="{ compact: title.length > 32 }" data-language-static>{{
-        title
-      }}</h1>
+      <h1 class="title" :class="{ compact: title.length > 32 }">{{ title }}</h1>
       <p v-if="values.showSubtitle !== 'false'" class="subtitle">
         {{
           brandText('subtitle', values, language) ||
