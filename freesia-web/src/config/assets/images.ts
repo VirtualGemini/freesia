@@ -7,7 +7,7 @@
  * ## 图片分类
  *
  * - themeStyles: 系统主题预览图（亮色/暗色/自动）
- * - menuLayouts: 菜单布局预览图（左侧/顶部/混合/双栏）
+ * - menuLayouts: 菜单布局预览图（左侧/顶部/混合）
  * - menuStyles: 菜单风格预览图（设计/暗色/亮色）
  *
  * @module config/assets/images
@@ -19,7 +19,6 @@ import systemTheme from '@imgs/settings/theme_styles/system.png'
 import verticalLayout from '@imgs/settings/menu_layouts/vertical.png'
 import horizontalLayout from '@imgs/settings/menu_layouts/horizontal.png'
 import mixedLayout from '@imgs/settings/menu_layouts/mixed.png'
-import dualColumnLayout from '@imgs/settings/menu_layouts/dual_column.png'
 import designStyle from '@imgs/settings/menu_styles/design.png'
 import darkStyle from '@imgs/settings/menu_styles/dark.png'
 import lightStyle from '@imgs/settings/menu_styles/light.png'
@@ -44,9 +43,7 @@ export const configImages = {
     /** 顶部菜单 */
     horizontal: horizontalLayout,
     /** 混合菜单 */
-    mixed: mixedLayout,
-    /** 双栏菜单 */
-    dualColumn: dualColumnLayout
+    mixed: mixedLayout
   },
   /** 菜单风格预览图 */
   menuStyles: {

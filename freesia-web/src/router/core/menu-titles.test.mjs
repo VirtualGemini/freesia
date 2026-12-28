@@ -152,6 +152,7 @@ test('resolve literal names reactively, with regional fallback and multilingual 
   const { formatMenuTitle, matchesMenuTitle } = load('../../utils/router.ts', {
     '@/locales': { default: { global: { locale, te: () => true } }, $t: () => 'Static' },
     '@/config': {},
+    '@/config/product': {},
     nprogress: {},
     'nprogress/nprogress.css': {}
   })

@@ -89,6 +89,8 @@ export function useAutoLayoutHeight(
   const { extraSpacing = 15, updateCssVar = true, cssVarName = '--freesia-full-height' } = options
 
   // 创建元素引用
+  const footerRef = ref<HTMLElement>()
+  const { height: footerHeight } = useElementSize(footerRef)
   const headerRef = ref<HTMLElement>()
   const contentHeaderRef = ref<HTMLElement>()
 
@@ -98,7 +100,8 @@ export function useAutoLayoutHeight(
 
   // 计算容器最小高度（响应式）
   const containerMinHeight = computed(() => {
-    const totalHeight = headerHeight.value + contentHeaderHeight.value + extraSpacing
+    const totalHeight =
+      headerHeight.value + footerHeight.value + contentHeaderHeight.value + extraSpacing
     return `calc(100vh - ${totalHeight}px)`
   })
 
@@ -119,6 +122,7 @@ export function useAutoLayoutHeight(
     if (typeof document !== 'undefined') {
       // 使用 nextTick 确保 DOM 完全渲染
       requestAnimationFrame(() => {
+        footerRef.value = document.getElementById('app-footer') ?? undefined
         const header = document.getElementById(headerIds[0])
         const contentHeader = document.getElementById(headerIds[1])
 

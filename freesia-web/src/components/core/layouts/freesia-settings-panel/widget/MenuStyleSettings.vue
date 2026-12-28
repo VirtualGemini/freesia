@@ -31,13 +31,12 @@
   const settingStore = useSettingStore()
   const { menuThemeType, menuType, isDark } = storeToRefs(settingStore)
   const isTopMenu = computed(() => menuType.value === MenuTypeEnum.TOP)
-  const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
 
-  const disabled = computed(() => isTopMenu.value || isDualMenu.value || isDark.value)
+  const disabled = computed(() => isTopMenu.value || isDark.value)
 
   // 菜单样式切换
   const switchMenuStyles = (theme: MenuThemeEnum) => {
-    if (isDualMenu.value || isTopMenu.value || isDark.value) {
+    if (isTopMenu.value || isDark.value) {
       return
     }
     settingStore.switchMenuStyles(theme)

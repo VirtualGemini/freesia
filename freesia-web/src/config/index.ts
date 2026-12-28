@@ -36,9 +36,15 @@ import { headerBarConfig } from './modules/headerBar'
 const appConfig: SystemConfig = {
   // 系统信息
   systemInfo: {
-    name: product.adminName,
-    description: product.description,
-    logo: product.logo
+    get name() {
+      return product.adminName
+    },
+    get description() {
+      return product.description
+    },
+    get logo() {
+      return product.logo
+    }
   },
   // 系统主题
   systemThemeStyles: {
@@ -76,8 +82,7 @@ const appConfig: SystemConfig = {
   menuLayoutList: [
     { name: 'Left', value: MenuTypeEnum.LEFT, img: configImages.menuLayouts.vertical },
     { name: 'Top', value: MenuTypeEnum.TOP, img: configImages.menuLayouts.horizontal },
-    { name: 'Mixed', value: MenuTypeEnum.TOP_LEFT, img: configImages.menuLayouts.mixed },
-    { name: 'Dual Column', value: MenuTypeEnum.DUAL_MENU, img: configImages.menuLayouts.dualColumn }
+    { name: 'Mixed', value: MenuTypeEnum.TOP_LEFT, img: configImages.menuLayouts.mixed }
   ],
   // 菜单主题列表
   themeList: [

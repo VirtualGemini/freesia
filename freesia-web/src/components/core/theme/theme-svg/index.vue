@@ -8,7 +8,7 @@
 
 <script setup lang="ts">
   import { logger } from '@/utils/sys/logger'
-  import { ref, computed, watchEffect } from 'vue'
+  import { ref, computed, useId, watchEffect } from 'vue'
 
   interface Props {
     size?: string | number
@@ -22,6 +22,7 @@
   })
 
   const svgContent = ref('')
+  const prefix = useId()
 
   // 计算样式
   const sizeStyle = computed(() => {
@@ -74,7 +75,10 @@
       }
 
       const content = await response.text()
+      // Two instances of the same illustration must not share a mask or gradient.
       svgContent.value = applyThemeToSvg(content)
+        .replace(/\bid="([^"]+)"/g, `id="${prefix}-$1"`)
+        .replace(/url\(#/g, `url(#${prefix}-`)
     } catch (error) {
       logger.error('svg', error)
       svgContent.value = ''

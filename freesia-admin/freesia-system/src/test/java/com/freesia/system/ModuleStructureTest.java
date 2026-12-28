@@ -24,7 +24,7 @@ class ModuleStructureTest {
     @Test
     void moduleDependenciesStayAcyclicAndRespectPublicInterfaces() {
         assertThat(modules.stream().map(module -> module.getIdentifier().toString()))
-                .containsExactlyInAnyOrder("iam", "file", "notification", "audit", "dashboard");
+                .containsExactlyInAnyOrder("iam", "file", "notification", "audit", "dashboard", "brand");
         modules.verify();
     }
 

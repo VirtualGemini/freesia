@@ -1503,6 +1503,50 @@ FROM (VALUES
     ('VerificationUpdate', 'Update verification settings')
 ) AS localized(name, title) WHERE m.name = localized.name;
 
+CREATE TABLE freesia.sys_brand (
+    scope_key text PRIMARY KEY DEFAULT 'global' CHECK (scope_key='global'),
+    settings jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(settings)='object'),
+    revision integer NOT NULL DEFAULT 0,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
+);
+COMMENT ON TABLE freesia.sys_brand IS '全局品牌维护。';
+COMMENT ON COLUMN freesia.sys_brand.scope_key IS '全局唯一。';
+COMMENT ON COLUMN freesia.sys_brand.settings IS '公开展示的品牌配置及图片版本。';
+COMMENT ON COLUMN freesia.sys_brand.revision IS '乐观锁版本。';
+COMMENT ON COLUMN freesia.sys_brand.updated_at IS '最近修改时间。';
+COMMENT ON COLUMN freesia.sys_brand.creator_name IS '创建人账号名称快照。';
+COMMENT ON COLUMN freesia.sys_brand.creator_id IS '创建人账号 ID，系统初始化时为空。';
+INSERT INTO freesia.sys_brand DEFAULT VALUES;
+
+CREATE TABLE freesia.sys_brand_image (
+    slot text PRIMARY KEY CHECK (slot IN ('logo','darkLogo','favicon','illustration','darkIllustration')),
+    id uuid NOT NULL UNIQUE DEFAULT uuidv7(),
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 524288),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL,
+    creator_id uuid NOT NULL
+);
+COMMENT ON TABLE freesia.sys_brand_image IS '公开品牌图片，仅保存每个位置的当前版本。';
+COMMENT ON COLUMN freesia.sys_brand_image.slot IS '品牌图片位置。';
+COMMENT ON COLUMN freesia.sys_brand_image.id IS '图片版本标识。';
+COMMENT ON COLUMN freesia.sys_brand_image.content IS '校验后的 PNG 内容。';
+COMMENT ON COLUMN freesia.sys_brand_image.created_at IS '上传时间。';
+COMMENT ON COLUMN freesia.sys_brand_image.creator_name IS '创建人账号名称快照。';
+COMMENT ON COLUMN freesia.sys_brand_image.creator_id IS '创建人账号 ID，系统初始化时为空。';
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,path,component,icon,sort)
+SELECT id,'BrandSettings','menu','品牌维护',jsonb_build_object('en','Brand settings'),
+    'brand-settings','/settings/brand-settings',NULL,4 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,auth_mark,sort)
+SELECT id,'BrandSettingsQuery','button','查询品牌配置',jsonb_build_object('en','Query brand settings'),
+    'settings:brand:query',0 FROM freesia.sys_menu WHERE name='BrandSettings';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,auth_mark,sort)
+SELECT id,'BrandSettingsUpdate','button','编辑品牌配置',jsonb_build_object('en','Edit brand settings'),
+    'settings:brand:update',1 FROM freesia.sys_menu WHERE name='BrandSettings';
+
 -- 所有菜单和按钮就绪后，统一授予内置超级管理员角色。
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu

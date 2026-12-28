@@ -52,6 +52,20 @@ export const configRoutes: AppRouteRecord = {
           authMark: `settings:log:${key}`
         }))
       }
+    },
+    {
+      path: 'brand-settings',
+      name: 'BrandSettings',
+      component: '/settings/brand-settings',
+      meta: {
+        title: 'menus.config.brand',
+        keepAlive: true,
+        roles: ['R_SUPER'],
+        authList: [
+          { title: '查询品牌配置', authMark: 'settings:brand:query' },
+          { title: '编辑品牌配置', authMark: 'settings:brand:update' }
+        ]
+      }
     }
   ]
 }

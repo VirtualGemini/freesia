@@ -1,12 +1,12 @@
 <template>
-  <div v-spring.active class="mail-viewport-switch">
-    <template v-for="(width, device) in PAPER_WIDTHS" :key="device">
+  <div v-spring.active class="viewport-switch">
+    <template v-for="(width, device) in widths" :key="device">
       <button
         v-if="device === 'mobile' || availableWidth === undefined || width <= availableWidth"
         type="button"
         :class="{ 'is-active': viewport === device }"
-        :title="t(`pages.config.mailTemplate.editor.${device}`)"
-        :aria-label="t(`pages.config.mailTemplate.editor.${device}`)"
+        :title="t(`common.${device}`)"
+        :aria-label="t(`common.${device}`)"
         :aria-pressed="viewport === device"
         @click="viewport = device"
       >
@@ -36,15 +36,17 @@
   import { ElIcon } from 'element-plus'
   import { Cellphone, Monitor } from '@element-plus/icons-vue'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
-  import { PAPER_WIDTHS, type MailViewport } from '../editor-constants'
 
-  defineProps<{ availableWidth?: number }>()
-  const viewport = defineModel<MailViewport>({ required: true })
+  defineProps<{
+    availableWidth?: number
+    widths: Record<'desktop' | 'tablet' | 'mobile', number>
+  }>()
+  const viewport = defineModel<'desktop' | 'tablet' | 'mobile'>({ required: true })
   const { t } = useI18n()
 </script>
 
 <style scoped lang="scss">
-  .mail-viewport-switch {
+  .viewport-switch {
     --spring-background: var(--el-color-primary-light-9);
     --spring-radius: 5px;
 

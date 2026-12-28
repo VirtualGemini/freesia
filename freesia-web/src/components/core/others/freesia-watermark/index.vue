@@ -6,7 +6,7 @@
     :style="{ zIndex: zIndex }"
   >
     <ElWatermark
-      :content="content"
+      :content="content ?? AppConfig.systemInfo.name"
       :font="{ fontSize: fontSize, color: fontColor }"
       :rotate="rotate"
       :gap="[gapX, gapY]"
@@ -50,7 +50,6 @@
   }
 
   withDefaults(defineProps<WatermarkProps>(), {
-    content: AppConfig.systemInfo.name,
     visible: false,
     fontSize: 16,
     fontColor: 'rgba(128, 128, 128, 0.2)',

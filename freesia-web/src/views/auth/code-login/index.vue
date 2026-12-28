@@ -1,82 +1,85 @@
 <!-- 验证码登录页：验证码表单（仅邮箱） -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="flex flex-col min-h-dvh">
+    <div class="flex w-full flex-1 min-h-[650px]">
+      <LoginLeftView class="!h-auto" />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+      <div class="relative flex-1">
+        <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <AuthLoggedInGuard>
-            <h3 class="title">{{ $t('login.code.emailTitle') }}</h3>
-            <ElButton v-if="configFailed" link type="primary" @click="loadConfig">{{
-              $t('login.accessRetry')
-            }}</ElButton>
-            <p v-else-if="config && !emailCodeEnabled" class="sub-title">{{
-              $t('login.code.disabled')
-            }}</p>
-            <p v-else class="sub-title">{{ $t('login.code.subTitle') }}</p>
+        <div class="auth-right-wrap">
+          <div class="form">
+            <AuthLoggedInGuard>
+              <h3 class="title">{{ $t('login.code.emailTitle') }}</h3>
+              <ElButton v-if="configFailed" link type="primary" @click="loadConfig">{{
+                $t('login.accessRetry')
+              }}</ElButton>
+              <p v-else-if="config && !emailCodeEnabled" class="sub-title">{{
+                $t('login.code.disabled')
+              }}</p>
+              <p v-else class="sub-title">{{ $t('login.code.subTitle') }}</p>
 
-            <ElForm
-              v-if="!configFailed && (!config || emailCodeEnabled)"
-              ref="formRef"
-              :model="formData"
-              :rules="rules"
-              :validate-on-rule-change="false"
-              @keyup.enter="handleSubmit"
-              style="margin-top: 25px"
-            >
-              <ElFormItem prop="email">
-                <ElInput
-                  class="custom-height"
-                  v-model.trim="formData.email"
-                  :placeholder="$t('login.placeholder.email')"
-                />
-              </ElFormItem>
-
-              <ElFormItem prop="code">
-                <div class="flex gap-3 w-full">
+              <ElForm
+                v-if="!configFailed && (!config || emailCodeEnabled)"
+                ref="formRef"
+                :model="formData"
+                :rules="rules"
+                :validate-on-rule-change="false"
+                @keyup.enter="handleSubmit"
+                style="margin-top: 25px"
+              >
+                <ElFormItem prop="email">
                   <ElInput
-                    class="custom-height flex-1"
-                    v-model.trim="formData.code"
-                    :placeholder="$t('login.placeholder.code')"
+                    class="custom-height"
+                    v-model.trim="formData.email"
+                    :placeholder="$t('login.placeholder.email')"
                   />
+                </ElFormItem>
+
+                <ElFormItem prop="code">
+                  <div class="flex gap-3 w-full">
+                    <ElInput
+                      class="custom-height flex-1"
+                      v-model.trim="formData.code"
+                      :placeholder="$t('login.placeholder.code')"
+                    />
+                    <ElButton
+                      class="custom-height code-send-btn"
+                      :disabled="!emailCodeEnabled || countdown > 0 || sendingCode"
+                      :aria-busy="sendingCode"
+                      @click="handleSendCode"
+                    >
+                      {{ countdown > 0 ? `${countdown}s` : $t('login.code.sendBtn') }}
+                    </ElButton>
+                  </div>
+                </ElFormItem>
+
+                <div style="margin-top: 30px">
                   <ElButton
-                    class="custom-height code-send-btn"
-                    :disabled="!emailCodeEnabled || countdown > 0 || sendingCode"
-                    :aria-busy="sendingCode"
-                    @click="handleSendCode"
+                    class="w-full custom-height"
+                    type="primary"
+                    @click="handleSubmit"
+                    :disabled="!emailCodeEnabled || loading"
+                    :aria-busy="loading"
+                    v-ripple
                   >
-                    {{ countdown > 0 ? `${countdown}s` : $t('login.code.sendBtn') }}
+                    {{ $t('login.btnText') }}
                   </ElButton>
                 </div>
-              </ElFormItem>
-
-              <div style="margin-top: 30px">
-                <ElButton
-                  class="w-full custom-height"
-                  type="primary"
-                  @click="handleSubmit"
-                  :disabled="!emailCodeEnabled || loading"
-                  :aria-busy="loading"
-                  v-ripple
+              </ElForm>
+              <div class="mt-5 text-sm">
+                <RouterLink
+                  class="text-theme"
+                  :to="{ name: 'Login', query: { redirect: route.query.redirect } }"
+                  >{{ $t('login.passwordLogin') }}</RouterLink
                 >
-                  {{ $t('login.btnText') }}
-                </ElButton>
               </div>
-            </ElForm>
-            <div class="mt-5 text-sm">
-              <RouterLink
-                class="text-theme"
-                :to="{ name: 'Login', query: { redirect: route.query.redirect } }"
-                >{{ $t('login.passwordLogin') }}</RouterLink
-              >
-            </div>
-          </AuthLoggedInGuard>
+            </AuthLoggedInGuard>
+          </div>
         </div>
       </div>
     </div>
+    <BrandFooter />
   </div>
 </template>
 

@@ -237,6 +237,60 @@ class VerificationSettingsTest {
         data(call("POST", "/api/auth/login", null, credentials, null));
     }
 
+    @Test void publishedBrandIsPublicButOnlyEditorsCanReplaceValidatedImagesAndNames() throws Exception {
+        String path = "/api/settings/brand";
+        String reader = accountAccess("brand-reader", null,
+                List.of(role("BRAND_READ", "SELF", List.of(permission("settings:brand:query")))));
+        String writer = accountAccess("brand-editor", null,
+                List.of(role("BRAND_EDIT", "SELF", List.of(permission("settings:brand:update")))));
+        assertThat(call("GET", path, null, null, null).statusCode()).isEqualTo(401);
+        assertThat(call("GET", path, writer, null, null).statusCode()).isEqualTo(403);
+        int revision = data(call("GET", path, reader, null, null)).path("revision").asInt();
+        var bytes = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 2), "PNG", bytes);
+        String png = java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        var fields = Map.of("product", "花", "productEn", "Flower", "copyright", "Garden",
+                "docs", "https://example.org/docs", "headlineZh", "花园管理", "headlineEn", "Garden Admin",
+                "subtitleZh", "轻盈", "subtitleEn", "Lightweight", "showSubtitle", "false");
+        String input = json.writeValueAsString(Map.of("revision", revision, "fields", fields, "images", Map.of("logo", png)));
+        assertThat(call("PUT", path, reader, input, null).statusCode()).isEqualTo(403);
+        for (String bad : List.of(input.replace("logo", "illustration"), input.replace("logo", "darkIllustration"),
+                input.replace("productEn", "showIllustration").replace("Flower", "true"),
+                input.replace("headlineZh", "headlineFr"), input.replace("Garden Admin", "A".repeat(121)),
+                input.replace("false", "invalid"), input.replace("showSubtitle", "showLogo"),
+                input.replace(png, "YmFk"), input.replace("https://example.org/docs", "javascript:alert(1)"),
+                input.replace("productEn", "copyrightEn"), input.replace("productEn", "unknown"), input.replace("Flower", "Issuer:Other"))) {
+            assertThat(call("PUT", path, writer, bad, null).statusCode()).isEqualTo(400);
+        }
+        var saved = data(call("PUT", path, writer, input, null));
+        assertThat(data(call("GET", "/api/brand", null, null, null))).isEqualTo(saved);
+        assertThat(saved.path("values").path("productEn").asString()).isEqualTo("Flower");
+        assertThat(saved.path("values").path("copyright").asString()).isEqualTo("Garden");
+        assertThat(saved.path("values").path("headlineZh").asString()).isEqualTo("花园管理");
+        assertThat(saved.path("values").path("headlineEn").asString()).isEqualTo("Garden Admin");
+        assertThat(saved.path("values").path("showSubtitle").asString()).isEqualTo("false");
+        assertThat(saved.path("values").path("subtitleZh").asString()).isEqualTo("轻盈");
+        assertThat(saved.path("values").path("subtitleEn").asString()).isEqualTo("Lightweight");
+        assertThat(data(call("GET", "/api/mail-template/builtin?sendType=LOGIN_CODE&language=en", owner, null, null))
+                .path("subject").asString()).startsWith("Flower — ");
+        var preview = Map.of("sendType", "LOGIN_CODE", "language", "en", "subject", "{{appName}}",
+                "content", "<p>{{code}} {{validityMinutes}}</p>");
+        assertThat(data(call("POST", "/api/mail-template/preview", owner, json.writeValueAsString(preview), null))
+                .path("subject").asString()).isEqualTo("Flower");
+        assertThat(call("PUT", path, writer, input, null).statusCode()).isEqualTo(409);
+        var url = "/api/brand/images/" + saved.path("values").path("logo").asString();
+        var image = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + url)).build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(image.headers().firstValue("Content-Type")).contains("image/png");
+        assertThat(image.body()).isEqualTo(bytes.toByteArray());
+        var reset = new java.util.HashMap<String, String>();
+        fields.keySet().forEach(key -> reset.put(key, ""));
+        var clear = Map.of("revision", revision + 1, "fields", reset,
+                "images", Map.of("logo", ""));
+        data(call("PUT", path, writer, json.writeValueAsString(clear), null));
+        assertThat(call("GET", url, null, null, null).statusCode()).isEqualTo(404);
+    }
+
     @Test void recoveryReadAndUpdateAreIndependentOfDataScope() throws Exception {
         String path = "/api/settings/access-control", update = path + "/forgot-password";
         String read = permission("settings:access-control:query");

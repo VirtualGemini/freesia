@@ -172,7 +172,7 @@ test('collapsed sidebar keeps the popup trigger highlighted until its submenu cl
   vMenuSpring.beforeUnmount(parent)
 })
 
-test('dual sidebar restores its active item on leave without dropping the background', () => {
+test('restore mode returns to its active item on leave without dropping the background', () => {
   const [root, first, second] = list()
   second.className = 'is-active'
   vSpring.mounted(root, { modifiers: { restore: true } })

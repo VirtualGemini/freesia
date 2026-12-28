@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.modulith.Modulithic;
 
-/** Library assembly for the five business modules; never depends on the executable server. */
+/** Library assembly for the business modules; never depends on the executable server. */
 @Configuration(proxyBeanMethods = false)
 @ComponentScan(excludeFilters = {
         @ComponentScan.Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class),

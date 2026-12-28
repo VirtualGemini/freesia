@@ -261,38 +261,40 @@ export function themeAccent(seed: string, dark: boolean) {
  * @param theme 主题颜色
  * @param isDark 是否为暗色主题
  */
-export function handleElementThemeColor(theme: string, isDark: boolean = false): void {
-  document.documentElement.style.setProperty('--el-color-primary', theme)
+export function handleElementThemeColor(
+  theme: string,
+  isDark: boolean = false,
+  style = document.documentElement.style
+): void {
+  style.setProperty('--el-color-primary', theme)
 
   for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(
-      `--el-color-primary-light-${i}`,
-      getLightColor(theme, i / 10, isDark)
-    )
+    style.setProperty(`--el-color-primary-light-${i}`, getLightColor(theme, i / 10, isDark))
   }
 
   for (let i = 1; i <= 9; i++) {
-    document.documentElement.style.setProperty(
-      `--el-color-primary-dark-${i}`,
-      getDarkColor(theme, i / 10)
-    )
+    style.setProperty(`--el-color-primary-dark-${i}`, getDarkColor(theme, i / 10))
   }
 }
 
 /** Resolve all accent tokens together, without writing the rendered shade back to the store. */
-export function setElementThemeColor(seed: string, dark: boolean): void {
-  const color = themeAccent(seed, dark)
-  const style = document.documentElement.style
-  handleElementThemeColor(color, dark)
+export function setElementThemeColor(
+  seed: string,
+  dark: boolean,
+  override?: string,
+  style = document.documentElement.style
+): void {
+  const color = override || themeAccent(seed, dark)
+  handleElementThemeColor(color, dark, style)
   style.setProperty('--el-color-primary-rgb', hexToRgb(color).join(', '))
 
-  const violet = presetKey(seed) === freesiaViolet
+  const violet = !override && presetKey(seed) === freesiaViolet
   const foreground = dark && luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
   style.setProperty('--freesia-on-primary', violet && dark ? '#201932' : foreground)
   if (violet) {
-    if (dark) style.setProperty('--el-color-primary-light-3', '#C9B8FA')
-    style.setProperty('--el-color-primary-dark-2', dark ? '#A38AE8' : '#816FBF')
-    style.setProperty('--el-color-primary-light-9', dark ? '#302942' : '#F7F5FE')
+    if (dark) style.setProperty('--el-color-primary-light-3', '#D6D2FD')
+    style.setProperty('--el-color-primary-dark-2', dark ? '#ABA3EE' : '#8D80D2')
+    style.setProperty('--el-color-primary-light-9', dark ? '#2E2B45' : '#F7F6FD')
   }
 
   for (let i = 1; i < 16; i++) {

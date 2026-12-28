@@ -32,7 +32,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(source, released);
         assertThat(baseline.migrate().migrationsExecuted).isOne();
-        var catalog = new BuiltinTemplates(baseline).all();
+        var catalog = new BuiltinTemplates(baseline, languageCode -> "Freesia").all();
         Map<String, String> expected;
         try (var connection = new SingleConnectionDataSource(source.connect(), true)) {
             var original = JdbcClient.create(connection);
@@ -60,7 +60,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(env, released);
         baseline.migrate();
-        var catalog = new BuiltinTemplates(baseline).all();
+        var catalog = new BuiltinTemplates(baseline, languageCode -> "Freesia").all();
         try (var connection = new SingleConnectionDataSource(env.connect(), true)) {
             var db = JdbcClient.create(connection);
             populate(db, language);
@@ -105,7 +105,7 @@ class DatabaseRecoveryTest {
 
     private static void verifyCatalog(JdbcClient db, Flyway flyway, Collection<MailTemplate> expected, String language) {
         // Built-ins live in resources. Their timestamps come from V1, not the latest migration or restart.
-        var catalog = new BuiltinTemplates(flyway);
+        var catalog = new BuiltinTemplates(flyway, languageCode -> "Freesia");
         assertThat(catalog.all()).containsExactlyInAnyOrderElementsOf(expected);
         for (var purpose : MailPurpose.values()) {
             if (!purpose.isTemplate()) continue;

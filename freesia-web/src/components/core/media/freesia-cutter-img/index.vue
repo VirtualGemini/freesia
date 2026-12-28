@@ -1,6 +1,6 @@
 <!-- 图片裁剪组件 github: https://github.com/acccccccb/vue-img-cutter/tree/master -->
 <template>
-  <div class="cutter-container" :class="{ 'is-cover': cover }">
+  <div class="cutter-container" :class="{ 'is-cover': cover, 'canvas-only': canvasOnly }">
     <div
       class="cutter-component"
       :inert="saving"
@@ -93,6 +93,8 @@
     // 基础配置
     /** 是否模态框 */
     isModal?: boolean
+    /** Embed just the crop surface in a parent editor with its own input and actions. */
+    canvasOnly?: boolean
     confirmLabel?: string
     clearLabel?: string
     chooseLabel?: string
@@ -207,6 +209,7 @@
   const emit = defineEmits<{
     'update:imgUrl': [value: string]
     cropped: [value: Blob]
+    preview: [value: string]
     cleared: []
     chosen: []
     error: [error: unknown]
@@ -330,7 +333,22 @@
   // 实时预览
   function cutterPrintImg(result: { dataURL: string }) {
     temImgPath.value = result.dataURL
+    emit('preview', result.dataURL)
   }
+
+  function snapshot(): string | undefined {
+    const cutter = imgCutterModal.value
+    if (props.cover && cutter?.drawImg.img) return cutter.$refs.canvas?.toDataURL('image/png')
+  }
+
+  defineExpose({ snapshot })
+
+  onBeforeUnmount(() => {
+    const cutter = imgCutterModal.value
+    if (!cutter) return
+    clearTimeout(cutter.onPrintImgTimmer)
+    cutter.clearCutImageObj()
+  })
 
   // Cover mode uses the entire canvas. Snapshot it before the library's confirm handler
   // clears the editor, without relying on the debounced preview from the previous drag.
@@ -465,6 +483,10 @@
     :deep(.closeIcon) {
       line-height: 15px !important;
     }
+  }
+
+  .cutter-container.is-cover.canvas-only :deep(.i-dialog-footer) {
+    display: none;
   }
 
   .cutter-container.is-cover {

@@ -5,7 +5,7 @@
  *
  * ## 主要功能
  *
- * - 菜单布局配置（左侧、顶部、混合、双栏）
+ * - 菜单布局配置（左侧、顶部、混合）
  * - 主题管理（亮色、暗色、自动）
  * - 菜单主题样式配置
  * - 界面显示开关（面包屑、标签页、语言切换等）
@@ -34,6 +34,7 @@ import { ref, computed } from 'vue'
 import { MenuThemeType } from '@/types/store'
 import AppConfig from '@/config'
 import { SystemThemeEnum, MenuThemeEnum, MenuTypeEnum, ContainerWidthEnum } from '@/enums/appEnum'
+import { published } from '@/config/product'
 import { setElementThemeColor } from '@/utils/ui/colors'
 import { StorageConfig } from '@/utils/storage/storage-config'
 import { SETTING_DEFAULT_CONFIG } from '@/config/setting'
@@ -53,8 +54,6 @@ export const useSettingStore = defineStore(
     const menuOpenWidth = ref(SETTING_DEFAULT_CONFIG.menuOpenWidth)
     /** 菜单是否展开 */
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
-    /** 双菜单是否显示文本 */
-    const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
 
     // 主题相关设置
     /** 系统主题类型 */
@@ -65,6 +64,12 @@ export const useSettingStore = defineStore(
     const menuThemeType = ref(SETTING_DEFAULT_CONFIG.menuThemeType)
     /** 系统主题颜色 */
     const systemThemeColor = ref(SETTING_DEFAULT_CONFIG.systemThemeColor)
+    const personalAccent = ref(false)
+    const brandAccent = computed(() => {
+      if (personalAccent.value) return
+      const color = published.value[isDark.value ? 'darkColor' : 'lightColor']
+      return /^#[a-f0-9]{6}$/i.test(color) ? color : undefined
+    })
 
     // 界面显示设置
     /** 是否显示菜单按钮 */
@@ -188,8 +193,12 @@ export const useSettingStore = defineStore(
      * 设置Element Plus主题颜色
      * @param theme 主题颜色
      */
-    const setElementTheme = (theme: string) => {
-      setElementThemeColor(theme, isDark.value)
+    const setElementTheme = (
+      theme: string,
+      source: 'selection' | 'saved' | 'reset' = 'selection'
+    ) => {
+      if (source !== 'saved') personalAccent.value = source === 'selection'
+      setElementThemeColor(theme, isDark.value, brandAccent.value)
       systemThemeColor.value = presetKey(theme)
     }
 
@@ -354,10 +363,6 @@ export const useSettingStore = defineStore(
       festivalDate.value = date
     }
 
-    const setDualMenuShowText = (show: boolean) => {
-      dualMenuShowText.value = show
-    }
-
     return {
       menuType,
       menuOpenWidth,
@@ -365,6 +370,8 @@ export const useSettingStore = defineStore(
       systemThemeMode,
       menuThemeType,
       systemThemeColor,
+      personalAccent,
+      brandAccent,
       boxBorderMode,
       uniqueOpened,
       showMenuButton,
@@ -386,7 +393,6 @@ export const useSettingStore = defineStore(
       holidayFireworksLoaded,
       showFestivalText,
       festivalDate,
-      dualMenuShowText,
       containerWidth,
       getMenuTheme,
       isDark,
@@ -418,8 +424,7 @@ export const useSettingStore = defineStore(
       setCustomRadius,
       setholidayFireworksLoaded,
       setShowFestivalText,
-      setFestivalDate,
-      setDualMenuShowText
+      setFestivalDate
     }
   },
   {
@@ -432,7 +437,12 @@ export const useSettingStore = defineStore(
           JSON.stringify({ ...state, menuWidthDefault: SETTING_DEFAULT_CONFIG.menuOpenWidth }),
         deserialize: (raw) => {
           const { menuWidthDefault = 230, ...state }: Record<string, unknown> = JSON.parse(raw)
+          if (state.menuType === 'dual-menu') state.menuType = MenuTypeEnum.LEFT
+          delete state.dualMenuShowText
           if (state.menuOpenWidth === menuWidthDefault) delete state.menuOpenWidth
+          if (state.personalAccent === undefined && typeof state.systemThemeColor === 'string')
+            state.personalAccent =
+              presetKey(state.systemThemeColor) !== SETTING_DEFAULT_CONFIG.systemThemeColor
           return state
         }
       }

@@ -1,4 +1,51 @@
 {
+  "brand": {
+    "basic": "基础信息",
+    "identity": "品牌标识",
+    "login": "登录页面",
+    "footer": "页脚信息",
+    "hint": "管理系统品牌与登录页面，保存后生效。",
+    "product": "产品名称",
+    "system": "系统名称",
+    "description": "产品简介",
+    "title": "浏览器标题",
+    "meta": "网页描述",
+    "introduction": "首页介绍",
+    "website": "官方网站",
+    "repository": "代码仓库",
+    "docs": "使用文档",
+    "logo": "日间标识",
+    "darkLogo": "夜间标识",
+    "favicon": "网站图标",
+    "headline": "登录页标题",
+    "subtitle": "登录页副标题",
+    "showSubtitle": "显示副标题",
+    "showDecorations": "显示装饰",
+    "showFooter": "在系统内显示页脚",
+    "year": "版权起始年份",
+    "copyright": "版权所有者",
+    "copyrightUrl": "版权链接",
+    "icp": "ICP备案号",
+    "police": "公安备案号",
+    "lightColor": "日间主题色",
+    "darkColor": "夜间主题色",
+    "invalidImage": "无法处理该图片，请检查格式和大小。",
+    "invalid": "请检查输入的内容和年份，链接仅支持 HTTP 或 HTTPS。",
+    "upload": "选择图片",
+    "remove": "移除",
+    "reset": "恢复默认",
+    "stale": "品牌配置已被其他人更新，请重新加载后再编辑。",
+    "discard": "重新加载会丢弃未保存的修改，确定继续吗？",
+    "confirmReset": "将品牌配置恢复为默认值？保存后生效。",
+    "preview": "预览",
+    "saved": "保存成功。",
+    "save": "保存",
+    "loadFailed": "品牌配置加载失败",
+    "retry": "重新加载",
+    "optional": "选填",
+    "light": "日间",
+    "dark": "夜间"
+  },
   "httpMsg": {
     "unauthorized": "请重新登录。",
     "forbidden": "权限不足，请联系管理员。",
@@ -47,6 +94,9 @@
     }
   },
   "common": {
+    "desktop": "桌面",
+    "tablet": "平板",
+    "mobile": "手机",
     "exportSuccess": "成功导出 {count} 条数据。",
     "exportFailed": "导出失败，请稍后重试。",
     "exportEmpty": "没有可导出的数据。",
@@ -119,7 +169,7 @@
   "setting": {
     "menuType": {
       "title": "菜单布局",
-      "list": ["垂直", "水平", "混合", "双列"]
+      "list": ["垂直", "水平", "混合"]
     },
     "theme": {
       "title": "主题风格",
@@ -201,11 +251,10 @@
   },
   "login": {
     "leftView": {
-      "title": "一款兼具设计美学与高效开发的后台系统",
-      "subTitle": "美观实用的界面，经过视觉优化，确保卓越的用户体验"
+      "subTitle": "于极简之中见丰盈，于留白之处生从容"
     },
     "title": "欢迎回来",
-    "subTitle": "输入您的账号和密码登录",
+    "subTitle": "使用账号和密码登录",
     "loggedIn": {
       "title": "欢迎回来",
       "subTitle": "继续使用已登录账号，或退出后切换其它账号登录。",
@@ -214,17 +263,17 @@
       "logoutTooltip": "退出登录"
     },
     "placeholder": {
-      "username": "请输入账号或安全邮箱",
-      "password": "请输入密码",
+      "username": "账号或安全邮箱",
+      "password": "密码",
       "slider": "请拖动滑块完成验证。",
-      "email": "请输入邮箱",
-      "phone": "请输入手机号",
-      "code": "请输入验证码"
+      "email": "邮箱",
+      "phone": "手机号",
+      "code": "验证码"
     },
     "validation": {
-      "username": "请输入账号或安全邮箱。",
-      "password": "请输入密码。",
-      "email": "请输入邮箱。"
+      "username": "账号或安全邮箱不能为空。",
+      "password": "密码不能为空。",
+      "email": "邮箱不能为空。"
     },
     "sliderText": "按住滑块拖动",
     "sliderSuccessText": "验证成功",
@@ -236,7 +285,7 @@
     "passwordLogin": "使用密码登录",
     "code": {
       "emailTitle": "邮箱验证码登录",
-      "subTitle": "输入接收到的验证码完成登录",
+      "subTitle": "使用收到的验证码完成登录",
       "sendBtn": "发送验证码",
       "sent": "验证码已发送，请查收。",
       "emailInvalid": "邮箱格式不正确。",
@@ -244,11 +293,12 @@
     },
     "mfaChallenge": {
       "title": "虚拟 MFA 设备验证",
-      "subTitle": "为保护账号安全，请输入邮箱二次验证码以完成登录。",
-      "subTitleWithTarget": "验证码将发送至 {target}，请查收并输入以完成登录。",
-      "totpSubTitle": "请输入认证器 App 当前生成的 {digits} 位动态口令以完成登录。",
-      "totpPlaceholder": "请输入 {digits} 位动态口令",
-      "recoveryRequired": "请输入恢复码。",
+      "subTitle": "使用邮箱二次验证码完成登录。",
+      "subTitleWithTarget": "验证码将发送至 {target}，请查收并使用该验证码完成登录。",
+      "totpSubTitle": "使用验证器 App 当前生成的 {digits} 位动态口令完成登录。",
+      "totpPlaceholder": "{digits} 位动态口令",
+      "recoverySubTitle": "选择一个尚未使用的恢复码。下次登录仍可使用原来的验证器。",
+      "recoveryRequired": "恢复码不能为空。",
       "timeout": "二次验证已超时，请重新登录。",
       "sessionChanged": "其他标签页的登录状态已变化，请重新登录。",
       "missingChallenge": "登录已失效，请重新登录。",
@@ -258,8 +308,8 @@
       "title": "登录成功",
       "message": "欢迎回来"
     },
-    "sixDigits": "请输入 6 位数字验证码。",
-    "authenticatorDigits": "请输入验证器显示的 6 位数字。",
+    "sixDigits": "验证码必须为 6 位数字。",
+    "authenticatorDigits": "动态口令必须为 6 位数字。",
     "ownerOnly": "密码登录仅对初始超级管理员开放。"
   },
   "forgetPassword": {
@@ -271,6 +321,7 @@
     "confirmPasswordPlaceholder": "请再次输入新密码",
     "validation": {
       "email": "请输入安全邮箱。",
+      "code": "请输入 6 位数字验证码。",
       "newPassword": "请输入新密码。",
       "confirmPassword": "请再次输入新密码。"
     },
@@ -318,6 +369,7 @@
       "title": "配置管理",
       "accessControl": "访问控制",
       "verification": "验证设置",
+      "brand": "品牌维护",
       "logSettings": "日志设置"
     },
     "storage": {
@@ -1921,9 +1973,6 @@
           "moveUp": "上移",
           "moveDown": "下移",
           "insertVariable": "插入变量",
-          "desktop": "桌面",
-          "tablet": "平板",
-          "mobile": "手机",
           "sourceApply": "应用源码",
           "sourceReset": "重置",
           "sourceApplySuccess": "源码已同步到画布。",

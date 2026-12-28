@@ -49,7 +49,7 @@ export function applyThemeColor(color: string, source: 'saved' | 'selection'): b
     color = AppConfig.systemMainColor[0]
   }
   try {
-    useSettingStore().setElementTheme(`#${color.trim().replace(/^#/, '').toUpperCase()}`)
+    useSettingStore().setElementTheme(`#${color.trim().replace(/^#/, '').toUpperCase()}`, source)
     return true
   } catch (error) {
     logger.error('themeColorApply', error instanceof Error ? error.name : undefined)

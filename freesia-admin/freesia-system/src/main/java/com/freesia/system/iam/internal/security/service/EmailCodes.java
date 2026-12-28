@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.security.service;
 
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.audit.api.OperationTransactions.RequiresConfirmedCommit;
 import com.freesia.framework.web.RuntimeLogMessages;
@@ -24,6 +25,7 @@ import java.util.UUID;
 /** Adapted from the old Lua code store. Every code is bound to one account, purpose and security generation. */
 @Component
 public class EmailCodes {
+    private final ProductNames products;
     private static final String RECOVERY = "PASSWORD_RESET";
     private static final String PREFIX = "freesia:iam:security-email:";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -55,7 +57,8 @@ public class EmailCodes {
     private final MailSender mail;
     private final VerificationPolicies policies;
     public EmailCodes(StringRedisTemplate valkey, MailSender mail, VerificationPolicies policies,
-                      RuntimeLogMessages logs) {
+                      RuntimeLogMessages logs, ProductNames products) {
+        this.products = products;
         this.logs = logs;
         this.valkey = valkey; this.mail = mail; this.policies = policies;
     }
@@ -99,7 +102,7 @@ public class EmailCodes {
     EmailCodeResult deliver(Pending pending, MailSource source) {
         var delivery = mail.deliver(new MailRequest(pending.mailPurpose(), pending.language(), List.of(pending.email()),
                 List.of(), List.of(), null, null, null, Map.of("username", pending.username(),
-                "appName", SecurityDefaults.APPLICATION, "code", pending.code(),
+                "appName", products.forLanguage(pending.language()), "code", pending.code(),
                 "validityMinutes", SecurityDefaults.EMAIL_CODE_LIFETIME.toMinutes()), List.of(), source));
         return switch (delivery.transport()) {
             case NOT_ACCEPTED -> {

@@ -1,5 +1,6 @@
 package com.freesia.system.notification.internal.template.query;
 
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import org.flywaydb.core.Flyway;
@@ -23,7 +24,10 @@ public final class BuiltinTemplates {
             <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#333333;line-height:1.6;"><p style="margin:0;">%s</p></div>""";
     private final Map<UUID, MailTemplate> templates;
 
-    public BuiltinTemplates(Flyway flyway) {
+    private final ProductNames products;
+
+    public BuiltinTemplates(Flyway flyway, ProductNames products) {
+        this.products = products;
         // The immutable catalog ships with V1. Its installation time survives application restarts.
         var installedAt = Arrays.stream(flyway.info().applied())
                 .filter(m -> MigrationVersion.fromVersion("1").equals(m.getVersion()) && m.getState().isApplied())
@@ -41,7 +45,7 @@ public final class BuiltinTemplates {
                 String name = Objects.requireNonNull(entries.getProperty(purpose.name() + ".name"));
                 String body = Objects.requireNonNull(entries.getProperty(purpose.name() + ".body"));
                 String html = LAYOUT.formatted(body.replace("\n\n", "<br /><br />"));
-                catalog.put(id, new MailTemplate(id, name, purpose.name(), language, "SYSTEM", "Freesia — " + name,
+                catalog.put(id, new MailTemplate(id, name, purpose.name(), language, "SYSTEM", name,
                         html, 1, 1, null, installedAt, installedAt, List.of()));
             }
         }
@@ -55,7 +59,23 @@ public final class BuiltinTemplates {
         if (purpose == null || !purpose.isTemplate()) throw invalid("PURPOSE");
         if (language == null || !LANGUAGES.contains(language)) throw invalid("LANGUAGE");
     }
-    public MailTemplate get(MailPurpose purpose, String language) { requireKey(purpose, language); return templates.get(id(purpose, language)); }
-    public Optional<MailTemplate> find(UUID id) { return Optional.ofNullable(templates.get(id)); }
-    public Collection<MailTemplate> all() { return templates.values(); }
+    public MailTemplate get(MailPurpose purpose, String language) {
+        requireKey(purpose, language);
+        return find(id(purpose, language)).orElseThrow();
+    }
+
+    public Optional<MailTemplate> find(UUID id) {
+        return Optional.ofNullable(templates.get(id)).map(t -> branded(t, products.forLanguage(t.language())));
+    }
+
+    public Collection<MailTemplate> all() {
+        var names = new HashMap<String, String>();
+        return templates.values().stream()
+                .map(t -> branded(t, names.computeIfAbsent(t.language(), products::forLanguage))).toList();
+    }
+
+    private static MailTemplate branded(MailTemplate t, String product) {
+        return new MailTemplate(t.id(), t.name(), t.sendType(), t.language(), t.templateType(), product + " — " + t.name(),
+                t.content(), t.enabled(), t.sort(), t.remark(), t.createTime(), t.updateTime(), t.layerNames());
+    }
 }

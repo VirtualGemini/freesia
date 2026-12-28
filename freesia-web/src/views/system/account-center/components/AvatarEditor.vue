@@ -121,44 +121,21 @@
 </template>
 
 <style scoped lang="scss">
+  @use '@/components/core/media/image-edit-trigger' as *;
+
   .avatar-edit-trigger {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
-    font-size: 24px;
-    color: #fff;
-    cursor: pointer;
-    background: rgb(0 0 0 / 18%);
-    border: 0;
+    @include image-edit-trigger;
+
     border-radius: 50%;
-    opacity: 0;
-    transition: opacity 0.18s ease;
 
     &--compact {
       font-size: 22px;
       background: rgb(0 0 0 / 35%);
     }
 
-    &:enabled:is(:hover, :focus-visible, :active) {
-      opacity: 1;
-
-      // Hide the fallback initial under the pencil without fading a saved photo.
-      & + :deep(.avatar-edit-image) {
-        color: transparent;
-      }
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--el-color-primary);
-      outline-offset: 3px;
-    }
-
-    &:disabled {
-      cursor: not-allowed;
+    // Hide the fallback initial under the pencil without fading a saved photo.
+    &:enabled:is(:hover, :focus-visible, :active) + :deep(.avatar-edit-image) {
+      color: transparent;
     }
   }
 

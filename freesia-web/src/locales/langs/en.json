@@ -1,4 +1,51 @@
 {
+  "brand": {
+    "basic": "General",
+    "identity": "Identity",
+    "login": "Sign-in",
+    "footer": "Footer",
+    "hint": "Manage application branding and the sign-in page. Changes take effect when saved.",
+    "product": "Product name",
+    "system": "System name",
+    "description": "Product description",
+    "title": "Browser title",
+    "meta": "Meta description",
+    "introduction": "Dashboard introduction",
+    "website": "Website",
+    "repository": "Repository",
+    "docs": "Documentation",
+    "logo": "Light logo",
+    "darkLogo": "Dark logo",
+    "favicon": "Favicon",
+    "headline": "Sign-in headline",
+    "subtitle": "Sign-in subtitle",
+    "showSubtitle": "Show subtitle",
+    "showDecorations": "Show decorations",
+    "showFooter": "Show footer inside the app",
+    "year": "Copyright start year",
+    "copyright": "Copyright owner",
+    "copyrightUrl": "Copyright link",
+    "icp": "ICP registration",
+    "police": "Public security registration",
+    "lightColor": "Light accent",
+    "darkColor": "Dark accent",
+    "invalidImage": "Could not process this image. Check its format and size.",
+    "invalid": "Check text and year. Links must use HTTP or HTTPS.",
+    "upload": "Choose image",
+    "remove": "Remove",
+    "reset": "Restore defaults",
+    "stale": "Brand settings have changed. Reload before saving.",
+    "discard": "Reload and discard unsaved changes?",
+    "confirmReset": "Restore all brand defaults? Changes take effect when saved.",
+    "preview": "Preview",
+    "saved": "Saved successfully.",
+    "save": "Save",
+    "loadFailed": "Could not load brand settings",
+    "retry": "Reload",
+    "optional": "Optional",
+    "light": "Light",
+    "dark": "Dark"
+  },
   "httpMsg": {
     "unauthorized": "Please sign in again.",
     "forbidden": "Insufficient permissions. Please contact your administrator.",
@@ -47,6 +94,9 @@
     }
   },
   "common": {
+    "desktop": "Desktop",
+    "tablet": "Tablet",
+    "mobile": "Mobile",
     "exportSuccess": "Exported {count} rows.",
     "exportFailed": "Could not export the file. Try again later.",
     "exportEmpty": "No data to export.",
@@ -119,7 +169,7 @@
   "setting": {
     "menuType": {
       "title": "Menu Layout",
-      "list": ["Vertical", "Horizontal", "Mixed", "Dual"]
+      "list": ["Vertical", "Horizontal", "Mixed"]
     },
     "theme": {
       "title": "Theme Style",
@@ -201,11 +251,10 @@
   },
   "login": {
     "leftView": {
-      "title": "A backend system of beauty and efficiency",
-      "subTitle": "A sleek and practical interface for a great user experience"
+      "subTitle": "Find richness in simplicity and calm in open space"
     },
     "title": "Welcome back",
-    "subTitle": "Please enter your account and password to log in",
+    "subTitle": "Sign in with your account and password",
     "loggedIn": {
       "title": "Welcome back",
       "subTitle": "Continue with the signed-in account, or sign out to switch to another one.",
@@ -214,17 +263,17 @@
       "logoutTooltip": "Sign out"
     },
     "placeholder": {
-      "username": "Enter your username or security email",
-      "password": "Please enter your password",
+      "username": "Username or security email",
+      "password": "Password",
       "slider": "Please slide to verify.",
-      "email": "Please enter your email",
-      "phone": "Please enter your phone number",
-      "code": "Please enter the verification code"
+      "email": "Email",
+      "phone": "Phone number",
+      "code": "Verification code"
     },
     "validation": {
-      "username": "Enter your username or security email.",
-      "password": "Please enter your password.",
-      "email": "Please enter your email."
+      "username": "Username or security email is required.",
+      "password": "Password is required.",
+      "email": "Email is required."
     },
     "sliderText": "Please slide to verify",
     "sliderSuccessText": "Verification successful",
@@ -236,7 +285,7 @@
     "passwordLogin": "Sign in with password",
     "code": {
       "emailTitle": "Sign in with email code",
-      "subTitle": "Enter the code you received to sign in",
+      "subTitle": "Use the code you received to sign in",
       "sendBtn": "Send code",
       "sent": "Verification code sent, please check.",
       "emailInvalid": "Invalid email format.",
@@ -244,11 +293,12 @@
     },
     "mfaChallenge": {
       "title": "Two-step verification",
-      "subTitle": "Enter the email verification code to finish signing in.",
-      "subTitleWithTarget": "We'll send a verification code to {target}. Enter it below to finish signing in.",
-      "totpSubTitle": "Enter the {digits}-digit code from your authenticator app to finish signing in.",
-      "totpPlaceholder": "Enter the {digits}-digit code",
-      "recoveryRequired": "Enter a recovery code.",
+      "subTitle": "Use the email verification code to finish signing in.",
+      "subTitleWithTarget": "We'll send a verification code to {target}. Use it to finish signing in.",
+      "totpSubTitle": "Use the {digits}-digit code from your authenticator app to finish signing in.",
+      "totpPlaceholder": "{digits}-digit code",
+      "recoverySubTitle": "Choose a recovery code you haven’t used before. You can still use your authenticator next time.",
+      "recoveryRequired": "Recovery code is required.",
       "timeout": "Two-step verification timed out. Please sign in again.",
       "sessionChanged": "Your sign-in status changed in another tab. Please sign in again.",
       "missingChallenge": "Your login session expired. Please sign in again.",
@@ -258,8 +308,8 @@
       "title": "Login successful",
       "message": "Welcome back"
     },
-    "sixDigits": "Enter the six-digit code.",
-    "authenticatorDigits": "Enter the six digits shown in your authenticator app.",
+    "sixDigits": "The verification code must be six digits.",
+    "authenticatorDigits": "The authenticator code must be six digits.",
     "ownerOnly": "Only the original super administrator can sign in with a password."
   },
   "forgetPassword": {
@@ -271,6 +321,7 @@
     "confirmPasswordPlaceholder": "Please enter the new password again",
     "validation": {
       "email": "Enter your security email.",
+      "code": "Enter the six-digit code.",
       "newPassword": "Please enter a new password.",
       "confirmPassword": "Please enter the new password again."
     },
@@ -318,6 +369,7 @@
       "title": "Configuration",
       "accessControl": "Access control",
       "verification": "Verification settings",
+      "brand": "Brand settings",
       "logSettings": "Log Settings"
     },
     "storage": {
@@ -1921,9 +1973,6 @@
           "moveUp": "Move Up",
           "moveDown": "Move Down",
           "insertVariable": "Insert Variable",
-          "desktop": "Desktop",
-          "tablet": "Tablet",
-          "mobile": "Mobile",
           "sourceApply": "Apply Source",
           "sourceReset": "Reset",
           "sourceApplySuccess": "Source synced to canvas.",

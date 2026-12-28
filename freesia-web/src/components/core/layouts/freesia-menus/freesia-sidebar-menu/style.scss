@@ -20,72 +20,6 @@
     border-radius: 2px;
   }
 
-  .dual-menu-left {
-    position: relative;
-    width: 112px;
-    height: 100%;
-    border-right: 1px solid var(--freesia-card-border) !important;
-    transition: width 0.25s;
-
-    .logo {
-      margin: auto;
-      margin-top: 12px;
-      margin-bottom: 3px;
-      cursor: pointer;
-    }
-
-    ul {
-      --spring-radius: 5px;
-
-      li {
-        > div {
-          position: relative;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          margin: 8px;
-          overflow: hidden;
-          text-align: center;
-          cursor: pointer;
-          border-radius: 5px;
-
-          .freesia-svg-icon {
-            display: block;
-            margin: 0 auto;
-            font-size: 20px;
-          }
-
-          span {
-            width: 100%;
-            min-height: 30px;
-            padding: 0 2px;
-            font-size: 12px;
-            line-height: 15px;
-            word-break: break-word;
-            overflow-wrap: anywhere;
-            white-space: normal;
-          }
-
-          &.is-active {
-            .freesia-svg-icon,
-            span {
-              color: var(--theme-color) !important;
-            }
-          }
-        }
-      }
-    }
-
-    .switch-btn {
-      position: absolute;
-      right: 0;
-      bottom: 15px;
-      left: 0;
-      margin: auto;
-    }
-  }
-
   .menu-left {
     position: relative;
     box-sizing: border-box;
@@ -109,43 +43,6 @@
     .el-menu {
       height: 100%;
     }
-
-    &:hover {
-      .dual-menu-collapse-btn {
-        opacity: 1 !important;
-      }
-    }
-
-    .dual-menu-collapse-btn {
-      position: absolute;
-      top: 50%;
-      right: -11px;
-      z-index: 10;
-      width: 11px;
-      height: 50px;
-      cursor: pointer;
-      background-color: var(--default-box-color);
-      border: 1px solid var(--freesia-card-border);
-      border-radius: 0 15px 15px 0;
-      opacity: 0;
-      transition: opacity 0.2s;
-      transform: translateY(-50%);
-
-      &:hover {
-        .freesia-svg-icon {
-          color: var(--freesia-gray-800) !important;
-        }
-      }
-
-      .freesia-svg-icon {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: -4px;
-        margin: auto;
-        transition: all 0.3s;
-      }
-    }
   }
 
   .header {
@@ -165,21 +62,16 @@
 
     p {
       position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 58px;
+      inset: 0 10px 0 58px;
       box-sizing: border-box;
       margin-left: 10px;
+      overflow: hidden;
       font-size: 18px;
+      text-overflow: ellipsis;
       white-space: nowrap;
 
       @media (prefers-reduced-motion: no-preference) {
         transition: opacity 0.15s ease;
-      }
-
-      &.is-dual-menu-name {
-        left: 25px;
-        margin: auto;
       }
     }
   }
@@ -245,10 +137,6 @@
 
     :deep(.el-scrollbar__thumb) {
       background-color: #777;
-    }
-
-    .dual-menu-left {
-      border-right: 1px solid rgb(255 255 255 / 9%) !important;
     }
   }
 }

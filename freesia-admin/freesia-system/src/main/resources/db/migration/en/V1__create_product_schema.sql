@@ -1503,6 +1503,50 @@ FROM (VALUES
     ('VerificationUpdate', '修改验证设置')
 ) AS localized(name, title) WHERE m.name = localized.name;
 
+CREATE TABLE freesia.sys_brand (
+    scope_key text PRIMARY KEY DEFAULT 'global' CHECK (scope_key='global'),
+    settings jsonb NOT NULL DEFAULT '{}' CHECK (jsonb_typeof(settings)='object'),
+    revision integer NOT NULL DEFAULT 0,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL DEFAULT 'System',
+    creator_id uuid,
+    CHECK (creator_name <> '' AND (creator_id IS NOT NULL OR creator_name = 'System'))
+);
+COMMENT ON TABLE freesia.sys_brand IS 'Global brand settings.';
+COMMENT ON COLUMN freesia.sys_brand.scope_key IS 'Singleton scope.';
+COMMENT ON COLUMN freesia.sys_brand.settings IS 'Public branding and image versions.';
+COMMENT ON COLUMN freesia.sys_brand.revision IS 'Optimistic lock version.';
+COMMENT ON COLUMN freesia.sys_brand.updated_at IS 'Last change time.';
+COMMENT ON COLUMN freesia.sys_brand.creator_name IS 'Creator username snapshot.';
+COMMENT ON COLUMN freesia.sys_brand.creator_id IS 'Creator account ID, null for system records.';
+INSERT INTO freesia.sys_brand DEFAULT VALUES;
+
+CREATE TABLE freesia.sys_brand_image (
+    slot text PRIMARY KEY CHECK (slot IN ('logo','darkLogo','favicon','illustration','darkIllustration')),
+    id uuid NOT NULL UNIQUE DEFAULT uuidv7(),
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 524288),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    creator_name varchar(50) NOT NULL,
+    creator_id uuid NOT NULL
+);
+COMMENT ON TABLE freesia.sys_brand_image IS 'Current public brand images only.';
+COMMENT ON COLUMN freesia.sys_brand_image.slot IS 'Brand image slot.';
+COMMENT ON COLUMN freesia.sys_brand_image.id IS 'Image version ID.';
+COMMENT ON COLUMN freesia.sys_brand_image.content IS 'Validated PNG bytes.';
+COMMENT ON COLUMN freesia.sys_brand_image.created_at IS 'Upload time.';
+COMMENT ON COLUMN freesia.sys_brand_image.creator_name IS 'Creator username snapshot.';
+COMMENT ON COLUMN freesia.sys_brand_image.creator_id IS 'Creator account ID, null for system records.';
+
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,path,component,icon,sort)
+SELECT id,'BrandSettings','menu','Brand settings',jsonb_build_object('zh','品牌维护'),
+    'brand-settings','/settings/brand-settings',NULL,4 FROM freesia.sys_menu WHERE name='Config';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,auth_mark,sort)
+SELECT id,'BrandSettingsQuery','button','Query brand settings',jsonb_build_object('zh','查询品牌配置'),
+    'settings:brand:query',0 FROM freesia.sys_menu WHERE name='BrandSettings';
+INSERT INTO freesia.sys_menu(parent_id,name,menu_type,title,title_i18n,auth_mark,sort)
+SELECT id,'BrandSettingsUpdate','button','Edit brand settings',jsonb_build_object('zh','编辑品牌配置'),
+    'settings:brand:update',1 FROM freesia.sys_menu WHERE name='BrandSettings';
+
 -- Grant the built-in super administrator role all menus and actions after seeding them.
 INSERT INTO freesia.sys_role_menu_permission(role_id, menu_id)
 SELECT role.id, menu.id FROM freesia.sys_role role CROSS JOIN freesia.sys_menu menu

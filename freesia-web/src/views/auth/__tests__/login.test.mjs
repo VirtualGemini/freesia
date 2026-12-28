@@ -103,7 +103,8 @@ function mount(component) {
   app.config.globalProperties.$t = (key) => key
   app.directive('ripple', {})
   app.component('ElAlert', (props) => h('aside', { onClick: props.onClose }, props.title))
-  for (const name of ['LoginLeftView', 'AuthTopBar', 'AuthLoggedInGuard']) app.component(name, slot)
+  for (const name of ['BrandFooter', 'LoginLeftView', 'AuthTopBar', 'AuthLoggedInGuard'])
+    app.component(name, slot)
   if (component === Mfa) {
     const element = require('element-plus')
     for (const name of ['ElForm', 'ElFormItem', 'ElInput', 'ElRadioGroup', 'ElRadioButton']) {

@@ -7,10 +7,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.zip.CRC32;
 
-/** The cropper always exports PNG. Bound both the encoded input and the decoded raster. */
-final class AvatarImage {
+/** Avatar and brand crop surfaces export PNG. Bound both the encoded input and the decoded raster. */
+final class PngImage {
     static final long MAX_BYTES = 2 * 1024 * 1024 - 1;
-    private AvatarImage() {}
+    private PngImage() {}
 
     static void verify(InputStream content, long size) {
         try (var image = new MemoryCacheImageInputStream(content)) {

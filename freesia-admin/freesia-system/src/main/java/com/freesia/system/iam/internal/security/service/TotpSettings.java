@@ -1,5 +1,6 @@
 package com.freesia.system.iam.internal.security.service;
 
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.common.error.ApiException;
 import com.freesia.system.audit.api.OperationTransactions.RequiresConfirmedCommit;
 import com.freesia.common.error.CommonErrorCode;
@@ -19,6 +20,7 @@ import java.util.UUID;
 
 @Component
 public class TotpSettings {
+    private final ProductNames products;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final SecurityActions actions;
     private final SecurityQueries queries;
@@ -31,7 +33,8 @@ public class TotpSettings {
 
     public TotpSettings(SecurityActions actions, SecurityQueries queries, SecurityWrites writes,
                         SecurityProofs proofs, Factors factors, Totp totp, TotpSecrets secrets,
-                        SecuritySessions revocations) {
+                        SecuritySessions revocations, ProductNames products) {
+        this.products = products;
         this.actions = actions;
         this.queries = queries;
         this.writes = writes;
@@ -60,8 +63,9 @@ public class TotpSettings {
             String secret = totp.secret();
             var sealed = secrets.encrypt(owner, secret);
             String ticket = proofs.issue(current, "TOTP_ENABLE", sealed.cipher(), sealed.version());
-            return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username()),
-                    SecurityDefaults.APPLICATION, current.username(), 6, 30, "SHA1");
+            String issuer = products.forLanguage(current.language());
+            return new ProvisionResult(ticket, SecurityProofs.TTL, secret, totp.uri(secret, current.username(), issuer),
+                    issuer, current.username(), 6, 30, "SHA1");
         });
     }
 

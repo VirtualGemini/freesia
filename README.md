@@ -81,6 +81,7 @@ Open [Swagger UI](http://localhost:8080/swagger-ui.html) for the local API docs.
 - [x] Storage: file management, local disk, PostgreSQL, FTP, SFTP and S3-compatible storage
 - [x] Audit: sign-in, operation and access logs, plus archiving
 - [x] Configuration: access controls, verification settings and log retention
+- [x] Branding: product name, logo and sign-in page appearance
 - [x] Personalization: English and Chinese, time zones, light and dark modes, theme colors
 - [x] Recently used devices: sign-in history, device recognition and remote sign-out
 
@@ -92,7 +93,6 @@ Open [Swagger UI](http://localhost:8080/swagger-ui.html) for the local API docs.
 - [ ] Agent activity: sessions, invocation traces and usage reports
 - [ ] Inbox: announcements, targeted delivery and read receipts
 - [ ] Platform monitoring: service health, metrics and alerts
-- [ ] Branding: product name, logo and sign-in page appearance
 - [ ] Multi-tenancy: tenant management, membership and data isolation
 
 ## Documentation

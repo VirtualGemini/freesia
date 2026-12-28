@@ -1,66 +1,5 @@
-<!-- 左侧菜单 或 双列菜单 -->
 <template>
-  <div
-    class="layout-sidebar"
-    v-if="showLeftMenu || isDualMenu"
-    :class="{ 'no-border': menuList.length === 0 }"
-  >
-    <!-- 双列菜单（左侧） -->
-    <div
-      v-if="isDualMenu"
-      class="dual-menu-left"
-      :style="{ width: dualMenuShowText ? '112px' : '64px', background: getMenuTheme.background }"
-    >
-      <FreesiaLogo class="logo" @click="navigateToHome" />
-
-      <ElScrollbar style="height: calc(100% - 135px)">
-        <ul v-spring.restore="'li > div'">
-          <li v-for="menu in firstLevelMenus" :key="menu.path" @click="handleMenuJump(menu, true)">
-            <ElTooltip
-              class="box-item"
-              effect="dark"
-              :content="formatMenuTitle(menu.meta.title, menu.meta.titleI18n)"
-              placement="right"
-              :offset="15"
-              :hide-after="0"
-              :disabled="dualMenuShowText"
-            >
-              <div
-                :class="{
-                  'is-active': menu.meta.isFirstLevel
-                    ? menu.path === route.path
-                    : menu.path === firstLevelMenuPath
-                }"
-                :style="{
-                  height: dualMenuShowText ? '60px' : '46px'
-                }"
-              >
-                <FreesiaSvgIcon
-                  v-if="menu.meta.icon"
-                  class="menu-icon text-g-700 dark:text-g-800"
-                  :icon="menu.meta.icon"
-                  :style="{
-                    marginBottom: dualMenuShowText ? '5px' : '0'
-                  }"
-                />
-                <span v-if="dualMenuShowText" class="text-md text-g-700">
-                  {{ formatMenuTitle(menu.meta.title, menu.meta.titleI18n) }}
-                </span>
-                <div v-if="menu.meta.showBadge" class="freesia-badge freesia-badge-dual" />
-              </div>
-            </ElTooltip>
-          </li>
-        </ul>
-      </ElScrollbar>
-
-      <FreesiaIconButton
-        class="switch-btn size-10"
-        icon="ri:arrow-left-right-fill"
-        @click="toggleDualMenuMode"
-      />
-    </div>
-
-    <!-- 左侧菜单 || 双列菜单（右侧） -->
+  <div class="layout-sidebar" v-if="showLeftMenu" :class="{ 'no-border': menuList.length === 0 }">
     <div
       v-show="menuList.length > 0"
       ref="sidebar"
@@ -76,10 +15,9 @@
           background: getMenuTheme.background
         }"
       >
-        <FreesiaLogo v-if="!isDualMenu" class="logo" />
+        <FreesiaLogo class="logo" />
 
         <p
-          :class="{ 'is-dual-menu-name': isDualMenu }"
           :style="{
             color: getMenuTheme.systemNameColor,
             opacity: !menuOpen ? 0 : 1
@@ -89,7 +27,7 @@
           {{ AppConfig.systemInfo.name }}
         </p>
       </div>
-      <ElScrollbar :style="scrollbarStyle">
+      <ElScrollbar style="height: calc(100% - 60px)">
         <ElMenu
           router
           :collapse-transition="false"
@@ -108,19 +46,10 @@
             :list="menuList"
             :isMobile="isMobileMode"
             :theme="getMenuTheme"
-            :parent-icon="currentParentMenu?.meta?.icon"
             @close="handleMenuClose"
           />
         </ElMenu>
       </ElScrollbar>
-
-      <!-- 双列菜单右侧折叠按钮 -->
-      <div class="dual-menu-collapse-btn" v-if="isDualMenu" @click="toggleMenuVisibility">
-        <FreesiaSvgIcon
-          class="text-g-500/70"
-          :icon="menuOpen ? 'ri:arrow-left-wide-fill' : 'ri:arrow-right-wide-fill'"
-        />
-      </div>
 
       <div
         class="menu-model"
@@ -136,14 +65,11 @@
 
 <script setup lang="ts">
   import { useViewportSize } from '@/hooks/core/useViewportSize'
-  import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import AppConfig from '@/config'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
   import { useMenuStore } from '@/store/modules/menu'
   import { isIframe } from '@/utils/navigation'
-  import { handleMenuJump } from '@/utils/navigation'
-  import { formatMenuTitle } from '@/utils'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
   import { useTimeoutFn } from '@vueuse/core'
@@ -157,7 +83,7 @@
   const router = useRouter()
   const settingStore = useSettingStore()
 
-  const { getMenuOpenWidth, menuType, uniqueOpened, dualMenuShowText, menuOpen, getMenuTheme } =
+  const { getMenuOpenWidth, menuType, uniqueOpened, menuOpen, getMenuTheme } =
     storeToRefs(settingStore)
 
   // 组件内部状态
@@ -177,26 +103,19 @@
   const showLeftMenu = computed(
     () => menuType.value === MenuTypeEnum.LEFT || menuType.value === MenuTypeEnum.TOP_LEFT
   )
-  const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
 
   // 移动端屏幕判断（使用 computed 避免重复计算）
   const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
 
   // 路由相关
-  const firstLevelMenuPath = computed(() => route.matched[0]?.path)
   const routerPath = computed(() => String(route.meta.activePath || route.path))
-
-  // 菜单数据
-  const firstLevelMenus = computed(() => {
-    return useMenuStore().menuList.filter((menu) => !menu.meta.isHide)
-  })
 
   const menuList = computed(() => {
     const menuStore = useMenuStore()
     const allMenus = menuStore.menuList
 
-    // 如果不是顶部左侧菜单或双列菜单，直接返回完整菜单列表
-    if (!isTopLeftMenu.value && !isDualMenu.value) {
+    // 如果不是顶部左侧菜单，直接返回完整菜单列表
+    if (!isTopLeftMenu.value) {
       return allMenus
     }
 
@@ -214,26 +133,6 @@
     const currentTopPath = `/${route.path.split('/')[1]}`
     const currentMenu = allMenus.find((menu) => menu.path === currentTopPath)
     return currentMenu?.children ?? []
-  })
-
-  // 当前右侧菜单所属的一级菜单（双列折叠时作为子项图标回退的父级）
-  const currentParentMenu = computed(() => {
-    const allMenus = useMenuStore().menuList
-    const currentTopPath = `/${route.path.split('/')[1]}`
-    return allMenus.find((menu) => menu.path === currentTopPath)
-  })
-
-  // 双列菜单收起时的滚动条样式
-  // 收起时用负 margin-top 上移（而非 transform），使滚动条的流式高度同步减小，
-  // 避免溢出 .menu-left(100vh) 导致页面底部出现额外空白与滚动高度。
-  // margin-top 与 height 同步过渡，保证动画过程中流式底部始终锁定在 100vh。
-  const scrollbarStyle = computed(() => {
-    const isCollapsed = isDualMenu.value && !menuOpen.value
-    return {
-      marginTop: isCollapsed ? '-50px' : '0px',
-      height: isCollapsed ? 'calc(100% - 10px)' : 'calc(100% - 60px)',
-      transition: 'margin-top 0.3s ease, height 0.3s ease'
-    }
   })
 
   /**
@@ -308,13 +207,6 @@
       settingStore.setMenuOpen(false)
       delayHideMobileModal()
     }
-  }
-
-  /**
-   * 切换双列菜单模式
-   */
-  const toggleDualMenuMode = (): void => {
-    settingStore.setDualMenuShowText(!dualMenuShowText.value)
   }
 
   /**

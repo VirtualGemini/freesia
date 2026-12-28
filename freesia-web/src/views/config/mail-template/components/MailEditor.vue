@@ -18,6 +18,7 @@
 
       <div class="mail-editor__toolbar-group mail-editor__toolbar-center">
         <MailViewportSwitch
+          :widths="PAPER_WIDTHS"
           v-model="viewport"
           :available-width="currentCanvasAvailableWidth()"
           :style="deviceSegmentStyle"
@@ -195,7 +196,7 @@
             <div class="mail-editor__mail-head">
               <div class="mail-editor__mail-subject">{{ renderedSubject ?? '' }}</div>
               <div class="mail-editor__mail-from">
-                {{ metadata.previewSample.appName }}
+                {{ sample.appName }}
               </div>
             </div>
 
@@ -365,6 +366,7 @@
 </template>
 
 <script setup lang="ts">
+  import { brandText } from '@/config/product'
   import { vSpring } from '@/components/core/base/freesia-spring-highlight/directive'
   import { ref, computed, watch } from 'vue'
   import MailBlockProperties from './MailBlockProperties.vue'
@@ -405,6 +407,7 @@
   import {
     type EmailBlock,
     type EmailBlockType,
+    PAPER_WIDTHS,
     EMAIL_BLOCK_CATEGORIES,
     createBlock,
     readBlockLayout,
@@ -428,7 +431,7 @@
   import { HttpError } from '@/utils/http/error'
   import { editorIssue, useTabDrafts } from '../use-tab-drafts'
   import MailLayerName from './MailLayerName.vue'
-  import MailViewportSwitch from './MailViewportSwitch.vue'
+  import MailViewportSwitch from '@/components/core/base/ViewportSwitch.vue'
   import MailPreviewDialog from './MailPreviewDialog.vue'
 
   const props = defineProps<{
@@ -441,6 +444,10 @@
 
   const { t } = useI18n()
 
+  const sample = computed(() => ({
+    ...props.metadata.previewSample,
+    appName: brandText('product', undefined, props.template.language)
+  }))
   const drafts = useTabDrafts()
   const draftSlot = ['editor', props.template.id] as const
   const previewExample = ref<DisplayExample | null>(null)
@@ -592,7 +599,7 @@
           error: '',
           html: rich
             ? passiveFragment(serializeBlock(block), (s) =>
-                sampleText(s, sendType.value, { ...props.metadata.previewSample })
+                sampleText(s, sendType.value, sample.value)
               )
             : ''
         }
@@ -900,7 +907,7 @@
   function substituteVars(text: string | undefined): string {
     if (!text) return ''
     try {
-      return sampleText(text, sendType.value, { ...props.metadata.previewSample })
+      return sampleText(text, sendType.value, sample.value)
     } catch {
       return text
     }

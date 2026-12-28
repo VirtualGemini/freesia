@@ -25,7 +25,7 @@ test('solid accents use white text in light mode across presets and custom color
     setElementThemeColor(seed, true)
     assert.equal(
       tokens.get('--freesia-on-primary'),
-      seed === '#9984E3' ? '#201932' : '#000000',
+      seed === '#A99CEB' ? '#201932' : '#000000',
       seed
     )
     setElementThemeColor(seed, false)
@@ -34,25 +34,25 @@ test('solid accents use white text in light mode across presets and custom color
   }
 })
 
-test('switching modes resolves the entire violet palette, including both legacy brand presets', (t) => {
+test('switching modes resolves the entire violet palette, including legacy brand presets', (t) => {
   const tokens = captureThemeTokens(t)
   const seed = Object.keys(themePresets)[0]
-  assert.equal(seed, '#9984E3')
-  for (const key of [seed, '#7656D6', '#e1d9fc']) {
+  assert.equal(seed, '#A99CEB')
+  for (const key of [seed, '#7656D6', '#e1d9fc', '#9984e3']) {
     setElementThemeColor(key, true)
-    assert.equal(tokens.get('--el-color-primary'), '#B9A5F5')
-    assert.equal(tokens.get('--el-color-primary-dark-2'), '#A38AE8')
-    assert.equal(tokens.get('--el-color-primary-light-9'), '#302942')
+    assert.equal(tokens.get('--el-color-primary'), '#C6C1FC')
+    assert.equal(tokens.get('--el-color-primary-dark-2'), '#ABA3EE')
+    assert.equal(tokens.get('--el-color-primary-light-9'), '#2E2B45')
     assert.equal(tokens.get('--freesia-on-primary'), '#201932')
     setElementThemeColor(key, false)
-    assert.equal(tokens.get('--el-color-primary'), '#9984E3')
-    assert.equal(tokens.get('--el-color-primary-dark-2'), '#816FBF')
-    assert.equal(tokens.get('--el-color-primary-light-9'), '#F7F5FE')
+    assert.equal(tokens.get('--el-color-primary'), '#A99CEB')
+    assert.equal(tokens.get('--el-color-primary-dark-2'), '#8D80D2')
+    assert.equal(tokens.get('--el-color-primary-light-9'), '#F7F6FD')
     assert.equal(tokens.get('--freesia-on-primary'), '#FFFFFF')
   }
   setElementThemeColor('#5D87FF', false)
   assert.equal(tokens.get('--el-color-primary'), '#5D87FF')
-  assert.notEqual(tokens.get('--el-color-primary-light-9'), '#F7F5FE')
+  assert.notEqual(tokens.get('--el-color-primary-light-9'), '#F7F6FD')
 })
 
 test('custom colors adapt only where needed, even at the extremes', () => {

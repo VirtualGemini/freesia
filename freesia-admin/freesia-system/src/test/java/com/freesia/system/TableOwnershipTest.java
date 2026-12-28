@@ -28,7 +28,8 @@ class TableOwnershipTest {
                     "sys_access_control", "sys_verification_policy", "sys_login_ip_policy", "sys_bootstrap"),
             "audit", Set.of("sys_login_log", "sys_operation_log", "sys_api_log", "sys_log_policy",
                     "sys_log_archive", "sys_log_volume", "sys_log_coverage"),
-            "file", Set.of("sys_file", "sys_file_config", "sys_file_access", "sys_file_config_revision",
+            "brand", Set.of("sys_brand"),
+            "file", Set.of("sys_brand_image", "sys_file", "sys_file_config", "sys_file_access", "sys_file_config_revision",
                     "sys_file_object", "sys_file_direct", "sys_file_content"),
             "notification", Set.of("mail_group", "mail_account", "mail_health", "mail_template",
                     "mail_message", "mail_target", "mail_attempt", "mail_attempt_target"));
