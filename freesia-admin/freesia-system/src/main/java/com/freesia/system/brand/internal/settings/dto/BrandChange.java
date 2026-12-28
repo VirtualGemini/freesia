@@ -25,7 +25,7 @@ public record BrandChange(Integer revision, Map<String, String> fields, Map<Stri
             if (!value.isEmpty()) validateLink(value);
         } else if (!switch (key) {
             case "lightColor", "darkColor" -> value.isEmpty() || value.matches("#[A-Fa-f0-9]{6}");
-            case "showIllustration", "showDecorations", "showFooter" -> value.isEmpty() || Set.of("true", "false").contains(value);
+            case "showDecorations", "showFooter" -> value.isEmpty() || Set.of("true", "false").contains(value);
             case "year" -> value.isEmpty() || value.matches("[12][0-9]{3}") && Integer.parseInt(value) <= Year.now().getValue();
             case "icp", "police", "copyright" -> value.length() <= 120;
             default -> false;

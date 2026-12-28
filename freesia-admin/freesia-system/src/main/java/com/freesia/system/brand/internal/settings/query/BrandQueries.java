@@ -19,9 +19,9 @@ public final class BrandQueries implements ProductNames {
     }
 
     public BrandSettings current() {
-        // Earlier drafts could store custom login artwork. Never publish those image IDs.
+        // Earlier drafts could store custom login artwork. Do not expose retired fields.
         return jdbc.sql("""
-                SELECT revision, settings - 'illustration' - 'darkIllustration'
+                SELECT revision, settings - 'illustration' - 'darkIllustration' - 'showIllustration'
                 FROM freesia.sys_brand WHERE scope_key='global'
                 """)
                 .query((rs, n) -> new BrandSettings(rs.getInt(1),
