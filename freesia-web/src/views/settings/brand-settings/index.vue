@@ -89,8 +89,13 @@
                   <span class="ml-2 font-mono">{{ draft[key] || colors[key] }}</span>
                 </ElFormItem>
                 <ElFormItem v-for="key in page.images" :key="key" :label="label(key)">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <div class="brand-art" :class="{ night: key.startsWith('dark') }">
+                  <div class="flex flex-wrap items-center gap-2 w-full">
+                    <BrandImagePicker
+                      v-model="draft[key]"
+                      :field="key"
+                      :editable="editable"
+                      :disabled="busy"
+                    >
                       <BrandIllustration
                         v-if="key === 'illustration' || key === 'darkIllustration'"
                         :draft="draft"
@@ -106,13 +111,10 @@
                         :alt="label(key)"
                         class="size-full object-contain"
                       />
-                    </div>
-                    <template v-if="editable">
-                      <BrandImagePicker v-model="draft[key]" :field="key" :disabled="busy" />
-                      <ElButton v-if="draft[key]" @click="draft[key] = ''">{{
-                        label('remove')
-                      }}</ElButton>
-                    </template>
+                    </BrandImagePicker>
+                    <ElButton v-if="editable && draft[key]" @click="draft[key] = ''">{{
+                      label('remove')
+                    }}</ElButton>
                   </div>
                 </ElFormItem>
               </div>
@@ -298,24 +300,5 @@
   .brand-actions :deep(.el-button + .el-button),
   .brand-grid :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .brand-art {
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    place-items: center;
-    width: 96px;
-    height: 68px;
-    padding: 8px;
-    background: #f7f8fa;
-    border-radius: var(--el-border-radius-base);
-  }
-
-  .brand-art img {
-    max-height: 52px;
-  }
-
-  .night {
-    background: #20212a;
   }
 </style>

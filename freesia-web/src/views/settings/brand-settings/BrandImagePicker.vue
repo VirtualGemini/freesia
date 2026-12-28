@@ -1,17 +1,20 @@
 <template>
-  <input
-    ref="input"
-    hidden
-    type="file"
-    accept="image/png,image/webp,image/svg+xml"
-    :aria-label="title"
-    :disabled="busy"
-    @change="select"
-  />
-  <ElButton :disabled="busy" :aria-busy="decoding" @click="input?.click()">
-    {{ t('brand.upload') }}
-  </ElButton>
+  <div class="brand-art" :class="{ illustration, night }">
+    <slot />
+    <button
+      v-if="editable"
+      type="button"
+      class="image-edit-trigger"
+      aria-haspopup="dialog"
+      :aria-label="title"
+      :disabled="disabled"
+      @click="visible = true"
+    >
+      <FreesiaSvgIcon icon="ri:edit-line" />
+    </button>
+  </div>
   <ElDialog
+    v-if="editable"
     v-model="visible"
     :title="title"
     width="min(584px, 94vw)"
@@ -22,20 +25,38 @@
     :close-on-click-modal="false"
     @closed="candidate = ''"
   >
-    <div class="image-preview" :class="{ night: field.startsWith('dark') }">
-      <img v-if="candidate" :src="candidate" :alt="title" class="size-full object-contain" />
-    </div>
-    <template #footer>
-      <ElButton
-        type="primary"
-        plain
-        class="mr-auto"
+    <input
+      ref="input"
+      hidden
+      type="file"
+      accept="image/png,image/webp,image/svg+xml"
+      :disabled="busy"
+      @change="select"
+    />
+    <div class="image-editor">
+      <button
+        type="button"
+        class="image-stage"
+        :class="{ filled: candidate, night: candidate && night }"
+        :aria-label="t('brand.upload')"
         :disabled="busy"
         :aria-busy="decoding"
         @click="input?.click()"
+        @dragover.prevent
+        @drop.prevent="choose($event.dataTransfer?.files[0])"
       >
-        {{ t('brand.upload') }}
-      </ElButton>
+        <img v-if="candidate" :src="candidate" :alt="title" class="size-full object-contain" />
+        <FreesiaSvgIcon icon="ri:image-add-line" class="text-3xl" />
+      </button>
+      <figure class="flex flex-col items-center gap-3">
+        <div class="image-preview" :class="{ illustration, night }">
+          <img v-if="candidate" :src="candidate" :alt="title" class="size-full object-contain" />
+          <slot v-else />
+        </div>
+        <figcaption class="text-sm text-g-600">{{ t('brand.preview') }}</figcaption>
+      </figure>
+    </div>
+    <template #footer>
       <ElButton @click="visible = false">{{ t('common.cancel') }}</ElButton>
       <ElButton type="primary" :disabled="busy || !candidate" @click="confirm">
         {{ t('common.confirmAction') }}
@@ -48,37 +69,37 @@
   import { useI18n } from 'vue-i18n'
   import { rasterize } from './image'
 
-  const props = defineProps<{ field: string; disabled: boolean }>()
+  const props = defineProps<{ field: string; editable: boolean; disabled: boolean }>()
   const model = defineModel<string>({ required: true })
   const { t } = useI18n()
   const title = computed(() => t('brand.' + props.field))
+  const illustration = computed(
+    () => props.field === 'illustration' || props.field === 'darkIllustration'
+  )
+  const night = computed(() => props.field.startsWith('dark'))
   const input = ref<HTMLInputElement>()
   const visible = ref(false)
   const decoding = ref(false)
   const busy = computed(() => decoding.value || props.disabled)
   const candidate = ref('')
 
-  async function select() {
+  function select() {
     const element = input.value
-    const file = element?.files?.[0]
-    if (!element || !file || busy.value) return
+    if (!element) return
+    const file = element.files?.[0]
     element.value = ''
-    const replacing = visible.value
-    const original = model.value
+    void choose(file)
+  }
+
+  async function choose(file?: File) {
+    if (!file || busy.value || !visible.value) return
+    const element = input.value
     decoding.value = true
     try {
       const png = await rasterize(file)
-      if (
-        !element.isConnected ||
-        props.disabled ||
-        model.value !== original ||
-        (replacing && !visible.value)
-      )
-        return
-      candidate.value = png
-      visible.value = true
+      if (element?.isConnected && visible.value && !props.disabled) candidate.value = png
     } catch {
-      ElMessage.warning(t('brand.invalidImage'))
+      if (element?.isConnected && visible.value) ElMessage.warning(t('brand.invalidImage'))
     } finally {
       decoding.value = false
     }
@@ -91,15 +112,99 @@
   }
 </script>
 
-<style scoped>
-  .image-preview {
-    height: min(400px, 52dvh);
-    padding: 16px;
-    background: #f7f8fa;
-    border-radius: var(--el-border-radius-base);
+<style scoped lang="scss">
+  @use '@/components/core/media/image-edit-trigger' as *;
+
+  .image-edit-trigger {
+    @include image-edit-trigger;
   }
 
-  .night {
-    background: #20212a;
+  .brand-art,
+  .image-preview,
+  .image-stage {
+    position: relative;
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    place-items: center;
+    padding: 8px;
+    background: #f7f8fa;
+    border-radius: var(--el-border-radius-base);
+
+    &.night {
+      background: #20212a;
+    }
+  }
+
+  .brand-art {
+    width: 96px;
+    height: 68px;
+
+    &.illustration {
+      width: min(100%, 280px);
+      height: auto;
+      aspect-ratio: 3 / 2;
+    }
+  }
+
+  .image-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 400px) 128px;
+    gap: 24px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .image-stage {
+    height: min(400px, 48dvh);
+    color: var(--el-text-color-secondary);
+    cursor: pointer;
+    background: var(--el-fill-color-lighter);
+    border: 1px dashed var(--el-border-color);
+
+    &:enabled:is(:hover, :focus-visible) {
+      color: var(--el-color-primary);
+      border-color: currentcolor;
+    }
+
+    &.filled :deep(.freesia-svg-icon) {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      padding: 6px;
+      font-size: 40px;
+      color: #fff;
+      background: rgb(0 0 0 / 35%);
+      border-radius: 50%;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+
+    &:is(:hover, :focus-visible) :deep(.freesia-svg-icon) {
+      opacity: 1;
+    }
+  }
+
+  .image-preview {
+    width: 128px;
+    aspect-ratio: 1;
+
+    &.illustration {
+      aspect-ratio: 3 / 2;
+    }
+  }
+
+  @media (width <= 640px) {
+    .image-editor {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .image-stage {
+      height: min(300px, 36dvh);
+    }
+
+    .image-preview {
+      width: 88px;
+    }
   }
 </style>
