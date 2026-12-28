@@ -8,7 +8,7 @@
         :key="item.value"
         @click="switchMenuLayouts(item.value)"
       >
-        <div class="box" :class="{ 'is-active': item.value === menuType, 'mt-16': index > 2 }">
+        <div class="box" :class="{ 'is-active': item.value === menuType }">
           <img :src="item.img" />
         </div>
         <p class="name">{{ $t(`setting.menuType.list[${index}]`) }}</p>

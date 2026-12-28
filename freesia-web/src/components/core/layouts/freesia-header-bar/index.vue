@@ -48,9 +48,7 @@
         />
 
         <!-- 面包屑 -->
-        <FreesiaBreadcrumb
-          v-if="(shouldShowBreadcrumb && isLeftMenu) || (shouldShowBreadcrumb && isDualMenu)"
-        />
+        <FreesiaBreadcrumb v-if="shouldShowBreadcrumb && isLeftMenu" />
 
         <!-- 顶部菜单 -->
         <FreesiaHorizontalMenu v-if="isTopMenu" :list="menuList" />
@@ -305,7 +303,6 @@
 
   // 菜单类型判断
   const isLeftMenu = computed(() => menuType.value === MenuTypeEnum.LEFT)
-  const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
   const isTopMenu = computed(() => menuType.value === MenuTypeEnum.TOP)
   const isTopLeftMenu = computed(() => menuType.value === MenuTypeEnum.TOP_LEFT)
 

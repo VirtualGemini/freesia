@@ -5,7 +5,7 @@
  *
  * ## 主要功能
  *
- * - 菜单布局配置（左侧、顶部、混合、双栏）
+ * - 菜单布局配置（左侧、顶部、混合）
  * - 主题管理（亮色、暗色、自动）
  * - 菜单主题样式配置
  * - 界面显示开关（面包屑、标签页、语言切换等）
@@ -54,8 +54,6 @@ export const useSettingStore = defineStore(
     const menuOpenWidth = ref(SETTING_DEFAULT_CONFIG.menuOpenWidth)
     /** 菜单是否展开 */
     const menuOpen = ref(SETTING_DEFAULT_CONFIG.menuOpen)
-    /** 双菜单是否显示文本 */
-    const dualMenuShowText = ref(SETTING_DEFAULT_CONFIG.dualMenuShowText)
 
     // 主题相关设置
     /** 系统主题类型 */
@@ -365,10 +363,6 @@ export const useSettingStore = defineStore(
       festivalDate.value = date
     }
 
-    const setDualMenuShowText = (show: boolean) => {
-      dualMenuShowText.value = show
-    }
-
     return {
       menuType,
       menuOpenWidth,
@@ -399,7 +393,6 @@ export const useSettingStore = defineStore(
       holidayFireworksLoaded,
       showFestivalText,
       festivalDate,
-      dualMenuShowText,
       containerWidth,
       getMenuTheme,
       isDark,
@@ -431,8 +424,7 @@ export const useSettingStore = defineStore(
       setCustomRadius,
       setholidayFireworksLoaded,
       setShowFestivalText,
-      setFestivalDate,
-      setDualMenuShowText
+      setFestivalDate
     }
   },
   {
@@ -445,6 +437,8 @@ export const useSettingStore = defineStore(
           JSON.stringify({ ...state, menuWidthDefault: SETTING_DEFAULT_CONFIG.menuOpenWidth }),
         deserialize: (raw) => {
           const { menuWidthDefault = 230, ...state }: Record<string, unknown> = JSON.parse(raw)
+          if (state.menuType === 'dual-menu') state.menuType = MenuTypeEnum.LEFT
+          delete state.dualMenuShowText
           if (state.menuOpenWidth === menuWidthDefault) delete state.menuOpenWidth
           if (state.personalAccent === undefined && typeof state.systemThemeColor === 'string')
             state.personalAccent =

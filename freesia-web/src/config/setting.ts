@@ -33,8 +33,6 @@ export const SETTING_DEFAULT_CONFIG = {
   menuOpenWidth: 260,
   /** 菜单是否展开 */
   menuOpen: true,
-  /** 双菜单是否显示文本 */
-  dualMenuShowText: false,
   /** 系统主题类型 */
   systemThemeType: SystemThemeEnum.AUTO,
   /** 系统主题模式 */

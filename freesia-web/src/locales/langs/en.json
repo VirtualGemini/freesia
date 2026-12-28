@@ -172,7 +172,7 @@
   "setting": {
     "menuType": {
       "title": "Menu Layout",
-      "list": ["Vertical", "Horizontal", "Mixed", "Dual"]
+      "list": ["Vertical", "Horizontal", "Mixed"]
     },
     "theme": {
       "title": "Theme Style",
