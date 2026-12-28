@@ -41,10 +41,10 @@ export function useCommon() {
    * 查找主内容区域并将其滚动位置重置为顶部
    */
   const scrollToTop = () => {
-    const scrollContainer = document.getElementById('app-main')
-    if (scrollContainer) {
-      scrollContainer.scrollTop = 0
-    }
+    // On narrow screens #app-main grows with its content and the document scrolls instead.
+    const origin = { top: 0, left: 0, behavior: 'instant' } as const
+    document.getElementById('app-main')?.scrollTo(origin)
+    document.scrollingElement?.scrollTo(origin)
   }
 
   /**
