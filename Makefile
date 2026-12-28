@@ -41,7 +41,8 @@ benchmark-smoke:
 	python3 benchmarks/benchmark.py smoke --language "$$BENCH_LANGUAGE"
 
 benchmark-prepare:
-	python3 benchmarks/benchmark.py prepare --language "$$BENCH_LANGUAGE" --scale "$$SCALE" $${CONFIRM_LARGE:+--confirm-large="$$CONFIRM_LARGE"}
+	python3 benchmarks/benchmark.py prepare --language "$$BENCH_LANGUAGE" --scale "$$SCALE" $${CONFIRM_LARGE:+--confirm-large="$$CONFIRM_LARGE"} \
+		$${INDEX_BUILD:+--index-build="$$INDEX_BUILD"}
 
 benchmark-clean:
 	python3 benchmarks/benchmark.py clean "$$RUN"

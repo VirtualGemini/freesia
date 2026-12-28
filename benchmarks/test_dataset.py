@@ -2,11 +2,12 @@
 
 import io
 import json
+import subprocess
 import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
-from benchmark import GIB, check_space, dataset, main, parameters
+from benchmark import GIB, HERE, check_space, dataset, index_build, main, parameters
 from database import cluster, execute
 
 
@@ -15,6 +16,8 @@ class DatasetTest(unittest.TestCase):
         cases = (
             ["smoke", "--scale", "100m"],
             ["prepare", "--scale", "1m"],
+            ["prepare", "--scale", "100m", "--index-build", "after"],
+            ["prepare", "--scale", "10k", "--index-build", "skip"],
             ["prepare", "--scale", "100m", "--confirm-large", "10m"],
             ["prepare", "--scale", "100000000"],
         )
@@ -33,12 +36,35 @@ class DatasetTest(unittest.TestCase):
             check_space(params["rows"], 150 * GIB)
         check_space(params["rows"], 200 * GIB)
 
-    def test_smoke_matches_across_languages_and_batches(self):
+    def test_only_the_largest_profile_defers_indexes_by_default(self):
+        for scale in ("10k", "100k", "1m", "10m"):
+            self.assertEqual(index_build(scale, None), "during")
+        self.assertEqual(index_build("100m", None), "after")
+        self.assertEqual(index_build("100m", "during"), "during")
+        self.assertEqual(index_build("10m", "after"), "after")
+
+    def test_reject_deferral_on_populated_table(self):
+        with cluster() as (_, cid):
+            execute(cid, dataset("en", parameters("10k")))
+            with self.assertRaises(subprocess.CalledProcessError) as error:
+                execute(cid, (HERE / "datasets/defer_indexes.sql").read_text())
+            self.assertIn("empty, socket-only", error.exception.stderr)
+
+    def test_smoke_matches_across_languages_batches_and_index_builds(self):
         fingerprints = []
-        for language, batch in (("en", 5000), ("zh", 3001)):
-            with self.subTest(language=language), cluster() as (_, cid):
+        definitions = {}
+        for language, batch, build in (("en", 5000, "during"), ("zh", 3001, "during"),
+                                       ("en", 3001, "after"), ("zh", 5000, "after")):
+            with self.subTest(language=language, build=build), cluster() as (_, cid):
                 params = dict(parameters("10k"), batch=batch)
-                result = json.loads(execute(cid, dataset(language, params)))
+                result = json.loads(execute(cid, dataset(language, params, build)))
+                indexes = execute(cid, """
+                    SELECT pg_get_indexdef(indexrelid), obj_description(indexrelid, 'pg_class'),
+                           indisvalid, indisready, indislive
+                    FROM pg_index WHERE indrelid = 'freesia.sys_api_log'::regclass ORDER BY 1
+                """)
+                self.assertIn("ix_api_log_time", indexes)
+                self.assertEqual(definitions.setdefault(language, indexes), indexes)
                 self.assertTrue(result["checks"])
                 for name, passed in result["checks"].items():
                     self.assertIs(passed, True, name)
@@ -53,4 +79,5 @@ class DatasetTest(unittest.TestCase):
                 """)
                 self.assertEqual(len(rows), 64)
                 fingerprints.append((rows, result["page_sha256"]))
-        self.assertEqual(fingerprints[0], fingerprints[1])
+        self.assertEqual(len(fingerprints), 4)
+        self.assertEqual(len(set(fingerprints)), 1)

@@ -29,19 +29,28 @@ def check_space(rows, available):
         raise RuntimeError(f"Need {required:,} free bytes; found {available:,}")
 
 
-def dataset(language, params):
+def index_build(scale, requested):
+    return requested or ("after" if scale == "100m" else "during")
+
+
+def dataset(language, params, build="during"):
     schema = MIGRATIONS / language / "V1__create_product_schema.sql"
     files = HERE / "datasets"
     setup = "".join(f"\\set {key} {value}\n" for key, value in params.items())
-    return setup + "\n".join(p.read_text(encoding="utf-8") for p in (
-        files / "guard.sql", schema, files / "generate.sql", files / "controls.sql",
-        files / "verify.sql",
-    ))
+    inputs = [files / "guard.sql", schema]
+    if build == "after":
+        inputs.append(files / "defer_indexes.sql")
+    inputs.append(files / "generate.sql")
+    if build == "after":
+        inputs.append(files / "restore_indexes.sql")
+    inputs.extend([files / "controls.sql", files / "verify.sql"])
+    return setup + "\n".join(p.read_text(encoding="utf-8") for p in inputs)
 
 
 def prepare(args):
     params = parameters(args.scale)
-    sql = dataset(args.language, params)
+    build = index_build(args.scale, args.index_build)
+    sql = dataset(args.language, params, build)
     check_space(params["rows"], shutil.disk_usage(HERE).free)
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip()
     dirty = subprocess.check_output(["git", "status", "--porcelain", "--", HERE, MIGRATIONS], cwd=HERE)
@@ -52,7 +61,7 @@ def prepare(args):
         if failed or not result["checks"]:
             raise RuntimeError(f"Invalid dataset: {failed or 'no checks'}")
         result.update(
-            run=run, language=args.language, parameters=params,
+            run=run, language=args.language, parameters=params, index_build=build,
             dataset_sha256=hashlib.sha256(sql.encode()).hexdigest(),
             commit=commit, inputs_dirty=bool(dirty),
             image=docker("inspect", "--format", "{{.Image}}", cid),
@@ -73,9 +82,10 @@ def main(argv=None):
         command.add_argument("--language", choices=("en", "zh"), default="en")
         if name == "prepare":
             command.add_argument("--scale", choices=SCALES, required=True)
+            command.add_argument("--index-build", choices=("during", "after"))
             command.add_argument("--confirm-large", choices=("1m", "10m", "100m"))
         else:
-            command.set_defaults(scale="10k")
+            command.set_defaults(scale="10k", index_build="during")
     commands.add_parser("clean").add_argument("run")
     args = parser.parse_args(argv)
     if args.command == "clean":
