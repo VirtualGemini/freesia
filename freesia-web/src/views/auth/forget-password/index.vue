@@ -16,6 +16,7 @@
                 ref="formRef"
                 :model="formData"
                 :rules="rules"
+                :validate-on-rule-change="false"
                 label-position="top"
                 class="mt-7.5"
               >
@@ -108,8 +109,9 @@
   defineOptions({ name: 'ForgetPassword' })
 
   const router = useRouter()
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const formRef = ref<FormInstance>()
+  watch(locale, () => formRef.value?.clearValidate())
   const loading = ref(false)
   const sendingCode = ref(false)
   const countdown = ref(0)

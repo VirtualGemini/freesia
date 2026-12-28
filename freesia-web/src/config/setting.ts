@@ -54,7 +54,7 @@ export const SETTING_DEFAULT_CONFIG = {
   /** 是否启用多语言切换动画 */
   languageTransition: true,
   /** 是否显示进度条 */
-  showNprogress: false,
+  showNprogress: true,
   /** 是否显示设置引导 */
   showSettingGuide: true,
   /** 是否显示节日文本 */

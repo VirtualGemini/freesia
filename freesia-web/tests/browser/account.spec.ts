@@ -117,3 +117,50 @@ test('closing a focused create form never clears, collapses or flashes validatio
   await create.click()
   await expect(username).toHaveValue('')
 })
+
+test('top progress defaults on, remembers opt-out and resets to on', async ({ page, api }) => {
+  // The width options use two remote Iconify collections. Keep this test offline.
+  await page.route('**/{icon-park-outline,ix}.json?*', (route) => route.fulfill({ status: 404 }))
+  signIn(api, ['system:account:query'])
+  await page.goto('/#/system/account')
+  const open = page.locator('.setting-btn')
+  const row = page.locator('.setting-modal .flex-cb').filter({ hasText: '显示顶部进度条' })
+  const progress = row.getByRole('switch')
+  await open.click()
+  await expect(progress).toBeChecked()
+  await row.locator('.el-switch').click()
+  await expect(progress).not.toBeChecked()
+  await page.reload()
+  await open.click()
+  await expect(row).toBeVisible()
+  await expect(progress).not.toBeChecked()
+  await Promise.all([
+    page.waitForEvent('load'),
+    page.getByRole('button', { name: '重置配置' }).click()
+  ])
+  await open.click()
+  await expect(progress).toBeChecked()
+})
+
+test('a profile draft survives a language switch without stale validation', async ({
+  page,
+  api
+}) => {
+  signIn(api, [])
+  api.set('GET /api/account/detail', api.get('GET /api/account/info'))
+  api.set('PUT /api/account/language', true)
+  await page.goto('/#/system/account-center')
+  const form = page.locator('.profile-form')
+  const email = form.getByLabel('邮箱', { exact: true })
+  await email.fill('draft')
+  await email.blur()
+  await expect(form.locator('.el-form-item.is-error')).toHaveCount(1)
+  await page.locator('.language-btn').click()
+  await page.getByText('English', { exact: true }).click()
+  await expect(form.locator('.el-form-item.is-error')).toHaveCount(0)
+  const draft = form.getByLabel('Email', { exact: true })
+  await expect(draft).toHaveValue('draft')
+  await draft.focus()
+  await draft.blur()
+  await expect(form.locator('.el-form-item__error')).toHaveText('Enter a valid contact email.')
+})
