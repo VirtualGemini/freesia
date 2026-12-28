@@ -1,111 +1,114 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="flex flex-col min-h-dvh">
+    <div class="flex w-full flex-1 min-h-[650px]">
+      <LoginLeftView class="!h-auto" />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+      <div class="relative flex-1">
+        <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <AuthLoggedInGuard>
-            <h3 class="title">{{ $t('login.title') }}</h3>
-            <p class="sub-title">{{
-              $t(
-                config && !config.loginMethods.includes('password')
-                  ? 'login.ownerOnly'
-                  : 'login.subTitle'
-              )
-            }}</p>
-            <ElForm
-              ref="formRef"
-              :model="formData"
-              :rules="rules"
-              :validate-on-rule-change="false"
-              @keyup.enter="handleSubmit"
-              style="margin-top: 25px"
-            >
-              <ElFormItem prop="username">
-                <ElInput
-                  class="custom-height"
-                  :placeholder="$t('login.placeholder.username')"
-                  v-model.trim="formData.username"
-                />
-              </ElFormItem>
-              <ElFormItem prop="password">
-                <ElInput
-                  class="custom-height"
-                  :placeholder="$t('login.placeholder.password')"
-                  v-model="formData.password"
-                  type="password"
-                  autocomplete="off"
-                  show-password
-                />
-              </ElFormItem>
-
-              <!-- 推拽验证 -->
-              <div class="relative pb-5 mt-6">
-                <div
-                  class="relative z-[2] overflow-hidden select-none rounded-lg border border-transparent tad-300"
-                  :class="{ '!border-[#FF4E4F]': !isPassing && isClickPass }"
-                >
-                  <FreesiaDragVerify
-                    ref="dragVerify"
-                    v-model:value="isPassing"
-                    :text="$t('login.sliderText')"
-                    textColor="var(--freesia-gray-700)"
-                    :successText="$t('login.sliderSuccessText')"
-                    progressBarBg="var(--main-color)"
-                    :background="isDark ? '#26272F' : '#F1F1F4'"
-                    handlerBg="var(--default-box-color)"
+        <div class="auth-right-wrap">
+          <div class="form">
+            <AuthLoggedInGuard>
+              <h3 class="title">{{ $t('login.title') }}</h3>
+              <p class="sub-title">{{
+                $t(
+                  config && !config.loginMethods.includes('password')
+                    ? 'login.ownerOnly'
+                    : 'login.subTitle'
+                )
+              }}</p>
+              <ElForm
+                ref="formRef"
+                :model="formData"
+                :rules="rules"
+                :validate-on-rule-change="false"
+                @keyup.enter="handleSubmit"
+                style="margin-top: 25px"
+              >
+                <ElFormItem prop="username">
+                  <ElInput
+                    class="custom-height"
+                    :placeholder="$t('login.placeholder.username')"
+                    v-model.trim="formData.username"
                   />
+                </ElFormItem>
+                <ElFormItem prop="password">
+                  <ElInput
+                    class="custom-height"
+                    :placeholder="$t('login.placeholder.password')"
+                    v-model="formData.password"
+                    type="password"
+                    autocomplete="off"
+                    show-password
+                  />
+                </ElFormItem>
+
+                <!-- 推拽验证 -->
+                <div class="relative pb-5 mt-6">
+                  <div
+                    class="relative z-[2] overflow-hidden select-none rounded-lg border border-transparent tad-300"
+                    :class="{ '!border-[#FF4E4F]': !isPassing && isClickPass }"
+                  >
+                    <FreesiaDragVerify
+                      ref="dragVerify"
+                      v-model:value="isPassing"
+                      :text="$t('login.sliderText')"
+                      textColor="var(--freesia-gray-700)"
+                      :successText="$t('login.sliderSuccessText')"
+                      progressBarBg="var(--main-color)"
+                      :background="isDark ? '#26272F' : '#F1F1F4'"
+                      handlerBg="var(--default-box-color)"
+                    />
+                  </div>
+                  <p
+                    class="absolute top-0 z-[1] px-px mt-2 text-xs text-[#f56c6c] tad-300"
+                    :class="{ 'translate-y-10': !isPassing && isClickPass }"
+                  >
+                    {{ $t('login.placeholder.slider') }}
+                  </p>
                 </div>
-                <p
-                  class="absolute top-0 z-[1] px-px mt-2 text-xs text-[#f56c6c] tad-300"
-                  :class="{ 'translate-y-10': !isPassing && isClickPass }"
-                >
-                  {{ $t('login.placeholder.slider') }}
-                </p>
-              </div>
 
-              <div class="flex-cb mt-2 text-sm">
-                <ElCheckbox v-model="rememberAccount" :disabled="loading">
-                  {{ $t('login.rememberAccount') }}
-                </ElCheckbox>
-                <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
-                  $t('login.forgetPwd')
-                }}</RouterLink>
-              </div>
+                <div class="flex-cb mt-2 text-sm">
+                  <ElCheckbox v-model="rememberAccount" :disabled="loading">
+                    {{ $t('login.rememberAccount') }}
+                  </ElCheckbox>
+                  <RouterLink class="text-theme" :to="{ name: 'ForgetPassword' }">{{
+                    $t('login.forgetPwd')
+                  }}</RouterLink>
+                </div>
 
-              <div style="margin-top: 30px">
-                <ElButton
-                  class="w-full custom-height"
-                  type="primary"
-                  @click="handleSubmit"
-                  :disabled="loading"
-                  :aria-busy="loading"
-                  v-ripple
-                >
-                  {{ $t('login.btnText') }}
-                </ElButton>
-              </div>
+                <div style="margin-top: 30px">
+                  <ElButton
+                    class="w-full custom-height"
+                    type="primary"
+                    @click="handleSubmit"
+                    :disabled="loading"
+                    :aria-busy="loading"
+                    v-ripple
+                  >
+                    {{ $t('login.btnText') }}
+                  </ElButton>
+                </div>
 
-              <div class="mt-5 min-h-5 flex-cb text-sm text-gray-600">
-                <ElButton v-if="configFailed" link type="primary" @click="loadConfig">
-                  {{ $t('login.accessRetry') }}
-                </ElButton>
-                <RouterLink
-                  v-else-if="config?.loginMethods.includes('email_code')"
-                  class="text-theme"
-                  :to="{ name: 'CodeLogin', query: { redirect: route.query.redirect } }"
-                  >{{ $t('login.emailCodeLogin') }}</RouterLink
-                >
-              </div>
-            </ElForm>
-          </AuthLoggedInGuard>
+                <div class="mt-5 min-h-5 flex-cb text-sm text-gray-600">
+                  <ElButton v-if="configFailed" link type="primary" @click="loadConfig">
+                    {{ $t('login.accessRetry') }}
+                  </ElButton>
+                  <RouterLink
+                    v-else-if="config?.loginMethods.includes('email_code')"
+                    class="text-theme"
+                    :to="{ name: 'CodeLogin', query: { redirect: route.query.redirect } }"
+                    >{{ $t('login.emailCodeLogin') }}</RouterLink
+                  >
+                </div>
+              </ElForm>
+            </AuthLoggedInGuard>
+          </div>
         </div>
       </div>
     </div>
+    <BrandFooter />
   </div>
 </template>
 

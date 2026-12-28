@@ -1,78 +1,81 @@
 <!-- 登录虚拟 MFA 设备验证页：邮箱二次验证码 / TOTP 动态口令 -->
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="flex flex-col min-h-dvh">
+    <div class="flex w-full flex-1 min-h-[650px]">
+      <LoginLeftView class="!h-auto" />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+      <div class="relative flex-1">
+        <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div ref="challengePanel" class="form">
-          <AuthLoggedInGuard>
-            <h3 class="title">{{ $t('login.mfaChallenge.title') }}</h3>
-            <p class="sub-title">
-              {{ subTitleText }}
-            </p>
+        <div class="auth-right-wrap">
+          <div ref="challengePanel" class="form">
+            <AuthLoggedInGuard>
+              <h3 class="title">{{ $t('login.mfaChallenge.title') }}</h3>
+              <p class="sub-title">
+                {{ subTitleText }}
+              </p>
 
-            <ElForm
-              ref="formRef"
-              :model="formData"
-              :rules="rules"
-              :validate-on-rule-change="false"
-              @submit.prevent
-              @keyup.enter="handleSubmit"
-              style="margin-top: 25px"
-            >
-              <ElFormItem>
-                <ElRadioGroup v-model="factor" :disabled="loading">
-                  <ElRadioButton v-for="method in methods" :key="method" :value="method">{{
-                    factorLabel(method)
-                  }}</ElRadioButton>
-                </ElRadioGroup>
-              </ElFormItem>
-              <ElFormItem :key="factor" prop="code">
-                <div class="flex gap-3 w-full">
-                  <ElInput
-                    class="custom-height flex-1"
-                    v-model.trim="formData.code"
-                    :placeholder="codePlaceholder"
-                    :maxlength="factor === 'recovery' ? 9 : undefined"
-                  />
+              <ElForm
+                ref="formRef"
+                :model="formData"
+                :rules="rules"
+                :validate-on-rule-change="false"
+                @submit.prevent
+                @keyup.enter="handleSubmit"
+                style="margin-top: 25px"
+              >
+                <ElFormItem>
+                  <ElRadioGroup v-model="factor" :disabled="loading">
+                    <ElRadioButton v-for="method in methods" :key="method" :value="method">{{
+                      factorLabel(method)
+                    }}</ElRadioButton>
+                  </ElRadioGroup>
+                </ElFormItem>
+                <ElFormItem :key="factor" prop="code">
+                  <div class="flex gap-3 w-full">
+                    <ElInput
+                      class="custom-height flex-1"
+                      v-model.trim="formData.code"
+                      :placeholder="codePlaceholder"
+                      :maxlength="factor === 'recovery' ? 9 : undefined"
+                    />
+                    <ElButton
+                      v-if="factor === 'email'"
+                      class="custom-height code-send-btn"
+                      :disabled="countdown > 0 || sendingCode || loading"
+                      :aria-busy="sendingCode"
+                      @click="handleSendCode"
+                    >
+                      {{ countdown > 0 ? `${countdown}s` : $t('login.code.sendBtn') }}
+                    </ElButton>
+                  </div>
+                </ElFormItem>
+
+                <div style="margin-top: 30px">
                   <ElButton
-                    v-if="factor === 'email'"
-                    class="custom-height code-send-btn"
-                    :disabled="countdown > 0 || sendingCode || loading"
-                    :aria-busy="sendingCode"
-                    @click="handleSendCode"
+                    class="w-full custom-height"
+                    type="primary"
+                    @click="handleSubmit"
+                    :disabled="loading"
+                    :aria-busy="loading"
+                    v-ripple
                   >
-                    {{ countdown > 0 ? `${countdown}s` : $t('login.code.sendBtn') }}
+                    {{ $t('login.btnText') }}
                   </ElButton>
                 </div>
-              </ElFormItem>
 
-              <div style="margin-top: 30px">
-                <ElButton
-                  class="w-full custom-height"
-                  type="primary"
-                  @click="handleSubmit"
-                  :disabled="loading"
-                  :aria-busy="loading"
-                  v-ripple
-                >
-                  {{ $t('login.btnText') }}
-                </ElButton>
-              </div>
-
-              <div class="mt-5 flex-cb text-sm text-g-600">
-                <RouterLink class="text-theme" :to="loginRoute">
-                  {{ $t('login.mfaChallenge.backToLogin') }}
-                </RouterLink>
-              </div>
-            </ElForm>
-          </AuthLoggedInGuard>
+                <div class="mt-5 flex-cb text-sm text-g-600">
+                  <RouterLink class="text-theme" :to="loginRoute">
+                    {{ $t('login.mfaChallenge.backToLogin') }}
+                  </RouterLink>
+                </div>
+              </ElForm>
+            </AuthLoggedInGuard>
+          </div>
         </div>
       </div>
     </div>
+    <BrandFooter />
   </div>
 </template>
 

@@ -1,99 +1,102 @@
 <template>
-  <div class="flex w-full h-screen">
-    <LoginLeftView />
+  <div class="flex flex-col min-h-dvh">
+    <div class="flex w-full flex-1 min-h-[650px]">
+      <LoginLeftView class="!h-auto" />
 
-    <div class="relative flex-1">
-      <AuthTopBar />
+      <div class="relative flex-1">
+        <AuthTopBar />
 
-      <div class="auth-right-wrap">
-        <div class="form">
-          <AuthLoggedInGuard>
-            <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
-            <p class="sub-title">{{ $t('forgetPassword.subTitle') }}</p>
+        <div class="auth-right-wrap">
+          <div class="form">
+            <AuthLoggedInGuard>
+              <h3 class="title">{{ $t('forgetPassword.title') }}</h3>
+              <p class="sub-title">{{ $t('forgetPassword.subTitle') }}</p>
 
-            <ElForm
-              ref="formRef"
-              :model="formData"
-              :rules="rules"
-              label-position="top"
-              class="mt-7.5"
-            >
-              <ElFormItem prop="email">
-                <ElInput
-                  class="custom-height"
-                  v-model.trim="formData.email"
-                  :placeholder="$t('forgetPassword.placeholder')"
-                />
-              </ElFormItem>
-
-              <ElFormItem prop="code">
-                <div class="flex gap-3 w-full">
+              <ElForm
+                ref="formRef"
+                :model="formData"
+                :rules="rules"
+                label-position="top"
+                class="mt-7.5"
+              >
+                <ElFormItem prop="email">
                   <ElInput
-                    class="custom-height flex-1"
-                    v-model.trim="formData.code"
-                    :placeholder="$t('forgetPassword.codePlaceholder')"
+                    class="custom-height"
+                    v-model.trim="formData.email"
+                    :placeholder="$t('forgetPassword.placeholder')"
                   />
+                </ElFormItem>
+
+                <ElFormItem prop="code">
+                  <div class="flex gap-3 w-full">
+                    <ElInput
+                      class="custom-height flex-1"
+                      v-model.trim="formData.code"
+                      :placeholder="$t('forgetPassword.codePlaceholder')"
+                    />
+                    <ElButton
+                      class="custom-height code-send-btn"
+                      :disabled="sendingCode || loading"
+                      :aria-busy="sendingCode"
+                      @click="sendCode"
+                    >
+                      {{
+                        countdown > 0
+                          ? $t('forgetPassword.resend', { seconds: countdown })
+                          : $t('forgetPassword.sendCodeBtnText')
+                      }}
+                    </ElButton>
+                  </div>
+                </ElFormItem>
+
+                <ElFormItem prop="newPassword">
+                  <ElInput
+                    class="custom-height"
+                    v-model="formData.newPassword"
+                    autocomplete="new-password"
+                    :placeholder="$t('forgetPassword.newPasswordPlaceholder')"
+                    type="password"
+                    show-password
+                  />
+                </ElFormItem>
+
+                <ElFormItem prop="confirmPassword">
+                  <ElInput
+                    class="custom-height"
+                    v-model="formData.confirmPassword"
+                    autocomplete="new-password"
+                    :placeholder="$t('forgetPassword.confirmPasswordPlaceholder')"
+                    type="password"
+                    show-password
+                    @keyup.enter="resetPassword"
+                  />
+                </ElFormItem>
+
+                <div style="margin-top: 15px">
                   <ElButton
-                    class="custom-height code-send-btn"
-                    :disabled="sendingCode || loading"
-                    :aria-busy="sendingCode"
-                    @click="sendCode"
+                    class="w-full custom-height"
+                    type="primary"
+                    @click="resetPassword"
+                    :disabled="loading || sendingCode"
+                    :aria-busy="loading"
+                    v-ripple
                   >
-                    {{
-                      countdown > 0
-                        ? $t('forgetPassword.resend', { seconds: countdown })
-                        : $t('forgetPassword.sendCodeBtnText')
-                    }}
+                    {{ $t('forgetPassword.submitBtnText') }}
                   </ElButton>
                 </div>
-              </ElFormItem>
 
-              <ElFormItem prop="newPassword">
-                <ElInput
-                  class="custom-height"
-                  v-model="formData.newPassword"
-                  autocomplete="new-password"
-                  :placeholder="$t('forgetPassword.newPasswordPlaceholder')"
-                  type="password"
-                  show-password
-                />
-              </ElFormItem>
-
-              <ElFormItem prop="confirmPassword">
-                <ElInput
-                  class="custom-height"
-                  v-model="formData.confirmPassword"
-                  autocomplete="new-password"
-                  :placeholder="$t('forgetPassword.confirmPasswordPlaceholder')"
-                  type="password"
-                  show-password
-                  @keyup.enter="resetPassword"
-                />
-              </ElFormItem>
-
-              <div style="margin-top: 15px">
-                <ElButton
-                  class="w-full custom-height"
-                  type="primary"
-                  @click="resetPassword"
-                  :disabled="loading || sendingCode"
-                  :aria-busy="loading"
-                  v-ripple
-                >
-                  {{ $t('forgetPassword.submitBtnText') }}
-                </ElButton>
-              </div>
-
-              <div style="margin-top: 15px">
-                <ElButton class="w-full custom-height" plain @click="toLogin">
-                  {{ $t('forgetPassword.backBtnText') }}
-                </ElButton>
-              </div>
-            </ElForm>
-          </AuthLoggedInGuard>
+                <div style="margin-top: 15px">
+                  <ElButton class="w-full custom-height" plain @click="toLogin">
+                    {{ $t('forgetPassword.backBtnText') }}
+                  </ElButton>
+                </div>
+              </ElForm>
+            </AuthLoggedInGuard>
+          </div>
         </div>
       </div>
     </div>
+    <BrandFooter />
   </div>
 </template>
 

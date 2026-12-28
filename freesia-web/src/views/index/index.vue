@@ -12,6 +12,7 @@
       <div id="app-content">
         <FreesiaPageContent />
       </div>
+      <div id="app-footer"><BrandFooter v-if="published.showFooter === 'true'" /></div>
     </main>
 
     <div id="app-global">
@@ -21,6 +22,7 @@
 </template>
 
 <script setup lang="ts">
+  import { published } from '@/config/product'
   defineOptions({ name: 'AppLayout' })
 </script>
 

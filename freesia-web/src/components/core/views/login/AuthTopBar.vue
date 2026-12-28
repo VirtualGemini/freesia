@@ -3,9 +3,9 @@
   <div
     class="absolute w-full flex-cb top-4.5 z-10 flex-c !justify-end max-[1180px]:!justify-between"
   >
-    <div class="flex-cc !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
+    <div class="flex-cc min-w-0 !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
       <FreesiaLogo class="icon" size="46" />
-      <h1 class="text-xl ont-mediumf ml-2" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
+      <h1 class="text-xl truncate ml-2" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
     </div>
 
     <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">
@@ -17,14 +17,14 @@
             v-for="(color, index) in mainColors"
             type="button"
             :aria-label="color"
-            :aria-pressed="color === presetKey(systemThemeColor)"
+            :aria-pressed="!brandAccent && color === presetKey(systemThemeColor)"
             :key="color"
             class="color-dot relative size-5 c-p flex-cc rounded-full opacity-0"
             :style="{ background: themeSwatch(color), '--index': index }"
             @click="changeThemeColor(color)"
           >
             <FreesiaSvgIcon
-              v-if="color === presetKey(systemThemeColor)"
+              v-if="!brandAccent && color === presetKey(systemThemeColor)"
               icon="ri:check-fill"
               class="text-white drop-shadow-sm"
             />
@@ -76,7 +76,7 @@
 
   const settingStore = useSettingStore()
   const userStore = useUserStore()
-  const { isDark, systemThemeColor } = storeToRefs(settingStore)
+  const { isDark, brandAccent, systemThemeColor } = storeToRefs(settingStore)
   const { shouldShowThemeToggle, shouldShowLanguage } = useHeaderBar()
   const { locale } = useI18n()
 
@@ -91,7 +91,7 @@
   }
 
   const changeThemeColor = (color: string) => {
-    if (presetKey(systemThemeColor.value) === color) return
+    if (!brandAccent.value && presetKey(systemThemeColor.value) === color) return
     applyThemeColor(color, 'selection')
   }
 </script>

@@ -3,20 +3,27 @@
   <div class="login-left-view">
     <div class="logo">
       <FreesiaLogo class="icon" size="46" />
-      <h1 class="title" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
+      <h1 class="title truncate" data-language-static>{{ AppConfig.systemInfo.name }}</h1>
     </div>
 
-    <div class="left-img">
-      <ThemeSvg :src="loginIcon" size="100%" />
+    <div v-if="published.showIllustration !== 'false'" class="left-img">
+      <img
+        v-if="art && art !== failed"
+        :src="art"
+        alt=""
+        class="size-full object-contain"
+        @error="failed = art"
+      />
+      <ThemeSvg v-else :src="loginIcon" size="100%" />
     </div>
 
     <div class="text-wrap">
-      <h1> {{ $t('login.leftView.title') }} </h1>
-      <p> {{ $t('login.leftView.subTitle') }} </p>
+      <h1> {{ brandText('headline') || $t('login.leftView.title') }} </h1>
+      <p> {{ brandText('subtitle') || $t('login.leftView.subTitle') }} </p>
     </div>
 
     <!-- 几何装饰元素 -->
-    <div class="geometric-decorations">
+    <div v-if="published.showDecorations !== 'false'" class="geometric-decorations">
       <!-- 基础几何形状 -->
       <div class="geo-element circle-outline animate-fade-in-up" style="animation-delay: 0s"></div>
       <div
@@ -75,10 +82,11 @@
   import loginIcon from '@imgs/svg/login_icon.svg'
   import { themeAnimation } from '@/utils/ui/animation'
 
-  // 定义 props
-  defineProps<{
-    hideContent?: boolean // 是否隐藏内容，只显示 logo
-  }>()
+  import { brandText, brandImage, published } from '@/config/product'
+  import { useSettingStore } from '@/store/modules/setting'
+  const settings = useSettingStore()
+  const art = computed(() => brandImage('illustration', settings.isDark))
+  const failed = ref('')
 </script>
 
 <style lang="scss" scoped>
@@ -118,7 +126,7 @@
 
     .left-img {
       position: absolute;
-      inset: 0 0 10.5%;
+      inset: 12% 0 30%;
       z-index: 10;
       width: 40%;
       margin: auto;
@@ -127,9 +135,11 @@
 
     .text-wrap {
       position: absolute;
-      bottom: 80px;
-      width: 100%;
+      inset: auto 5% 6%;
+      max-height: 24%;
+      overflow-y: auto;
       text-align: center;
+      overflow-wrap: anywhere;
       animation: slideInLeft 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 
       h1 {
