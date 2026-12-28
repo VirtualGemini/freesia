@@ -33,7 +33,7 @@
 
   const props = withDefaults(defineProps<Props>(), {
     dark: undefined,
-    size: 36
+    size: 40
   })
 
   const logoStyle = computed(() => {
