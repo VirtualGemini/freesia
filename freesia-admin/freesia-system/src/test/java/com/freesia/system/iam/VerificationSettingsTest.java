@@ -250,15 +250,14 @@ class VerificationSettingsTest {
         javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(2, 2, 2), "PNG", bytes);
         String png = java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
         var fields = Map.of("product", "花", "productEn", "Flower", "copyright", "Garden",
-                "docs", "https://example.org/docs", "headline", "Flower Admin", "subtitleZh", "轻盈",
-                "subtitleEn", "Lightweight", "tagline", "Simple · Refined", "showSubtitle", "false", "showTagline", "true");
+                "docs", "https://example.org/docs", "headlineZh", "花园管理", "headlineEn", "Garden Admin",
+                "subtitleZh", "轻盈", "subtitleEn", "Lightweight", "showSubtitle", "false");
         String input = json.writeValueAsString(Map.of("revision", revision, "fields", fields, "images", Map.of("logo", png)));
         assertThat(call("PUT", path, reader, input, null).statusCode()).isEqualTo(403);
         for (String bad : List.of(input.replace("logo", "illustration"), input.replace("logo", "darkIllustration"),
                 input.replace("productEn", "showIllustration").replace("Flower", "true"),
-                input.replace("tagline", "taglineEn"), input.replace("headline", "headlineZh"),
-                input.replace("Simple · Refined", "中文"), input.replace("Simple · Refined", "A".repeat(121)),
-                input.replace("false", "invalid"), input.replace("showTagline", "showLogo"),
+                input.replace("headlineZh", "headlineFr"), input.replace("Garden Admin", "A".repeat(121)),
+                input.replace("false", "invalid"), input.replace("showSubtitle", "showLogo"),
                 input.replace(png, "YmFk"), input.replace("https://example.org/docs", "javascript:alert(1)"),
                 input.replace("productEn", "copyrightEn"), input.replace("productEn", "unknown"), input.replace("Flower", "Issuer:Other"))) {
             assertThat(call("PUT", path, writer, bad, null).statusCode()).isEqualTo(400);
@@ -267,7 +266,8 @@ class VerificationSettingsTest {
         assertThat(data(call("GET", "/api/brand", null, null, null))).isEqualTo(saved);
         assertThat(saved.path("values").path("productEn").asString()).isEqualTo("Flower");
         assertThat(saved.path("values").path("copyright").asString()).isEqualTo("Garden");
-        assertThat(saved.path("values").path("tagline").asString()).isEqualTo("SIMPLE · REFINED");
+        assertThat(saved.path("values").path("headlineZh").asString()).isEqualTo("花园管理");
+        assertThat(saved.path("values").path("headlineEn").asString()).isEqualTo("Garden Admin");
         assertThat(saved.path("values").path("showSubtitle").asString()).isEqualTo("false");
         assertThat(saved.path("values").path("subtitleZh").asString()).isEqualTo("轻盈");
         assertThat(saved.path("values").path("subtitleEn").asString()).isEqualTo("Lightweight");
