@@ -1,0 +1,71 @@
+"""Run the pinned k6 client in the private network and admit only complete trials."""
+
+import json
+import math
+
+from benchmark import HERE
+from database import docker
+from queries import read
+
+
+def install(cid):
+    for file in ("api.ts", "preflight.ts", "trial.ts"):
+        docker("exec", "-i", cid, "sh", "-ec", "cat >/tmp/" + file,
+               sql=(HERE / "k6" / file).read_text())
+
+
+def invoke(cid, config, preflight=False):
+    # Keep credentials and raw responses out of Docker inspect, logs and reports.
+    script = "preflight" if preflight else "trial"
+    command = """
+        umask 077
+        trap 'rm -f /tmp/input.json' EXIT
+        cat >/tmp/input.json
+        timeout 1200 k6 run -q --no-usage-report --address '' --log-format raw "$@"
+    """
+    flags = ("--summary-mode=disabled", "--log-output=stdout") if preflight else ()
+    output = docker("exec", "-i", cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
+                    sql=json.dumps(config))
+    if preflight:
+        if output != "preflight-ok":
+            raise RuntimeError("HTTP preflight failed: login, grants or query contract")
+        return
+    return summary(json.loads(output), config["clients"] * config["transactions"])
+
+
+class InvalidTrial(ValueError):
+    def __init__(self, raw, expected):
+        super().__init__("Invalid, missing or dropped HTTP iterations")
+        self.counts = dict(expected=expected, **{key: raw[key] for key in ("iterations", "errors", "dropped")
+                                                if type(raw.get(key)) is int})
+
+
+def summary(raw, expected):
+    times = raw["latency"]
+    if (raw["iterations"] != expected or times["count"] != expected
+            or raw["dropped"] != 0 or raw["errors"] != 0):
+        raise InvalidTrial(raw, expected)
+    elapsed = raw["elapsed"]
+    median, p95, p99, maximum = (times[k] for k in ("p(50)", "p(95)", "p(99)", "max"))
+    if (not 0 < elapsed < math.inf or not 0 < median <= p95 <= p99 <= maximum < math.inf):
+        raise ValueError("Invalid HTTP timings")
+    return dict(samples=expected, errors=0, dropped=0, elapsed_ms=elapsed,
+                requests_per_second=1000 * expected / elapsed, p50_ms=median,
+                p95_ms=p95 if expected >= 100 else None, p99_ms=p99 if expected >= 1000 else None,
+                max_ms=maximum)
+
+
+def audit(pg, number, expected):
+    # ApiLogCaptureFilter excludes /log/ routes. Filtered reads and details
+    # instead commit a synchronous operation audit for every successful request.
+    sql = f"""
+        SELECT count(*), count(DISTINCT trace_id),
+               count(*) FILTER (WHERE action='system:log:api:query' AND result=1
+                                AND username='fixture-reader' AND actor_id IS NOT NULL)
+        FROM freesia.sys_operation_log
+        WHERE occurred_at >= '2026-01-01' AND user_agent='Trial/{int(number)}'
+    """
+    counts = list(map(int, read(pg, sql).split("|")))
+    if counts != [expected] * 3:
+        raise RuntimeError(f"Audit count mismatch: expected {expected}, found {counts}")
+    return expected

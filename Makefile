@@ -52,3 +52,10 @@ benchmark-clean:
 benchmark-sql:
 	python3 benchmarks/sql_runner.py "$$RUN" $${CASE:+--case="$$CASE"} $${CLIENTS:+--clients="$$CLIENTS"} \
 		$${TRANSACTIONS:+--transactions="$$TRANSACTIONS"} $${BENCH_CACHE:+--cache="$$BENCH_CACHE"}
+
+.PHONY: benchmark-http
+
+benchmark-http:
+	python3 benchmarks/http_runner.py --language "$$BENCH_LANGUAGE" $${SCALE:+--scale="$$SCALE"} \
+		$${CASE:+--case="$$CASE"} $${CLIENTS:+--clients="$$CLIENTS"} $${TRANSACTIONS:+--transactions="$$TRANSACTIONS"} \
+		$${INDEX_BUILD:+--index-build="$$INDEX_BUILD"} $${CONFIRM_LARGE:+--confirm-large="$$CONFIRM_LARGE"}

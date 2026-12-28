@@ -1,7 +1,7 @@
-<h1 align="center">Freesia · SQL 性能基准</h1>
+<h1 align="center">Freesia · SQL 与 HTTP 性能基准</h1>
 <p align="center"><a href="./README.md">English</a> | 简体中文</p>
 
-使用仓库的[中文](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql)或[英文](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) V1 生成合成数据。**行数校验通过不代表性能达标。** 只有 `benchmark-sql` 对 SQL 计时，所有命令均不发起 HTTP 请求。
+使用仓库的[中文](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql)或[英文](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) V1 生成合成数据。**行数校验通过不代表性能达标。** 使用 `benchmark-sql` 测量数据库语句，使用 `benchmark-http` 测量真实登录后的接口请求。
 
 ## 运行
 
@@ -20,7 +20,7 @@ make benchmark-prepare SCALE=100k
 make benchmark-clean RUN=YOUR_RUN_ID
 ```
 
-每次运行仅创建一个 PostgreSQL 18.4 容器（2 CPU、768 MiB），使用独立匿名卷和 Unix 套接字，不联网、不映射端口、不接收外部数据库地址、不挂载应用数据卷。失败自动清理。若会话中断，可用 `docker ps --filter label=org.freesia.benchmark=dataset` 查找 `freesia-bench-…` 后的运行编号。清理时同时核对容器名称和标签。
+每个离线数据集仅创建一个 PostgreSQL 18.4 容器（2 CPU、768 MiB），使用独立匿名卷和 Unix 套接字，不联网、不映射端口、不接收外部数据库地址、不挂载应用数据卷。失败自动清理。若会话中断，可用 `docker ps --filter label=org.freesia.benchmark=dataset` 查找 `freesia-bench-…` 后的运行编号。清理时同时核对容器名称和标签。
 
 ## 规模与校验
 
@@ -59,3 +59,21 @@ make benchmark-clean RUN="$RUN"
 - `BENCH_CACHE=warm` 在三轮测量前每个客户端预热一次，不计入样本。`restart` 每轮前只重启隔离实例，每个客户端测一次。**不会清空宿主机缓存。**
 - 只采用 `reports/<run>-sql-<UTC>.json` 中标记完成的报告。每轮记录不含初始连接的 TPS、样本量及按最近秩法计算的延迟。P95 至少 100 个样本，P99 至少 1,000 个，否则为 null。不要对分位数求平均。可用的 cgroup 计数包含数据库和压测端，内存峰值覆盖该 cgroup 的生命周期，不是单轮峰值。
 - 遇到执行错误或日志不完整即停止。CI 只用 1 万行验证正确性，不评判速度。对照时固定硬件、干净版本、索引装载方式、并发和缓存模式。固定输入反复测量不代表 HTTP 延迟或混合负载容量。
+
+## 测量已登录的 HTTP 查询
+
+使用干净的工作区，无需本机安装 k6、Node，也不依赖已保留的数据集或运行中的应用。
+
+```sh
+make benchmark-http                                          # 1 万行，全部可用场景
+make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor CLIENTS=8 TRANSACTIONS=125
+```
+
+[运行器](./http_runner.py) 从当前工作区构建后端，在独立 Docker 内部网络启动 PostgreSQL 18.4 和 test 环境后端（各 2 CPU、768 MiB）、Valkey 8.1.6（1 CPU、128 MiB）与 k6 1.6.1（1 CPU、256 MiB）。不映射端口、不接收外部目标、不共享数据卷。先运行 Flyway 和 `bootstrap-admin`，再装载数据。仅在临时库将清理阈值延长至 365,000 天，防止历史样本被定时清理。规模、空间和大样本确认规则同上。
+
+- [预检](./k6/preflight.ts) 通过 HTTP 创建普通账号，验证未登录返回 401、授权前返回 403、授权后可查询全局访问日志但不可查询操作日志。仅 SQL 使用的 `organization` 和 `denied` 不是 HTTP 筛选条件。所有列表均使用固定历史窗口，排除本轮产生的日志。
+- 每个场景每位虚拟用户先预热一次，再运行[三轮固定请求量测试](./k6/trial.ts)。并发 1、8 或 32，每位用户每轮请求 1–1,000 次，默认均为 1。每轮共用一个新登录的普通账号会话。登录和获取真实游标不计时。单次请求超时 150 秒，单轮测量限时 15 分钟。
+- 每次请求校验 HTTP 状态、业务码、有序 ID 和事件结果，列表还需与[独立 SQL](./http_cases.py) 的页码、游标边界及精确总数一致。日志接口避免递归写入访问日志；带筛选的查询及详情必须逐次提交成功的操作审计，且 Trace ID 唯一。错误、缺失或丢弃迭代、审计不一致都会使本次测试无效。
+- 只采用标记完成的 `reports/<run>-http.json`。延迟取 k6 响应耗时（发送、等待、接收），不含建连、代理或浏览器耗时。吞吐从场景开始算至最后一次校验完成。分位数采用 k6 Trend，与 SQL 的样本下限相同，但算法不是最近秩法。CPU 计数含准备阶段，内存峰值覆盖容器生命周期。运行完成不代表容量或延迟达标，深页单独评估，不对分位数求平均。
+
+退出时自动删除本轮容器、匿名卷和网络。若被强制终止，用 `docker ps -a --filter label=org.freesia.http=freesia-http-<run>` 检查容器及同名网络，只清理核实属于本轮的资源及匿名卷。报告与凭据不提交。
