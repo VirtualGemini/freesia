@@ -46,3 +46,9 @@ benchmark-prepare:
 
 benchmark-clean:
 	python3 benchmarks/benchmark.py clean "$$RUN"
+
+.PHONY: benchmark-sql
+
+benchmark-sql:
+	python3 benchmarks/sql_runner.py "$$RUN" $${CASE:+--case="$$CASE"} $${CLIENTS:+--clients="$$CLIENTS"} \
+		$${TRANSACTIONS:+--transactions="$$TRANSACTIONS"} $${BENCH_CACHE:+--cache="$$BENCH_CACHE"}

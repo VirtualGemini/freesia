@@ -40,6 +40,18 @@ def free_bytes(cid):
     return int(result.splitlines()[-1].split()[3]) * 1024
 
 
+def wait_ready(cid):
+    # The entrypoint also starts a temporary server during initdb.
+    for _ in range(120):
+        if docker("exec", cid, "cat", "/proc/1/comm") == "postgres":
+            if docker("exec", cid, "sh", "-c",
+                      'pg_isready -q -U "$POSTGRES_USER" && echo ready || true') == "ready":
+                break
+        time.sleep(0.5)
+    else:
+        raise RuntimeError("PostgreSQL did not start within 60 seconds")
+
+
 @contextmanager
 def cluster(keep=False):
     run = secrets.token_hex(6)
@@ -53,15 +65,7 @@ def cluster(keep=False):
     ready = False
     try:
         print(f"Run: {run}", flush=True)
-        # The entrypoint also starts a temporary server during initdb.
-        for _ in range(120):
-            if docker("exec", cid, "cat", "/proc/1/comm") == "postgres":
-                if docker("exec", cid, "sh", "-c",
-                          'pg_isready -q -U "$POSTGRES_USER" && echo ready || true') == "ready":
-                    break
-            time.sleep(0.5)
-        else:
-            raise RuntimeError("PostgreSQL did not start within 60 seconds")
+        wait_ready(cid)
         yield run, cid
         ready = True
     finally:

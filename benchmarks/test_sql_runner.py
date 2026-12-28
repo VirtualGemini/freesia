@@ -1,0 +1,55 @@
+"""Public SQL runner: fail closed on mismatches, preserve partial evidence."""
+
+import io
+import json
+import subprocess
+import unittest
+from contextlib import redirect_stderr
+from unittest.mock import patch
+
+import benchmark
+import sql_runner
+from database import cluster, execute
+
+
+class RunnerTest(unittest.TestCase):
+    def test_report_binds_live_dataset_and_preserves_interrupted_round(self):
+        with cluster() as (run, cid):
+            with patch("benchmark.cluster") as create:
+                create.return_value.__enter__.return_value = (run, cid)
+                benchmark.main(["prepare", "--scale", "10k"])
+            manifest = benchmark.HERE / "reports" / f"{run}.json"
+            args = [run, "--case", "cursor", "--transactions", "2"]
+            result = sql_runner.main(args)
+            report = json.loads(result.read_text())
+            self.assertTrue(report["complete"])
+            self.assertEqual(report["dataset"]["run"], run)
+            self.assertEqual(report["checks"]["cursor"]["total"], 10_000)
+            self.assertEqual(len(report["results"]), 3)
+            for item in report["results"]:
+                self.assertIn("Shared Read Blocks", item["explain"]["Plan"])
+                self.assertEqual(len(item["rounds"]), 3)
+                self.assertEqual(item["rounds"][0]["samples"], 2)
+                self.assertIsNone(item["rounds"][0]["p95_ms"])
+
+            with patch("sql_runner.measure", side_effect=subprocess.CalledProcessError(1, "pgbench")):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    sql_runner.main(args)
+            failed, = set(manifest.parent.glob(run + "-sql-*.json")) - {result}
+            self.assertFalse(json.loads(failed.read_text())["complete"])
+            self.assertTrue(json.loads(result.read_text())["complete"])
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                sql_runner.main([run, "--case", "offset800k"])
+            execute(cid, "DELETE FROM freesia.sys_api_log WHERE id=(SELECT id FROM freesia.sys_api_log LIMIT 1)")
+            with self.assertRaisesRegex(RuntimeError, "dataset"):
+                sql_runner.main(args)
+
+    def test_reject_non_fixture_input_and_resource_overrides(self):
+        for args in (["../test"], ["0123456789ab", "--clients", "128"],
+                     ["0123456789ab", "--transactions", "0"],
+                     ["0123456789ab", "--cache", "restart", "--transactions", "2"],
+                     ["0123456789ab", "--case", "SELECT 1"]):
+            with self.subTest(args=args), redirect_stderr(io.StringIO()), patch("sql_runner.container") as lookup:
+                with self.assertRaises((SystemExit, ValueError)):
+                    sql_runner.main(args)
+                lookup.assert_not_called()
