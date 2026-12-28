@@ -15,7 +15,7 @@ test.beforeEach(({ api }) => {
   api.set('GET /api/account/' + account.accountId + '/detail-card', {
     account,
     header: account,
-    profile: { nickname: 'Jane', tags: [] },
+    profile: { nickname: 'Jane', introduction: 'First line\nSecond line', tags: [] },
     security: {
       emailMfaEnabled: true,
       securityEmail: 'j*****e@example.test',
@@ -51,6 +51,15 @@ test('query access only exposes details and the drawer fits both breakpoints', a
     await page.setViewportSize({ width, height: 820 })
     await expect(drawer).toHaveJSProperty('offsetWidth', expected)
     await expect(drawer).toBeInViewport({ ratio: 0.99 })
+    const values = drawer.locator('.hero-meta-list, .detail-list:visible').locator('.detail-value')
+    await expect(values.first()).toHaveText('')
+    const collapsed = await values.evaluateAll((fields) =>
+      fields
+        .filter((el) => el.clientHeight < parseFloat(getComputedStyle(el).lineHeight))
+        .map((el) => el.previousElementSibling?.textContent)
+    )
+    expect(collapsed).toEqual([])
+    await expect(values.filter({ hasText: 'First line' })).toHaveJSProperty('clientHeight', 48)
     if (width === 375) await capture('phone-details', drawer)
   }
   await page.mouse.click(4, 4)

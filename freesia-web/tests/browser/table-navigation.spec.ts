@@ -155,3 +155,28 @@ test('table and pager fit the destination card with many pages and expanded sear
     )
     .toBe(true)
 })
+
+test('missing log values preserve the list and detail layout', async ({ page, api }) => {
+  const record = { id: '1', username: 'operator', result: 1, eventType: 'LOGIN' }
+  api.set('GET /api/log/login/list', {
+    records: [record, { ...record, id: '2', accountId: '123' }],
+    current: 1,
+    size: 20,
+    total: 2
+  })
+  api.set('GET /api/log/login/1', record)
+  await page.goto('/#/log/login')
+  const rows = page.locator('.el-table__row')
+  await expect(rows).toHaveCount(2)
+  const heights = await rows.evaluateAll((items) => items.map((el) => el.clientHeight))
+  expect.soft(heights[0]).toBe(heights[1])
+  const empty = rows.first().locator('td > .cell').filter({ hasText: /^$/ }).first()
+  await expect.soft(empty).toBeVisible()
+  await rows.first().getByRole('button', { name: '更多' }).hover()
+  await page.getByRole('menuitem', { name: '日志详情' }).click()
+  const fields = page.locator('.log-detail-drawer .detail-list:visible .detail-value')
+  await expect(fields.nth(1)).toHaveText('')
+  const filledHeight = await fields.first().evaluate((el) => el.clientHeight)
+  expect(filledHeight).toBeGreaterThan(0)
+  await expect(fields.nth(1)).toHaveJSProperty('clientHeight', filledHeight)
+})

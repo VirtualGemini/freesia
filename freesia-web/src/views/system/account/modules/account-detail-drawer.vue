@@ -560,6 +560,7 @@
 
   .detail-value {
     min-width: 0;
+    min-height: 1lh;
     line-height: 22px;
     color: var(--freesia-text-color);
     word-break: break-word;

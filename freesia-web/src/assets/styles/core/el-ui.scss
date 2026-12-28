@@ -600,6 +600,10 @@ html.dark .el-drawer.rtl {
     -16px 0 36px -12px rgb(0 0 0 / 38%);
 }
 
+.el-table__body td.el-table__cell > .cell:empty {
+  min-height: 1lh;
+}
+
 // Display tags share the operation log height. Form chips keep their control sizing.
 .el-table__body td .el-tag:not(:is(.el-select, .el-input-tag, .el-cascader, .el-tree-select) *) {
   align-items: center;

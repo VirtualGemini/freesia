@@ -1346,6 +1346,7 @@
     }
 
     &__mail-subject {
+      min-height: 1lh;
       font-size: 15px;
       font-weight: 600;
       color: #111827;
