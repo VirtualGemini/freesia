@@ -7,14 +7,7 @@
     </div>
 
     <div v-if="(brand ?? published).showIllustration !== 'false'" class="left-img">
-      <img
-        v-if="art && art !== failed"
-        :src="art"
-        alt=""
-        class="size-full object-contain"
-        @error="failed = art"
-      />
-      <ThemeSvg v-else :src="loginIcon" size="100%" />
+      <LoginIllustration :brand="brand" :dark="dark ?? settings.isDark" />
     </div>
 
     <div class="text-wrap">
@@ -78,21 +71,16 @@
 </template>
 
 <script setup lang="ts">
-  import loginIcon from '@imgs/svg/login_icon.svg'
+  import LoginIllustration from './LoginIllustration.vue'
   import { themeAnimation } from '@/utils/ui/animation'
 
-  import { brandText, brandImage, published, type BrandValues } from '@/config/product'
+  import { brandText, published, type BrandValues } from '@/config/product'
   import { useSettingStore } from '@/store/modules/setting'
 
-  const props = withDefaults(
-    defineProps<{ brand?: BrandValues; dark?: boolean; toggleTheme?: () => void }>(),
-    {
-      dark: undefined
-    }
-  )
+  withDefaults(defineProps<{ brand?: BrandValues; dark?: boolean; toggleTheme?: () => void }>(), {
+    dark: undefined
+  })
   const settings = useSettingStore()
-  const art = computed(() => brandImage('illustration', props.dark ?? settings.isDark, props.brand))
-  const failed = ref('')
 </script>
 
 <style lang="scss" scoped>

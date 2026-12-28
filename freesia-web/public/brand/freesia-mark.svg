@@ -1,17 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+<svg id="dark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
   <style>
-    @media (prefers-color-scheme: dark) {
-      #fb-left stop:first-child { stop-color: #FDF2F8; }
-      #fb-left stop:last-child { stop-color: #EDE9FE; }
-      #fb-right stop:first-child { stop-color: #EEF2FF; }
-      #fb-right stop:last-child, #fb-main stop:last-child { stop-color: #C7D2FE; }
-      #fb-main stop:first-child { stop-color: #FBCFE8; }
-      #fb-main stop:nth-child(2) { stop-color: #DDD6FE; }
-      .left { stroke: #E9D5FF; opacity: 0.86; }
-      .right { stroke: #C7D2FE; opacity: 0.80; }
-      .main { stroke: #D8B4FE; }
-      .bud { opacity: 0.84; }
-    }
+    :target #fb-left stop:first-child { stop-color: #FDF2F8; }
+    :target #fb-left stop:last-child { stop-color: #EDE9FE; }
+    :target #fb-right stop:first-child { stop-color: #EEF2FF; }
+    :target #fb-right stop:last-child, :target #fb-main stop:last-child { stop-color: #C7D2FE; }
+    :target #fb-main stop:first-child { stop-color: #FBCFE8; }
+    :target #fb-main stop:nth-child(2) { stop-color: #DDD6FE; }
+    :target .left { stroke: #E9D5FF; opacity: 0.86; }
+    :target .right { stroke: #C7D2FE; opacity: 0.80; }
+    :target .main { stroke: #D8B4FE; }
+    :target .bud { opacity: 0.84; }
   </style>
   <defs>
     <linearGradient id="fb-left" x1="0%" y1="100%" x2="100%" y2="0%">

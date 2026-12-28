@@ -3,7 +3,8 @@ import { ref, shallowRef } from 'vue'
 export type BrandValues = Record<string, string>
 export const published = shallowRef<BrandValues>({})
 export const brandLanguage = ref('zh')
-export const defaultLogo = `${import.meta.env.BASE_URL}brand/freesia-mark.svg`
+export const defaultLogo = (dark: boolean) =>
+  `${import.meta.env.BASE_URL}brand/freesia-mark.svg${dark ? '#dark' : ''}`
 export const defaults: BrandValues = {
   product: 'Freesia',
   system: 'Freesia Admin',
@@ -42,7 +43,12 @@ export function brandImage(slot: string, dark: boolean, values = published.value
   const id = night || values[slot]
   if (id?.startsWith('data:image/png;base64,')) return id
   if (/^[0-9a-f-]{36}$/i.test(id)) return `/api/brand/images/${id}`
-  return slot === 'logo' ? defaultLogo : ''
+  return slot === 'logo' ? defaultLogo(dark) : ''
+}
+
+// A browser tab has one identity, independent of the app's active theme.
+export function brandFavicon(values = published.value) {
+  return brandImage('favicon', false, values) || brandImage('logo', false, values)
 }
 
 export const product = {

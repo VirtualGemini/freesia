@@ -86,13 +86,21 @@
                 <ElFormItem v-for="key in page.images" :key="key" :label="label(key)">
                   <div class="flex flex-wrap items-center gap-2">
                     <div class="brand-art" :class="{ night: key.startsWith('dark') }">
+                      <BrandIllustration
+                        v-if="key === 'illustration' || key === 'darkIllustration'"
+                        :draft="draft"
+                        :dark="key === 'darkIllustration'"
+                      />
                       <img
-                        v-if="imageFor(key)"
-                        :src="imageFor(key)"
+                        v-else
+                        :src="
+                          key === 'favicon'
+                            ? brandFavicon(draft)
+                            : brandImage('logo', key === 'darkLogo', draft)
+                        "
                         :alt="label(key)"
                         class="size-full object-contain"
                       />
-                      <FreesiaSvgIcon v-else icon="ri:image-line" class="text-2xl text-g-500" />
                     </div>
                     <template v-if="editable">
                       <input
@@ -141,12 +149,13 @@
   import { isHttpError } from '@/utils/http/error'
   import { confirmAction } from '@/utils/ui/confirm'
   import { fetchBrand, saveBrand, type BrandSnapshot } from '@/api/brand'
-  import { brandImage, defaults, published, type BrandValues } from '@/config/product'
+  import { brandFavicon, brandImage, defaults, published, type BrandValues } from '@/config/product'
   import { sections, colors, changes, draftFrom, valid } from './draft'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { languageOptions } from '@/locales'
   import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import { rasterize } from './image'
+  import BrandIllustration from './BrandIllustration.vue'
   import BrandPreview from './BrandPreview.vue'
 
   defineOptions({ name: 'BrandSettings' })
@@ -184,15 +193,6 @@
         { locale: language(key) }
       )
     return defaults[key] || label('optional')
-  }
-  function imageFor(key: string) {
-    if (key === 'favicon')
-      return brandImage(key, false, draft.value) || brandImage('logo', false, draft.value)
-    return brandImage(
-      key.toLowerCase().includes('logo') ? 'logo' : 'illustration',
-      key.startsWith('dark'),
-      draft.value
-    )
   }
   const inputs = new Map<string, HTMLInputElement>()
   function bindInput(key: string, element: unknown) {
@@ -320,6 +320,7 @@
 
   .brand-art {
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     width: 96px;
     height: 68px;

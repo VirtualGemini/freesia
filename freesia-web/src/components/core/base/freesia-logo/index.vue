@@ -18,7 +18,8 @@
   const logoUrl = computed(() => brandImage('logo', props.dark ?? settings.isDark, props.brand))
   function fallback(event: Event) {
     const img = event.target as HTMLImageElement
-    if (img.getAttribute('src') !== defaultLogo) img.src = defaultLogo
+    const url = defaultLogo(props.dark ?? settings.isDark)
+    if (img.getAttribute('src') !== url) img.src = url
   }
   defineOptions({ name: 'FreesiaLogo' })
 

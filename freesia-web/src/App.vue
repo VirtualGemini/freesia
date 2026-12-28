@@ -38,7 +38,7 @@
   import { checkStorageCompatibility } from './utils/storage'
   import { initializeTheme } from './hooks/core/useTheme'
 
-  import { brandImage, brandLanguage, brandText, published, product } from './config/product'
+  import { brandFavicon, brandLanguage, brandText, published, product } from './config/product'
   import { useSettingStore } from './store/modules/setting'
   import { setPageTitle } from './utils/router'
 
@@ -62,7 +62,7 @@
   )
   watchEffect(() => {
     const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
-    if (icon) icon.href = brandImage('favicon', false) || brandImage('logo', settings.isDark)
+    if (icon) icon.href = brandFavicon()
     document
       .querySelector('meta[name="description"]')
       ?.setAttribute('content', brandText('meta') || product.description)

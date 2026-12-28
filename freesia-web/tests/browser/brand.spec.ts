@@ -33,6 +33,30 @@ test('published brand applies before login without opening the settings API', as
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
 })
 
+test('a single favicon stays fixed while the site switches brand marks', async ({ page, api }) => {
+  const mark = '019ba000-0000-7000-8000-000000000002'
+  api.set('GET /api/brand', { revision: 1, values: { darkLogo: mark } })
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.route('**/api/brand/images/' + mark, (route) =>
+    route.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64'
+      )
+    })
+  )
+  await page.goto('/#/auth/login')
+  const icon = page.locator('link[rel=icon]')
+  await expect(icon).toHaveAttribute('href', /freesia-mark.svg$/)
+  await page.locator('.theme-btn').click()
+  await expect(page.locator('.login-left-view img').first()).toHaveAttribute(
+    'src',
+    '/api/brand/images/' + mark
+  )
+  await expect(icon).toHaveAttribute('href', /freesia-mark.svg$/)
+})
+
 test('query-only settings support previews but do not offer changes', async ({ page, api }) => {
   const url = authorize(api, '/settings/brand-settings', 'settings:brand:query')
   api.set('GET ' + endpoint, initial)
@@ -41,6 +65,20 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await expect(page.locator('.brand-actions button')).toHaveCount(1)
   await expect(page.locator('input[type=file]')).toHaveCount(0)
   await expect(page.locator('.brand-grid')).toHaveCount(4)
+  const marks = page.locator('.brand-art > img')
+  await expect(marks.nth(0)).toHaveAttribute('src', /freesia-mark.svg$/)
+  await expect(marks.nth(1)).toHaveAttribute('src', /freesia-mark.svg#dark$/)
+  await expect(marks.nth(2)).toHaveAttribute('src', /freesia-mark.svg$/)
+  await capture('brand-marks', page.locator('.brand-grid').nth(1))
+  const art = page.locator('.brand-art svg')
+  await expect(art).toHaveCount(2)
+  for (const [i, color] of ['rgb(25, 115, 146)', 'rgb(185, 165, 245)'].entries()) {
+    await expect(art.nth(i).locator('[fill="var(--el-color-primary)"]').first()).toHaveCSS(
+      'fill',
+      color
+    )
+  }
+  await capture('brand-art', page.locator('.brand-grid').nth(2))
 })
 
 test('all sections and both languages save together without replacing the form', async ({
