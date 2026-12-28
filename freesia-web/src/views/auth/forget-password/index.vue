@@ -128,7 +128,14 @@
       { required: true, message: t('forgetPassword.validation.email'), trigger: 'blur' },
       { type: 'email', message: t('forgetPassword.emailInvalid'), trigger: 'blur' }
     ],
-    code: [{ required: true, pattern: /^\d{6}$/, message: t('login.sixDigits'), trigger: 'blur' }],
+    code: [
+      {
+        required: true,
+        pattern: /^\d{6}$/,
+        message: t('forgetPassword.validation.code'),
+        trigger: 'blur'
+      }
+    ],
     newPassword: [
       {
         required: true,

@@ -124,10 +124,7 @@
   }
 
   const subTitleText = computed(() => {
-    if (factor.value === 'recovery')
-      return locale.value === 'en'
-        ? 'Enter an unused recovery code. You can still use your authenticator next time.'
-        : '请输入一个未用过的恢复码。下次登录仍可使用原来的验证器。'
+    if (factor.value === 'recovery') return t('login.mfaChallenge.recoverySubTitle')
     if (isTotp.value) {
       return t('login.mfaChallenge.totpSubTitle', { digits: totpDigits })
     }

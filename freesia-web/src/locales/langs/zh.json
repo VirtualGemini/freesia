@@ -254,7 +254,7 @@
       "subTitle": "于极简之中见丰盈，于留白之处生从容"
     },
     "title": "欢迎回来",
-    "subTitle": "输入您的账号和密码登录",
+    "subTitle": "使用账号和密码登录",
     "loggedIn": {
       "title": "欢迎回来",
       "subTitle": "继续使用已登录账号，或退出后切换其它账号登录。",
@@ -263,17 +263,17 @@
       "logoutTooltip": "退出登录"
     },
     "placeholder": {
-      "username": "请输入账号或安全邮箱",
-      "password": "请输入密码",
+      "username": "账号或安全邮箱",
+      "password": "密码",
       "slider": "请拖动滑块完成验证。",
-      "email": "请输入邮箱",
-      "phone": "请输入手机号",
-      "code": "请输入验证码"
+      "email": "邮箱",
+      "phone": "手机号",
+      "code": "验证码"
     },
     "validation": {
-      "username": "请输入账号或安全邮箱。",
-      "password": "请输入密码。",
-      "email": "请输入邮箱。"
+      "username": "账号或安全邮箱不能为空。",
+      "password": "密码不能为空。",
+      "email": "邮箱不能为空。"
     },
     "sliderText": "按住滑块拖动",
     "sliderSuccessText": "验证成功",
@@ -285,7 +285,7 @@
     "passwordLogin": "使用密码登录",
     "code": {
       "emailTitle": "邮箱验证码登录",
-      "subTitle": "输入接收到的验证码完成登录",
+      "subTitle": "使用收到的验证码完成登录",
       "sendBtn": "发送验证码",
       "sent": "验证码已发送，请查收。",
       "emailInvalid": "邮箱格式不正确。",
@@ -293,11 +293,12 @@
     },
     "mfaChallenge": {
       "title": "虚拟 MFA 设备验证",
-      "subTitle": "为保护账号安全，请输入邮箱二次验证码以完成登录。",
-      "subTitleWithTarget": "验证码将发送至 {target}，请查收并输入以完成登录。",
-      "totpSubTitle": "请输入认证器 App 当前生成的 {digits} 位动态口令以完成登录。",
-      "totpPlaceholder": "请输入 {digits} 位动态口令",
-      "recoveryRequired": "请输入恢复码。",
+      "subTitle": "使用邮箱二次验证码完成登录。",
+      "subTitleWithTarget": "验证码将发送至 {target}，请查收并使用该验证码完成登录。",
+      "totpSubTitle": "使用验证器 App 当前生成的 {digits} 位动态口令完成登录。",
+      "totpPlaceholder": "{digits} 位动态口令",
+      "recoverySubTitle": "选择一个尚未使用的恢复码。下次登录仍可使用原来的验证器。",
+      "recoveryRequired": "恢复码不能为空。",
       "timeout": "二次验证已超时，请重新登录。",
       "sessionChanged": "其他标签页的登录状态已变化，请重新登录。",
       "missingChallenge": "登录已失效，请重新登录。",
@@ -307,8 +308,8 @@
       "title": "登录成功",
       "message": "欢迎回来"
     },
-    "sixDigits": "请输入 6 位数字验证码。",
-    "authenticatorDigits": "请输入验证器显示的 6 位数字。",
+    "sixDigits": "验证码必须为 6 位数字。",
+    "authenticatorDigits": "动态口令必须为 6 位数字。",
     "ownerOnly": "密码登录仅对初始超级管理员开放。"
   },
   "forgetPassword": {
@@ -320,6 +321,7 @@
     "confirmPasswordPlaceholder": "请再次输入新密码",
     "validation": {
       "email": "请输入安全邮箱。",
+      "code": "请输入 6 位数字验证码。",
       "newPassword": "请输入新密码。",
       "confirmPassword": "请再次输入新密码。"
     },
