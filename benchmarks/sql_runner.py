@@ -14,9 +14,7 @@ from benchmark import HERE, SCALES, dataset, interrupt, parameters, provenance, 
 from database import container, docker, wait_ready
 from pgbench import measure
 from queries import read, scenarios, verify
-
-REPORTS = HERE / "reports"
-ROUNDS = 3
+from reports_io import REPORTS, ROUNDS, save
 
 
 def preflight(cid, run, manifest):
@@ -53,12 +51,6 @@ def preflight(cid, run, manifest):
     return dict(index_bytes=json.loads(indexes),
                 pgbench=docker("exec", cid, "pgbench", "--version"), settings=json.loads(settings),
                 cpus=int(cpus) / 1e9, memory_bytes=int(memory))
-
-
-def save(path, report):
-    temp = path.with_suffix(".tmp")
-    temp.write_text(json.dumps(report, indent=2) + "\n")
-    temp.replace(path)
 
 
 def run_suite(cid, args, manifest, path):
