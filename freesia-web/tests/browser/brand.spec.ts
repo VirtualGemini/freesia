@@ -394,7 +394,7 @@ test('preview palette and language follow the device without changing user prefe
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
   await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid')
   await expect(frame.locator('.dv_text')).toContainText('Please slide to verify')
-  await expect(frame.locator('input').first()).toHaveAttribute('placeholder', /username/)
+  await expect(frame.getByPlaceholder('Username or security email', { exact: true })).toBeVisible()
   await frame.getByRole('button', { name: 'Dark' }).click()
   await expect(html).toHaveCSS('--el-color-primary', '#9CB7FF')
   await dialog.locator('.viewport-switch button').nth(2).click()
