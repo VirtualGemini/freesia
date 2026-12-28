@@ -1,4 +1,5 @@
 import http from 'k6/http'
+import { type Template, validateHot } from './hot.ts'
 
 type Entry = { id: string; httpStatus: number; businessCode: number; result: number }
 type Page = { path: string; records: Entry[]; total?: number; current?: number }
@@ -7,12 +8,14 @@ type Input = {
   owner?: string
   password: string
   organization: string
-  cases: Record<string, Page>
   name: string
   marker: string
   clients: number
   transactions: number
-}
+} & (
+  | { products?: undefined; cases: Record<string, Page> }
+  | { products: Record<string, string>; cases: Record<string, { path: string; records: Template[] }> }
+)
 
 export const input: Input = JSON.parse(open('/tmp/input.json'))
 export const logs = '/log/api/'
@@ -47,6 +50,10 @@ export function login(userName = 'fixture-reader', password = input.password): s
 
 export function validate(res: ReturnType<typeof request>, name: string): string {
   const data = response(res)
+  if (input.products) {
+    validateHot(data, name, input.cases[name].records, input.products)
+    return ''
+  }
   const expected = input.cases[name]
   const rows = name === 'detail' ? [data] : data.records
   if (!Array.isArray(rows) || rows.length !== expected.records.length) throw new Error('Wrong page size')
@@ -68,6 +75,7 @@ export function validate(res: ReturnType<typeof request>, name: string): string 
 }
 
 export function target(token: string, name: string): string {
+  if (input.products) return input.cases[name].path
   const path = logs + input.cases[name].path
   if (name !== 'cursor') return path
   const first = request('GET', logs + input.cases.latest.path, token)

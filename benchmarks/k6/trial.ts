@@ -18,7 +18,7 @@ const latency = new Trend('query_ms', true)
 const elapsed = new Trend('elapsed_ms', true)
 
 export function setup() {
-  const token = login()
+  const token = input.name === 'brand' ? '' : login()
   return { token, path: target(token, input.name) }
 }
 

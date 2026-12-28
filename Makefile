@@ -59,3 +59,9 @@ benchmark-http:
 	python3 benchmarks/http_runner.py --language "$$BENCH_LANGUAGE" $${SCALE:+--scale="$$SCALE"} \
 		$${CASE:+--case="$$CASE"} $${CLIENTS:+--clients="$$CLIENTS"} $${TRANSACTIONS:+--transactions="$$TRANSACTIONS"} \
 		$${INDEX_BUILD:+--index-build="$$INDEX_BUILD"} $${CONFIRM_LARGE:+--confirm-large="$$CONFIRM_LARGE"}
+
+.PHONY: benchmark-hot
+
+benchmark-hot:
+	python3 benchmarks/http_runner.py --suite hot --language "$$BENCH_LANGUAGE" \
+		$${CASE:+--case="$$CASE"} $${CLIENTS:+--clients="$$CLIENTS"} $${TRANSACTIONS:+--transactions="$$TRANSACTIONS"}

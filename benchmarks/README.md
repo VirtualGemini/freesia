@@ -77,3 +77,31 @@ The [runner](./http_runner.py) builds the backend from this checkout. It starts 
 - Use only complete `reports/<run>-http.json` files. Latency is k6 response duration (send, wait, receive), not connection setup, proxy or browser time. Throughput uses scenario start through final validation. k6 trend percentiles use the same sample floors as SQL, not its nearest-rank estimator. CPU counters include setup; memory peaks cover container lifetime. A completed run is not a capacity or latency pass. Compare deep jumps separately; never average percentiles.
 
 The runner removes its own containers, anonymous volumes and network on exit. After a hard kill, inspect `docker ps -a --filter label=org.freesia.http=freesia-http-<run>` and the matching network. Remove only verified resources of that run, including anonymous volumes. Keep reports and credentials local.
+
+## Measure brand and template reads
+
+```sh
+make benchmark-hot BENCH_LANGUAGE=zh CLIENTS=8 TRANSACTIONS=125
+python3 benchmarks/http_runner.py --observe --case latest --case cursor --clients 8 --transactions 125
+```
+
+The [hot suite](./hot_reads.py) uses only the 10k fixture. Compare anonymous branding (`brand`), login template detail (`builtin`), all built-ins (`catalog`), one language (`localized`) and an empty custom list (`custom`). Preflight sets distinct product names, grants only template queries and checks denial of brand administration. Validate template identities, subjects and language against the shipped catalogs. Each probe and timed request must have a matching asynchronous access log with a distinct trace.
+
+- After checking that login alone reads no brand, run three isolated single requests per case before timing. For the database-enforced singleton, `serial` reports SELECT calls per probe and the duplicate share `sum(max(calls_i - 1, 0)) / sum(calls_i)` (null if none). This is not a latency saving. Concurrent totals cannot identify per-request duplicates or infer general keys from normalized SQL.
+- [Observation](./http_metrics.py) is automatic for hot reads and optional for logs. Only the isolated stack enables statement statistics and Actuator metrics. Hot rounds record singleton calls, shared blocks and execution time. Hikari acquisition time includes more than queueing. PostgreSQL samples active TCP sessions and lock waits at 100 ms intervals plus polling cost. No active samples means null; zero observed waits does not rule out contention. Windows include setup and may include audit or background work. Compare like instrumentation only.
+
+## HTTP latency budgets · v1
+
+[Targets](./http_budget.py) in milliseconds, not measured capacity. Use a clean revision, fixed resources, warmup, 8 clients and three rounds of at least 1,000 requests **each per case**. Lists return up to 20 rows with an exact total.
+
+| Case | P95 | P99 |
+| --- | ---: | ---: |
+| Public brand | 100 | 200 |
+| Log detail and all template cases | 150 | 300 |
+| First page and cursor continuation | 300 | 600 |
+| Hot account | 400 | 800 |
+| Time ranges | 500 | 1,000 |
+| Combined filters and no matches | 600 | 1,200 |
+| Deep jumps, evaluated separately | 1,500 | 3,000 |
+
+In a complete report, `latency_budget.cases` compares both tails per round in order: `within`, `exceeded` if either limit is exceeded, or `insufficient` for dirty inputs, different concurrency or too few samples. Never average rounds. A small fixture only validates the tool. Capacity claims require all relevant cases at both 10m and 100m on the same revision and hardware with `INDEX_BUILD=after`, plus separate mixed-load validation.
