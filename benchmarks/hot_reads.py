@@ -5,7 +5,10 @@ import time
 from uuid import UUID
 
 from benchmark import MIGRATIONS
+from http_metrics import brand, delta
+from k6_runner import invoke
 from queries import read
+from reports_io import ROUNDS
 
 PRODUCTS = {"productEn": "Benchmark", "productZh": "基准品牌"}
 PATHS = {
@@ -43,11 +46,18 @@ def expectations(language, names):
     local = [row for row in entries if row["language"] == language]
     login, = [row for row in local if row["sendType"] == "LOGIN_CODE"]
     records = dict(brand=[], builtin=[login], catalog=entries, localized=local, custom=[])
-    return {name: dict(path=PATHS[name] + ("&language=" + language if name in ("builtin", "localized") else ""),
-                       records=records[name]) for name in names}
+    cases = {}
+    for name in names:
+        path = PATHS[name]
+        if name in ("builtin", "localized"):
+            path += "&language=" + language
+        cases[name] = dict(path=path, records=records[name])
+        if name in ("catalog", "localized", "custom"):
+            cases[name]["total"] = len(records[name])
+    return cases
 
 
-def audit(pg, name, number, expected):
+def audit(pg, name, number, expected, *, serial=False):
     # Access logs are asynchronous, unlike the synchronous operation audits on log queries.
     actor = "account_id IS NULL" if name == "brand" else "account_id IS NOT NULL AND username='fixture-reader'"
     sql = f"""
@@ -55,7 +65,7 @@ def audit(pg, name, number, expected):
                count(*) FILTER (WHERE request_method='GET' AND request_uri='/api{PATHS[name].split('?')[0]}'
                     AND http_status=200 AND business_code=200 AND result=1 AND {actor})
         FROM freesia.sys_api_log
-        WHERE api_time >= '2026-01-01' AND user_agent='Trial/{int(number)}'
+        WHERE api_time >= '2026-01-01' AND user_agent='{"Probe" if serial else "Trial"}/{int(number)}'
     """
     deadline = time.monotonic() + 10
     while True:
@@ -65,3 +75,25 @@ def audit(pg, name, number, expected):
         if counts[0] >= expected or time.monotonic() >= deadline:
             raise RuntimeError(f"Access audit mismatch: expected {expected}, found {counts}")
         time.sleep(.1)
+
+
+def probe(pg, load, config):
+    # Each protected trial includes one login. Verify the same login in isolation
+    # before attributing singleton reads to a single serial request.
+    initial = brand(pg)
+    invoke(load, dict(config, name="loginControl"), preflight=True)
+    if delta(initial, brand(pg))["calls"]:
+        raise RuntimeError("Session setup also reads the brand")
+    result = {}
+    for index, name in enumerate(config["cases"]):
+        calls = []
+        for number in range(ROUNDS):
+            sequence = index * ROUNDS + number + 1
+            before = brand(pg)
+            invoke(load, dict(config, name=name, clients=1, transactions=1, marker=f"Probe/{sequence}"))
+            calls.append(delta(before, brand(pg))["calls"])
+            audit(pg, name, sequence, 1, serial=True)
+        duplicates = sum(max(n - 1, 0) for n in calls)
+        result[name] = dict(global_calls=calls, duplicate_calls=duplicates,
+                            duplicate_fraction=duplicates / sum(calls) if sum(calls) else None)
+    return result

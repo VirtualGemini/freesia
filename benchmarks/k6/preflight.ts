@@ -8,6 +8,11 @@ export const options = {
 
 // Use the same public role, permission and account commands as the management UI.
 export default function () {
+  if (input.name === 'loginControl') {
+    login()
+    console.log('preflight-ok')
+    return
+  }
   const owner = login('fixture-owner', input.owner)
   const options: { authMark: string; id: string }[] =
     response(request('GET', '/role/permission-options', owner))

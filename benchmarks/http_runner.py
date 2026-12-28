@@ -1,4 +1,4 @@
-"""Run real API log requests against a fresh, disposable Freesia server."""
+"""Run real HTTP requests against a fresh, disposable Freesia server."""
 
 import argparse
 import secrets
@@ -6,10 +6,13 @@ import shutil
 import signal
 import subprocess
 import sys
+from contextlib import nullcontext
 
+import hot_reads
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
 from http_cases import expectations, pages
+from http_metrics import observe
 from http_stack import application
 from k6_runner import InvalidTrial, audit, install, invoke
 from queries import read
@@ -54,15 +57,21 @@ def resources(before, after):
 def collect(services, owner, report, path):
     pg, load = services["postgres"], services["k6"]
     rows = report["dataset"]["api"]["rows"]
-    cases = expectations(pg, rows, report["cases"])
+    hot = report["suite"] == "hot"
+    cases = (hot_reads.expectations(report["language"], report["cases"]) if hot
+             else expectations(pg, rows, report["cases"]))
     report["checks"] = {k: dict(total=v.get("total"), rows=len(v["records"])) for k, v in cases.items()}
     save(path, report)
     install(load)
     config = dict(language=report["dataset"]["language"], clients=report["clients"],
                   organization=read(pg, "SELECT id FROM freesia.sys_organization WHERE code='BENCH_2'"),
                   password=secrets.token_hex(20), cases=cases)
+    if hot:
+        config["products"] = hot_reads.PRODUCTS
     invoke(load, dict(config, owner=owner), preflight=True)
     report["preflight"] = True
+    if hot:
+        report["serial"] = hot_reads.probe(pg, load, config)
     for name in report["cases"]:
         config["name"] = name
         invoke(load, dict(config, marker="Warmup/1", transactions=1))
@@ -72,16 +81,20 @@ def collect(services, owner, report, path):
             report["results"].append(trial)
             save(path, report)
             before = counters(services)
-            result = invoke(load, dict(config, marker=f"Trial/{sequence}",
-                                       transactions=report["transactions_per_client"]))
+            with observe(services, trial, hot=hot) if report["observe"] else nullcontext():
+                result = invoke(load, dict(config, marker=f"Trial/{sequence}",
+                                           transactions=report["transactions_per_client"]))
             trial.update(result, cgroup=resources(before, counters(services)))
-            trial["audited"] = audit(pg, sequence, result["samples"])
+            trial["audited"] = (hot_reads.audit(pg, name, sequence, result["samples"]) if hot
+                                else audit(pg, sequence, result["samples"]))
             save(path, report)
             print(f"{name} #{number} n={result['samples']} p50={result['p50_ms']:.2f} ms", flush=True)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("--suite", choices=("logs", "hot"), default="logs")
+    parser.add_argument("--observe", action="store_true", help="Sample pool acquisition and PostgreSQL activity")
     parser.add_argument("--language", choices=("en", "zh"), default="en")
     parser.add_argument("--scale", choices=SCALES, default="10k")
     parser.add_argument("--index-build", choices=("during", "after"))
@@ -95,7 +108,10 @@ def main(argv=None):
         parser.error("Large datasets require --confirm-large matching --scale")
     if not 1 <= args.transactions <= 1000:
         parser.error("Expected 1..1000 transactions per client")
-    available = pages(params["rows"])
+    hot = args.suite == "hot"
+    if hot and args.scale != "10k":
+        parser.error("Hot reads use the 10k fixture only")
+    available = hot_reads.PATHS if hot else pages(params["rows"])
     if set(args.case or []) - available.keys():
         parser.error("Expected a scenario available at this scale: " + ", ".join(available))
     check_space(params["rows"], shutil.disk_usage(HERE).free)
@@ -107,13 +123,14 @@ def main(argv=None):
     revision = provenance()
     if subprocess.check_output(["git", "status", "--porcelain", "--", "freesia-admin"], cwd=HERE.parent):
         revision["inputs_dirty"] = True
-    report = dict(complete=False, run=run, runner=revision, clients=args.clients, rounds=ROUNDS,
+    report = dict(suite=args.suite, observe=hot or args.observe, complete=False, run=run, runner=revision,
+                  clients=args.clients, rounds=ROUNDS,
                   scale=args.scale, language=args.language, index_build=build, warmup_per_client=1,
                   transactions_per_client=args.transactions, cases=list(dict.fromkeys(args.case or available)),
                   results=[], preflight=False)
     save(path, report)
     try:
-        with application(run, params, args.language, build) as (services, dataset, owner):
+        with application(run, params, args.language, build, observe=report["observe"]) as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
     except (Exception, KeyboardInterrupt) as exc:
