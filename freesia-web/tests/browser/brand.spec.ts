@@ -241,10 +241,12 @@ test('all sections and both languages save together without replacing the form',
   await languages.getByText('English').click()
   await expect(headline).toHaveAttribute('placeholder', 'Garden')
   await expect(headline).toHaveValue('')
+  await expect(languages).toHaveCount(0)
   await headline.fill('Garden Admin')
   await headlineMenu.click()
   await languages.getByText('简体中文').click()
   await expect(headline).toHaveValue('花园管理')
+  await expect(languages).toHaveCount(0)
   const subtitle = page.locator('[data-field=subtitle]')
   await subtitle.getByRole('button').click()
   await languages.getByText('English').click()
@@ -252,6 +254,7 @@ test('all sections and both languages save together without replacing the form',
     'placeholder',
     /rediscover the joy of focus/
   )
+  await expect(languages).toHaveCount(0)
   await subtitle.locator('input').fill('Welcome')
   await expect(input).toHaveValue('花园系统')
   await subtitle.getByRole('button').click()
@@ -377,9 +380,10 @@ test('preview palette and language follow the device without changing user prefe
   const html = frame.locator('html')
   const palette = frame.locator('.palette-btn')
   // Wait for the host dialog's scale animation, not just the inner frame.
-  await dialog.locator('.el-dialog').evaluate(async (node) => {
-    await Promise.all(node.getAnimations().map((animation) => animation.finished))
-  })
+  await expect(palette).toBeVisible()
+  await expect
+    .poll(() => dialog.locator('.el-dialog').evaluate((node) => node.getAnimations().length))
+    .toBe(0)
   await palette.hover()
   await frame.locator('.color-dot[aria-label="#5D87FF"]').click()
   await expect(html).toHaveCSS('--el-color-primary', '#5D87FF')
@@ -450,9 +454,11 @@ test('device motion never reflows visible login text through intermediate layout
   expect(layouts.sort((a, b) => a - b)).toEqual([390, 648, 1280])
   await dialog.locator('.viewport-switch button').nth(1).click()
   await expect(frame.locator('body')).toHaveCSS('width', '648px')
-  await dialog.locator('.el-dialog').evaluate(async (node) => {
-    await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
-  })
+  await expect
+    .poll(() =>
+      dialog.locator('.el-dialog').evaluate((node) => node.getAnimations({ subtree: true }).length)
+    )
+    .toBe(0)
   await capture('brand-tablet-2k', dialog)
   const tablet = (await screen.boundingBox())!
   expect(tablet.width / tablet.height).toBeCloseTo(3 / 4, 2)
