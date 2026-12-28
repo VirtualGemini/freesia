@@ -1,7 +1,7 @@
-<h1 align="center">Freesia · Benchmark datasets</h1>
+<h1 align="center">Freesia · SQL benchmarks</h1>
 <p align="center">English | <a href="./README.zh-CN.md">简体中文</a></p>
 
-Generate synthetic data against the repository's [English](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) or [Chinese](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) V1 schema. **A verified row count is not a performance result.** These commands do not time SQL or send HTTP traffic.
+Generate synthetic data against the repository's [English](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) or [Chinese](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) V1 schema. **A verified row count is not a performance result.** Only `benchmark-sql` measures SQL. No command sends HTTP traffic.
 
 ## Run
 
@@ -31,3 +31,31 @@ Each run uses one PostgreSQL 18.4 container (2 CPUs, 768 MiB), a private anonymo
 - Separate controls include 20 organizations, disabled accounts (10%, capped at 100k), login and operation logs, file metadata and mail messages (each 10%, capped at 1m). Mail includes retries and multiple recipients. No real files, email or login credentials are used.
 
 Inspect `benchmarks/reports/<run-id>.json` for the commit, dirty flag, SQL input and page fingerprints, image, counts, checks, table and index sizes and WAL generated. WAL volume is cumulative, not peak disk usage. Compare clean revisions and identical profiles; the SQL fingerprint includes the selected migration. Local reports are ignored by Git.
+
+## Measure API log queries
+
+Use macOS or Linux. Replace `YOUR_RUN_ID` with the ID printed by prepare. Clean up the retained run even after a failed measurement.
+
+```sh
+make benchmark-prepare SCALE=10k
+RUN=YOUR_RUN_ID
+make benchmark-sql RUN="$RUN" CASE=latest CLIENTS=8 TRANSACTIONS=125
+make benchmark-sql RUN="$RUN" CASE=detail BENCH_CACHE=restart
+make benchmark-clean RUN="$RUN"
+```
+
+[Scenarios](./queries.py) mirror the SQL in `LogQueries` and `LogConditions`, not the Java call path. Update them together. Omit `CASE` to run every available scenario.
+
+| Purpose | CASE |
+| --- | --- |
+| Detail, latest page, next page across a timestamp tie | `detail`, `latest`, `cursor` |
+| Hot account, one organization, empty scope | `hot`, `organization`, `denied` |
+| Final day, cross-month, failures, no match | `recent`, `crossMonth`, `rare`, `none` |
+| Numbered jumps | `half`, `p90` (90% depth), `last`, `offset800k` (1m+ only) |
+
+The runner rechecks the manifest and live fixture. It verifies IDs, order and total before timing. Each list uses a 20+1 page, exact count and the complete single-snapshot query. **Never sum the separate timings.** The separate JSON EXPLAIN includes buffers and temporary blocks.
+
+- Use `CLIENTS=1` (default), then 8 and 32. Each of three rounds runs `TRANSACTIONS` per client (1–1,000; default 1) over a local read-only socket, simple protocol. Start small: a statement times out at 150 s, a pgbench process at 900 s.
+- `BENCH_CACHE=warm` runs one unmeasured transaction per client before the three rounds. `restart` restarts only the fixture before each round and measures one transaction per client. This does **not** flush host caches.
+- In `reports/<run>-sql-<UTC>.json`, use only complete runs. Each round includes TPS excluding initial connection, sample count and nearest-rank latencies. P95 needs 100 samples, P99 needs 1,000; otherwise the field is null. Never average percentiles. Available cgroup counters cover both PostgreSQL and pgbench; memory peak is for the cgroup lifetime, not the round.
+- Failures or incomplete logs stop the run. CI checks correctness on 10k, not speed. Keep hardware, clean revisions, index build, client count and cache mode fixed for comparisons. These are repeated fixed inputs, not HTTP latency or mixed-load capacity.
