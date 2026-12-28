@@ -17,7 +17,7 @@
     v-if="editable"
     v-model="visible"
     :title="title"
-    width="min(584px, 94vw)"
+    :width="illustration ? 'min(856px, 94vw)' : 'min(584px, 94vw)'"
     append-to-body
     destroy-on-close
     align-center
@@ -33,7 +33,7 @@
       :disabled="busy"
       @change="select"
     />
-    <div class="image-editor">
+    <div class="image-editor" :class="{ illustration }">
       <button
         type="button"
         class="image-stage"
@@ -138,12 +138,6 @@
   .brand-art {
     width: 96px;
     height: 68px;
-
-    &.illustration {
-      width: min(100%, 280px);
-      height: auto;
-      aspect-ratio: 3 / 2;
-    }
   }
 
   .image-editor {
@@ -152,10 +146,20 @@
     gap: 24px;
     align-items: center;
     justify-content: center;
+
+    &.illustration {
+      grid-template-columns: repeat(2, minmax(0, 400px));
+      align-items: start;
+    }
+  }
+
+  .image-stage,
+  .brand-art.illustration,
+  .image-preview.illustration {
+    height: min(400px, 48dvh);
   }
 
   .image-stage {
-    height: min(400px, 48dvh);
     color: var(--el-text-color-secondary);
     cursor: pointer;
     background: var(--el-fill-color-lighter);
@@ -187,20 +191,25 @@
   .image-preview {
     width: 128px;
     aspect-ratio: 1;
+  }
 
-    &.illustration {
-      aspect-ratio: 3 / 2;
-    }
+  .brand-art.illustration,
+  .image-preview.illustration {
+    width: 100%;
+    aspect-ratio: auto;
   }
 
   @media (width <= 640px) {
-    .image-editor {
+    .image-editor,
+    .image-editor.illustration {
       grid-template-columns: minmax(0, 1fr);
       gap: 12px;
     }
 
-    .image-stage {
-      height: min(300px, 36dvh);
+    .image-stage,
+    .brand-art.illustration,
+    .image-preview.illustration {
+      height: clamp(100px, 50dvh - 120px, 300px);
     }
 
     .image-preview {

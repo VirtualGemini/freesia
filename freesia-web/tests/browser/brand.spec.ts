@@ -380,6 +380,13 @@ test('image selection only changes the draft after preview confirmation', async 
   const dialog = page.getByRole('dialog', { name: '日间插画' })
   const preview = dialog.locator('.image-preview img')
   const stage = dialog.locator('.image-stage')
+  async function expectMatchingHeights() {
+    const height = await stage.evaluate((el) => getComputedStyle(el).height)
+    await expect(dialog.locator('.image-preview.illustration')).toHaveCSS('height', height)
+    for (const art of await grid.locator('.brand-art.illustration').all()) {
+      await expect(art).toHaveCSS('height', height)
+    }
+  }
   async function choose(fill: string) {
     const chooser = page.waitForEvent('filechooser')
     await stage.click()
@@ -391,6 +398,7 @@ test('image selection only changes the draft after preview confirmation', async 
   await expect(dialog.locator('.image-preview svg')).toBeVisible()
   await expect(dialog.getByText('选择图片', { exact: true })).toHaveCount(0)
   await expect(dialog.getByRole('button', { name: '确认' })).toBeDisabled()
+  await expectMatchingHeights()
   await capture('brand-image-before-upload', dialog)
   await choose('purple')
   await expect(preview).toHaveAttribute('src', /^data:image\/png;base64,/)
@@ -410,6 +418,7 @@ test('image selection only changes the draft after preview confirmation', async 
     await preview.evaluate((img: HTMLImageElement) => img.naturalWidth / img.naturalHeight)
   ).toBe(2)
   await dialog.locator('.el-dialog__header').hover()
+  await expectMatchingHeights()
   await capture('brand-image-picker', dialog)
   await dialog.getByRole('button', { name: '确认' }).click()
   await expect(dialog).toBeHidden()
@@ -417,8 +426,12 @@ test('image selection only changes the draft after preview confirmation', async 
   const images = grid.locator('.brand-art img')
   await expect(images).toHaveCount(2)
   for (const image of await images.all()) await expect(image).toHaveAttribute('src', selected!)
+  await page.setViewportSize({ width: 390, height: 844 })
   await trigger.click()
   await expect(preview).toHaveAttribute('src', selected!)
+  await expectMatchingHeights()
+  await expect(dialog.getByRole('button', { name: '确认' })).toBeInViewport({ ratio: 1 })
+  await capture('brand-image-mobile', dialog)
   await choose('red')
   await dialog.locator('.el-dialog__headerbtn').click()
   await expect(dialog).toBeHidden()
