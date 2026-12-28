@@ -38,6 +38,10 @@
   import { checkStorageCompatibility } from './utils/storage'
   import { initializeTheme } from './hooks/core/useTheme'
 
+  import { brandImage, brandLanguage, brandText, published, product } from './config/product'
+  import { useSettingStore } from './store/modules/setting'
+  import { setPageTitle } from './utils/router'
+
   const accountStore = useAccountStore()
   const { language } = storeToRefs(accountStore)
 
@@ -46,8 +50,25 @@
     en: en
   }
 
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const router = useRouter()
+  const settings = useSettingStore()
+  watch(
+    locale,
+    (lang) => {
+      brandLanguage.value = lang
+    },
+    { immediate: true, flush: 'sync' }
+  )
+  watchEffect(() => {
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]')
+    if (icon) icon.href = brandImage('favicon', false) || brandImage('logo', settings.isDark)
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute('content', brandText('meta') || product.description)
+    setPageTitle(router.currentRoute.value)
+  })
+  watch(published, () => settings.setElementTheme(settings.systemThemeColor, 'saved'))
   const finishRecovery = async () => {
     await router.replace({ name: 'Login', query: { redirect: router.currentRoute.value.fullPath } })
     pendingRecovery.value = undefined

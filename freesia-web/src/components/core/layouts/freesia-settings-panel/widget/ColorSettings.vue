@@ -7,14 +7,14 @@
         :key="color"
         type="button"
         :aria-label="color"
-        :aria-pressed="color === presetKey(systemThemeColor)"
-        :class="{ 'is-active': color === presetKey(systemThemeColor) }"
+        :aria-pressed="!brandAccent && color === presetKey(systemThemeColor)"
+        :class="{ 'is-active': !brandAccent && color === presetKey(systemThemeColor) }"
         class="flex-cc size-[23px] cursor-pointer rounded-full transition-opacity hover:opacity-85"
         :style="{ background: themeSwatch(color) }"
         @click="colorHandlers.selectColor(color)"
       >
         <FreesiaSvgIcon
-          v-if="color === presetKey(systemThemeColor)"
+          v-if="!brandAccent && color === presetKey(systemThemeColor)"
           icon="ri:check-fill"
           class="text-base text-white drop-shadow-sm"
         />
@@ -23,12 +23,12 @@
     <div class="flex-cb text-sm text-g-700 pt-1">
       <span>{{ $t('setting.color.custom') }}</span>
       <div class="flex-c gap-2">
-        <span class="font-mono text-xs">{{ systemThemeColor }}</span>
+        <span class="font-mono text-xs">{{ brandAccent || systemThemeColor }}</span>
         <ElColorPicker
           size="small"
           color-format="hex"
           :aria-label="$t('setting.color.custom')"
-          :model-value="systemThemeColor"
+          :model-value="brandAccent || systemThemeColor"
           @change="(color) => colorHandlers.selectColor(color || configOptions.mainColors[0])"
         />
       </div>
@@ -46,7 +46,7 @@
   import { storeToRefs } from 'pinia'
 
   const settingStore = useSettingStore()
-  const { systemThemeColor } = storeToRefs(settingStore)
+  const { brandAccent, systemThemeColor } = storeToRefs(settingStore)
   const { configOptions } = useSettingsConfig()
   const { colorHandlers } = useSettingsHandlers()
 </script>

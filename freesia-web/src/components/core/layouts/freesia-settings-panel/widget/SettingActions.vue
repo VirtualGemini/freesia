@@ -184,7 +184,7 @@
       const menuTheme = settingStore.isDark ? MenuThemeEnum.DARK : config.menuThemeType
       settingStore.switchMenuStyles(menuTheme)
 
-      settingStore.setElementTheme(config.systemThemeColor)
+      settingStore.setElementTheme(config.systemThemeColor, 'reset')
 
       // 界面显示（切换类方法）
       toggleIfDifferent(settingStore.showMenuButton, config.showMenuButton, () =>

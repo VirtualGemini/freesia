@@ -1,14 +1,25 @@
 <!-- 系统logo -->
 <template>
   <div class="flex-cc">
-    <img :style="logoStyle" :src="logoUrl" :alt="product.name" class="block object-contain" />
+    <img
+      :style="logoStyle"
+      :src="logoUrl"
+      @error="fallback"
+      :alt="product.name"
+      class="block object-contain"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-  import { product } from '@/config/product'
-
-  const logoUrl = `${import.meta.env.BASE_URL}${product.logo.replace(/^\//, '')}`
+  import { brandImage, product, defaultLogo } from '@/config/product'
+  import { useSettingStore } from '@/store/modules/setting'
+  const settings = useSettingStore()
+  const logoUrl = computed(() => brandImage('logo', settings.isDark))
+  function fallback(event: Event) {
+    const img = event.target as HTMLImageElement
+    if (img.getAttribute('src') !== defaultLogo) img.src = defaultLogo
+  }
   defineOptions({ name: 'FreesiaLogo' })
 
   interface Props {

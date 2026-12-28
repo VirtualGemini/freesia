@@ -18,9 +18,12 @@
         <!-- 系统信息  -->
         <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
           <FreesiaLogo class="pl-4.5" />
-          <p data-language-static v-if="width >= 1400" class="my-0 mx-2 ml-2 text-lg">{{
-            AppConfig.systemInfo.name
-          }}</p>
+          <p
+            data-language-static
+            v-if="width >= 1400"
+            class="my-0 mx-2 ml-2 text-lg max-w-60 truncate"
+            >{{ AppConfig.systemInfo.name }}</p
+          >
         </div>
 
         <FreesiaLogo

@@ -280,13 +280,13 @@ export function handleElementThemeColor(theme: string, isDark: boolean = false):
 }
 
 /** Resolve all accent tokens together, without writing the rendered shade back to the store. */
-export function setElementThemeColor(seed: string, dark: boolean): void {
-  const color = themeAccent(seed, dark)
+export function setElementThemeColor(seed: string, dark: boolean, override?: string): void {
+  const color = override || themeAccent(seed, dark)
   const style = document.documentElement.style
   handleElementThemeColor(color, dark)
   style.setProperty('--el-color-primary-rgb', hexToRgb(color).join(', '))
 
-  const violet = presetKey(seed) === freesiaViolet
+  const violet = !override && presetKey(seed) === freesiaViolet
   const foreground = dark && luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
   style.setProperty('--freesia-on-primary', violet && dark ? '#201932' : foreground)
   if (violet) {

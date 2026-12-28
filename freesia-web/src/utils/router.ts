@@ -6,6 +6,7 @@
  * @module utils/router
  */
 import { RouteLocationNormalized, RouteRecordRaw } from 'vue-router'
+import { brandText } from '@/config/product'
 import AppConfig from '@/config'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
@@ -33,8 +34,8 @@ export const configureNProgress = () => {
 export const setPageTitle = (to: RouteLocationNormalized): void => {
   const { title } = to.meta
   if (title) {
-    document.title = `${formatMenuTitle(String(title), to.meta.titleI18n)} - ${AppConfig.systemInfo.name}`
-  }
+    document.title = `${formatMenuTitle(String(title), to.meta.titleI18n)} - ${brandText('title') || AppConfig.systemInfo.name}`
+  } else document.title = brandText('title') || AppConfig.systemInfo.name
 }
 
 /**

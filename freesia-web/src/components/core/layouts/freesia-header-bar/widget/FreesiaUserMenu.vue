@@ -44,8 +44,8 @@
             <span>{{ $t('topBar.user.docs') }}</span>
           </li>
           <li v-if="WEB_LINKS.GITHUB" class="btn-item" @click="toGithub()">
-            <FreesiaSvgIcon icon="ri:github-line" />
-            <span>{{ $t('topBar.user.github') }}</span>
+            <FreesiaSvgIcon icon="ri:git-repository-line" />
+            <span>{{ $t('brand.repository') }}</span>
           </li>
           <li class="btn-item" @click="lockScreen()">
             <FreesiaSvgIcon icon="ri:lock-line" />
@@ -93,14 +93,14 @@
    * 打开文档页面
    */
   const toDocs = (): void => {
-    window.open(WEB_LINKS.DOCS)
+    window.open(WEB_LINKS.DOCS, '_blank', 'noopener,noreferrer')
   }
 
   /**
    * 打开 GitHub 页面
    */
   const toGithub = (): void => {
-    window.open(WEB_LINKS.GITHUB)
+    window.open(WEB_LINKS.GITHUB, '_blank', 'noopener,noreferrer')
   }
 
   /**

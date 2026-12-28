@@ -7,6 +7,7 @@ export const test = base.extend<{ api: Map<string, unknown> }>({
   api: [
     async ({ context, baseURL }, use) => {
       const responses = new Map<string, unknown>()
+      responses.set('GET /api/brand', { revision: 0, values: {} })
       const errors: string[] = []
       context.on('weberror', (event) => errors.push(event.error().message))
       await context.route('**/*', async (route) => {
