@@ -20,7 +20,7 @@ export const sections = {
     text: ['headline', 'subtitle'],
     inputs: [],
     images: [],
-    switches: ['showIllustration', 'showDecorations'],
+    switches: ['showDecorations'],
     colors: []
   },
   footer: {
@@ -77,9 +77,7 @@ export function changes(draft: BrandValues, baseline: BrandValues, previous: Bra
 }
 
 function initial(key: string) {
-  return ['repository', 'docs', 'showFooter', 'showIllustration', 'showDecorations'].includes(key)
-    ? defaults[key]
-    : ''
+  return ['repository', 'docs', 'showFooter', 'showDecorations'].includes(key) ? defaults[key] : ''
 }
 
 export function valid(key: string, value: string) {

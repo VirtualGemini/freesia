@@ -19,7 +19,6 @@ test('published brand applies before login without opening the settings API', as
     values: {
       ...initial.values,
       headline: 'Welcome',
-      showIllustration: 'false',
       copyright: 'Orchid Inc.'
     }
   })
@@ -27,7 +26,7 @@ test('published brand applies before login without opening the settings API', as
   await page.goto('/#/auth/login')
   await expect(page.locator('.login-left-view .title')).toHaveText('Orchid')
   await expect(page.locator('.text-wrap h1')).toHaveText('Welcome')
-  await expect(page.locator('.left-img')).toHaveCount(0)
+  await expect(page.locator('.geometric-decorations')).toBeVisible()
   await expect(page.locator('footer')).toContainText('Orchid Inc.')
   await expect(page).toHaveTitle(/Orchid Console$/)
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
@@ -73,11 +72,11 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await expect(marks).toHaveCount(3)
   const login = page.locator('.brand-grid').nth(2)
   await expect(login.locator('.brand-art')).toHaveCount(0)
-  await expect(login.locator('.el-switch')).toHaveCount(2)
+  await expect(login.locator('.el-switch')).toHaveCount(1)
   await capture('brand-login', login)
 })
 
-test('the built-in illustration and decorations are independent in the login preview', async ({
+test('the branding preview centers the login copy with or without decorations', async ({
   page,
   api
 }) => {
@@ -89,25 +88,36 @@ test('the built-in illustration and decorations are independent in the login pre
   )
   api.set('GET ' + endpoint, {
     revision: 3,
-    values: { illustration: '11111111-2222-3333-4444-555555555555' }
+    values: {
+      illustration: '11111111-2222-3333-4444-555555555555',
+      headlineZh: '主标题'.repeat(40),
+      subtitleZh: '副标题'.repeat(40)
+    }
   })
   api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
   await page.goto(url)
-  const switches = page.locator('.brand-grid').nth(2).locator('.el-switch')
+  const decorations = page.locator('.brand-grid').nth(2).locator('.el-switch')
   const preview = page.locator('.brand-actions').getByText('预览')
   const dialog = page.getByRole('dialog')
   const frame = dialog.frameLocator('iframe')
-  await switches.nth(1).click()
-  await preview.click()
-  await expect(frame.locator('.left-img svg')).toBeVisible()
-  await expect(frame.locator('.geometric-decorations')).toHaveCount(0)
-  await dialog.locator('.el-dialog__headerbtn').click()
-  await expect(dialog).toBeHidden()
-  await switches.nth(0).click()
-  await switches.nth(1).click()
-  await preview.click()
-  await expect(frame.locator('.geometric-decorations .circle-top-right')).toBeVisible()
-  await expect(frame.locator('.left-img')).toHaveCount(0)
+  for (const enabled of [false, true]) {
+    await decorations.click()
+    await preview.click()
+    const copy = frame.locator('.text-wrap')
+    await expect(copy).toBeVisible()
+    await expect(frame.locator('.geometric-decorations')).toHaveCount(enabled ? 1 : 0)
+    await expect(frame.locator('.login-left-view img')).toHaveCount(1)
+    await expect(copy.locator('h1')).toHaveText('主标题'.repeat(40))
+    expect(await copy.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+    const offset = await copy.evaluate((el) => {
+      const panel = el.parentElement!.getBoundingClientRect()
+      const text = el.getBoundingClientRect()
+      return text.top + text.height / 2 - (panel.top + panel.height / 2)
+    })
+    expect(Math.abs(offset)).toBeLessThan(1)
+    await dialog.locator('.el-dialog__headerbtn').click()
+    await expect(dialog).toBeHidden()
+  }
 })
 
 test('all sections and both languages save together without replacing the form', async ({
@@ -185,7 +195,7 @@ test('all sections and both languages save together without replacing the form',
   await expect(save).toBeEnabled()
 })
 
-test('the isolated preview renders the actual login, themed art and responsive breakpoints', async ({
+test('the isolated preview renders the actual login, themed decorations and responsive breakpoints', async ({
   page,
   api
 }) => {
@@ -207,11 +217,7 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await expect(frame.locator('.text-wrap h1')).toHaveText('Welcome')
   await expect(frame.locator('.drag_verify')).toBeVisible()
   await expect(frame.locator('.auth-right-wrap input').first()).toHaveValue('')
-  await expect(frame.locator('.left-img svg')).toBeVisible()
-  await expect(frame.locator('.left-img [fill="var(--el-color-primary)"]').first()).toHaveCSS(
-    'fill',
-    'rgb(25, 115, 146)'
-  )
+  await expect(frame.locator('.geometric-decorations')).toHaveCSS('color', 'rgb(25, 115, 146)')
   await expect(page).toHaveTitle(/Orchid Console$/)
   await capture('brand-desktop', dialog)
   await expect(dialog.locator('.el-switch')).toHaveCount(0)
@@ -223,15 +229,12 @@ test('the isolated preview renders the actual login, themed art and responsive b
     })
   await expect.poll(ratio).toBeCloseTo(16 / 9, 2)
   await expect(frame.locator('.auth-right-wrap')).toHaveAttribute('inert', '')
-  await frame.getByRole('button', { name: '夜间' }).click()
+  await frame.locator('.theme-btn').click()
   await expect(frame.locator('html')).toHaveClass('dark')
-  await expect(frame.locator('.left-img [fill="var(--el-color-primary)"]').first()).toHaveCSS(
-    'fill',
-    'rgb(255, 184, 96)'
-  )
+  await expect(frame.locator('.geometric-decorations')).toHaveCSS('color', 'rgb(255, 184, 96)')
   await expect(page.locator('html')).not.toHaveClass('dark')
   await dialog.locator('.viewport-switch button').nth(2).click()
-  await expect(frame.locator('.left-img')).toBeHidden()
+  await expect(frame.locator('.login-left-view')).toBeHidden()
   await expect(frame.locator('body')).toHaveCSS('width', '390px')
   await expect(frame.locator('html')).toHaveClass('dark')
   await frame.getByRole('button', { name: '日间' }).click()

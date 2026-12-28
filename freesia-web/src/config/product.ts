@@ -11,7 +11,6 @@ export const defaults: BrandValues = {
   repository:
     import.meta.env.VITE_PRODUCT_REPOSITORY_URL || 'https://github.com/VirtualGemini/freesia',
   docs: import.meta.env.VITE_PRODUCT_DOCS_URL || '',
-  showIllustration: 'true',
   showDecorations: 'true',
   showFooter: 'false'
 }

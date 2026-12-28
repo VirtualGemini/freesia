@@ -257,7 +257,6 @@
   @import './style.css';
 
   /* Breakpoint changes must not replay the sign-in entrance animations. */
-  .login-preview :deep(.login-left-view *),
   .login-preview .auth-right-wrap {
     animation-duration: 0s !important;
     animation-delay: 0s !important;
