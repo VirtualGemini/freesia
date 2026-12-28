@@ -2,40 +2,36 @@
   <ElDialog
     v-model="visible"
     :title="t('brand.preview')"
-    width="min(1100px,94vw)"
+    width="min(94vw, calc(121dvh + 40px))"
     align-center
     append-to-body
     destroy-on-close
+    @open="dark = settings.isDark"
     @closed="target = undefined"
   >
-    <div class="flex flex-wrap items-center justify-center gap-4 mb-4">
+    <div class="flex justify-center mb-4">
       <ViewportSwitch v-model="device" :widths="widths" />
-      <ElSwitch v-model="dark" :active-text="t('brand.dark')" :inactive-text="t('brand.light')" />
     </div>
     <div ref="screen" class="preview-screen">
-      <div
+      <iframe
         class="preview-frame"
-        :style="{ width: width * scale + 'px', height: height * scale + 'px' }"
-      >
-        <iframe
-          :title="t('brand.preview')"
-          sandbox="allow-same-origin"
-          tabindex="-1"
-          inert
-          srcdoc="<!doctype html><html><head></head><body></body></html>"
-          :style="{ width: width + 'px', height: height + 'px', transform: 'scale(' + scale + ')' }"
-          @load="mountFrame"
-        />
-        <Teleport v-if="target" :to="target">
-          <Login :preview="{ values: draft, dark }" />
-        </Teleport>
-      </div>
+        :class="{ ready: target }"
+        :title="t('brand.preview')"
+        sandbox="allow-same-origin"
+        srcdoc="<!doctype html><html><head></head><body></body></html>"
+        :style="frameStyle"
+        @load="mountFrame"
+      />
+      <Teleport v-if="target" :to="target">
+        <Login :preview="{ values: draft, dark, toggleTheme }" />
+      </Teleport>
     </div>
   </ElDialog>
 </template>
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
   import { useElementSize } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { type BrandValues } from '@/config/product'
   import { freesiaViolet } from '@/config/modules/themeColors'
   import { setElementThemeColor } from '@/utils/ui/colors'
@@ -45,18 +41,32 @@
   const visible = defineModel<boolean>({ required: true })
   const props = defineProps<{ draft: BrandValues }>()
   const { t } = useI18n()
-  const widths = { desktop: 1440, tablet: 820, mobile: 390 }
-  const heights = { desktop: 900, tablet: 1080, mobile: 844 }
-  const device = ref<keyof typeof widths>('desktop')
-  const dark = ref(useSettingStore().isDark)
+  const settings = useSettingStore()
+  const dark = ref(settings.isDark)
+  function toggleTheme() {
+    dark.value = !dark.value
+  }
   const screen = ref<HTMLElement>()
   const target = shallowRef<HTMLElement>()
   const size = useElementSize(screen)
-  const width = computed(() => widths[device.value])
-  const height = computed(() => heights[device.value])
-  const scale = computed(() =>
-    Math.min(1, size.width.value / width.value, size.height.value / height.value)
-  )
+  const viewport = useViewportSize()
+  // Keep the desktop layout even on hosts below the login page's mobile breakpoint.
+  const widths = computed(() => ({
+    desktop: Math.max(1280, viewport.width.value),
+    tablet: 820,
+    mobile: 390
+  }))
+  const device = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
+  const frameStyle = computed(() => {
+    const width = widths.value[device.value]
+    const height = { desktop: (width * 9) / 16, tablet: 1080, mobile: 844 }[device.value]
+    const scale = Math.min(1, size.width.value / width, size.height.value / height)
+    return {
+      '--brand-width': width * scale,
+      '--brand-height': height * scale,
+      '--brand-scale': scale || 1
+    }
+  })
 
   // A blank viewport runs no app bootstrap or scripts. Vue renders the actual login
   // component here, with its own media queries, stylesheet cascade and theme tokens.
@@ -100,32 +110,51 @@
   )
 </script>
 <style scoped lang="scss">
+  @property --brand-width {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @property --brand-height {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 0;
+  }
+
+  @property --brand-scale {
+    syntax: '<number>';
+    inherits: false;
+    initial-value: 1;
+  }
+
   .preview-screen {
-    display: grid;
-    place-items: center;
-    height: 68dvh;
+    position: relative;
+    height: min(68dvh, max(140px, 100dvh - 180px));
+    overflow: clip;
+    overflow-clip-margin: 2px;
   }
 
+  // Derive the layout viewport from the interpolated visible rectangle.
+  // No separate clipping box can outpace the page inside.
   .preview-frame {
-    overflow: hidden;
-    border-radius: var(--el-border-radius-base);
-    box-shadow: 0 0 0 1px var(--el-border-color);
-  }
-
-  iframe {
-    display: block;
-    pointer-events: none;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: calc(var(--brand-width) * 1px / var(--brand-scale));
+    max-width: none;
+    height: calc(var(--brand-height) * 1px / var(--brand-scale));
     border: 0;
-    transform-origin: top left;
-  }
+    border-radius: calc(var(--el-border-radius-base) / var(--brand-scale));
+    box-shadow: 0 0 0 calc(1px / var(--brand-scale)) var(--el-border-color);
+    transform: translate(-50%, -50%) scale(var(--brand-scale));
 
-  @media (prefers-reduced-motion: no-preference) {
-    .preview-frame,
-    iframe {
-      transition:
-        width 0.28s ease,
-        height 0.28s ease,
-        transform 0.28s ease;
+    @media (prefers-reduced-motion: no-preference) {
+      &.ready {
+        transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+        transition-duration: 0.32s;
+        transition-property: --brand-width, --brand-height, --brand-scale;
+      }
     }
   }
 </style>

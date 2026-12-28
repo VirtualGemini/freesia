@@ -44,7 +44,7 @@
       <div
         class="geo-element circle-top-right animate-fade-in-down"
         style="animation-delay: 0.5"
-        @click="themeAnimation"
+        @click="(toggleTheme ?? themeAnimation)()"
       ></div>
 
       <!-- 装饰点 -->
@@ -84,9 +84,12 @@
   import { brandText, brandImage, published, type BrandValues } from '@/config/product'
   import { useSettingStore } from '@/store/modules/setting'
 
-  const props = withDefaults(defineProps<{ brand?: BrandValues; dark?: boolean }>(), {
-    dark: undefined
-  })
+  const props = withDefaults(
+    defineProps<{ brand?: BrandValues; dark?: boolean; toggleTheme?: () => void }>(),
+    {
+      dark: undefined
+    }
+  )
   const settings = useSettingStore()
   const art = computed(() => brandImage('illustration', props.dark ?? settings.isDark, props.brand))
   const failed = ref('')

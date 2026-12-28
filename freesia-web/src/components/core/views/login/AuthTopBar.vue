@@ -9,7 +9,10 @@
     </div>
 
     <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">
-      <div class="color-picker-expandable relative flex-c max-sm:!hidden">
+      <div
+        :inert="!!brand || undefined"
+        class="color-picker-expandable relative flex-c max-sm:!hidden"
+      >
         <div
           class="color-dots absolute right-0 rounded-full flex-c gap-2 rounded-5 px-2.5 py-2 pr-9 pl-2.5 opacity-0"
         >
@@ -37,7 +40,11 @@
           />
         </div>
       </div>
-      <FreesiaLanguageMenu v-if="shouldShowLanguage" @select="changeLanguage">
+      <FreesiaLanguageMenu
+        v-if="shouldShowLanguage"
+        :inert="!!brand || undefined"
+        @select="changeLanguage"
+      >
         <div class="btn language-btn h-8 w-8 c-p flex-cc tad-300">
           <FreesiaSvgIcon
             icon="ri:translate-2"
@@ -45,16 +52,18 @@
           />
         </div>
       </FreesiaLanguageMenu>
-      <div
-        v-if="shouldShowThemeToggle"
+      <button
+        v-if="toggleTheme || shouldShowThemeToggle"
+        type="button"
+        :aria-label="$t((props.dark ?? isDark) ? 'brand.light' : 'brand.dark')"
         class="btn theme-btn h-8 w-8 c-p flex-cc tad-300"
-        @click="themeAnimation"
+        @click="(toggleTheme ?? themeAnimation)()"
       >
         <FreesiaSvgIcon
           :icon="(props.dark ?? isDark) ? 'ri:sun-fill' : 'ri:moon-line'"
           class="text-xl text-g-800 transition-colors duration-300"
         />
-      </div>
+      </button>
     </div>
   </div>
 </template>
@@ -75,9 +84,12 @@
 
   defineOptions({ name: 'AuthTopBar' })
 
-  const props = withDefaults(defineProps<{ brand?: BrandValues; dark?: boolean }>(), {
-    dark: undefined
-  })
+  const props = withDefaults(
+    defineProps<{ brand?: BrandValues; dark?: boolean; toggleTheme?: () => void }>(),
+    {
+      dark: undefined
+    }
+  )
   const settingStore = useSettingStore()
   const userStore = useUserStore()
   const { isDark, brandAccent, systemThemeColor } = storeToRefs(settingStore)

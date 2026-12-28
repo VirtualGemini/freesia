@@ -1,13 +1,22 @@
 <!-- 登录页面 -->
 <template>
-  <div class="flex flex-col min-h-dvh" :inert="!!preview || undefined">
+  <div class="flex flex-col min-h-dvh" :class="{ 'login-preview': preview }">
     <div class="flex w-full flex-1 min-h-[650px]">
-      <LoginLeftView :brand="preview?.values" :dark="preview?.dark" class="!h-auto" />
+      <LoginLeftView
+        :brand="preview?.values"
+        :dark="preview?.dark"
+        :toggle-theme="preview?.toggleTheme"
+        class="!h-auto"
+      />
 
       <div class="relative flex-1">
-        <AuthTopBar :brand="preview?.values" :dark="preview?.dark" />
+        <AuthTopBar
+          :brand="preview?.values"
+          :dark="preview?.dark"
+          :toggle-theme="preview?.toggleTheme"
+        />
 
-        <div class="auth-right-wrap">
+        <div class="auth-right-wrap" :inert="!!preview || undefined">
           <div class="form">
             <AuthLoggedInGuard :preview="!!preview">
               <h3 class="title">{{ $t('login.title') }}</h3>
@@ -108,7 +117,7 @@
         </div>
       </div>
     </div>
-    <BrandFooter :draft="preview?.values" />
+    <BrandFooter :draft="preview?.values" :inert="!!preview || undefined" />
   </div>
 </template>
 
@@ -130,7 +139,7 @@
   defineOptions({ name: 'Login' })
 
   const props = defineProps<{
-    preview?: { values: BrandValues; dark: boolean }
+    preview?: { values: BrandValues; dark: boolean; toggleTheme: () => void }
   }>()
   const settingStore = useSettingStore()
   const { isDark: userDark } = storeToRefs(settingStore)
@@ -254,4 +263,11 @@
 
 <style scoped>
   @import './style.css';
+
+  /* Breakpoint changes must not replay the sign-in entrance animations. */
+  .login-preview :deep(.login-left-view *),
+  .login-preview .auth-right-wrap {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
 </style>

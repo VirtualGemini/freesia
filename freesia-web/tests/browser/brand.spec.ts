@@ -146,7 +146,16 @@ test('the isolated preview renders the actual login, themed art and responsive b
   )
   await expect(page).toHaveTitle(/Orchid Console$/)
   await capture('brand-desktop', dialog)
-  await dialog.locator('.el-switch').click()
+  await expect(dialog.locator('.el-switch')).toHaveCount(0)
+  const screen = dialog.locator('iframe')
+  const ratio = () =>
+    screen.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      return rect.width / rect.height
+    })
+  await expect.poll(ratio).toBeCloseTo(16 / 9, 2)
+  await expect(frame.locator('.auth-right-wrap')).toHaveAttribute('inert', '')
+  await frame.getByRole('button', { name: '夜间' }).click()
   await expect(frame.locator('html')).toHaveClass('dark')
   await expect(frame.locator('.left-img [fill="var(--el-color-primary)"]').first()).toHaveCSS(
     'fill',
@@ -156,12 +165,23 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await dialog.locator('.viewport-switch button').nth(2).click()
   await expect(frame.locator('.left-img')).toBeHidden()
   await expect(frame.locator('body')).toHaveCSS('width', '390px')
+  await expect(frame.locator('html')).toHaveClass('dark')
+  await frame.getByRole('button', { name: '日间' }).click()
+  await expect(frame.locator('html')).not.toHaveClass('dark')
   await dialog.locator('.viewport-switch button').nth(1).click()
   await expect(frame.locator('body')).toHaveCSS('width', '820px')
+  await page.setViewportSize({ width: 1536, height: 864 })
+  await dialog.locator('.viewport-switch button').first().click()
+  await expect(frame.locator('body')).toHaveCSS('width', '1536px')
+  await expect.poll(ratio).toBeCloseTo(16 / 9, 2)
+  await frame.locator('.circle-top-right').click()
+  await expect(frame.locator('html')).toHaveClass('dark')
+  await expect(page.locator('html')).not.toHaveClass('dark')
   await dialog.locator('.el-dialog__headerbtn').click()
   await expect(dialog).toBeHidden()
   await page.locator('.brand-actions').getByText('预览').click()
   await expect(frame.locator('.drag_verify')).toBeVisible()
+  await expect(frame.locator('html')).not.toHaveClass('dark')
 })
 
 test('language controls respect the preference and the retired layout falls back to vertical', async ({
