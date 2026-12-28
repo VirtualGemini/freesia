@@ -71,6 +71,7 @@ test('all sections and both languages save together without replacing the form',
   await expect(languages.locator('[aria-current=true]')).toHaveText('English')
   await languages.getByText('简体中文').click()
   await expect(input).toHaveValue('花园系统')
+  await expect(languages).toHaveCount(0)
   await expect(system.locator('input')).toHaveCount(1)
   const owner = page.getByRole('textbox', { name: '版权所有者' })
   await owner.fill('Garden Inc.')
