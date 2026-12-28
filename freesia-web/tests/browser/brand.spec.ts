@@ -24,12 +24,89 @@ test('published brand applies before login without opening the settings API', as
   })
   api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
   await page.goto('/#/auth/login')
-  await expect(page.locator('.login-left-view .title')).toHaveText('Orchid')
-  await expect(page.locator('.text-wrap h1')).toHaveText('Welcome')
+  await expect(page.locator('.login-left-view .title')).toHaveText('Welcome')
+  await expect(page.locator('.text-wrap .subtitle')).toHaveText(
+    '于极简之中见丰盈，于留白之处生从容 — 让专注成为一种享受'
+  )
   await expect(page.locator('.geometric-decorations')).toBeVisible()
   await expect(page.locator('footer')).toContainText('Orchid Inc.')
   await expect(page).toHaveTitle(/Orchid Console$/)
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
+})
+
+test('the built-in sign-in headline is identical in both languages', async ({ page, api }) => {
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  api.set('GET /api/brand', { revision: 0, values: {} })
+  await page.goto('/#/auth/login')
+  const title = page.locator('.text-wrap h1')
+  await expect(title).toHaveText('Freesia Admin')
+  await page.locator('.language-btn').click()
+  await page.getByText('English', { exact: true }).click()
+  await expect(page.locator('.text-wrap .subtitle')).toHaveText(
+    'Find richness in simplicity and calm in open space — rediscover the joy of focus'
+  )
+  await expect(title).toHaveText('Freesia Admin')
+  await expect(page.locator('.text-wrap p')).toHaveCount(1)
+})
+
+test('localized titles and subtitles follow the locale on desktop and mobile', async ({
+  page,
+  api
+}) => {
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  api.set('GET /api/brand', {
+    revision: 1,
+    values: {
+      headlineZh: '花园管理',
+      headlineEn: 'Garden',
+      subtitleZh: '花园',
+      subtitleEn: 'A garden'
+    }
+  })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/#/auth/login')
+  const copy = page.locator('.text-wrap')
+  await expect(copy.locator('h1')).toHaveText('花园管理')
+  await expect(copy.locator('.subtitle')).toHaveText('花园')
+  const lights = page.locator('.geometric-decorations')
+  expect(await lights.evaluate((el) => getComputedStyle(el, '::before').animationName)).toBe('none')
+  await page.locator('.language-btn').click()
+  await page.getByText('English', { exact: true }).click()
+  await expect(copy.locator('.subtitle')).toHaveText('A garden')
+  await expect(copy.locator('h1')).toHaveText('Garden')
+  for (const width of [1180, 1179, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    await expect(page.locator('h1:visible')).toHaveText('Garden')
+    await expect(page.locator('img:visible').first()).toHaveAttribute('src', /freesia-mark.svg$/)
+  }
+})
+
+test('hiding the subtitle preserves the title, mark and draft', async ({ page, api }) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
+  )
+  api.set('GET ' + endpoint, {
+    revision: 2,
+    values: { headlineZh: 'Garden', subtitleZh: '花园' }
+  })
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.goto(url)
+  const dialog = page.getByRole('dialog')
+  const copy = dialog.frameLocator('iframe').locator('.text-wrap')
+  for (const subtitle of [0, 1]) {
+    await page.locator('[data-field=showSubtitle] .el-switch').click()
+    await page.locator('.brand-actions').getByText('预览').click()
+    await expect(copy.locator('h1')).toHaveText('Garden')
+    await expect(copy.locator('img')).toBeVisible()
+    await expect(copy.locator('.subtitle')).toHaveCount(subtitle)
+    if (subtitle) await expect(copy.locator('.subtitle')).toHaveText('花园')
+    await dialog.locator('.el-dialog__headerbtn').click()
+    await expect(dialog).toBeHidden()
+  }
+  await expect(page.locator('.brand-actions .el-button--primary')).toBeDisabled()
 })
 
 test('a single favicon stays fixed while the site switches brand marks', async ({ page, api }) => {
@@ -72,7 +149,10 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await expect(marks).toHaveCount(3)
   const login = page.locator('.brand-grid').nth(2)
   await expect(login.locator('.brand-art')).toHaveCount(0)
-  await expect(login.locator('.el-switch')).toHaveCount(1)
+  await expect(login.locator('.el-switch')).toHaveCount(2)
+  await expect(login.locator('.el-switch.is-disabled')).toHaveCount(2)
+  await expect(login.locator('[data-field=headline] .el-tag')).toBeVisible()
+  await expect(login.locator('[data-field=subtitle] .el-tag')).toBeVisible()
   await capture('brand-login', login)
 })
 
@@ -96,7 +176,7 @@ test('the branding preview centers the login copy with or without decorations', 
   })
   api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
   await page.goto(url)
-  const decorations = page.locator('.brand-grid').nth(2).locator('.el-switch')
+  const decorations = page.locator('[data-field=showDecorations] .el-switch')
   const preview = page.locator('.brand-actions').getByText('预览')
   const dialog = page.getByRole('dialog')
   const frame = dialog.frameLocator('iframe')
@@ -154,18 +234,39 @@ test('all sections and both languages save together without replacing the form',
   const owner = page.getByRole('textbox', { name: '版权所有者' })
   await owner.fill('Garden Inc.')
   const headline = page.locator('[data-field=headline] input')
-  await page.locator('[data-field=headline]').getByRole('button').click()
+  await expect(headline).toHaveAttribute('placeholder', '花园系统')
+  await headline.fill('花园管理')
+  const headlineMenu = page.locator('[data-field=headline]').getByRole('button')
+  await headlineMenu.click()
   await languages.getByText('English').click()
-  await expect(headline).toHaveAttribute('placeholder', /backend system/)
-  await expect(input).toHaveValue('花园系统')
-  await page.locator('[data-field=headline]').getByRole('button').click()
+  await expect(headline).toHaveAttribute('placeholder', 'Garden')
+  await expect(headline).toHaveValue('')
+  await headline.fill('Garden Admin')
+  await headlineMenu.click()
   await languages.getByText('简体中文').click()
-  await headline.fill('欢迎')
+  await expect(headline).toHaveValue('花园管理')
+  const subtitle = page.locator('[data-field=subtitle]')
+  await subtitle.getByRole('button').click()
+  await languages.getByText('English').click()
+  await expect(subtitle.locator('input')).toHaveAttribute(
+    'placeholder',
+    /rediscover the joy of focus/
+  )
+  await subtitle.locator('input').fill('Welcome')
+  await expect(input).toHaveValue('花园系统')
+  await subtitle.getByRole('button').click()
+  await languages.getByText('简体中文').click()
+  await subtitle.locator('input').fill('欢迎')
+  await page.locator('[data-field=showSubtitle] .el-switch').click()
   const fields = {
     systemEn: 'Garden',
     systemZh: '花园系统',
     copyright: 'Garden Inc.',
-    headlineZh: '欢迎'
+    headlineZh: '花园管理',
+    headlineEn: 'Garden Admin',
+    subtitleZh: '欢迎',
+    subtitleEn: 'Welcome',
+    showSubtitle: 'false'
   }
   const handle = await input.elementHandle()
   let complete!: () => void
@@ -186,11 +287,13 @@ test('all sections and both languages save together without replacing the form',
   await expect(page.locator('.el-message--success')).toContainText('保存成功')
   await expect(save).toBeDisabled()
   expect(await handle?.evaluate((el) => el.isConnected)).toBe(true)
-  await expect(headline).toHaveValue('欢迎')
+  await expect(headline).toHaveValue('花园管理')
+  await expect(subtitle.locator('input')).toHaveValue('欢迎')
   await page.getByRole('button', { name: '恢复默认' }).click()
   await page.locator('.el-message-box .el-button--primary').click()
   await expect(input).toHaveValue('')
   await expect(headline).toHaveValue('')
+  await expect(page.locator('[data-field=showSubtitle] .el-switch')).toHaveClass(/is-checked/)
   await expect(owner).toHaveValue('')
   await expect(save).toBeEnabled()
 })
@@ -213,7 +316,6 @@ test('the isolated preview renders the actual login, themed decorations and resp
   await page.locator('.brand-actions').getByText('预览').click()
   const dialog = page.getByRole('dialog')
   const frame = dialog.frameLocator('iframe')
-  await expect(frame.locator('.login-left-view .title')).toHaveText('Garden')
   await expect(frame.locator('.text-wrap h1')).toHaveText('Welcome')
   await expect(frame.locator('.drag_verify')).toBeVisible()
   await expect(frame.locator('.auth-right-wrap input').first()).toHaveValue('')
@@ -245,7 +347,7 @@ test('the isolated preview renders the actual login, themed decorations and resp
   await dialog.locator('.viewport-switch button').first().click()
   await expect(frame.locator('body')).toHaveCSS('width', '1280px')
   await expect.poll(ratio).toBeCloseTo(16 / 9, 2)
-  await frame.locator('.circle-top-right').click()
+  await frame.locator('.theme-btn').click()
   await expect(frame.locator('html')).toHaveClass('dark')
   await expect(page.locator('html')).not.toHaveClass('dark')
   await dialog.locator('.el-dialog__headerbtn').click()
@@ -284,7 +386,9 @@ test('preview palette and language follow the device without changing user prefe
   await frame.locator('.language-btn').click()
   await frame.getByText('English', { exact: true }).click()
   await expect(frame.locator('.login-left-view .title')).toHaveText('Orchid Admin')
-  await expect(frame.locator('.text-wrap h1')).toContainText('backend system')
+  await expect(frame.locator('.text-wrap .subtitle')).toHaveText(
+    'Find richness in simplicity and calm in open space — rediscover the joy of focus'
+  )
   await expect(frame.locator('.auth-right-wrap .title')).toHaveText('Welcome back')
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
   await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid')
