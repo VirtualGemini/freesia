@@ -30,10 +30,15 @@
                       <FreesiaLanguageMenu
                         v-if="shouldShowLanguage"
                         trigger="click"
+                        size="small"
                         :language="language(key)"
                         @select="languages[key] = $event"
                       >
-                        <button type="button" class="inline-flex cursor-pointer" @click.prevent>
+                        <button
+                          type="button"
+                          class="inline-flex items-center h-5 cursor-pointer"
+                          @click.prevent
+                        >
                           <ElTag size="small" effect="light">
                             {{
                               languageOptions.find((item) => item.value === language(key))?.label
@@ -276,6 +281,12 @@
     font-weight: 500;
     line-height: 20px;
     color: var(--freesia-text-color);
+  }
+
+  .brand-grid :deep(.el-tag--small) {
+    height: 18px;
+    padding-inline: 4px;
+    font-size: 11px;
   }
 
   .brand-grid :deep(.el-tag__content) {

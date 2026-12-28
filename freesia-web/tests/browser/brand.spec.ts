@@ -98,6 +98,7 @@ test('all sections and both languages save together without replacing the form',
   const save = page.locator('.brand-actions .el-button--primary')
   await expect(save).toBeDisabled()
   await expect(input).toHaveValue('花园')
+  await expect(system.locator('.el-tag')).toHaveCSS('height', '18px')
   await input.fill('花园系统')
   await system.getByRole('button').click()
   const languages = page.locator('.langDropDownStyle:visible')
