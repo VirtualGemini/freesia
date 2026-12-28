@@ -208,19 +208,19 @@ class MenuManagementTest {
                 SELECT id FROM freesia.sys_menu WHERE menu_type='button' AND NOT deleted
                 AND auth_mark LIKE '%:query' AND (auth_mark LIKE 'system:%' OR auth_mark LIKE 'settings:%')
                 """).query(UUID.class).list().stream().map(UUID::toString).toList();
-        assertThat(reads).hasSize(17);
+        assertThat(reads).hasSize(18);
         account("read-all-pages", List.of(role("READ_ALL_PAGES", "SELF", reads)));
         String access = access("read-all-pages");
         var tree = data(call("GET", "/api/v3/system/menus/simple", access, null));
         for (String name : List.of("Account", "Role", "Menus", "Organization", "MailGroup", "MailAccount",
                 "EmailTemplate", "MailRecord", "FileManage", "FileConfig", "AccessControl", "Verification",
-                "LogSettings", "LoginLog", "OperationLog", "ApiLog", "LogArchive")) {
+                "LogSettings", "BrandSettings", "LoginLog", "OperationLog", "ApiLog", "LogArchive")) {
             var page = named(tree, name);
             assertThat(page).as(name).isNotNull();
             assertThat(page.path("meta").path("authList").size()).as(name).isOne();
         }
         assertThat(named(tree, "Dashboard")).isNull();
-        assertThat(data(call("GET", "/api/iam/permissions", access, null)).size()).isEqualTo(17);
+        assertThat(data(call("GET", "/api/iam/permissions", access, null)).size()).isEqualTo(18);
     }
 
     @Test

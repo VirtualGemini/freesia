@@ -70,7 +70,7 @@ public final class FileUploads implements AvatarFiles {
         UploadBody body;
         try {
             validateName(name);
-            body = new UploadBody(input, avatar ? Math.min(limit, AvatarImage.MAX_BYTES) : limit, length);
+            body = new UploadBody(input, avatar ? Math.min(limit, PngImage.MAX_BYTES) : limit, length);
             var target = actions.inspect(() -> {
                 requireUpload(actor, avatar);
                 return storage.current().orElseThrow(FileError.NO_TARGET::error);
@@ -96,7 +96,7 @@ public final class FileUploads implements AvatarFiles {
             size = body.verifiedSize(length);
             if (avatar) {
                 if (!"image/png".equals(type)) throw FileError.UPLOAD_INVALID.error();
-                try (var content = client.open(object, size)) { AvatarImage.verify(content, size); }
+                try (var content = client.open(object, size)) { PngImage.verify(content, size); }
             }
         } catch (IOException | RuntimeException failure) {
             var rejected = failure instanceof ApiException api ? api : FileError.WRITE.error();

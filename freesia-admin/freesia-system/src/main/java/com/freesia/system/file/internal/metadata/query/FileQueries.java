@@ -17,6 +17,11 @@ import java.util.*;
 
 @Component
 public final class FileQueries {
+    public byte[] publicImage(UUID id) {
+        return jdbc.sql("SELECT content FROM freesia.sys_brand_image WHERE id=:id").param("id", id)
+                .query((rs, n) -> rs.getBytes(1)).optional().orElseThrow(FileError.MISSING::error);
+    }
+
     public record Filter(Integer page, Integer size, String name, String type, Long sizeMinBytes, Long sizeMaxBytes,
                          Instant uploadTimeStart, Instant uploadTimeEnd) {}
     public record Entry(FileView file, StoredObject object) {}
