@@ -19,7 +19,11 @@ public final class BrandQueries implements ProductNames {
     }
 
     public BrandSettings current() {
-        return jdbc.sql("SELECT revision,settings FROM freesia.sys_brand WHERE scope_key='global'")
+        // Earlier drafts could store custom login artwork. Never publish those image IDs.
+        return jdbc.sql("""
+                SELECT revision, settings - 'illustration' - 'darkIllustration'
+                FROM freesia.sys_brand WHERE scope_key='global'
+                """)
                 .query((rs, n) -> new BrandSettings(rs.getInt(1),
                         json.readValue(rs.getString(2), new TypeReference<Map<String, String>>() {}))).single();
     }

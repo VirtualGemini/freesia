@@ -1,6 +1,7 @@
 package com.freesia.system.file.internal.metadata.query;
 
 import com.freesia.system.file.api.FileAuthority.Scope;
+import com.freesia.system.file.api.PublicImages.Slot;
 import com.freesia.system.file.internal.management.dto.FileError;
 import com.freesia.system.file.internal.management.dto.Page;
 import com.freesia.system.file.internal.management.query.PageQuery;
@@ -17,8 +18,11 @@ import java.util.*;
 
 @Component
 public final class FileQueries {
+    private static final List<String> PUBLIC_SLOTS = Arrays.stream(Slot.values()).map(Enum::name).toList();
+
     public byte[] publicImage(UUID id) {
-        return jdbc.sql("SELECT content FROM freesia.sys_brand_image WHERE id=:id").param("id", id)
+        return jdbc.sql("SELECT content FROM freesia.sys_brand_image WHERE id=:id AND slot IN (:slots)")
+                .param("id", id).param("slots", PUBLIC_SLOTS)
                 .query((rs, n) -> rs.getBytes(1)).optional().orElseThrow(FileError.MISSING::error);
     }
 

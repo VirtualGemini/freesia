@@ -253,7 +253,8 @@ class VerificationSettingsTest {
                 "docs", "https://example.org/docs");
         String input = json.writeValueAsString(Map.of("revision", revision, "fields", fields, "images", Map.of("logo", png)));
         assertThat(call("PUT", path, reader, input, null).statusCode()).isEqualTo(403);
-        for (String bad : List.of(input.replace(png, "YmFk"), input.replace("https://example.org/docs", "javascript:alert(1)"),
+        for (String bad : List.of(input.replace("logo", "illustration"), input.replace("logo", "darkIllustration"),
+                input.replace(png, "YmFk"), input.replace("https://example.org/docs", "javascript:alert(1)"),
                 input.replace("productEn", "copyrightEn"), input.replace("productEn", "unknown"), input.replace("Flower", "Issuer:Other"))) {
             assertThat(call("PUT", path, writer, bad, null).statusCode()).isEqualTo(400);
         }
