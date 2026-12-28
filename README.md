@@ -9,7 +9,7 @@
   <a href="https://github.com/VirtualGemini/freesia/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VirtualGemini/freesia" /></a>
 </p>
 
-Freesia includes account and role management with permissions for individual menus and actions. Business modules can opt into organization-based data access.
+<p align="center">Freesia includes account and role management with permissions for individual menus and actions. Business modules can opt into organization-based data access.</p>
 
 ## Architecture
 
