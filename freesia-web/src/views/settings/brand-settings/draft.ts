@@ -1,7 +1,7 @@
 import { defaults, type BrandValues } from '@/config/product'
 import { freesiaViolet, themePresets } from '@/config/modules/themeColors'
 
-export const tabs = {
+export const sections = {
   basic: {
     text: ['product', 'system', 'description', 'title', 'meta', 'introduction'],
     inputs: ['website', 'repository', 'docs'],
@@ -24,30 +24,59 @@ export const tabs = {
     colors: []
   },
   footer: {
-    text: ['copyright'],
-    inputs: ['year', 'copyrightUrl', 'icp', 'police'],
+    text: [],
+    inputs: ['copyright', 'year', 'copyrightUrl', 'icp', 'police'],
     images: [],
     switches: ['showFooter'],
     colors: []
   }
 }
-export type Section = keyof typeof tabs
 export const colors: BrandValues = {
   lightColor: freesiaViolet,
   darkColor: themePresets[freesiaViolet].dark
 }
 
-export function sectionFields(section: Section) {
-  const { text, inputs, switches, colors } = tabs[section]
-  return [
-    ...text.flatMap((key) => [key, key + 'Zh', key + 'En']),
-    ...inputs,
-    ...switches,
-    ...colors
-  ]
+const groups = Object.values(sections)
+const localized = groups.flatMap((page) => page.text)
+const images = groups.flatMap((page) => page.images)
+const fields = [
+  ...localized.flatMap((key) => [key, key + 'Zh', key + 'En']),
+  ...groups.flatMap((page) => [...page.inputs, ...page.switches, ...page.colors])
+]
+
+export function draftFrom(values: BrandValues) {
+  const result: BrandValues = {}
+  for (const key of [...fields, ...images]) result[key] = values[key] ?? initial(key)
+  // Preserve the fallback from older settings in each language without
+  // promoting an edit in one language to the other language.
+  for (const key of localized) {
+    for (const suffix of ['Zh', 'En']) result[key + suffix] ||= result[key]
+    result[key] = ''
+  }
+  return result
 }
 
-export function initial(key: string) {
+export function changes(draft: BrandValues, baseline: BrandValues, previous: BrandValues) {
+  const patch: BrandValues = {}
+  const uploads: BrandValues = {}
+  for (const key of fields) {
+    const value = draft[key].trim()
+    if (value !== baseline[key]) patch[key] = value
+  }
+  for (const key of localized) {
+    if (!previous[key] || !(key + 'Zh' in patch || key + 'En' in patch)) continue
+    patch[key] = ''
+    for (const suffix of ['Zh', 'En']) patch[key + suffix] = draft[key + suffix].trim()
+  }
+  for (const key of images) {
+    if (draft[key] !== baseline[key]) uploads[key] = draft[key].split(',')[1] ?? ''
+  }
+  return Object.keys(patch).length || Object.keys(uploads).length
+    ? { fields: patch, images: uploads }
+    : undefined
+}
+
+function initial(key: string) {
   return ['repository', 'docs', 'showFooter', 'showIllustration', 'showDecorations'].includes(key)
     ? defaults[key]
     : ''

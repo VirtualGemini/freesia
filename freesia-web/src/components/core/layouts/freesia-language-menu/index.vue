@@ -25,13 +25,13 @@
   import { languageOptions } from '@/locales'
   import type { LanguageEnum } from '@/enums/appEnum'
 
-  const props = defineProps<{ saving?: boolean }>()
+  const props = defineProps<{ saving?: boolean; language?: string }>()
   const emit = defineEmits<{ select: [language: LanguageEnum] }>()
   const { locale } = useI18n()
   // Keep the check mark still while the previous menu is closing.
   const selected = ref(locale.value)
   function onVisible(visible: boolean) {
-    if (visible) selected.value = locale.value
+    if (visible) selected.value = props.language ?? locale.value
   }
   function select(language: LanguageEnum) {
     if (!props.saving) emit('select', language)

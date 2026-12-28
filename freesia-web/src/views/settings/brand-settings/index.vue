@@ -1,10 +1,10 @@
 <template>
   <div class="freesia-full-height policy-settings-page">
     <ElCard class="freesia-table-card">
-      <div class="page-header">
-        <h2 class="page-title">{{ t('menus.config.brand') }}</h2>
-        <p class="page-desc">{{ label('hint') }}</p>
-      </div>
+      <header class="border-b border-g-300 pb-3">
+        <h1 class="text-xl font-medium leading-8 text-g-900">{{ t('menus.config.brand') }}</h1>
+        <p class="mt-1 text-sm leading-6 text-g-600">{{ label('hint') }}</p>
+      </header>
       <div v-stable-loading="loading" class="vs-list" :aria-busy="loading">
         <ElAlert
           v-if="failed && !snapshot"
@@ -15,100 +15,120 @@
           <ElButton @click="load">{{ label('retry') }}</ElButton>
         </ElAlert>
         <div v-if="snapshot" class="freesia-data-enter">
+          <ElForm label-position="top" :inert="busy || undefined" :aria-busy="busy" @submit.prevent>
+            <section
+              v-for="(page, group) in sections"
+              :key="group"
+              class="border-b border-g-300 py-6"
+            >
+              <h2 class="text-base font-medium leading-6 text-g-900 mb-4">{{ label(group) }}</h2>
+              <div class="brand-grid grid max-w-220 grid-cols-2 gap-x-5 max-md:grid-cols-1">
+                <ElFormItem v-for="key in page.text" :key="key" :data-field="key">
+                  <template #label>
+                    <span class="inline-flex items-center gap-2">
+                      {{ label(key) }}
+                      <FreesiaLanguageMenu
+                        v-if="shouldShowLanguage"
+                        trigger="click"
+                        :language="language(key)"
+                        @select="languages[key] = $event"
+                      >
+                        <button type="button" class="inline-flex cursor-pointer" @click.prevent>
+                          <ElTag size="small" effect="light">
+                            {{
+                              languageOptions.find((item) => item.value === language(key))?.label
+                            }}
+                            <FreesiaSvgIcon icon="ri:arrow-down-s-line" />
+                          </ElTag>
+                        </button>
+                      </FreesiaLanguageMenu>
+                    </span>
+                  </template>
+                  <ElInput
+                    v-model="draft[field(key)]"
+                    :readonly="!editable"
+                    :maxlength="120"
+                    :aria-label="label(key)"
+                    :placeholder="placeholder(key)"
+                    clearable
+                  />
+                </ElFormItem>
+                <ElFormItem v-for="key in page.inputs" :key="key" :label="label(key)">
+                  <ElInput
+                    :disabled="!editable"
+                    v-model="draft[key]"
+                    clearable
+                    :maxlength="
+                      key === 'year' ? 4 : ['icp', 'police', 'copyright'].includes(key) ? 120 : 2048
+                    "
+                    :placeholder="label('optional')"
+                  />
+                </ElFormItem>
+                <ElFormItem v-for="key in page.switches" :key="key" :label="label(key)">
+                  <ElSwitch
+                    :disabled="!editable"
+                    v-model="draft[key]"
+                    active-value="true"
+                    inactive-value="false"
+                    :aria-label="label(key)"
+                  />
+                </ElFormItem>
+                <ElFormItem v-for="key in page.colors" :key="key" :label="label(key)">
+                  <ElColorPicker
+                    :disabled="!editable"
+                    color-format="hex"
+                    :model-value="draft[key] || colors[key]"
+                    :aria-label="label(key)"
+                    @change="draft[key] = $event || ''"
+                  />
+                  <span class="ml-2 font-mono">{{ draft[key] || colors[key] }}</span>
+                </ElFormItem>
+                <ElFormItem v-for="key in page.images" :key="key" :label="label(key)">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <div class="brand-art" :class="{ night: key.startsWith('dark') }">
+                      <img
+                        v-if="imageFor(key)"
+                        :src="imageFor(key)"
+                        :alt="label(key)"
+                        class="size-full object-contain"
+                      />
+                      <FreesiaSvgIcon v-else icon="ri:image-line" class="text-2xl text-g-500" />
+                    </div>
+                    <template v-if="editable">
+                      <input
+                        :ref="(el) => bindInput(key, el)"
+                        hidden
+                        type="file"
+                        accept="image/png,image/webp,image/svg+xml"
+                        :aria-label="label(key)"
+                        @change="upload(key, $event)"
+                      />
+                      <ElButton @click="inputs.get(key)?.click()">{{ label('upload') }}</ElButton>
+                      <ElButton v-if="draft[key]" @click="draft[key] = ''">{{
+                        label('remove')
+                      }}</ElButton>
+                    </template>
+                  </div>
+                </ElFormItem>
+              </div>
+            </section>
+          </ElForm>
           <ElAlert v-if="stale" type="warning" :closable="false" :title="label('stale')">
             <ElButton :disabled="busy" @click="reload">{{ label('retry') }}</ElButton>
           </ElAlert>
-          <ElTabs v-model="section">
-            <ElTabPane
-              v-for="(_, key) in tabs"
-              :key="key"
-              :label="label(key)"
-              :name="key"
-              :disabled="busy"
-            />
-          </ElTabs>
-          <div class="brand-actions">
+          <div class="brand-actions flex flex-wrap items-center gap-2 py-4">
             <ElButton :disabled="busy" @click="preview = true">{{ label('preview') }}</ElButton>
             <template v-if="editable">
               <ElButton :disabled="busy" @click="reset">{{ label('reset') }}</ElButton>
               <ElButton
                 type="primary"
-                :disabled="busy || stale"
+                :disabled="busy || stale || !pending"
                 :aria-busy="saving"
                 @click="save"
                 >{{ label('save') }}</ElButton
               >
             </template>
           </div>
-          <ElForm label-position="top" :disabled="busy" class="brand-grid" :key="section">
-            <ElFormItem v-for="key in page.text" :key="key" :label="label(key)">
-              <LocalizedField
-                :readonly="!editable"
-                v-model="draft[key]"
-                :translations="{ zh: draft[key + 'Zh'], en: draft[key + 'En'] }"
-                :placeholder="placeholder(key)"
-                @update:translations="setTranslations(key, $event)"
-              />
-            </ElFormItem>
-            <ElFormItem v-for="key in page.inputs" :key="key" :label="label(key)">
-              <ElInput
-                :disabled="!editable"
-                v-model="draft[key]"
-                clearable
-                :maxlength="key === 'year' ? 4 : ['icp', 'police'].includes(key) ? 120 : 2048"
-                :placeholder="label('optional')"
-              />
-            </ElFormItem>
-            <ElFormItem v-for="key in page.switches" :key="key" :label="label(key)">
-              <ElSwitch
-                :disabled="!editable"
-                v-model="draft[key]"
-                active-value="true"
-                inactive-value="false"
-                :aria-label="label(key)"
-              />
-            </ElFormItem>
-            <ElFormItem v-for="key in page.colors" :key="key" :label="label(key)">
-              <ElColorPicker
-                :disabled="!editable"
-                color-format="hex"
-                :model-value="draft[key] || colors[key]"
-                :aria-label="label(key)"
-                @change="draft[key] = $event || ''"
-              />
-              <span class="ml-2 font-mono">{{ draft[key] || colors[key] }}</span>
-            </ElFormItem>
-            <p v-if="page.images.length" class="col-span-full text-sm text-g-600">{{
-              label('imageHint')
-            }}</p>
-            <ElFormItem v-for="key in page.images" :key="key" :label="label(key)">
-              <div class="flex flex-wrap items-center gap-2">
-                <div class="brand-art" :class="{ night: key.startsWith('dark') }">
-                  <img
-                    v-if="imageFor(key)"
-                    :src="imageFor(key)"
-                    :alt="label(key)"
-                    class="size-full object-contain"
-                  />
-                  <FreesiaSvgIcon v-else icon="ri:image-line" class="text-2xl text-g-500" />
-                </div>
-                <template v-if="editable">
-                  <input
-                    :ref="(el) => bindInput(key, el)"
-                    hidden
-                    type="file"
-                    accept="image/png,image/webp,image/svg+xml"
-                    :aria-label="label(key)"
-                    @change="upload(key, $event)"
-                  />
-                  <ElButton @click="inputs.get(key)?.click()">{{ label('upload') }}</ElButton>
-                  <ElButton v-if="draft[key]" @click="draft[key] = ''">{{
-                    label('remove')
-                  }}</ElButton>
-                </template>
-              </div>
-            </ElFormItem>
-          </ElForm>
           <BrandPreview v-model="preview" :draft="draft" />
         </div>
       </div>
@@ -122,20 +142,32 @@
   import { confirmAction } from '@/utils/ui/confirm'
   import { fetchBrand, saveBrand, type BrandSnapshot } from '@/api/brand'
   import { brandImage, defaults, published, type BrandValues } from '@/config/product'
-  import { tabs, colors, initial, valid, sectionFields, type Section } from './draft'
+  import { sections, colors, changes, draftFrom, valid } from './draft'
+  import { useHeaderBar } from '@/hooks/core/useHeaderBar'
+  import { languageOptions } from '@/locales'
+  import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
   import { rasterize } from './image'
   import BrandPreview from './BrandPreview.vue'
 
   defineOptions({ name: 'BrandSettings' })
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const { shouldShowLanguage } = useHeaderBar()
+  const languages = ref<Record<string, string>>({})
+  const language = (key: string) => languages.value[key] || locale.value
+  const field = (key: string) => key + (language(key) === 'en' ? 'En' : 'Zh')
+  watch([locale, shouldShowLanguage], () => {
+    languages.value = {}
+  })
   const label = (key: string) => t('brand.' + key)
   const { hasAuth } = useAuth()
   const readable = computed(() => hasAuth('settings:brand:query'))
   const editable = computed(() => readable.value && hasAuth('settings:brand:update'))
-  const section = ref<Section>('basic')
-  const page = computed(() => tabs[section.value])
   const snapshot = shallowRef<BrandSnapshot>()
   const draft = ref<BrandValues>({})
+  const baseline = shallowRef<BrandValues>({})
+  const pending = computed(
+    () => snapshot.value && changes(draft.value, baseline.value, snapshot.value.values)
+  )
   const loading = ref(false)
   const failed = ref(false)
   const stale = ref(false)
@@ -148,10 +180,6 @@
     if (key === 'headline' || key === 'subtitle')
       return t('login.leftView.' + (key === 'headline' ? 'title' : 'subTitle'))
     return defaults[key] || label('optional')
-  }
-  function setTranslations(key: string, values: BrandValues) {
-    draft.value[key + 'Zh'] = values.zh ?? ''
-    draft.value[key + 'En'] = values.en ?? ''
   }
   function imageFor(key: string) {
     if (key === 'favicon')
@@ -182,10 +210,6 @@
       importing.value = false
     }
   }
-  function populate(key: Section, values: BrandValues) {
-    for (const field of [...sectionFields(key), ...tabs[key].images])
-      draft.value[field] = values[field] ?? initial(field)
-  }
   async function load() {
     if (!readable.value || loading.value) return
     const id = ++generation
@@ -197,7 +221,8 @@
       stale.value = false
       snapshot.value = result
       published.value = result.values
-      for (const key of Object.keys(tabs) as Section[]) populate(key, result.values)
+      draft.value = draftFrom(result.values)
+      baseline.value = { ...draft.value }
     } catch {
       if (id === generation) failed.value = true
     } finally {
@@ -228,7 +253,6 @@
     await load()
   }
   async function reset() {
-    const active = section.value
     try {
       await confirmAction(label('confirmReset'), label('reset'), {
         confirmButtonText: t('common.confirmAction'),
@@ -237,32 +261,25 @@
     } catch {
       return
     }
-    if (editable.value) populate(active, {})
+    if (editable.value) draft.value = draftFrom({})
   }
   async function save() {
     const previous = snapshot.value
     if (!previous || !editable.value || busy.value || stale.value) return
-    const active = section.value
-    const fields: BrandValues = {}
-    const images: BrandValues = {}
-    for (const key of sectionFields(active)) {
-      const value = draft.value[key].trim()
-      if (!valid(key, value)) return ElMessage.warning(label('invalid'))
-      if (value !== (previous.values[key] ?? initial(key))) fields[key] = value
-    }
-    for (const key of tabs[active].images) {
-      const image = draft.value[key]
-      if (image !== (previous.values[key] ?? '')) images[key] = image.split(',')[1] ?? ''
-    }
-    if (!Object.keys(fields).length && !Object.keys(images).length) return
+    const patch = pending.value
+    if (!patch) return
+    if (Object.entries(patch.fields).some(([key, value]) => !valid(key, value)))
+      return ElMessage.warning(label('invalid'))
     saving.value = true
     try {
-      const saved = await saveBrand(previous.revision, fields, images)
+      const saved = await saveBrand(previous.revision, patch.fields, patch.images)
       if (previous !== snapshot.value) return
       snapshot.value = saved
       published.value = saved.values
-      populate(active, saved.values)
-      ElMessage.success(t('pages.settings.accessControl.saveSuccess'))
+      // Keep the rendered form and decoded upload previews in place on success.
+      for (const key of Object.keys(patch.fields)) draft.value[key] = patch.fields[key]
+      baseline.value = { ...draft.value }
+      ElMessage.success(label('saved'))
     } catch (error) {
       if (previous === snapshot.value && isHttpError(error) && error.code === 409)
         stale.value = true
@@ -273,24 +290,28 @@
 </script>
 <style scoped lang="scss" src="../policy-settings.scss"></style>
 <style scoped lang="scss">
-  .brand-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    justify-content: flex-end;
-    margin: 4px 0 18px;
+  .brand-grid :deep(.el-form-item) {
+    min-width: 0;
+    margin-bottom: 16px;
+  }
+
+  .brand-grid :deep(.el-form-item__label) {
+    margin-bottom: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    color: var(--freesia-text-color);
+  }
+
+  .brand-grid :deep(.el-tag__content) {
+    display: inline-flex;
+    gap: 2px;
+    align-items: center;
   }
 
   .brand-actions :deep(.el-button + .el-button),
   .brand-grid :deep(.el-button + .el-button) {
     margin-left: 0;
-  }
-
-  .brand-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
-    gap: 6px 36px;
-    max-width: 1060px;
   }
 
   .brand-art {
