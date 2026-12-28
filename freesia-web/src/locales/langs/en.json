@@ -37,6 +37,8 @@
     "upload": "Choose image",
     "remove": "Remove",
     "reset": "Restore defaults",
+    "stale": "Brand settings have changed. Reload before saving.",
+    "discard": "Reload and discard unsaved changes on all tabs?",
     "confirmReset": "Restore defaults for this tab? Changes take effect when saved.",
     "preview": "Preview",
     "save": "Save",
