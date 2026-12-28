@@ -19,6 +19,7 @@
     "favicon": "网站图标",
     "headline": "登录页标题",
     "subtitle": "登录页副标题",
+    "showSubtitle": "显示副标题",
     "showDecorations": "显示装饰",
     "showFooter": "在系统内显示页脚",
     "year": "版权起始年份",
@@ -250,8 +251,7 @@
   },
   "login": {
     "leftView": {
-      "title": "一款兼具设计美学与高效开发的后台系统",
-      "subTitle": "美观实用的界面，经过视觉优化，确保卓越的用户体验"
+      "subTitle": "于极简之中见丰盈，于留白之处生从容 — 让专注成为一种享受"
     },
     "title": "欢迎回来",
     "subTitle": "输入您的账号和密码登录",

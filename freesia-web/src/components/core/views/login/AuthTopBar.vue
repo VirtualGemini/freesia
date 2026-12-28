@@ -8,11 +8,11 @@
         :brand="preview?.values"
         :language="preview?.language"
         :dark="preview?.dark"
-        class="icon"
+        class="icon shrink-0"
         size="46"
       />
       <h1 class="text-xl truncate ml-2" data-language-static>{{
-        brandText('system', preview?.values, preview?.language)
+        loginTitle(preview?.values, preview?.language)
       }}</h1>
     </div>
 
@@ -98,7 +98,7 @@
   import { LanguageEnum } from '@/enums/appEnum'
   import AppConfig from '@/config'
   import type { LoginPreview } from './preview'
-  import { brandText } from '@/config/product'
+  import { loginTitle } from '@/config/product'
 
   defineOptions({ name: 'AuthTopBar' })
 

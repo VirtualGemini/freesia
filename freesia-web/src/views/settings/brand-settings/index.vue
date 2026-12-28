@@ -69,7 +69,12 @@
                     :placeholder="label('optional')"
                   />
                 </ElFormItem>
-                <ElFormItem v-for="key in page.switches" :key="key" :label="label(key)">
+                <ElFormItem
+                  v-for="key in page.switches"
+                  :key="key"
+                  :data-field="key"
+                  :label="label(key)"
+                >
                   <ElSwitch
                     :disabled="!editable"
                     v-model="draft[key]"
@@ -142,7 +147,14 @@
   import { isHttpError } from '@/utils/http/error'
   import { confirmAction } from '@/utils/ui/confirm'
   import { fetchBrand, saveBrand, type BrandSnapshot } from '@/api/brand'
-  import { brandFavicon, brandImage, defaults, published, type BrandValues } from '@/config/product'
+  import {
+    brandFavicon,
+    brandImage,
+    brandText,
+    defaults,
+    published,
+    type BrandValues
+  } from '@/config/product'
   import { sections, colors, changes, draftFrom, valid } from './draft'
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { languageOptions } from '@/locales'
@@ -177,12 +189,8 @@
   const preview = ref(false)
   let generation = 0
   function placeholder(key: string) {
-    if (key === 'headline' || key === 'subtitle')
-      return t(
-        'login.leftView.' + (key === 'headline' ? 'title' : 'subTitle'),
-        {},
-        { locale: language(key) }
-      )
+    if (key === 'headline') return brandText('system', draft.value, language(key))
+    if (key === 'subtitle') return t('login.leftView.subTitle', {}, { locale: language(key) })
     return defaults[key] || label('optional')
   }
   async function load() {

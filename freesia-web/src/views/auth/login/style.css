@@ -1,5 +1,14 @@
 @reference '@styles/core/tailwind.css';
 
+/* Match the edge of the sign-in light maps, including the sandboxed preview. */
+.login-left-view + .relative {
+  background-color: #f9fafb;
+}
+
+.dark .login-left-view + .relative {
+  background-color: #0c0b12;
+}
+
 /* 授权页右侧区域 */
 .auth-right-wrap {
   @apply absolute inset-0 w-[440px] h-[650px] py-[5px] m-auto overflow-hidden

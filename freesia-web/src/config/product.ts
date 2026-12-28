@@ -11,6 +11,7 @@ export const defaults: BrandValues = {
   repository:
     import.meta.env.VITE_PRODUCT_REPOSITORY_URL || 'https://github.com/VirtualGemini/freesia',
   docs: import.meta.env.VITE_PRODUCT_DOCS_URL || '',
+  showSubtitle: 'true',
   showDecorations: 'true',
   showFooter: 'false'
 }
@@ -23,6 +24,14 @@ export function brandText(
 ): string {
   return (
     values[key + (lang === 'en' ? 'En' : 'Zh')] || values[key] || fallback || defaults[key] || ''
+  )
+}
+
+export function loginTitle(values = published.value, language = brandLanguage.value) {
+  return (
+    brandText('headline', values, language).trim() ||
+    brandText('system', values, language).trim() ||
+    defaults.system
   )
 }
 

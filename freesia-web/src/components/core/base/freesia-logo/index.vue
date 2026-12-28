@@ -36,5 +36,8 @@
     size: 36
   })
 
-  const logoStyle = computed(() => ({ width: `${props.size}px`, height: `${props.size}px` }))
+  const logoStyle = computed(() => {
+    const size = Number.isFinite(Number(props.size)) ? `${props.size}px` : props.size
+    return { width: size, height: size }
+  })
 </script>

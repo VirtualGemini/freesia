@@ -19,6 +19,7 @@
     "favicon": "Favicon",
     "headline": "Sign-in headline",
     "subtitle": "Sign-in subtitle",
+    "showSubtitle": "Show subtitle",
     "showDecorations": "Show decorations",
     "showFooter": "Show footer inside the app",
     "year": "Copyright start year",
@@ -250,8 +251,7 @@
   },
   "login": {
     "leftView": {
-      "title": "A backend system of beauty and efficiency",
-      "subTitle": "A sleek and practical interface for a great user experience"
+      "subTitle": "Find richness in simplicity and calm in open space — rediscover the joy of focus"
     },
     "title": "Welcome back",
     "subTitle": "Please enter your account and password to log in",
