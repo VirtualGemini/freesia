@@ -242,6 +242,10 @@ test('preview palette and language follow the device without changing user prefe
   const frame = dialog.frameLocator('iframe')
   const html = frame.locator('html')
   const palette = frame.locator('.palette-btn')
+  // Wait for the host dialog's scale animation, not just the inner frame.
+  await dialog.locator('.el-dialog').evaluate(async (node) => {
+    await Promise.all(node.getAnimations().map((animation) => animation.finished))
+  })
   await palette.hover()
   await frame.locator('.color-dot[aria-label="#5D87FF"]').click()
   await expect(html).toHaveCSS('--el-color-primary', '#5D87FF')
@@ -259,7 +263,7 @@ test('preview palette and language follow the device without changing user prefe
   await dialog.locator('.viewport-switch button').nth(2).click()
   await expect(frame.locator('body')).toHaveCSS('width', '390px')
   await expect(frame.locator('h1:visible')).toHaveText('Orchid Admin')
-  await palette.hover()
+  await palette.click()
   await frame.locator('.color-dot[aria-label="Identity"]').click()
   await frame.getByRole('button', { name: 'Light' }).click()
   await expect(html).toHaveCSS('--el-color-primary', '#197392')

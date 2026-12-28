@@ -39,12 +39,16 @@
             />
           </button>
         </div>
-        <div class="btn palette-btn relative z-[2] h-8 w-8 c-p flex-cc tad-300">
+        <button
+          type="button"
+          class="btn palette-btn relative z-[2] h-8 w-8 c-p flex-cc tad-300"
+          :aria-label="t('setting.color.title', {}, { locale: preview?.language ?? locale })"
+        >
           <FreesiaSvgIcon
             icon="ri:palette-line"
             class="text-xl text-g-800 transition-colors duration-300"
           />
-        </div>
+        </button>
       </div>
       <FreesiaLanguageMenu
         v-if="shouldShowLanguage"
@@ -150,13 +154,12 @@
     .color-dots {
       top: 100%;
       right: -76px;
+      padding-right: 10px;
+      background: var(--default-box-color);
 
       &.without-language {
         right: -38px;
       }
-
-      padding-right: 10px;
-      background: var(--default-box-color);
     }
   }
 
@@ -172,13 +175,13 @@
     transform: translateX(0) scale(1.1);
   }
 
-  .color-picker-expandable:is(:hover, :has(:focus-visible)) .color-dots {
+  .color-picker-expandable:is(:hover, :has(:focus-visible, .palette-btn:focus)) .color-dots {
     pointer-events: auto;
     opacity: 1;
     transform: translateX(0);
   }
 
-  .color-picker-expandable:is(:hover, :has(:focus-visible)) .color-dot {
+  .color-picker-expandable:is(:hover, :has(:focus-visible, .palette-btn:focus)) .color-dot {
     opacity: 1;
     transform: translateX(0) scale(1);
   }
