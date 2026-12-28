@@ -292,9 +292,9 @@ export function setElementThemeColor(
   const foreground = dark && luminance(color) > 0.179 ? '#000000' : '#FFFFFF'
   style.setProperty('--freesia-on-primary', violet && dark ? '#201932' : foreground)
   if (violet) {
-    if (dark) style.setProperty('--el-color-primary-light-3', '#C9B8FA')
-    style.setProperty('--el-color-primary-dark-2', dark ? '#A38AE8' : '#816FBF')
-    style.setProperty('--el-color-primary-light-9', dark ? '#302942' : '#F7F5FE')
+    if (dark) style.setProperty('--el-color-primary-light-3', '#D6D2FD')
+    style.setProperty('--el-color-primary-dark-2', dark ? '#ABA3EE' : '#8D80D2')
+    style.setProperty('--el-color-primary-light-9', dark ? '#2E2B45' : '#F7F6FD')
   }
 
   for (let i = 1; i < 16; i++) {

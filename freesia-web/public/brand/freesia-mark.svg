@@ -8,22 +8,22 @@
     :target #fb-main stop:nth-child(2) { stop-color: #DDD6FE; }
     :target .left { stroke: #E9D5FF; opacity: 0.86; }
     :target .right { stroke: #C7D2FE; opacity: 0.80; }
-    :target .main { stroke: #D8B4FE; }
+    :target .main { opacity: 0.86; stroke: #D8B4FE; }
     :target .bud { opacity: 0.84; }
   </style>
   <defs>
     <linearGradient id="fb-left" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#FAD8ED" />
-      <stop offset="100%" stop-color="#E1D3FB" />
+      <stop offset="0%" stop-color="#F9DDF0" />
+      <stop offset="100%" stop-color="#D1C3F9" />
     </linearGradient>
     <linearGradient id="fb-right" x1="0%" y1="100%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#E4E5FF" />
-      <stop offset="100%" stop-color="#B4C2FA" />
+      <stop offset="0%" stop-color="#D8DFFF" />
+      <stop offset="100%" stop-color="#AAB7F8" />
     </linearGradient>
     <linearGradient id="fb-main" x1="15%" y1="100%" x2="85%" y2="0%">
-      <stop offset="0%" stop-color="#F8C5E5" />
-      <stop offset="55%" stop-color="#9984E3" />
-      <stop offset="100%" stop-color="#B4C2FA" />
+      <stop offset="0%" stop-color="#FACCE8" />
+      <stop offset="55%" stop-color="#D6CFFD" />
+      <stop offset="100%" stop-color="#B9C7FC" />
     </linearGradient>
   </defs>
 
@@ -32,14 +32,14 @@
     class="left" fill="url(#fb-left)" stroke="#EBD6FC" stroke-opacity="0.45" stroke-width="0.7" opacity="0.90" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(38) scale(0.90)"
-    class="right" fill="url(#fb-right)" stroke="#B4C2FA" stroke-opacity="0.45" stroke-width="0.7" opacity="0.62" />
+    class="right" fill="url(#fb-right)" stroke="#AAB7F8" stroke-opacity="0.45" stroke-width="0.7" opacity="0.82" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
-    class="main" fill="url(#fb-main)" stroke="#D5B9F9" stroke-opacity="0.35" stroke-width="0.7" opacity="0.86" />
+    class="main" fill="url(#fb-main)" stroke="#D5B9F9" stroke-opacity="0.35" stroke-width="0.7" opacity="0.68" />
   <!-- 极细贴边白高光 -->
   <path d="M 0 -0.28 C 23.7 -14.1, 17.7 -55.7, 0 -55.7 C -17.7 -55.7, -23.7 -14.1, 0 -0.28 Z"
     transform="translate(60 96) rotate(8) scale(1.12)"
     stroke="#FFFFFF" stroke-opacity="0.60" stroke-width="0.55" />
   <path d="M 0 0 C 24 -14, 18 -56, 0 -56 C -18 -56, -24 -14, 0 0 Z"
-    transform="translate(96 34) rotate(52) scale(0.28)" class="bud" fill="url(#fb-main)" opacity="0.72" />
+    transform="translate(96 34) rotate(52) scale(0.28)" class="bud" fill="url(#fb-main)" opacity="0.88" />
 </svg>
