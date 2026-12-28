@@ -32,3 +32,17 @@ check-commits:
 
 check-test-docker:
 	python3 scripts/check_test_docker.py
+
+.PHONY: benchmark-smoke benchmark-prepare benchmark-clean
+
+export BENCH_LANGUAGE ?= en
+
+benchmark-smoke:
+	python3 benchmarks/benchmark.py smoke --language "$$BENCH_LANGUAGE"
+
+benchmark-prepare:
+	python3 benchmarks/benchmark.py prepare --language "$$BENCH_LANGUAGE" --scale "$$SCALE" $${CONFIRM_LARGE:+--confirm-large="$$CONFIRM_LARGE"} \
+		$${INDEX_BUILD:+--index-build="$$INDEX_BUILD"}
+
+benchmark-clean:
+	python3 benchmarks/benchmark.py clean "$$RUN"
