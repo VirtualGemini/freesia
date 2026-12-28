@@ -237,7 +237,7 @@ test('the isolated preview renders the actual login, themed art and responsive b
   await frame.getByRole('button', { name: '日间' }).click()
   await expect(frame.locator('html')).not.toHaveClass('dark')
   await dialog.locator('.viewport-switch button').nth(1).click()
-  await expect(frame.locator('body')).toHaveCSS('width', '820px')
+  await expect(frame.locator('body')).toHaveCSS('width', '648px')
   await page.setViewportSize({ width: 1536, height: 864 })
   await dialog.locator('.viewport-switch button').first().click()
   await expect(frame.locator('body')).toHaveCSS('width', '1280px')
@@ -340,7 +340,55 @@ test('device motion never reflows visible login text through intermediate layout
     }
     return [...samples].map((sample) => Number(sample.split(':')[0]))
   })
-  expect(layouts.sort((a, b) => a - b)).toEqual([390, 820, 1280])
+  expect(layouts.sort((a, b) => a - b)).toEqual([390, 648, 1280])
+  await dialog.locator('.viewport-switch button').nth(1).click()
+  await expect(frame.locator('body')).toHaveCSS('width', '648px')
+  await dialog.locator('.el-dialog').evaluate(async (node) => {
+    await Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished))
+  })
+  await capture('brand-tablet-2k', dialog)
+  const tablet = (await screen.boundingBox())!
+  expect(tablet.width / tablet.height).toBeCloseTo(3 / 4, 2)
+  expect(tablet.height).toBeGreaterThanOrEqual(864)
+  expect((await dialog.locator('.el-dialog').boundingBox())!.width).toBeCloseTo(
+    tablet.width + 32,
+    0
+  )
+  const form = (await frame.locator('.auth-right-wrap').boundingBox())!
+  expect(form.width).toBeGreaterThanOrEqual(440)
+})
+
+test('a new preview fits the host and starts on its matching device', async ({ page, api }) => {
+  const url = authorize(api, '/settings/brand-settings', 'settings:brand:query')
+  api.set('GET ' + endpoint, initial)
+  api.set('GET /api/auth/access-config', { loginMethods: ['password'] })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(url)
+  for (const [width, height, device] of [
+    [320, 568, 2],
+    [390, 844, 2],
+    [768, 1024, 1],
+    [1280, 720, 0],
+    [820, 400, 0]
+  ]) {
+    await page.setViewportSize({ width, height })
+    await page.locator('.brand-actions button').click()
+    const dialog = page.getByRole('dialog')
+    const controls = dialog.locator('.viewport-switch button')
+    const frame = dialog.frameLocator('iframe')
+    await expect(frame.locator('.auth-right-wrap .title')).toBeVisible()
+    await expect(controls.nth(device)).toHaveAttribute('aria-pressed', 'true')
+    for (const [i, w] of [1280, 648, 390].entries()) {
+      await controls.nth(i).click()
+      await expect(frame.locator('body')).toHaveCSS('width', w + 'px')
+      await expect(dialog.locator('.el-dialog')).toBeInViewport({ ratio: 1 })
+      const box = (await dialog.locator('iframe').boundingBox())!
+      expect(Math.abs(box.x + box.width / 2 - width / 2)).toBeLessThan(1)
+      expect(await frame.locator('body').evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(w)
+    }
+    await dialog.locator('.el-dialog__headerbtn').click()
+    await expect(dialog).toBeHidden()
+  }
 })
 
 test('language controls respect the preference and the retired layout falls back to vertical', async ({

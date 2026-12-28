@@ -2,7 +2,8 @@
   <ElDialog
     v-model="visible"
     :title="t('brand.preview')"
-    width="min(94vw, 1480px, calc(128dvh + 40px))"
+    class="brand-preview-dialog"
+    :width="dialogWidth"
     align-center
     append-to-body
     destroy-on-close
@@ -12,18 +13,16 @@
     <div class="flex justify-center mb-4">
       <ViewportSwitch v-model="device" :widths="widths" />
     </div>
-    <div ref="screen" class="preview-screen">
-      <div class="preview-shell" :class="{ ready: target }" :style="shellStyle">
-        <iframe
-          class="preview-frame"
-          ref="frame"
-          :title="t('brand.preview')"
-          sandbox="allow-same-origin"
-          srcdoc="<!doctype html><html><head></head><body></body></html>"
-          :style="frameStyle"
-          @load="mountFrame"
-        />
-      </div>
+    <div ref="screen" class="preview-shell" :style="shellStyle">
+      <iframe
+        class="preview-frame"
+        ref="frame"
+        :title="t('brand.preview')"
+        sandbox="allow-same-origin"
+        srcdoc="<!doctype html><html><head></head><body></body></html>"
+        :style="frameStyle"
+        @load="mountFrame"
+      />
       <Teleport v-if="target" :to="target">
         <Login :preview="preview" />
       </Teleport>
@@ -32,7 +31,8 @@
 </template>
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
-  import { useElementSize, usePreferredReducedMotion } from '@vueuse/core'
+  import { usePreferredReducedMotion } from '@vueuse/core'
+  import { useViewportSize } from '@/hooks/core/useViewportSize'
   import { type BrandValues } from '@/config/product'
   import { freesiaViolet } from '@/config/modules/themeColors'
   import { setElementThemeColor } from '@/utils/ui/colors'
@@ -52,6 +52,13 @@
     dark.value = settings.isDark
     color.value = ''
     language.value = locale.value
+    const { width, height } = viewport
+    device.value =
+      width.value < 640
+        ? 'mobile'
+        : width.value <= 1180 && height.value > width.value
+          ? 'tablet'
+          : 'desktop'
   }
   const preview = computed<LoginPreview>(() => ({
     values: props.draft,
@@ -70,22 +77,30 @@
   }))
   const screen = ref<HTMLElement>()
   const target = shallowRef<HTMLElement>()
-  const size = useElementSize(screen)
+  const viewport = useViewportSize()
   const frame = ref<HTMLIFrameElement>()
   const motion = usePreferredReducedMotion()
-  // Use a laptop-sized 16:9 layout even on large monitors. Only the outer
-  // rectangle interpolates: the login page never visits intermediate breakpoints.
-  const widths = { desktop: 1280, tablet: 820, mobile: 390 }
-  const heights = { desktop: 720, tablet: 1080, mobile: 844 }
+  // Keep each device in its actual login breakpoint. A compact 3:4 tablet
+  // leaves room for the full form without shrinking it into a 1080px canvas.
+  const widths = { desktop: 1280, tablet: 648, mobile: 390 }
+  const heights = { desktop: 720, tablet: 864, mobile: 844 }
   type Device = keyof typeof widths
   const device = ref<Device>('desktop')
   const displayed = ref<Device>(device.value)
   function geometry(key: Device) {
     const width = widths[key]
     const height = heights[key]
-    const scale = Math.min(1.125, size.width.value / width, size.height.value / height)
+    // Measure against the host, never the animating dialog. Reserve 12px
+    // outside plus 16px inside per side and space for the header and tabs.
+    const availableWidth = viewport.width.value - 56
+    const availableHeight = viewport.height.value - 144
+    const scale = Math.max(0, Math.min(1.125, availableWidth / width, availableHeight / height))
     return { width, height, scale }
   }
+  const dialogWidth = computed(() => {
+    const { width, scale } = geometry(device.value)
+    return Math.max(280, width * scale + 32) + 'px'
+  })
   const shellStyle = computed(() => {
     const { width, height, scale } = geometry(device.value)
     return { width: width * scale + 'px', height: height * scale + 'px' }
@@ -171,26 +186,30 @@
   )
 </script>
 <style scoped lang="scss">
-  .preview-screen {
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    place-items: center;
-    height: min(72dvh, 810px, max(140px, 100dvh - 180px));
+  :global(.brand-preview-dialog .el-dialog__body) {
+    padding: 0 !important;
+  }
+
+  :global(.el-dialog.brand-preview-dialog) {
+    width: var(--el-dialog-width) !important;
+    max-width: calc(100vw - 24px);
   }
 
   .preview-shell {
     position: relative;
+    margin-inline: auto;
     overflow: hidden;
     background: var(--preview-bg);
     border-radius: var(--el-border-radius-base);
     box-shadow: 0 0 0 1px var(--el-border-color);
+  }
 
-    @media (prefers-reduced-motion: no-preference) {
-      &.ready {
-        transition:
-          width 320ms cubic-bezier(0.4, 0, 0.2, 1),
-          height 320ms cubic-bezier(0.4, 0, 0.2, 1);
-      }
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.el-dialog.brand-preview-dialog),
+    .preview-shell {
+      transition:
+        width 320ms cubic-bezier(0.4, 0, 0.2, 1),
+        height 320ms cubic-bezier(0.4, 0, 0.2, 1);
     }
   }
 
