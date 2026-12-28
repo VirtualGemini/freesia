@@ -26,7 +26,7 @@ test('published brand applies before login without opening the settings API', as
   await page.goto('/#/auth/login')
   await expect(page.locator('.login-left-view .title')).toHaveText('Welcome')
   await expect(page.locator('.text-wrap .subtitle')).toHaveText(
-    '于极简之中见丰盈，于留白之处生从容 — 让专注成为一种享受'
+    '于极简之中见丰盈，于留白之处生从容'
   )
   await expect(page.locator('.geometric-decorations')).toBeVisible()
   await expect(page.locator('footer')).toContainText('Orchid Inc.')
@@ -43,7 +43,7 @@ test('the built-in sign-in headline is identical in both languages', async ({ pa
   await page.locator('.language-btn').click()
   await page.getByText('English', { exact: true }).click()
   await expect(page.locator('.text-wrap .subtitle')).toHaveText(
-    'Find richness in simplicity and calm in open space — rediscover the joy of focus'
+    'Find richness in simplicity and calm in open space'
   )
   await expect(title).toHaveText('Freesia Admin')
   await expect(page.locator('.text-wrap p')).toHaveCount(1)
@@ -250,10 +250,7 @@ test('all sections and both languages save together without replacing the form',
   const subtitle = page.locator('[data-field=subtitle]')
   await subtitle.getByRole('button').click()
   await languages.getByText('English').click()
-  await expect(subtitle.locator('input')).toHaveAttribute(
-    'placeholder',
-    /rediscover the joy of focus/
-  )
+  await expect(subtitle.locator('input')).toHaveAttribute('placeholder', /calm in open space/)
   await expect(languages).toHaveCount(0)
   await subtitle.locator('input').fill('Welcome')
   await expect(input).toHaveValue('花园系统')
@@ -391,7 +388,7 @@ test('preview palette and language follow the device without changing user prefe
   await frame.getByText('English', { exact: true }).click()
   await expect(frame.locator('.login-left-view .title')).toHaveText('Orchid Admin')
   await expect(frame.locator('.text-wrap .subtitle')).toHaveText(
-    'Find richness in simplicity and calm in open space — rediscover the joy of focus'
+    'Find richness in simplicity and calm in open space'
   )
   await expect(frame.locator('.auth-right-wrap .title')).toHaveText('Welcome back')
   await expect(page.locator('html')).toHaveCSS('--el-color-primary', '#197392')
