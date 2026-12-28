@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from benchmark import dataset, parameters
 from database import cluster, execute
-from queries import scenarios, verify
+from queries import listing, scenarios, verify
 
 
 class QueryTest(unittest.TestCase):
@@ -17,7 +17,8 @@ class QueryTest(unittest.TestCase):
         for key, offset in (("offset800k", 800_000), ("half", 50_000_000),
                             ("p90", 90_000_000), ("last", 99_999_980)):
             self.assertIn(f"LIMIT 21 OFFSET {offset}", large[key].page)
-            self.assertIn("keys USING (id)", large[key].full)
+            self.assertIn("keys USING (id)", large[key].baseline)
+            self.assertIn(f"totals.total - {offset} - 21", large[key].full)
 
     def test_all_queries_against_real_ties_scopes_and_empty_pages(self):
         with cluster() as (_, cid):
@@ -27,6 +28,11 @@ class QueryTest(unittest.TestCase):
             self.assertEqual(results["latest"], (10_000, 21))
             self.assertEqual(results["cursor"], (10_000, 21))
             self.assertEqual(results["last"], (10_000, 20))
+            self.assertEqual(results["textMiss"], (0, 0))
+            self.assertEqual(results["textMatch"], (10_000, 21))
+            for offset in (20, 1000, 1980, 1997, 2000, 2040):
+                case = listing("username='bench_1'", offset=offset)
+                self.assertEqual(verify(cid, case), (2000, max(0, min(21, 2000 - offset))))
             self.assertEqual(results["hot"], (2000, 21))
             self.assertEqual(results["recent"], (2000, 21))
             self.assertEqual(results["rare"], (10, 10))
@@ -34,7 +40,8 @@ class QueryTest(unittest.TestCase):
             self.assertEqual(results["denied"], (0, 0))
             self.assertTrue(0 < results["organization"][0] < 10_000)
             self.assertEqual(results["detail"], (1, 1))
-            for bad in (replace(cases["cursor"], page=cases["latest"].page),
+            for bad in (replace(cases["last"], baseline=cases["latest"].full),
+                        replace(cases["cursor"], page=cases["latest"].page),
                         replace(cases["hot"], count=cases["latest"].count),
                         replace(cases["denied"], full=cases["latest"].full),
                         replace(cases["latest"], full=cases["latest"].full.replace(

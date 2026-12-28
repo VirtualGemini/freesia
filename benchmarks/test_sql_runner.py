@@ -19,13 +19,15 @@ class RunnerTest(unittest.TestCase):
                 create.return_value.__enter__.return_value = (run, cid)
                 benchmark.main(["prepare", "--scale", "10k"])
             manifest = benchmark.HERE / "reports" / f"{run}.json"
-            args = [run, "--case", "cursor", "--transactions", "2"]
+            args = [run, "--case", "cursor", "--case", "last", "--compare-baseline", "--transactions", "2"]
             result = sql_runner.main(args)
             report = json.loads(result.read_text())
             self.assertTrue(report["complete"])
             self.assertEqual(report["dataset"]["run"], run)
             self.assertEqual(report["checks"]["cursor"]["total"], 10_000)
-            self.assertEqual(len(report["results"]), 3)
+            self.assertTrue(report["compare_baseline"])
+            self.assertEqual(len(report["results"]), 7)
+            self.assertEqual([r["case"] for r in report["results"] if r["statement"] == "baseline"], ["last"])
             for item in report["results"]:
                 self.assertIn("Shared Read Blocks", item["explain"]["Plan"])
                 self.assertEqual(len(item["rounds"]), 3)

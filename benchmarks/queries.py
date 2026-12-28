@@ -25,6 +25,7 @@ class Scenario:
     page: str
     count: str
     full: str
+    baseline: str = ""
 
     def statements(self):
         if not self.full:
@@ -32,22 +33,36 @@ class Scenario:
         return {"page": self.page, "count": self.count, "full": self.full}
 
 
-def listing(predicate="TRUE", offset=0, seek=""):
+def listing(predicate="TRUE", offset=0, seek="", *, text_search=False):
     source = f" FROM {TABLE} WHERE {predicate}"
     count = "SELECT count(*) AS total" + source
-    # The cursor belongs only to the page. Total means all matching records.
+    reference = "SELECT id" + source + ORDER + f" OFFSET {offset}"
+    order = " ORDER BY rows.event_at DESC, rows.id DESC"
+    # Keep the isolated page probe independent of the total, even on deep jumps.
     if seek:
         page = "SELECT " + FIELDS + source + " AND " + seek + ORDER
     elif offset:
-        keys = "SELECT id" + source + ORDER + f" OFFSET {offset}"
-        page = f"SELECT {FIELDS} FROM {TABLE} JOIN ({keys}) keys USING (id)"
+        page = f"SELECT {FIELDS} FROM {TABLE} JOIN ({reference}) keys USING (id)"
     else:
-        page = "SELECT " + FIELDS + source + ORDER + " OFFSET 0"
-    full = (f"SELECT totals.total, rows.* FROM ({count}) totals LEFT JOIN ({page}) rows ON true"
-            " ORDER BY rows.event_at DESC, rows.id DESC")
-    # Independent offset oracle, without the seek or wide-row join.
-    reference = "SELECT id" + source + ORDER + f" OFFSET {offset}"
-    return Scenario(reference, page, count, full)
+        page = "SELECT " + FIELDS + source + ORDER
+    baseline = f"SELECT totals.total, rows.* FROM ({count}) totals LEFT JOIN ({page}) rows ON true" + order
+    if offset and not seek:
+        full = f"""SELECT totals.total, rows.* FROM ({count}) totals
+            LEFT JOIN (SELECT {FIELDS} FROM {TABLE}) rows ON rows.id = ANY(CASE
+                WHEN totals.total <= {offset} THEN ARRAY[]::uuid[]
+                WHEN {offset} <= totals.total - {offset} THEN ARRAY({reference})
+                ELSE ARRAY(SELECT id{source} ORDER BY api_time ASC,id ASC
+                           LIMIT least(21, totals.total - {offset})
+                           OFFSET greatest(0, totals.total - {offset} - 21))
+            END)""" + order
+    elif text_search and not seek:
+        full = f"""WITH page_rows AS MATERIALIZED ({page})
+            SELECT totals.total, rows.* FROM (
+                SELECT CASE WHEN count(*) < 21 THEN count(*) ELSE ({count}) END AS total FROM page_rows
+            ) totals LEFT JOIN page_rows rows ON true""" + order
+    else:
+        return Scenario(reference, page, count, baseline)
+    return Scenario(reference, page, count, full, baseline)
 
 
 def scenarios(cid, rows):
@@ -73,6 +88,8 @@ def scenarios(cid, rows):
         "crossMonth": listing("api_time >= '2025-11-29 00:00Z' AND api_time <= '2025-12-02 00:00Z'"),
         "rare": listing("result=0 AND http_status=500 AND business_code=500"),
         "none": listing("trace_id='00000000000000000000000000000000'"),
+        "textMiss": listing("strpos(lower(request_uri),lower('/absent')) > 0", text_search=True),
+        "textMatch": listing("strpos(lower(request_uri),lower('api')) > 0", text_search=True),
         "half": listing(offset=rows // 2),
         "p90": listing(offset=rows * 9 // 10),
         "last": listing(offset=rows - 20),
@@ -95,8 +112,15 @@ def verify(cid, case):
     # The inner key join is unordered. The outer SELECT must restore order.
     if sorted(page) != sorted(reference) or ("keys USING" not in case.page and page != reference):
         raise RuntimeError("Page mismatch")
+    verify_full(cid, case.full, reference, total)
+    if case.baseline:
+        verify_full(cid, case.baseline, reference, total)
+    return total, len(reference)
+
+
+def verify_full(cid, sql, reference, total):
     records = read(cid, f"SELECT json_build_array(total,id,http_status,business_code,result) "
-                        f"FROM ({case.full}) p").splitlines()
+                        f"FROM ({sql}) p").splitlines()
     actual = []
     for line in records:
         value, key, status, code, result = json.loads(line)
@@ -108,4 +132,3 @@ def verify(cid, case):
             actual.append(key)
     if actual != reference or len(records) != max(1, len(reference)):
         raise RuntimeError("Full result mismatch")
-    return total, len(actual)

@@ -6,7 +6,7 @@ LIMITS_MS = {
     **dict.fromkeys(("latest", "cursor"), (300, 600)),
     "hot": (400, 800),
     **dict.fromkeys(("recent", "crossMonth"), (500, 1000)),
-    **dict.fromkeys(("rare", "none"), (600, 1200)),
+    **dict.fromkeys(("rare", "none", "textMiss", "textMatch"), (600, 1200)),
     **dict.fromkeys(("half", "p90", "last", "offset800k"), (1500, 3000)),
 }
 
