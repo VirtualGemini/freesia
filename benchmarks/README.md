@@ -1,7 +1,7 @@
-<h1 align="center">Freesia · SQL benchmarks</h1>
+<h1 align="center">Freesia · SQL & HTTP benchmarks</h1>
 <p align="center">English | <a href="./README.zh-CN.md">简体中文</a></p>
 
-Generate synthetic data against the repository's [English](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) or [Chinese](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) V1 schema. **A verified row count is not a performance result.** Only `benchmark-sql` measures SQL. No command sends HTTP traffic.
+Generate synthetic data against the repository's [English](../freesia-admin/freesia-system/src/main/resources/db/migration/en/V1__create_product_schema.sql) or [Chinese](../freesia-admin/freesia-system/src/main/resources/db/migration/zh/V1__create_product_schema.sql) V1 schema. **A verified row count is not a performance result.** Use `benchmark-sql` for database statements and `benchmark-http` for authenticated requests.
 
 ## Run
 
@@ -20,7 +20,7 @@ make benchmark-prepare SCALE=100k
 make benchmark-clean RUN=YOUR_RUN_ID
 ```
 
-Each run uses one PostgreSQL 18.4 container (2 CPUs, 768 MiB), a private anonymous volume and a Unix socket. No network, published ports, external DSNs or application volumes. Failed runs are discarded. After an interrupted session, find the ID in `docker ps --filter label=org.freesia.benchmark=dataset` (the suffix of `freesia-bench-…`). Cleanup checks both the name and label.
+Each offline dataset uses one PostgreSQL 18.4 container (2 CPUs, 768 MiB), a private anonymous volume and a Unix socket. No network, published ports, external DSNs or application volumes. Failed runs are discarded. After an interrupted session, find the ID in `docker ps --filter label=org.freesia.benchmark=dataset` (the suffix of `freesia-bench-…`). Cleanup checks both the name and label.
 
 ## Scale and verification
 
@@ -59,3 +59,21 @@ The runner rechecks the manifest and live fixture. It verifies IDs, order and to
 - `BENCH_CACHE=warm` runs one unmeasured transaction per client before the three rounds. `restart` restarts only the fixture before each round and measures one transaction per client. This does **not** flush host caches.
 - In `reports/<run>-sql-<UTC>.json`, use only complete runs. Each round includes TPS excluding initial connection, sample count and nearest-rank latencies. P95 needs 100 samples, P99 needs 1,000; otherwise the field is null. Never average percentiles. Available cgroup counters cover both PostgreSQL and pgbench; memory peak is for the cgroup lifetime, not the round.
 - Failures or incomplete logs stop the run. CI checks correctness on 10k, not speed. Keep hardware, clean revisions, index build, client count and cache mode fixed for comparisons. These are repeated fixed inputs, not HTTP latency or mixed-load capacity.
+
+## Measure authenticated HTTP queries
+
+Run from a clean checkout. No local k6, Node installation, retained dataset or running application is needed.
+
+```sh
+make benchmark-http                                          # 10k, all available cases
+make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor CLIENTS=8 TRANSACTIONS=125
+```
+
+The [runner](./http_runner.py) builds the backend from this checkout. It starts PostgreSQL 18.4 and the test-profile backend (each 2 CPUs, 768 MiB), Valkey 8.1.6 (1 CPU, 128 MiB) and k6 1.6.1 (1 CPU, 256 MiB) on an internal Docker network. No host ports, external targets or shared volumes. Flyway and `bootstrap-admin` run before loading. Only the disposable database extends cleanup to 365,000 days to retain the historic fixture. The scale, space and confirmation rules above apply.
+
+- [Preflight](./k6/preflight.ts) creates a reader via HTTP. Verify anonymous 401, 403 before granting access, then global API log access but no operation log access. The SQL-only `organization` and `denied` cases are not HTTP filters. All lists use the fixed historical window to exclude live traffic.
+- Each case gets one untimed request per virtual user, then three [fixed-work rounds](./k6/trial.ts). Use 1, 8 or 32 clients, 1–1,000 requests each (both default to 1). Each round shares one fresh reader session. Login and fetching the real cursor are outside timing. Each HTTP request has a 150 s timeout and each measured round a 15 min limit.
+- Every sample checks HTTP and business status, ordered IDs, event results and, for lists, page metadata and exact total against [independent SQL](./http_cases.py). Log routes exclude recursive access logging. Filtered queries and details must each commit one successful operation audit with a distinct trace. Errors, missing or dropped iterations and audit mismatches invalidate the run.
+- Use only complete `reports/<run>-http.json` files. Latency is k6 response duration (send, wait, receive), not connection setup, proxy or browser time. Throughput uses scenario start through final validation. k6 trend percentiles use the same sample floors as SQL, not its nearest-rank estimator. CPU counters include setup; memory peaks cover container lifetime. A completed run is not a capacity or latency pass. Compare deep jumps separately; never average percentiles.
+
+The runner removes its own containers, anonymous volumes and network on exit. After a hard kill, inspect `docker ps -a --filter label=org.freesia.http=freesia-http-<run>` and the matching network. Remove only verified resources of that run, including anonymous volumes. Keep reports and credentials local.
