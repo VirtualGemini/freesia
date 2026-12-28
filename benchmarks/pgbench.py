@@ -11,15 +11,30 @@ SCRIPT = """
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir"
+stats() {
+    if [ -r /sys/fs/cgroup/cpu.stat ]; then
+        cat /sys/fs/cgroup/cpu.stat
+        for field in memory.current memory.peak; do
+            if [ -r "/sys/fs/cgroup/$field" ]; then
+                echo "$field $(cat /sys/fs/cgroup/$field)"
+            fi
+        done
+    fi
+    echo ---
+}
+stats
 timeout 900 pgbench -n -M simple --exit-on-abort -h /var/run/postgresql \
     -U "$1" -c "$2" -j "$3" -t "$4" -l -f - "$1"
 echo ---
+stats
 cat pgbench_log.*
 """
 
 
 def parse(output, clients, transactions):
-    summary, raw = output.split("---\n", 1)
+    before, summary, after, raw = output.split("---\n")
+    start = dict(line.split() for line in before.splitlines())
+    end = dict(line.split() for line in after.splitlines())
     n = clients * transactions
     if (f"number of transactions actually processed: {n}/{n}" not in summary.splitlines()
             or not re.search(r"^number of failed transactions: 0 ", summary, re.M)):
@@ -44,7 +59,16 @@ def parse(output, clients, transactions):
     def percentile(p):
         return durations[math.ceil(p * n / 100) - 1] / 1000
 
-    return dict(samples=n, errors=0, tps=float(tps[1]), p50_ms=percentile(50),
+    resources = {}
+    for name in ("usage_usec", "throttled_usec"):
+        if name in start and name in end:
+            resources[name] = int(end[name]) - int(start[name])
+    if "memory.current" in end:
+        resources["memory_end_bytes"] = int(end["memory.current"])
+    if "memory.peak" in end:
+        resources["lifetime_memory_peak_bytes"] = int(end["memory.peak"])
+    return dict(samples=n, errors=0, cgroup=resources, zero_us=durations.count(0),
+                tps=float(tps[1]), p50_ms=percentile(50),
                 p95_ms=percentile(95) if n >= 100 else None,
                 p99_ms=percentile(99) if n >= 1000 else None, max_ms=durations[-1] / 1000)
 

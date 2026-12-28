@@ -36,7 +36,9 @@ class RunnerTest(unittest.TestCase):
                 with self.assertRaises(subprocess.CalledProcessError):
                     sql_runner.main(args)
             failed, = set(manifest.parent.glob(run + "-sql-*.json")) - {result}
-            self.assertFalse(json.loads(failed.read_text())["complete"])
+            partial = json.loads(failed.read_text())
+            self.assertFalse(partial["complete"])
+            self.assertEqual(partial["failure"], {"kind": "CalledProcessError", "exit_code": 1})
             self.assertTrue(json.loads(result.read_text())["complete"])
             with self.assertRaisesRegex(ValueError, "unavailable"):
                 sql_runner.main([run, "--case", "offset800k"])

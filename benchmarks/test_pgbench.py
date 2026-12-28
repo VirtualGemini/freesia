@@ -13,6 +13,7 @@ class PgbenchTest(unittest.TestCase):
             with self.subTest(n=n):
                 report = self.parse_times(n)
                 self.assertEqual(report["samples"], n)
+                self.assertEqual(report["cgroup"], {"usage_usec": 110, "lifetime_memory_peak_bytes": 9876})
                 self.assertEqual(report["p50_ms"], ((n + 1) // 2) / 1000)
                 self.assertEqual(report["p95_ms"], n * 0.95 / 1000 if n >= 100 else None)
                 self.assertEqual(report["p99_ms"], 0.990 if n == 1000 else None)
@@ -25,7 +26,8 @@ class PgbenchTest(unittest.TestCase):
         summary = (f"number of transactions actually processed: {n}/{n}\n"
                    f"number of failed transactions: {failed} (0.000%)\n"
                    "tps = 42.500000 (without initial connection time)\n")
-        return parse(summary + "---\n" + "\n".join(rows), 1, n)
+        raw = "usage_usec 40\n---\n" + summary + "---\nusage_usec 150\nmemory.peak 9876\n---\n"
+        return parse(raw + "\n".join(rows), 1, n)
 
     def test_missing_duplicate_failed_and_out_of_range_transactions(self):
         with self.assertRaises(ValueError):

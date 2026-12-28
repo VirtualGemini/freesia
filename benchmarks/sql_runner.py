@@ -74,6 +74,17 @@ def run_suite(cid, args, manifest, path):
                   rounds=ROUNDS, cache=args.cache,
                   checks={}, results=[])
     save(path, report)
+    try:
+        collect(cid, args, path, cases, report)
+    except (Exception, KeyboardInterrupt) as exc:
+        report["failure"] = dict(kind=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
+        save(path, report)
+        raise
+    report["complete"] = True
+    save(path, report)
+
+
+def collect(cid, args, path, cases, report):
     for name, case in cases.items():
         total, size = verify(cid, case)
         report["checks"][name] = dict(total=total, rows=size)
@@ -98,8 +109,6 @@ def run_suite(cid, args, manifest, path):
                 save(path, report)
                 print(f"{name}.{part} #{number} n={result['samples']} "
                       f"p50={result['p50_ms']} ms tps={result['tps']:.2f}", flush=True)
-    report["complete"] = True
-    save(path, report)
 
 
 def main(argv=None):
