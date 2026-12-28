@@ -103,15 +103,7 @@
                       />
                     </div>
                     <template v-if="editable">
-                      <input
-                        :ref="(el) => bindInput(key, el)"
-                        hidden
-                        type="file"
-                        accept="image/png,image/webp,image/svg+xml"
-                        :aria-label="label(key)"
-                        @change="upload(key, $event)"
-                      />
-                      <ElButton @click="inputs.get(key)?.click()">{{ label('upload') }}</ElButton>
+                      <BrandImagePicker v-model="draft[key]" :field="key" :disabled="busy" />
                       <ElButton v-if="draft[key]" @click="draft[key] = ''">{{
                         label('remove')
                       }}</ElButton>
@@ -154,7 +146,7 @@
   import { useHeaderBar } from '@/hooks/core/useHeaderBar'
   import { languageOptions } from '@/locales'
   import FreesiaLanguageMenu from '@/components/core/layouts/freesia-language-menu/index.vue'
-  import { rasterize } from './image'
+  import BrandImagePicker from './BrandImagePicker.vue'
   import BrandIllustration from './BrandIllustration.vue'
   import BrandPreview from './BrandPreview.vue'
 
@@ -181,8 +173,7 @@
   const failed = ref(false)
   const stale = ref(false)
   const saving = ref(false)
-  const importing = ref(false)
-  const busy = computed(() => loading.value || saving.value || importing.value)
+  const busy = computed(() => loading.value || saving.value)
   const preview = ref(false)
   let generation = 0
   function placeholder(key: string) {
@@ -193,26 +184,6 @@
         { locale: language(key) }
       )
     return defaults[key] || label('optional')
-  }
-  const inputs = new Map<string, HTMLInputElement>()
-  function bindInput(key: string, element: unknown) {
-    if (element instanceof HTMLInputElement) inputs.set(key, element)
-    else inputs.delete(key)
-  }
-  async function upload(key: string, event: Event) {
-    const input = event.target as HTMLInputElement
-    const file = input.files?.[0]
-    input.value = ''
-    if (!file || !editable.value || busy.value) return
-    const current = draft.value
-    importing.value = true
-    try {
-      current[key] = await rasterize(file)
-    } catch {
-      ElMessage.warning(label('invalidImage'))
-    } finally {
-      importing.value = false
-    }
   }
   async function load() {
     if (!readable.value || loading.value) return

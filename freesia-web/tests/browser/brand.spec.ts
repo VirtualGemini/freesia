@@ -251,21 +251,57 @@ test('language controls respect the preference and the retired layout falls back
   await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid Admin')
   await expect(page.locator('.brand-grid .el-dropdown')).toHaveCount(0)
   await expect(page.locator('.menu-left')).toBeVisible()
-  const grid = page.locator('.brand-grid').nth(2)
-  await grid
-    .locator('input[type=file]')
-    .first()
-    .setInputFiles({
-      name: 'test.svg',
-      mimeType: 'image/svg+xml',
-      buffer: Buffer.from(
-        '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>'
-      )
-    })
-  await expect(grid.locator('.brand-art img').first()).toHaveAttribute(
-    'src',
-    /^data:image\/png;base64,/
+})
+
+test('image selection only changes the draft after preview confirmation', async ({ page, api }) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
   )
+  api.set('GET ' + endpoint, initial)
+  await page.goto(url)
+  const grid = page.locator('.brand-grid').nth(2)
+  const file = grid.locator('input[type=file]').first()
+  const sample = (fill: string) => ({
+    name: 'test.svg',
+    mimeType: 'image/svg+xml',
+    buffer: Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect fill="${fill}" width="200" height="100"/></svg>`
+    )
+  })
+  const save = page.locator('.brand-actions .el-button--primary')
+  const dialog = page.getByRole('dialog', { name: '日间插画' })
+  const preview = dialog.locator('img')
+  await file.setInputFiles(sample('purple'))
+  await expect(preview).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await expect(grid.locator('.brand-art svg')).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await dialog.getByRole('button', { name: '取消' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(save).toBeDisabled()
+  await file.setInputFiles(sample('purple'))
+  const first = await preview.getAttribute('src')
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', { name: '选择图片' }).click()
+  await (await chooser).setFiles(sample('teal'))
+  await expect(preview).not.toHaveAttribute('src', first!)
+  const selected = await preview.getAttribute('src')
+  await capture('brand-image-picker', dialog)
+  await dialog.getByRole('button', { name: '确认' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(save).toBeEnabled()
+  const images = grid.locator('.brand-art img')
+  await expect(images).toHaveCount(2)
+  for (const image of await images.all()) await expect(image).toHaveAttribute('src', selected!)
+  await file.setInputFiles(sample('red'))
+  await dialog.locator('.el-dialog__headerbtn').click()
+  await expect(dialog).toBeHidden()
+  await expect(images.first()).toHaveAttribute('src', selected!)
+  await grid.getByRole('button', { name: '移除' }).click()
+  await expect(grid.locator('.brand-art svg')).toHaveCount(2)
+  await expect(save).toBeDisabled()
 })
 
 test('a stale save preserves the draft until an explicit reload', async ({ page, api }) => {
