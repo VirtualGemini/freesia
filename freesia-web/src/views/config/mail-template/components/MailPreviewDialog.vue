@@ -170,6 +170,7 @@
   }
 
   .mail-preview__subject {
+    min-height: 1lh;
     margin-bottom: 8px;
     font-size: 16px;
     font-weight: 600;

@@ -10,6 +10,16 @@ test('query alone permits preview but not editing, copying or deleting templates
   await expect(page.locator('.el-dropdown-menu').getByRole('menuitem')).toHaveText(['预览模版'])
 })
 
+test('an empty preview subject still occupies one line', async ({ page, api }) => {
+  await openTemplates(page, api, true)
+  api.set('POST /api/mail-template/preview', { subject: '', html: '<p>正文</p>' })
+  await page.getByRole('button', { name: '更多', exact: true }).hover()
+  await page.getByRole('menuitem', { name: '预览模版' }).click()
+  const subject = page.locator('.mail-preview__subject')
+  await expect(subject).toHaveText('')
+  await expect(subject).toBeVisible()
+})
+
 async function openTemplates(
   page: import('@playwright/test').Page,
   api: Map<string, unknown>,
