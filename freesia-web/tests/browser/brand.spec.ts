@@ -1,4 +1,4 @@
-import { authorize, expect, test } from './fixtures'
+import { authorize, expect, test, capture } from './fixtures'
 
 const initial = {
   revision: 3,
@@ -39,11 +39,11 @@ test('query-only settings support previews but do not offer changes', async ({ p
   await page.goto(url)
   await expect(page.locator('.brand-grid input').first()).toHaveAttribute('readonly', '')
   await expect(page.locator('.brand-actions button')).toHaveCount(1)
-  await page.getByRole('tab', { name: '品牌标识' }).click()
   await expect(page.locator('input[type=file]')).toHaveCount(0)
+  await expect(page.locator('.brand-grid')).toHaveCount(4)
 })
 
-test('preview and reset stay in the draft and only the saved tab is published', async ({
+test('all sections and both languages save together without replacing the form', async ({
   page,
   api
 }) => {
@@ -53,41 +53,140 @@ test('preview and reset stay in the draft and only the saved tab is published', 
     'settings:brand:query',
     'settings:brand:update'
   )
-  api.set('GET ' + endpoint, initial)
-  api.set('PUT ' + endpoint, {
-    revision: 4,
-    values: { ...initial.values, system: 'Garden', title: 'Garden' }
-  })
+  api.set('GET ' + endpoint, { revision: 3, values: { systemZh: '花园' } })
   await page.goto(url)
-  const grid = page.locator('.brand-grid')
-  const system = grid.getByRole('textbox').nth(1)
-  await system.fill('Garden')
-  await grid.getByRole('textbox').nth(3).fill('Garden')
-  await page.getByRole('button', { name: '预览', exact: true }).click()
-  const dialog = page.getByRole('dialog')
-  await expect(dialog.locator('.frame')).toContainText('Garden')
-  await dialog.locator('.viewport-switch button').last().click()
-  await expect(dialog.locator('.frame')).toHaveCSS('width', '360px')
-  await page.keyboard.press('Escape')
-  await expect(dialog).not.toBeVisible()
-  await expect(page).toHaveTitle(/Orchid Console$/)
-  await page.getByRole('tab', { name: '登录页面' }).click()
-  await grid.getByRole('textbox').first().fill('Welcome')
-  await page.getByRole('tab', { name: '基础信息' }).click()
-  const save = page.waitForRequest('**' + endpoint)
-  await page.locator('.brand-actions .el-button--primary').click()
-  expect((await save).postDataJSON()).toEqual({
-    revision: 3,
-    fields: { system: 'Garden', title: 'Garden' },
-    images: {}
+  const system = page.locator('[data-field=system]')
+  const input = system.locator('input')
+  const save = page.locator('.brand-actions .el-button--primary')
+  await expect(save).toBeDisabled()
+  await expect(input).toHaveValue('花园')
+  await input.fill('花园系统')
+  await system.getByRole('button').click()
+  const languages = page.locator('.langDropDownStyle:visible')
+  await expect(languages.locator('[aria-current=true]')).toHaveText('简体中文')
+  await languages.getByText('English').click()
+  await expect(input).toHaveValue('')
+  await input.fill('Garden')
+  await system.getByRole('button').click()
+  await expect(languages.locator('[aria-current=true]')).toHaveText('English')
+  await languages.getByText('简体中文').click()
+  await expect(input).toHaveValue('花园系统')
+  await expect(system.locator('input')).toHaveCount(1)
+  const owner = page.getByRole('textbox', { name: '版权所有者' })
+  await owner.fill('Garden Inc.')
+  const headline = page.locator('[data-field=headline] input')
+  await headline.fill('欢迎')
+  const fields = {
+    systemEn: 'Garden',
+    systemZh: '花园系统',
+    copyright: 'Garden Inc.',
+    headlineZh: '欢迎'
+  }
+  const handle = await input.elementHandle()
+  let complete!: () => void
+  const release = new Promise<void>((resolve) => {
+    complete = resolve
   })
-  await expect(page).toHaveTitle(/Garden$/)
+  await page.route('**' + endpoint, async (route) => {
+    await release
+    await route.fulfill({ json: { code: 200, msg: 'OK', data: { revision: 4, values: fields } } })
+  })
+  const request = page.waitForRequest('**' + endpoint)
+  await save.click()
+  expect((await request).postDataJSON()).toEqual({ revision: 3, fields, images: {} })
+  await expect(save).toBeDisabled()
+  await expect(input).toHaveValue('花园系统')
+  await expect(input).not.toHaveAttribute('disabled')
+  complete()
+  await expect(page.locator('.el-message--success')).toContainText('保存成功')
+  await expect(save).toBeDisabled()
+  expect(await handle?.evaluate((el) => el.isConnected)).toBe(true)
+  await expect(headline).toHaveValue('欢迎')
   await page.getByRole('button', { name: '恢复默认' }).click()
   await page.locator('.el-message-box .el-button--primary').click()
-  await expect(system).toHaveValue('')
-  await expect(page).toHaveTitle(/Garden$/)
-  await page.getByRole('tab', { name: '登录页面' }).click()
-  await expect(grid.getByRole('textbox').first()).toHaveValue('Welcome')
+  await expect(input).toHaveValue('')
+  await expect(headline).toHaveValue('')
+  await expect(owner).toHaveValue('')
+  await expect(save).toBeEnabled()
+})
+
+test('the isolated preview renders the actual login, themed art and responsive breakpoints', async ({
+  page,
+  api
+}) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
+  )
+  api.set('GET /api/auth/access-config', { loginMethods: ['password', 'email_code'] })
+  api.set('GET ' + endpoint, { revision: 3, values: { ...initial.values, darkColor: '#FFB860' } })
+  await page.goto(url)
+  await page.locator('[data-field=system] input').fill('Garden')
+  await page.locator('[data-field=headline] input').fill('Welcome')
+  await page.locator('.brand-actions').getByText('预览').click()
+  const dialog = page.getByRole('dialog')
+  const frame = dialog.frameLocator('iframe')
+  await expect(frame.locator('.login-left-view .title')).toHaveText('Garden')
+  await expect(frame.locator('.text-wrap h1')).toHaveText('Welcome')
+  await expect(frame.locator('.drag_verify')).toBeVisible()
+  await expect(frame.locator('.auth-right-wrap input').first()).toHaveValue('')
+  await expect(frame.locator('.left-img svg')).toBeVisible()
+  await expect(frame.locator('.left-img [fill="var(--el-color-primary)"]').first()).toHaveCSS(
+    'fill',
+    'rgb(25, 115, 146)'
+  )
+  await expect(page).toHaveTitle(/Orchid Console$/)
+  await capture('brand-desktop', dialog)
+  await dialog.locator('.el-switch').click()
+  await expect(frame.locator('html')).toHaveClass('dark')
+  await expect(frame.locator('.left-img [fill="var(--el-color-primary)"]').first()).toHaveCSS(
+    'fill',
+    'rgb(255, 184, 96)'
+  )
+  await expect(page.locator('html')).not.toHaveClass('dark')
+  await dialog.locator('.viewport-switch button').nth(2).click()
+  await expect(frame.locator('.left-img')).toBeHidden()
+  await expect(frame.locator('body')).toHaveCSS('width', '390px')
+  await dialog.locator('.viewport-switch button').nth(1).click()
+  await expect(frame.locator('body')).toHaveCSS('width', '820px')
+  await dialog.locator('.el-dialog__headerbtn').click()
+  await expect(dialog).toBeHidden()
+  await page.locator('.brand-actions').getByText('预览').click()
+  await expect(frame.locator('.drag_verify')).toBeVisible()
+})
+
+test('language controls respect the preference and the retired layout falls back to vertical', async ({
+  page,
+  api
+}) => {
+  const url = authorize(
+    api,
+    '/settings/brand-settings',
+    'settings:brand:query',
+    'settings:brand:update'
+  )
+  api.set('GET /api/account/info', {
+    ...(api.get('GET /api/account/info') as object),
+    language: 'en'
+  })
+  api.set('GET ' + endpoint, initial)
+  await page.goto(url)
+  await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid Admin')
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key.endsWith('-setting'))!
+    const settings = JSON.parse(localStorage.getItem(key)!)
+    localStorage.setItem(
+      key,
+      JSON.stringify({ ...settings, showLanguage: false, menuType: 'dual-menu' })
+    )
+  })
+  await page.reload()
+  await expect(page.locator('[data-field=system] input')).toHaveValue('Orchid Admin')
+  await expect(page.locator('.brand-grid .el-dropdown')).toHaveCount(0)
+  await expect(page.locator('.menu-left')).toBeVisible()
+  const grid = page.locator('.brand-grid').nth(2)
   await grid
     .locator('input[type=file]')
     .first()
@@ -113,7 +212,7 @@ test('a stale save preserves the draft until an explicit reload', async ({ page,
   )
   api.set('GET ' + endpoint, initial)
   await page.goto(url)
-  const name = page.locator('.brand-grid').getByRole('textbox').nth(1)
+  const name = page.locator('[data-field=system] input')
   await name.fill('My draft')
   await page.route('**' + endpoint, (route) =>
     route.request().method() === 'PUT'
@@ -132,7 +231,7 @@ test('a stale save preserves the draft until an explicit reload', async ({ page,
   await page.getByRole('button', { name: '重新加载' }).click()
   await page.locator('.el-message-box .el-button--primary').click()
   await expect(name).toHaveValue('Other edit')
-  await expect(save).toBeEnabled()
+  await expect(save).toBeDisabled()
 })
 
 test('personal accents survive a branded login and language changes', async ({ page, api }) => {
