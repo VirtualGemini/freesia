@@ -41,13 +41,20 @@ def dataset(language, params, build="during"):
     schema = MIGRATIONS / language / "V1__create_product_schema.sql"
     files = HERE / "datasets"
     inputs = [files / "guard.sql", schema]
+    return variables(params) + "\n".join(p.read_text(encoding="utf-8") for p in inputs) + "\n" + fixture_sql(build)
+
+
+def fixture_sql(build):
+    """Load only after a target-specific isolation check and the product migration."""
+    files = HERE / "datasets"
+    inputs = []
     if build == "after":
         inputs.append(files / "defer_indexes.sql")
     inputs.append(files / "generate.sql")
     if build == "after":
         inputs.append(files / "restore_indexes.sql")
     inputs.extend([files / "controls.sql", files / "verify.sql"])
-    return variables(params) + "\n".join(p.read_text(encoding="utf-8") for p in inputs)
+    return "\n".join(p.read_text(encoding="utf-8") for p in inputs)
 
 
 def provenance():
