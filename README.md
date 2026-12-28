@@ -9,25 +9,87 @@
   <a href="https://github.com/VirtualGemini/freesia/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/VirtualGemini/freesia" /></a>
 </p>
 
-Freesia pairs a Vue 3 frontend with a modular Spring Boot backend. Manage accounts and roles, and control access to individual menus and actions. Business modules can opt into organization-based data access.
+Freesia includes account and role management with permissions for individual menus and actions. Business modules can opt into organization-based data access.
+
+## Architecture
+
+### Frontend: SPA + component-based UI + centralized state
+
+The Vue application builds routes from menus authorized by the backend and loads pages on demand. Components encapsulate reusable UI, while composables share interaction logic. Pinia manages sessions, menus and user preferences. Components own their local state.
+
+### Backend: Modular monolith + package by feature
+
+Spring Modulith defines six modules that deploy as one application: identity and access management, files, notifications, audit, branding and dashboard. Each module groups code by feature and exposes explicit interfaces to other modules. Architecture tests check for boundary violations and dependency cycles.
+
+| Design | How Freesia applies it |
+| --- | --- |
+| Single-database read/write separation (selective CQRS) | Features such as account management use distinct read and write models. Queries map results directly with `JdbcClient`. Services validate writes and persist them primarily through MyBatis-Flex. Both paths share a data source and transaction manager. |
+| PostgreSQL first | Transactions and queries use the same database. Log lists use composite indexes and cursors for sequential paging while retaining direct page jumps and exact counts. |
+| Local caching and shared state | Features can opt into Caffeine for local caching. Valkey shares sessions and security state across instances and is not an automatic second-level cache. |
+| Ports and adapters | The audit module defines the archive storage interface. The file module implements it so that switching storage providers does not change the archiving logic. |
 
 ## Tech stack
 
+### Languages and frameworks
+
 | Category | Technologies and versions |
 | --- | --- |
-| Frontend foundation | Vue 3.5.22 · TypeScript 5.9.3 |
-| Frontend routing and state | Vue Router 4.5.1 · Pinia 3.0.3 |
-| Backend framework | Java 25 · Spring Boot 4.2.1 · Spring Modulith 2.2.0 |
-| Web layer | Spring Web MVC 7.1.1 |
-| Authentication and security | Sa-Token 1.46.0 · Spring Security Crypto 7.2.1 · Argon2id |
-| Data access | Spring JDBC 7.1.1 · MyBatis-Flex 1.11.8 |
+| Languages | TypeScript 5.9.3 · Java 25 |
+| Frontend | Vue 3.5.22 |
+| CSS | Tailwind CSS 4.3.5 |
+| Backend | Spring Boot 4.2.1 · Spring Web MVC 7.1.1 |
+| Modularity | Spring Modulith 2.2.0 |
+| Persistence framework | MyBatis-Flex 1.11.8 |
+
+### Frontend components and libraries
+
+| Category | Technologies and versions |
+| --- | --- |
+| UI components | Element Plus 2.11.4 |
+| Icons | Remix Icon 4.8.0 · Iconify for Vue 5.0.0 · Element Plus Icons Vue 2.3.2 |
+| Routing and progress | Vue Router 4.5.1 · NProgress 0.2.0 |
+| State and persistence | Pinia 3.0.3 · pinia-plugin-persistedstate 4.5.0 |
+| HTTP client | Axios 1.12.2 |
+| Internationalization | Vue I18n 11.5.3 |
+| Composables and events | VueUse 13.9.0 · mitt 3.0.1 |
+| Email templates and drag-and-drop | `@vue-email/components` 0.0.21 · vue-draggable-plus 0.6.0 |
+| Rich text and syntax highlighting | wangEditor 5.1.23 · highlight.js 11.11.1 |
+| Charts and QR codes | Apache ECharts 6.0.0 · qrcode.vue 3.6.0 |
+| Image cropping and video playback | vue-img-cutter 3.0.7 · xgplayer 3.0.23 |
+| Spreadsheets and downloads | SheetJS (xlsx) 0.18.5 · FileSaver.js 2.0.5 |
+
+### Backend libraries and infrastructure
+
+| Category | Technologies and versions |
+| --- | --- |
+| Web container | Apache Tomcat 11.0.30 |
+| API documentation | springdoc-openapi 3.3.1 · Swagger UI 5.36.0 |
+| Serialization and validation | Jackson 3.1.9 · Hibernate Validator 9.1.6.Final |
+| Authentication and authorization | Sa-Token 1.46.0 |
+| Session storage | Valkey 8.1.6 |
+| Password hashing | Argon2id · Spring Security Crypto 7.2.1 · Bouncy Castle 1.87 |
+| Database | PostgreSQL 18.4 |
+| Database access | Spring JDBC 7.1.1 · pgJDBC 42.7.15 · HikariCP 7.1.0 |
 | Database migrations | Flyway 12.11.0 |
-| Database and caching | PostgreSQL 18.4 · Valkey 8.1.6 · Caffeine 3.3.1 |
-| Email services | Jakarta Mail API 2.1.5 |
-| File and network storage | Commons Net 3.13.0 · JSch 2.28.0 · AWS SDK 2.60.4 |
+| Local cache | Caffeine 3.3.1 |
+| Email delivery | Jakarta Mail API 2.1.5 · Eclipse Angus SMTP 2.0.5 |
+| Email HTML parsing | jsoup 1.24.1 |
+| File transfer | Apache Commons Net 3.13.0 (FTP) · JSch 2.28.0 (SFTP) |
+| Object storage | AWS SDK for Java 2.60.4 (S3) |
 | IP geolocation | ip2region 3.3.7 |
-| Build and testing | Node.js 26.15.1 · pnpm 11.29.1 · Vite 7.3.8 · Maven 3.9.16 · JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 · Playwright 1.66.1 |
-| Deployment and continuous integration | Docker Compose · Nginx · GitHub Actions |
+| Logging and metrics | Logback 1.6.8 · Micrometer 1.18.1 |
+
+### Build, testing and deployment
+
+| Category | Technologies and versions |
+| --- | --- |
+| Frontend runtime and package manager | Node.js 26.15.1 · pnpm 11.29.1 |
+| Frontend build and type checking | Vite 7.3.8 · Sass 1.93.2 · vue-tsc 3.4.4 |
+| Backend build | Maven 3.9.16 |
+| Linting and formatting | ESLint 10.17.0 · Stylelint 16.24.0 · Prettier 3.6.2 |
+| Frontend testing | node:test · jsdom 26.1.0 · Playwright 1.66.1 |
+| Backend testing | JUnit Jupiter 6.1.3 · Testcontainers 2.0.5 |
+| Deployment and CI | Docker Compose · Nginx · GitHub Actions |
 
 ## Quick start
 
