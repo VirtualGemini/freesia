@@ -1,0 +1,81 @@
+"""One fixed-work pgbench round; never infer throughput from host wall time."""
+
+import math
+import re
+
+from database import DATABASE, docker
+
+# Each process owns its logs. Capture stdout and transaction logs separately
+# from stderr. No sampled logging, retries, connection churn or pgbench vacuum.
+SCRIPT = """
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+cd "$dir"
+stats() {
+    if [ -r /sys/fs/cgroup/cpu.stat ]; then
+        cat /sys/fs/cgroup/cpu.stat
+        for field in memory.current memory.peak; do
+            if [ -r "/sys/fs/cgroup/$field" ]; then
+                echo "$field $(cat /sys/fs/cgroup/$field)"
+            fi
+        done
+    fi
+    echo ---
+}
+stats
+timeout 900 pgbench -n -M simple --exit-on-abort -h /var/run/postgresql \
+    -U "$1" -c "$2" -j "$3" -t "$4" -l -f - "$1"
+echo ---
+stats
+cat pgbench_log.*
+"""
+
+
+def parse(output, clients, transactions):
+    before, summary, after, raw = output.split("---\n")
+    start = dict(line.split() for line in before.splitlines())
+    end = dict(line.split() for line in after.splitlines())
+    n = clients * transactions
+    if (f"number of transactions actually processed: {n}/{n}" not in summary.splitlines()
+            or not re.search(r"^number of failed transactions: 0 ", summary, re.M)):
+        raise ValueError("pgbench did not complete all transactions")
+    tps = re.search(r"^tps = ([0-9.]+) \(without initial connection time\)$", summary, re.M)
+    if not tps or float(tps[1]) <= 0:
+        raise ValueError("Missing or invalid pgbench throughput")
+
+    seen = set()
+    durations = []
+    for line in raw.splitlines():
+        client, sequence, micros, script, _, _ = map(int, line.split())
+        if (not 0 <= client < clients or not 1 <= sequence <= transactions
+                or script != 0 or micros < 0 or (client, sequence) in seen):
+            raise ValueError("Unexpected transaction log entry")
+        seen.add((client, sequence))
+        durations.append(micros)
+    if len(durations) != n:
+        raise ValueError("Incomplete transaction log")
+    durations.sort()
+
+    def percentile(p):
+        return durations[math.ceil(p * n / 100) - 1] / 1000
+
+    resources = {}
+    for name in ("usage_usec", "throttled_usec"):
+        if name in start and name in end:
+            resources[name] = int(end[name]) - int(start[name])
+    if "memory.current" in end:
+        resources["memory_end_bytes"] = int(end["memory.current"])
+    if "memory.peak" in end:
+        resources["lifetime_memory_peak_bytes"] = int(end["memory.peak"])
+    return dict(samples=n, errors=0, cgroup=resources, zero_us=durations.count(0),
+                tps=float(tps[1]), p50_ms=percentile(50),
+                p95_ms=percentile(95) if n >= 100 else None,
+                p99_ms=percentile(99) if n >= 1000 else None, max_ms=durations[-1] / 1000)
+
+
+def measure(cid, sql, clients, transactions):
+    output = docker("exec", "-i", "-e", "LC_ALL=C", "-e",
+                    "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=150000",
+                    cid, "sh", "-ec", SCRIPT, "round", DATABASE, str(clients),
+                    str(min(2, clients)), str(transactions), sql=sql + ";\n")
+    return parse(output, clients, transactions)

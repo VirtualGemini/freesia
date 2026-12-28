@@ -33,10 +33,13 @@ def index_build(scale, requested):
     return requested or ("after" if scale == "100m" else "during")
 
 
+def variables(params):
+    return "".join(f"\\set {key} {value}\n" for key, value in params.items())
+
+
 def dataset(language, params, build="during"):
     schema = MIGRATIONS / language / "V1__create_product_schema.sql"
     files = HERE / "datasets"
-    setup = "".join(f"\\set {key} {value}\n" for key, value in params.items())
     inputs = [files / "guard.sql", schema]
     if build == "after":
         inputs.append(files / "defer_indexes.sql")
@@ -44,7 +47,13 @@ def dataset(language, params, build="during"):
     if build == "after":
         inputs.append(files / "restore_indexes.sql")
     inputs.extend([files / "controls.sql", files / "verify.sql"])
-    return setup + "\n".join(p.read_text(encoding="utf-8") for p in inputs)
+    return variables(params) + "\n".join(p.read_text(encoding="utf-8") for p in inputs)
+
+
+def provenance():
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip()
+    dirty = subprocess.check_output(["git", "status", "--porcelain", "--", HERE, MIGRATIONS], cwd=HERE)
+    return dict(commit=commit, inputs_dirty=bool(dirty))
 
 
 def prepare(args):
@@ -52,8 +61,7 @@ def prepare(args):
     build = index_build(args.scale, args.index_build)
     sql = dataset(args.language, params, build)
     check_space(params["rows"], shutil.disk_usage(HERE).free)
-    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=HERE, text=True).strip()
-    dirty = subprocess.check_output(["git", "status", "--porcelain", "--", HERE, MIGRATIONS], cwd=HERE)
+    revision = provenance()
     with cluster(keep=args.command == "prepare") as (run, cid):
         check_space(params["rows"], free_bytes(cid))
         result = json.loads(execute(cid, sql))
@@ -63,7 +71,7 @@ def prepare(args):
         result.update(
             run=run, language=args.language, parameters=params, index_build=build,
             dataset_sha256=hashlib.sha256(sql.encode()).hexdigest(),
-            commit=commit, inputs_dirty=bool(dirty),
+            **revision,
             image=docker("inspect", "--format", "{{.Image}}", cid),
         )
         report = HERE / "reports" / f"{run}.json"
