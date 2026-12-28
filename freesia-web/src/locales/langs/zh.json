@@ -96,7 +96,6 @@
     }
   },
   "common": {
-    "translations": "多语言",
     "desktop": "桌面",
     "tablet": "平板",
     "mobile": "手机",
@@ -802,6 +801,7 @@
             "fixedTab": "固定标签",
             "isHideTab": "标签隐藏",
             "isFullPage": "全屏页面",
+            "translations": "多语言",
             "authName": "按钮名称",
             "authLabel": "权限标识",
             "authSort": "按钮排序"

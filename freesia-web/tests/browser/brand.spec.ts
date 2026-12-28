@@ -75,6 +75,12 @@ test('all sections and both languages save together without replacing the form',
   const owner = page.getByRole('textbox', { name: '版权所有者' })
   await owner.fill('Garden Inc.')
   const headline = page.locator('[data-field=headline] input')
+  await page.locator('[data-field=headline]').getByRole('button').click()
+  await languages.getByText('English').click()
+  await expect(headline).toHaveAttribute('placeholder', /backend system/)
+  await expect(input).toHaveValue('花园系统')
+  await page.locator('[data-field=headline]').getByRole('button').click()
+  await languages.getByText('简体中文').click()
   await headline.fill('欢迎')
   const fields = {
     systemEn: 'Garden',

@@ -96,7 +96,6 @@
     }
   },
   "common": {
-    "translations": "Languages",
     "desktop": "Desktop",
     "tablet": "Tablet",
     "mobile": "Mobile",
@@ -801,6 +800,7 @@
             "fixedTab": "Fixed Tab",
             "isHideTab": "Hide Tab",
             "isFullPage": "Full Page",
+            "translations": "Languages",
             "authName": "Button Name",
             "authLabel": "Permission Mark",
             "authSort": "Button Order",

@@ -178,7 +178,11 @@
   let generation = 0
   function placeholder(key: string) {
     if (key === 'headline' || key === 'subtitle')
-      return t('login.leftView.' + (key === 'headline' ? 'title' : 'subTitle'))
+      return t(
+        'login.leftView.' + (key === 'headline' ? 'title' : 'subTitle'),
+        {},
+        { locale: language(key) }
+      )
     return defaults[key] || label('optional')
   }
   function imageFor(key: string) {
