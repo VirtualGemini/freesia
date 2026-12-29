@@ -68,11 +68,12 @@ def measurements(raw, seconds, rates=None):
 def check_generator(trial, limits):
     """Conservative invalidation signals, not proof of spare capacity."""
     usage = trial["cgroup"]["k6"]
+    rows = (row for w in trial.get("windows", [trial]) for row in w["cases"].values())
     if not {"usage_usec", "throttled_usec", "lifetime_memory_peak_bytes"} <= usage.keys():
         raise RuntimeError("Missing k6 resource counters")
     if (usage["throttled_usec"] != 0 or not 0 < usage["usage_usec"] < .9 * limits["cpus"] * trial["elapsed_ms"] * 1000
             or not 0 < usage["lifetime_memory_peak_bytes"] < .9 * limits["memory_bytes"]
-            or any(row["max_start_lag_ms"] >= 100 for row in trial["cases"].values())):
+            or any(row["max_start_lag_ms"] >= 100 for row in rows)):
         raise RuntimeError("Potential load generator saturation")
 
 

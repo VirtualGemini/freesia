@@ -1,15 +1,18 @@
 import exec from 'k6/execution'
 import { Counter, Trend } from 'k6/metrics'
+import { slot, stages } from './steps.ts'
 import { createGroup, input, login, request, response, target, validate } from './api.ts'
 
-type Stream = { rate: number; marker: string; offset: number }
-const { streams, seconds, vus } = input as typeof input & {
-  streams: Record<string, Stream>; seconds: number; vus: number
+type Stream = { rate: number; marker?: string; markers?: string[]; offset: number }
+const { streams, seconds, vus, steps } = input as typeof input & {
+  streams: Record<string, Stream>; seconds: number; vus: number; steps?: number[]
 }
 const names = Object.keys(streams)
 const counters = ['iterations', 'http_reqs', 'dropped_iterations', 'timeouts', 'failures', 'wrong', 'valid']
 const trends = ['http_req_duration', 'start_lag_ms', 'finish_ms']
-const key = (metric: string, name: string) => metric + '{scenario:' + name + '}'
+const tags = (name: string, i?: number) =>
+  '{scenario:' + name + (i === undefined ? '' : ',step:' + i) + '}'
+const groups = names.flatMap(name => [tags(name), ...(steps || []).map((_, i) => tags(name, i))])
 
 export const options = {
   scenarios: {
@@ -21,7 +24,11 @@ export const options = {
     } : {}),
     ...Object.fromEntries(names.map(name => {
       const { rate, offset } = streams[name]
-      // k6 starts at t=0. Stop midway between the last intended and next arrival,
+      if (steps) return [name, {
+        executor: 'ramping-arrival-rate', startRate: rate, timeUnit: '1s', preAllocatedVUs: vus,
+        stages: stages(rate, seconds, steps), gracefulStop: '155s'
+      }]
+      // Constant-rate k6 starts at t=0. Stop midway between the last intended and next arrival,
       // not on the timer boundary where a racing tick can add an extra request.
       return [name, {
         executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: vus,
@@ -31,9 +38,9 @@ export const options = {
     })),
   },
   // Materialize per-scenario submetrics, including zero drops. Admission is in Python.
-  thresholds: Object.fromEntries(names.flatMap(name => [
-    ...counters.map(metric => [key(metric, name), ['count>=0']]),
-    ...trends.map(metric => [key(metric, name), ['max>=0']])
+  thresholds: Object.fromEntries(groups.flatMap(group => [
+    ...counters.map(metric => [metric + group, ['count>=0']]),
+    ...trends.map(metric => [metric + group, ['max>=0']])
   ])),
   setupTimeout: '6m',
   summaryTrendStats: ['count', 'p(50)', 'p(95)', 'p(99)', 'max']
@@ -51,7 +58,7 @@ export function setup() {
   const writer = input.writerPassword ? login('fixture-writer', input.writerPassword) : ''
   const paths = Object.fromEntries(Object.keys(input.cases).map(name => [name, target(token, name)]))
   const archiver = input.archivePassword ? login('fixture-archiver', input.archivePassword) : ''
-  return { token, writer, paths, archiver }
+  return { token, writer, paths, archiver, origin: exec.instance.currentTestRunDuration }
 }
 
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
@@ -88,28 +95,40 @@ export function outcome(res: ReturnType<typeof request>, name: string, index: nu
   }
 }
 
-export default function ({ token, writer, paths }: ReturnType<typeof setup>) {
+export default function ({ token, writer, paths, origin }: ReturnType<typeof setup>) {
   const { name, startTime, iterationInTest } = exec.scenario
-  const { rate, marker, offset } = streams[name]
-  lag.add(Math.max(0, Date.now() - startTime - iterationInTest * 1000 / rate))
+  const { rate, offset } = streams[name]
+  let marker = streams[name].marker
+  if (steps) {
+    const { i, start, due } = slot(rate, seconds, steps, iterationInTest)
+    exec.vu.metrics.tags.step = String(i)
+    marker = streams[name].markers?.[i]
+    origin += start
+    lag.add(Math.abs(exec.instance.currentTestRunDuration - origin - due))
+  } else {
+    lag.add(Math.max(0, Date.now() - startTime - iterationInTest * 1000 / rate))
+  }
+  if (!marker) throw new Error('Missing stream marker')
   const res = name === 'createGroup'
     ? request('POST', createGroup, writer, {
         name: 'Mixed-' + marker + '-' + iterationInTest, active: 0, sort: iterationInTest
       }, marker)
     : request('GET', paths[name], token, undefined, marker)
   outcomes[outcome(res, name, iterationInTest)].add(1)
-  finish.add(Date.now() - startTime + offset)
+  finish.add(steps ? exec.instance.currentTestRunDuration - origin : Date.now() - startTime + offset)
 }
 
 // Never return setup_data, URLs, headers or raw responses.
 export function handleSummary(data: { metrics: Record<string, { values: Record<string, number> }> }) {
-  const values = (metric: string, name: string) => data.metrics[key(metric, name)]?.values
-  return {
-    stdout: JSON.stringify(Object.fromEntries(names.map(name => [name, {
-      ...Object.fromEntries(counters.map(metric => [metric, values(metric, name)?.count])),
-      latency: values('http_req_duration', name),
-      lag: values('start_lag_ms', name),
-      finish: values('finish_ms', name)
-    }])))
-  }
+  const summarize = (i?: number) => Object.fromEntries(names.map(name => {
+    const values = (metric: string) => data.metrics[metric + tags(name, i)]?.values
+    return [name, {
+      ...Object.fromEntries(counters.map(metric => [metric, values(metric)?.count])),
+      latency: values('http_req_duration'),
+      lag: values('start_lag_ms'),
+      finish: values('finish_ms')
+    }]
+  }))
+  const totals = summarize()
+  return { stdout: JSON.stringify(steps ? { totals, windows: steps.map((_, i) => summarize(i)) } : totals) }
 }

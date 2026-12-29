@@ -8,9 +8,13 @@ from benchmark import HERE
 from database import docker
 from queries import read
 
+# Match the single-CPU generator budget during stepped runs, including
+# initialization of all per-window submetrics.
+STEP_PROCS = 1
+
 
 def install(cid):
-    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts", "mixed.ts"):
+    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts", "steps.ts", "mixed.ts"):
         docker("exec", "-i", cid, "sh", "-ec", "cat >/tmp/" + file,
                sql=(HERE / "k6" / file).read_text())
 
@@ -27,7 +31,8 @@ def run_k6(cid, config, script):
     flags = ("--summary-mode=disabled", "--log-output=stdout") if script == "preflight" else ()
     if script == "mixed" and config.get("writerPassword"):
         flags = ("--console-output=/tmp/receipts",)
-    return docker("exec", "-i", cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
+    env = ("-e", f"GOMAXPROCS={STEP_PROCS}") if config.get("steps") else ()
+    return docker("exec", "-i", *env, cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
                   sql=json.dumps(config))
 
 
