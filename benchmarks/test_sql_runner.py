@@ -61,6 +61,7 @@ class RunnerTest(unittest.TestCase):
                 mail_queries.verify(cid, case)
             for name in ("mailNext", "mailContinue"):
                 self.assertEqual(len(cases[name].expected["records"]), 21)
+                self.assertRegex(cases[name].full, r"\.\d{6}\+00'")
             case = cases["mail90"]
             for bad in (replace(case, full=case.full.replace("m.created_at DESC,m.id DESC,t.id", "m.created_at,m.id,t.id")),
                         replace(case, baseline=cases["mailHalf"].full)):

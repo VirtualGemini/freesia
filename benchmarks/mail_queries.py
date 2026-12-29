@@ -61,8 +61,11 @@ def scenarios(cid, messages, names):
         if page["previous"]:
             # Resolve the boundary outside the timed statement.
             key = UUID(expected[page["previous"]]["records"][-1]["id"])
-            at = datetime.fromisoformat(read(cid, f"SELECT created_at AT TIME ZONE 'UTC' FROM freesia.mail_message WHERE id='{key}'"))
-            join = (f"LEFT JOIN (SELECT * FROM filtered WHERE (created_at,id)<('{at.isoformat()}+00','{key}')"
+            at = datetime.fromisoformat(read(cid, f"""
+                SELECT to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')
+                FROM freesia.mail_message WHERE id='{key}'
+            """)).isoformat(timespec="microseconds")
+            join = (f"LEFT JOIN (SELECT * FROM filtered WHERE (created_at,id)<('{at}+00','{key}')"
                     + ORDER + " LIMIT 21) m ON true")
         elif page["page"] > 2:
             join = JUMP.format(offset=offset)
