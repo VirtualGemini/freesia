@@ -87,7 +87,7 @@ make benchmark-http                                          # 1 万行，全部
 make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor CLIENTS=8 TRANSACTIONS=125
 ```
 
-[运行器](./http_runner.py) 从当前工作区构建后端，在独立 Docker 内部网络启动 PostgreSQL 18.4 和 test 环境后端（各 2 CPU、768 MiB）、Valkey 8.1.6（1 CPU、128 MiB）与 k6 1.6.1（1 CPU、256 MiB）。不映射端口、不接收外部目标、不共享数据卷。先运行 Flyway 和 `bootstrap-admin`，再装载数据。仅在临时库将清理阈值延长至 365,000 天，防止历史样本被定时清理。规模、空间和大样本确认规则同上。
+[运行器](./http_runner.py) 从当前工作区构建后端，在独立 Docker 内部网络启动 PostgreSQL 18.4 和 test 环境后端（各 2 CPU、768 MiB）、Valkey 8.1.6（1 CPU、128 MiB）与 k6 1.6.1（1 CPU、256 MiB）。不映射端口、不接收外部目标、不共享数据卷。先运行 Flyway 和 `bootstrap-admin`，再装载数据。仅在临时库将初始清理阈值延长至 365,000 天，防止历史样本被定时清理。规模、空间和大样本确认规则同上。
 
 - [预检](./k6/preflight.ts) 通过 HTTP 创建普通账号，验证未登录返回 401、授权前返回 403、授权后可查询全局访问日志但不可查询操作日志。仅 SQL 使用的 `organization` 和 `denied` 不是 HTTP 筛选条件。所有列表均使用固定历史窗口，排除本轮产生的日志。
 - 每个场景每位虚拟用户先预热一次，再运行[三轮固定请求量测试](./k6/trial.ts)。并发 1、8 或 32，每位用户每轮请求 1–1,000 次，默认均为 1。每轮共用一个新登录的普通账号会话。登录和获取真实游标不计时。单次请求超时 150 秒，单轮测量限时 15 分钟。
@@ -153,6 +153,19 @@ python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-bu
 - 仅 `run` 组在每轮计时开始 1 秒后由独立 k6 用户通过 HTTP 提交一次归档，不预热归档、不重试、不计入前台速率。常规后台任务按**入库时间**依次归档 2025 年 8 月 1、2、3 日。前台核对结束后最多额外轮询 30 秒。
 - [逐轮核对](./mixed_archive.py)提交跟踪标识、人工提交与系统完成审计、原始记录摘要、归档覆盖关系和 31 个 ZIP 分卷中的有序事件，同时校验存储对象及清单摘要。对照组不得产生归档。两组都不删除在线记录。
 - 按场景对照整轮延迟。在 `results[].archive` 中区分排队时间 `queue_ms` 和执行时间 `running_ms`。`overlapping_reads` 和 `overlapping_writes` 必须均大于零，按本轮操作审计事务在后台任务执行期间的启动次数统计，不计排队期间的请求。短暂重叠不能证明归档期间的尾延迟、持续处理能力或清理性能。
+
+### 对照混合读写期间的定时清理
+
+```sh
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --cleanup control
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --cleanup run
+```
+
+在相同版本、硬件、数据集摘要与 UTC 调度日期下串行执行，不与 `--archive` 混用。两组均启用 PostgreSQL 事务提交时间记录，在主样本之外[额外装入 96,005 条历史访问日志](./datasets/cleanup.sql)。此模式每轮默认且最少 20 秒。
+
+- 每轮计时期间首次成功创建分组后，[运行器](./mixed_cleanup.py)仅在临时 HTTP 库重置上次调度完成日期，模拟错过 03:00 UTC 的定时任务，不调整时钟。保留期固定为 180 天，清理天数必须严格大于保留期，三轮截止时间依次为 2025 年 8 月 2、3、4 日 03:00 UTC。实验期间避免跨越 03:00 UTC。
+- 两组均要求常规后台任务更新调度完成日期，最多额外轮询 30 秒。`control` 禁用清理，`run` 仅由后台任务每轮删除 32,001 条（32 个满批和 1 条尾批），均不自动归档。逐轮核对每批系统审计、三类主样本日志数量及保留批次的有序摘要。恰好在截止时刻及其后 1 微秒入库的记录，即使事件时间早于截止时刻也必须保留。
+- `results[].cleanup` 中，`cycle_ms` 包含轮询间隔；`batch_ms` 累加删除事务从启动到提交的时间，不是单条 DELETE 的耗时。分开统计两种区间内启动的前台操作审计事务。清理周期内必须同时有读和写，删除事务内至少有一次读**或**写。`batch_writes` 为零表示未观测到写入与删除事务直接重叠。整轮分位数不能代表清理期间的延迟或容量。
 
 ## HTTP 延迟预算 · v1
 

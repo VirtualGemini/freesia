@@ -87,7 +87,7 @@ make benchmark-http                                          # 10k, all availabl
 make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor CLIENTS=8 TRANSACTIONS=125
 ```
 
-The [runner](./http_runner.py) builds the backend from this checkout. It starts PostgreSQL 18.4 and the test-profile backend (each 2 CPUs, 768 MiB), Valkey 8.1.6 (1 CPU, 128 MiB) and k6 1.6.1 (1 CPU, 256 MiB) on an internal Docker network. No host ports, external targets or shared volumes. Flyway and `bootstrap-admin` run before loading. Only the disposable database extends cleanup to 365,000 days to retain the historic fixture. The scale, space and confirmation rules above apply.
+The [runner](./http_runner.py) builds the backend from this checkout. It starts PostgreSQL 18.4 and the test-profile backend (each 2 CPUs, 768 MiB), Valkey 8.1.6 (1 CPU, 128 MiB) and k6 1.6.1 (1 CPU, 256 MiB) on an internal Docker network. No host ports, external targets or shared volumes. Flyway and `bootstrap-admin` run before loading. Only the disposable database starts with a 365,000-day cleanup threshold to retain the historic fixture. The scale, space and confirmation rules above apply.
 
 - [Preflight](./k6/preflight.ts) creates a reader via HTTP. Verify anonymous 401, 403 before granting access, then global API log access but no operation log access. The SQL-only `organization` and `denied` cases are not HTTP filters. All lists use the fixed historical window to exclude live traffic.
 - Each case gets one untimed request per virtual user, then three [fixed-work rounds](./k6/trial.ts). Use 1, 8 or 32 clients, 1–1,000 requests each (both default to 1). Each round shares one fresh reader session. Login and fetching the real cursor are outside timing. Each HTTP request has a 150 s timeout and each measured round a 15 min limit.
@@ -153,6 +153,19 @@ Run sequentially on the same clean revision and hardware. Match the dataset hash
 - Only `run` submits one archive at +1 s in each measured round, never in warmup. A dedicated k6 user submits it via HTTP without retries. The regular worker processes August 1, 2 and 3, 2025 respectively by **creation time**. The submission is outside foreground rates. Allow up to 30 s of additional polling after foreground reconciliation.
 - [Checks](./mixed_archive.py) match the submission trace, manual and system audits, source digest, coverage and ordered events in all 31 ZIP parts per round, including object and manifest checksums. Control must produce no archives. No online rows are removed.
 - Compare each stream across whole rounds. In `results[].archive`, distinguish `queue_ms` from `running_ms`. Both `overlapping_reads` and `overlapping_writes` must be positive: these count this round’s operation audit transaction starts within the worker interval, not requests in the queue. A brief overlap does not establish tail latency during archiving, sustained capacity or cleanup performance.
+
+### Compare mixed writes with and without scheduled cleanup
+
+```sh
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --cleanup control
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --cleanup run
+```
+
+Use the same revision, hardware, dataset hash and UTC schedule date. Run sequentially, separately from `--archive`. Both arms enable PostgreSQL commit timestamps and add [96,005 older API logs](./datasets/cleanup.sql) outside the primary scale. The minimum and default window here is 20 s.
+
+- After the first committed group creation in each measured round, the [runner](./mixed_cleanup.py) resets the last completed schedule date in the disposable HTTP database only. This simulates a missed 03:00 UTC run without changing clocks. Retention stays at 180 days. The cleanup age must be strictly greater and places the cutoff at 03:00 UTC on August 2, 3 and 4, 2025 respectively. Avoid crossing 03:00 UTC during the experiment.
+- Both arms require the regular worker to advance the watermark (up to 30 s of extra polling). Cleanup is disabled in `control`. In `run`, the worker alone deletes 32,001 rows per round: 32 full batches and one single-row tail. No automatic archiving. Check every system receipt, the three primary log counts and ordered digests of retained cohorts. Rows created exactly at and one microsecond after the cutoff must survive even though their event times precede it.
+- In `results[].cleanup`, `cycle_ms` includes gaps between polls; `batch_ms` sums deletion transactions from start to commit, not just DELETE statements. Count foreground operation audit starts in each interval separately. Require both reads and writes during the cycle and at least one read **or** write inside a batch. Zero `batch_writes` means no direct write overlap was observed. Whole-round percentiles are not cleanup-only latency or capacity estimates.
 
 ## HTTP latency budgets · v1
 
