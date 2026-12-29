@@ -63,24 +63,26 @@ def provenance():
     return dict(commit=commit, inputs_dirty=bool(dirty))
 
 
+def load_fixture(run, cid, params, language, build):
+    """Initialize only a fresh offline cluster. The SQL guard runs before V1."""
+    check_space(params["rows"], free_bytes(cid))
+    sql = dataset(language, params, build)
+    revision = provenance()
+    result = json.loads(execute(cid, sql))
+    failed = [name for name, ok in result["checks"].items() if ok is not True]
+    if failed or not result["checks"]:
+        raise RuntimeError(f"Invalid dataset: {failed or 'no checks'}")
+    return dict(result, run=run, language=language, parameters=params, index_build=build,
+                dataset_sha256=hashlib.sha256(sql.encode()).hexdigest(), **revision,
+                image=docker("inspect", "--format", "{{.Image}}", cid))
+
+
 def prepare(args):
     params = parameters(args.scale)
     build = index_build(args.scale, args.index_build)
-    sql = dataset(args.language, params, build)
     check_space(params["rows"], shutil.disk_usage(HERE).free)
-    revision = provenance()
     with cluster(keep=args.command == "prepare") as (run, cid):
-        check_space(params["rows"], free_bytes(cid))
-        result = json.loads(execute(cid, sql))
-        failed = [name for name, ok in result["checks"].items() if ok is not True]
-        if failed or not result["checks"]:
-            raise RuntimeError(f"Invalid dataset: {failed or 'no checks'}")
-        result.update(
-            run=run, language=args.language, parameters=params, index_build=build,
-            dataset_sha256=hashlib.sha256(sql.encode()).hexdigest(),
-            **revision,
-            image=docker("inspect", "--format", "{{.Image}}", cid),
-        )
+        result = load_fixture(run, cid, params, args.language, build)
         report = HERE / "reports" / f"{run}.json"
         report.parent.mkdir(exist_ok=True)
         report.write_text(json.dumps(result, indent=2) + "\n")

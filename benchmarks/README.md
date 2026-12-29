@@ -64,6 +64,20 @@ For jumps, `page` is a forward-only diagnostic without a total. Only `full` uses
 - In `reports/<run>-sql-<UTC>.json`, use only complete runs. Each round includes TPS excluding initial connection, sample count and nearest-rank latencies. P95 needs 100 samples, P99 needs 1,000; otherwise the field is null. Never average percentiles. Available cgroup counters cover both PostgreSQL and pgbench; memory peak is for the cgroup lifetime, not the round.
 - Failures or incomplete logs stop the run. CI checks correctness on 10k, not speed. Keep hardware, clean revisions, index build, client count and cache mode fixed for comparisons. These are repeated fixed inputs, not HTTP latency or mixed-load capacity.
 
+## Compare filter plans and index costs
+
+```sh
+python3 benchmarks/filter_runner.py codes --scale 100k --clients 8 --transactions 15
+python3 benchmarks/filter_runner.py uri --scale 100k --clients 8 --transactions 15
+```
+
+Each [trial](./filter_runner.py) creates a fresh offline fixture (`10k` or `100k`, `after`) and discards it before the next one. No run ID or external database is accepted. The runner checks ordered rows and exact totals against the current query before timing each trial. The example gives 120 samples per round, enough for SQL P95, not P99.
+
+- `codes`: compare the current first page with a window count on V1, then run the current query with a composite index or a failure-only partial index. Inspect `bound_plans` for forced custom and generic plans on the same failure filter. These are diagnostics, not the JDBC driver's actual plan choices.
+- `uri`: compare literal substring and LIKE on V1, then the **same LIKE** with a trigram GIN index. Only this disposable fixture enables `pg_trgm`. [Fixed search terms](./filter_queries.py) contain no wildcards; this does not establish equivalence for arbitrary user input.
+
+In complete `reports/*-filters.json` files, compare plans and warmed pgbench rounds separately from writes. `build` records ordinary index creation time, WAL and size, plus table locks held before commit, not online migration downtime. After one checkpoint, `writes` replays three consecutive 10,000-row batches with fresh IDs and traces. Compare the same batch number across trials: table growth and full-page writes affect later batches. WAL deltas cover the cluster. This single-writer probe does not measure sustained or mixed-load throughput.
+
 ## Measure authenticated HTTP queries
 
 Run from a clean checkout. No local k6, Node installation, retained dataset or running application is needed.
