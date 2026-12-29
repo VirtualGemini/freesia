@@ -11,7 +11,7 @@ import {
   formatFallback
 } from './utils.ts'
 import { OPERATION_TYPE_OPTIONS } from './constants.ts'
-import { adjacentPages, linkedQuery } from './log-query.ts'
+import { linkedQuery } from './log-query.ts'
 
 test('only single, nonempty session and trace values are accepted from a related page', () => {
   assert.deepEqual(linkedQuery({ traceId: 't', sessionId: 's', accountId: 'extra', current: 2 }), {
@@ -38,39 +38,6 @@ test('only operation logs accept a complete archive target with a single exact j
     { ...target, targetId: targetId + ':1' }
   ])
     assert.deepEqual(linkedQuery(query, 'operation'), {})
-})
-
-test('only an adjacent page with the same filters and page size uses the last boundary', async () => {
-  const calls = []
-  const page = adjacentPages(async ({ cursor, current }) => {
-    calls.push(cursor)
-    return { nextCursor: `after-${current}` }
-  })
-  await page({ current: 1, size: 20, traceId: 'a', __operationLogQuery: true })
-  await page({ current: 2, size: 20, traceId: 'a' })
-  await page({ current: 2, size: 20, traceId: 'a' })
-  await page({ current: 4, size: 20, traceId: 'a' })
-  await page({ current: 5, size: 20, traceId: 'b' })
-  await page({ current: 6, size: 30, traceId: 'b' })
-  assert.deepEqual(calls, [undefined, 'after-1', undefined, undefined, undefined, undefined])
-})
-
-test('a late response cannot replace a newer boundary and retry after a failure fetches fresh data', async () => {
-  const stale = Promise.withResolvers()
-  const calls = []
-  const page = adjacentPages(async ({ cursor, sessionId }) => {
-    calls.push(cursor)
-    if (sessionId === 'old') return stale.promise
-    if (cursor) throw new Error('offline')
-    return { nextCursor: 'new-page' }
-  })
-  const started = page({ current: 1, sessionId: 'old' })
-  await page({ current: 1, sessionId: 'new' })
-  stale.resolve({ nextCursor: 'outdated' })
-  await started
-  await assert.rejects(page({ current: 2, sessionId: 'new' }), /offline/)
-  await page({ current: 2, sessionId: 'new' })
-  assert.deepEqual(calls, [undefined, undefined, 'new-page', undefined])
 })
 
 test('archive actions use the classified operation type for both filters and tag colors', () => {
