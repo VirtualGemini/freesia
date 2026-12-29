@@ -131,11 +131,11 @@ python3 benchmarks/http_runner.py --suite mixed --scale 100k --index-build after
 python3 benchmarks/http_runner.py --suite mixed --scale 100k --index-build after --seconds 50 --writes
 ```
 
-The [diagnostic profile](./mixed_reads.py) schedules 20 starts/s: first page 5, detail 4, cursor 3, hot account, final day, combined failures and no match 2 each. Each [k6 stream](./k6/mixed.ts) has four dedicated virtual users and a staggered start. Requests do not wait for previous responses to schedule the next arrival. One 5 s warmup precedes three rounds of 10–600 s each (default 10). Each window gets a fresh reader session and real cursor outside timing. Reads still write operation audits.
+The [constant-rate profile](./mixed_reads.py) schedules 20 starts/s: first page 5, detail 4, cursor 3, hot account, final day, combined failures and no match 2 each. Each [k6 stream](./k6/mixed.ts) has four dedicated virtual users and a staggered start. Requests do not wait for previous responses to schedule the next arrival. One 5 s warmup precedes three rounds of 10–600 s each (default 10). Each round gets a fresh reader session and real cursor outside timing. Reads still write operation audits.
 
-With `--writes`, a separate session and four additional VUs create two disabled mail groups per second through the real HTTP API. The seven read rates stay unchanged. The writer has only the create permission. No mail is sent. Including warmup, the runner creates at most 3,610 groups in the disposable database.
+With `--writes`, a separate session and four additional VUs create two disabled mail groups per second through the real HTTP API. The seven read rates stay unchanged. The writer has only the create permission. No mail is sent. Including warmup, constant-rate runs create at most 3,610 groups in the disposable database.
 
-- [Reconciliation](./mixed_writes.py) runs after every window. Each returned UUID and trace must match the committed group, creator, operation audit and POST access log. Only asynchronous access logs may arrive late (up to 10 s). Never retry writes. Only aggregate metrics are saved for `createGroup`, never receipt IDs.
+- [Reconciliation](./mixed_writes.py) runs after warmup and each round. Each returned UUID and trace must match the committed group, creator, operation audit and POST access log. Only asynchronous access logs may arrive late (up to 10 s). Never retry writes. Only aggregate metrics are saved for `createGroup`, never receipt IDs.
 - Run the last two commands sequentially with the same clean revision, fixture, hardware and duration. Compare corresponding rounds per read stream; report write latency and throughput separately. This measures one configuration command, not general write capacity.
 - In `reports/*-http.json`, inspect `warmup` separately from `results[].cases`. Compare planned starts with completed iterations, HTTP requests and validated successes per second. All three rates use the full window, extended through the last validation if needed. P95 requires 100 samples and P99 requires 1,000 **per stream per round**. The 50 s example supports P95 only.
 - Missing or extra requests, dropped iterations, timeouts, other HTTP failures, invalid responses and mismatched audit counts invalidate the run. Missing k6 cgroup counters, CPU throttling, CPU usage or lifetime peak memory at 90% of the limit, or a start delay of 100 ms or more also stop the run. These checks cannot rule out host contention.
@@ -166,6 +166,25 @@ Use the same revision, hardware, dataset hash and UTC schedule date. Run sequent
 - After the first committed group creation in each measured round, the [runner](./mixed_cleanup.py) resets the last completed schedule date in the disposable HTTP database only. This simulates a missed 03:00 UTC run without changing clocks. Retention stays at 180 days. The cleanup age must be strictly greater and places the cutoff at 03:00 UTC on August 2, 3 and 4, 2025 respectively. Avoid crossing 03:00 UTC during the experiment.
 - Both arms require the regular worker to advance the watermark (up to 30 s of extra polling). Cleanup is disabled in `control`. In `run`, the worker alone deletes 32,001 rows per round: 32 full batches and one single-row tail. No automatic archiving. Check every system receipt, the three primary log counts and ordered digests of retained cohorts. Rows created exactly at and one microsecond after the cutoff must survive even though their event times precede it.
 - In `results[].cleanup`, `cycle_ms` includes gaps between polls; `batch_ms` sums deletion transactions from start to commit, not just DELETE statements. Count foreground operation audit starts in each interval separately. Require both reads and writes during the cycle and at least one read **or** write inside a batch. Zero `batch_writes` means no direct write overlap was observed. Whole-round percentiles are not cleanup-only latency or capacity estimates.
+
+### Diagnose recovery after sustained load
+
+```sh
+python3 benchmarks/http_runner.py --suite mixed --writes --recovery --language zh
+python3 benchmarks/http_runner.py --suite mixed --writes --recovery --scale 100k --index-build after --seconds 50
+```
+
+Run separately from archive and cleanup. After a 5 s warmup, each of three rounds has [seven continuous windows](./mixed_recovery.py). `--seconds` is **per window** (10–90, default 10). The second command schedules 350 s and 13,200 requests per round. This is a bounded probe, not a search for the breaking point.
+
+| Window | Baseline | Step | Peak | Hold | Recovery 1–3 (each) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reads/s | 20 | 40 | 60 | 60 | 20 |
+| Writes/s | 2 | 4 | 6 | 6 | 2 |
+
+- One [k6 schedule](./k6/steps.ts) per stream, four VUs each, `GOMAXPROCS=1`. Unlike constant-rate runs, streams start together with the first arrival one interval in. Steps share sessions and a cursor. No pause, restart or audit query between windows. Check receipts after each round, including up to 6,490 group creations across the run with warmup.
+- Use `results[].windows[].cases` for individual streams. Attribute requests to scheduled starts, including the right boundary. Rates include each window's drain; these durations can overlap. Compare counts with round totals. Dropped iterations invalidate the entire series: their stream is known but later window assignments are unreliable. Generator checks still apply. CPU, connection pool and database observations cover the **whole round**, including setup.
+- `results[].recovery` uses only the seven read P95 references below. Dirty inputs or any missing read P95 mean `insufficient`; use at least 50 s for 100 samples in every stream. `first_exceedance` identifies a window, not an exact instant. A high baseline, no exceedance or a hold already within the references cannot establish recovery.
+- Only a healthy baseline followed by an exceedance in the hold can qualify. Require two consecutive clear windows after reducing load with no subsequent relapse. `confirmed_after_ms` measures from the planned reduction through the second clear window, including outstanding validations; otherwise it is null. This is confirmation at window resolution, not a write or P99 budget, fixed-concurrency acceptance or proof of capacity.
 
 ## HTTP latency budgets · v1
 
