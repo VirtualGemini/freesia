@@ -68,6 +68,44 @@ def reconcile(pg, trial, markers, lines, cumulative):
     return cumulative
 
 
+def assess(trial, plan, *, dirty):
+    """Read P95 diagnostic only. Call after validation and audit, never on warmup."""
+    windows = trial["windows"]
+    if [(w["phase"], w["factor"]) for w in windows] != list(STEPS):
+        raise ValueError("Missing or out-of-order load steps")
+    result = dict(status="insufficient", first_exceedance=None, confirmed_after_ms=None)
+    limits = plan["read_p95_reference_ms"]
+    if dirty or any(w["cases"][k]["p95_ms"] is None for w in windows for k in limits):
+        return result
+
+    for w in windows:
+        above = [k for k, limit in limits.items() if w["cases"][k]["p95_ms"] > limit]
+        w["above_read_p95"] = above
+        if above and result["first_exceedance"] is None:
+            rate = sum(c["planned_per_second"] for c in w["cases"].values())
+            result["first_exceedance"] = dict(phase=w["phase"], start_ms=w["start_ms"],
+                                              cases=above, planned_per_second=rate)
+    # Recovery requires a healthy baseline and an exceedance still present
+    # just before the reduction. One transient good window is not enough.
+    hold = next(i for i, w in enumerate(windows) if w["phase"] == "hold")
+    after = windows[hold + 1:]
+    if windows[0]["above_read_p95"]:
+        result["status"] = "baseline_exceeded"
+    elif not result["first_exceedance"]:
+        result["status"] = "no_exceedance"
+    elif not windows[hold]["above_read_p95"]:
+        result["status"] = "hold_within_reference"
+    elif any(w["above_read_p95"] for w in after[-2:]):
+        result["status"] = "not_confirmed"
+    else:
+        # Require two consecutive clear windows that remain clear to the end.
+        # Include any earlier arrivals still draining at the confirmation boundary.
+        end = len(windows) if after[0]["above_read_p95"] else len(windows) - 1
+        finish = max(w["start_ms"] + w["elapsed_ms"] for w in windows[:end])
+        result.update(status="confirmed", confirmed_after_ms=finish - after[0]["start_ms"])
+    return result
+
+
 def collect(services, config, report, path):
     plan = report["profile"]
     streams = plan["streams"]

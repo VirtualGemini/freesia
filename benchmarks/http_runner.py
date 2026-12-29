@@ -181,6 +181,9 @@ def main(argv=None):
             collect(services, owner, report, path)
         if args.suite in ("logs", "hot"):
             report["latency_budget"] = compare(report)
+        if args.recovery:
+            for trial in report["results"]:
+                trial["recovery"] = mixed_recovery.assess(trial, report["profile"], dirty=revision["inputs_dirty"])
     except (Exception, KeyboardInterrupt) as exc:
         report["failure"] = dict(kind=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
         if isinstance(exc, InvalidTrial):

@@ -118,3 +118,42 @@ class RecoveryTest(unittest.TestCase):
         self.assertEqual(len(seen), 15 * 8)
         self.assertEqual(batches, [(0, 10, 10), (0, 20, 250), (20, 40, 250), (60, 60, 250),
                                    (120, 60, 250), (180, 20, 250), (200, 20, 250), (220, 20, 250), (0, 20, 490)])
+
+    def test_require_all_read_tails_clean_inputs_and_continuous_order(self):
+        result = measure({}, 49)
+        refs = recovery.profile(49)
+        self.assertEqual(recovery.assess(result, refs, dirty=False)["status"], "insufficient")
+        result = measure({})
+        refs = recovery.profile(50)
+        self.assertEqual(recovery.assess(result, refs, dirty=True)["status"], "insufficient")
+        result["windows"].reverse()
+        with self.assertRaises(ValueError):
+            recovery.assess(result, refs, dirty=False)
+
+    def test_first_exceedance_and_confirmation_include_drain_not_just_one_clear_window(self):
+        result = measure({})
+        windows = result["windows"]
+        windows[1]["cases"]["detail"]["p95_ms"] = 151
+        windows[3]["cases"]["rare"]["p95_ms"] = 601
+        windows[4]["cases"]["latest"]["p95_ms"] = 300
+        windows[4]["cases"]["createGroup"]["p95_ms"] = 5000  # no frozen write budget
+        evidence = recovery.assess(result, recovery.profile(50), dirty=False)
+        self.assertEqual(evidence, dict(status="confirmed", confirmed_after_ms=100005,
+                         first_exceedance=dict(phase="step", start_ms=50000, cases=["detail"], planned_per_second=44)))
+        self.assertEqual(windows[3]["above_read_p95"], ["rare"])
+        windows[4]["cases"]["latest"]["p95_ms"] += .01
+        evidence = recovery.assess(result, recovery.profile(50), dirty=False)
+        self.assertEqual(evidence["confirmed_after_ms"], 150005)
+
+    def test_distinguish_no_incident_an_unhealthy_baseline_and_a_relapse(self):
+        for phases, status in (([], "no_exceedance"), ([0, 3], "baseline_exceeded"),
+                               ([2], "hold_within_reference"), ([4], "hold_within_reference"),
+                               ([3, 5], "not_confirmed"), ([3, 6], "not_confirmed")):
+            with self.subTest(phases=phases):
+                result = measure({})
+                for i in phases:
+                    result["windows"][i]["cases"]["hot"]["p95_ms"] = 401
+                evidence = recovery.assess(result, recovery.profile(50), dirty=False)
+                self.assertEqual(evidence["status"], status)
+                self.assertIsNone(evidence["confirmed_after_ms"])
+                self.assertEqual(evidence["first_exceedance"] is None, not phases)
