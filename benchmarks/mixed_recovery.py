@@ -5,7 +5,7 @@ import json
 import mixed_reads
 from http_budget import LIMITS_MS
 from http_metrics import window
-from k6_runner import audit, run_k6
+from k6_runner import STEP_PROCS, audit, run_k6
 from mixed_writes import receipts, verify
 from reports_io import ROUNDS, save
 
@@ -16,7 +16,7 @@ STEPS = (("baseline", 1), ("step", 2), ("peak", 3), ("hold", 3),
 def profile(seconds):
     base = mixed_reads.profile(seconds, writes=True)
     return dict(version=1, diagnostic_only=True, seconds=seconds, warmup_seconds=base["warmup_seconds"],
-                vus_per_stream=base["vus_per_stream"],
+                vus_per_stream=base["vus_per_stream"], gomaxprocs=STEP_PROCS,
                 streams={name: dict(rate=s["rate"]) for name, s in base["streams"].items()},
                 steps=[dict(phase=phase, factor=factor) for phase, factor in STEPS],
                 read_p95_reference_ms={name: LIMITS_MS[name][0] for name in mixed_reads.STREAMS})
