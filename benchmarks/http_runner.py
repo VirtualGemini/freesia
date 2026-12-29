@@ -10,6 +10,7 @@ import sys
 import hot_reads
 import mail_records
 import mixed_archive
+import mixed_cleanup
 import mixed_reads
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
@@ -103,16 +104,23 @@ def main(argv=None):
     parser.add_argument("--transactions", type=int)
     parser.add_argument("--seconds", type=int, help="Mixed load window per round (10..600, default 10)")
     parser.add_argument("--writes", action="store_true", help="Add two mail group creations/s to --suite mixed")
-    parser.add_argument("--archive", choices=("control", "run"),
-                        help="Add matched historical data and optionally archive it during mixed writes")
+    maintenance = parser.add_mutually_exclusive_group()
+    maintenance.add_argument("--cleanup", choices=("control", "run"),
+                             help="Compare scheduled cleanup during mixed writes (20..600 seconds)")
+    maintenance.add_argument("--archive", choices=("control", "run"),
+                             help="Add matched historical data and optionally archive it during mixed writes")
     parser.add_argument("--case", action="append")
     args = parser.parse_args(argv)
     params = parameters(args.scale)
     if params["rows"] >= 1_000_000 and args.confirm_large != args.scale:
         parser.error("Large datasets require --confirm-large matching --scale")
     mixed = args.suite == "mixed"
-    if args.archive and not (mixed and args.writes):
-        parser.error("--archive requires --suite mixed --writes")
+    if (args.archive or args.cleanup) and not (mixed and args.writes):
+        parser.error("Maintenance requires --suite mixed --writes")
+    if args.cleanup and args.seconds is None:
+        args.seconds = 20
+    if args.cleanup and args.seconds < 20:
+        parser.error("Cleanup requires at least 20 seconds")
     if mixed:
         if args.case or args.transactions is not None or args.clients is not None:
             parser.error("Mixed loads use fixed scenarios, rates and VU counts")
@@ -149,12 +157,18 @@ def main(argv=None):
         report["profile"] = mixed_reads.profile(args.seconds or 10, writes=args.writes)
     else:
         report.update(clients=args.clients or 1, transactions_per_client=args.transactions or 1, warmup_per_client=1)
+    extra = ""
+    if args.cleanup:
+        extra = mixed_cleanup.fixture()
+        report["cleanup"] = dict(mode=args.cleanup, rows_per_round=mixed_cleanup.ROWS,
+                                 retention_days=180, track_commit_timestamp=True)
     if args.archive:
+        extra = mixed_archive.fixture()
         report["archive"] = dict(mode=args.archive, rows_per_round=mixed_archive.ROWS, storage="postgres")
     save(path, report)
     try:
         with application(run, params, args.language, build, observe=report["observe"],
-                         extra_fixture=mixed_archive.fixture() if args.archive else "") as (services, dataset, owner):
+                         extra_fixture=extra, track_commits=bool(args.cleanup)) as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
         if args.suite in ("logs", "hot"):

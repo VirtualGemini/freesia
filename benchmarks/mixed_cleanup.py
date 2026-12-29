@@ -111,3 +111,91 @@ def during(pg, day, index, marker, enabled):
         finally:
             stop.set()
         task.result()
+
+
+def completion(pg, day, index, enabled):
+    days = age(day, index) if index else 365000
+    deadline = time.monotonic() + 30
+    while True:
+        status = read(pg, f"""
+            SELECT CASE WHEN last_run IS NULL THEN 'pending'
+                        WHEN last_run=date '{day.isoformat()}' THEN
+                            (extract(epoch FROM pg_xact_commit_timestamp(xmin))*1000000)::bigint::text END
+            FROM freesia.sys_log_policy WHERE scope_key='global' AND retention_days=180
+              AND NOT auto_archive AND config_id IS NULL AND cleanup_days={days}
+              AND cleanup_enabled={not index or enabled} AND {SCHEDULE}=date '{day.isoformat()}'
+        """)
+        if status != "pending":
+            if not status:
+                raise RuntimeError("Cleanup policy, watermark or UTC schedule changed")
+            return int(status)
+        if time.monotonic() >= deadline:
+            raise RuntimeError("Cleanup watermark did not advance")
+        time.sleep(.25)
+
+
+def transactions(pg, rounds, completed):
+    """One system receipt in each deletion transaction, including partial tails."""
+    audits = read(pg, """
+        SELECT target_id, (extract(epoch FROM created_at)*1000000)::bigint,
+               (extract(epoch FROM pg_xact_commit_timestamp(xmin))*1000000)::bigint,
+               action='system:log:api:cleanup' AND target_type='API_LOG'
+               AND actor_id IS NULL AND username IS NULL AND creator_id IS NULL AND creator_name='System'
+               AND result=1 AND outcome_code='OK' AND correlation_id IS NOT NULL
+        FROM freesia.sys_operation_log WHERE action LIKE '%:cleanup' ORDER BY created_at,id
+    """)
+    sizes = [1000] * (ROWS // 1000) + [ROWS % 1000]
+    events = [row.split("|") for row in audits.splitlines()]
+    if [(count, valid) for count, _, _, valid in events] != [(str(n), "t") for n in sizes] * rounds:
+        raise RuntimeError("Cleanup audit or batch size mismatch")
+    spans = []
+    for _, start, end, _ in events:
+        if not end or not int(start) < int(end) <= completed or (spans and int(start) < spans[-1][1]):
+            raise RuntimeError("Inconsistent cleanup transaction times")
+        spans.append((int(start), int(end)))
+    return spans[-len(sizes):]
+
+
+def overlap(pg, markers, spans):
+    # Compare timestamps from one clock. The job spans multiple worker polls;
+    # waiting for the next poll must not count as time in a delete transaction.
+    tags = ",".join(f"'Trial/{int(value)}'" for value in markers.values())
+    starts = read(pg, f"""
+        SELECT (extract(epoch FROM created_at)*1000000)::bigint, username='fixture-writer'
+        FROM freesia.sys_operation_log WHERE result=1 AND user_agent IN ({tags})
+          AND occurred_at >= '2026-01-01'
+          AND ((action='system:log:api:query' AND username='fixture-reader')
+            OR (action='system:mail-group:create' AND username='fixture-writer'))
+    """)
+    first, last = spans[0][0], spans[-1][1]
+    result = dict(cycle_ms=(last-first)/1000, batch_ms=sum(b-a for a, b in spans)/1000,
+                  cycle_reads=0, cycle_writes=0, batch_reads=0, batch_writes=0)
+    for line in starts.splitlines():
+        stamp, writer = line.split("|")
+        at = int(stamp)
+        kind = "writes" if writer == "t" else "reads"
+        if first <= at < last:
+            result["cycle_" + kind] += 1
+            if any(a <= at < b for a, b in spans):
+                result["batch_" + kind] += 1
+    return result
+
+
+def reconcile(pg, report, day, original, trial, markers):
+    index = trial["round"]
+    enabled = report["cleanup"]["mode"] == "run"
+    removed = index if enabled else 0
+    completed = completion(pg, day, index, enabled)
+    spans = transactions(pg, removed, completed)
+    if read(pg, "SELECT EXISTS (SELECT FROM freesia.sys_log_archive)") != "f":
+        raise RuntimeError("Unexpected archive during cleanup")
+    if snapshot(pg, report["dataset"]["parameters"], removed) != original[removed:]:
+        raise RuntimeError("Cleanup changed retained logs")
+    evidence = trial["cleanup"] = dict(deleted=ROWS if spans else 0, audited=len(spans),
+                                       remaining=(ROUNDS - removed) * ROWS + 2,
+                                       cleanup_days=age(day, index) if index else 365000)
+    if spans:
+        evidence.update(overlap(pg, markers, spans))
+        if (not evidence["cycle_reads"] or not evidence["cycle_writes"]
+                or not (evidence["batch_reads"] or evidence["batch_writes"])):
+            raise RuntimeError("Insufficient foreground overlap with cleanup")

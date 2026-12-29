@@ -2,8 +2,10 @@
 
 import json
 import math
+from contextlib import nullcontext
 
 import mixed_archive
+import mixed_cleanup
 from http_metrics import window
 from k6_runner import audit, run_k6
 from mixed_writes import reconcile
@@ -77,9 +79,15 @@ def check_generator(trial, limits):
 def collect(services, config, report, path):
     plan = report["profile"]
     rates = {name: spec["rate"] for name, spec in plan["streams"].items()}
-    maintenance = report.get("archive", {}).get("mode")
-    if maintenance:
-        sources = {i: mixed_archive.snapshot(services["postgres"], i) for i in range(1, ROUNDS + 1)}
+    pg = services["postgres"]
+    cleanup = report.get("cleanup", {}).get("mode")
+    if cleanup:
+        day = mixed_cleanup.schedule(pg)
+        report["cleanup"]["scheduled_date_utc"] = day.isoformat()
+        original = mixed_cleanup.snapshot(pg, report["dataset"]["parameters"], 0)
+    archive = report.get("archive", {}).get("mode")
+    if archive:
+        sources = {i: mixed_archive.snapshot(pg, i) for i in range(1, ROUNDS + 1)}
     cumulative = 0
     for index in range(ROUNDS + 1):
         seconds = plan["seconds"] if index else plan["warmup_seconds"]
@@ -92,10 +100,12 @@ def collect(services, config, report, path):
         else:
             report["warmup"] = trial
         args = dict(config, streams=streams, seconds=seconds, vus=plan["vus_per_stream"])
-        if maintenance == "run" and index:
+        if archive == "run" and index:
             args["archive"] = dict(period=mixed_archive.period(index), marker=f"Archive/{index}")
         save(path, report)
-        with window(services, trial, observe_db=True):
+        trigger = (mixed_cleanup.during(pg, day, index, markers["createGroup"], cleanup == "run")
+                   if cleanup and index else nullcontext())
+        with window(services, trial, observe_db=True), trigger:
             raw = run_k6(services["k6"], args, "mixed")
         metrics, *lines = raw.splitlines()
         trial.update(measurements(json.loads(metrics), seconds, rates))
@@ -111,17 +121,18 @@ def collect(services, config, report, path):
                 continue
             if name == "createGroup":
                 cumulative += row["valid"]
-                row.update(reconcile(services["postgres"], markers[name], lines, row["valid"], cumulative))
+                row.update(reconcile(pg, markers[name], lines, row["valid"], cumulative))
             else:
-                row["audited"] = audit(services["postgres"], markers[name], row["valid"])
+                row["audited"] = audit(pg, markers[name], row["valid"])
         if not all(row["accounted"] for row in trial["cases"].values()):
             raise RuntimeError("Invalid, missing or dropped mixed requests")
         check_generator(trial, report["environment"]["k6"])
-        if maintenance:
-            pg = services["postgres"]
+        if cleanup:
+            mixed_cleanup.reconcile(pg, report, day, original, trial, markers)
+        if archive:
             if "archive" in args:
                 trial["archive"] = mixed_archive.reconcile(pg, index, markers, receipts[0])
-            mixed_archive.totals(pg, index if maintenance == "run" else 0)
+            mixed_archive.totals(pg, index if archive == "run" else 0)
             if index:
                 if mixed_archive.snapshot(pg, index) != sources[index]:
                     raise RuntimeError("Online archive source changed")
@@ -131,5 +142,5 @@ def collect(services, config, report, path):
         save(path, report)
         print(f"Mixed {'round ' + str(index) if index else 'warmup'}: "
               f"{sum(r['valid'] for r in trial['cases'].values())} validated and audited", flush=True)
-    if maintenance and any(mixed_archive.snapshot(pg, i) != digest for i, digest in sources.items()):
+    if archive and any(mixed_archive.snapshot(pg, i) != digest for i, digest in sources.items()):
         raise RuntimeError("Historical rows changed across rounds")
