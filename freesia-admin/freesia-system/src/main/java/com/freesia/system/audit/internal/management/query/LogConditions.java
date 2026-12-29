@@ -3,11 +3,13 @@ package com.freesia.system.audit.internal.management.query;
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
 import com.freesia.common.error.CommonErrorCode;
+import com.freesia.framework.data.cursor.Cursor;
 import com.freesia.framework.security.DataRange;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
@@ -39,6 +41,7 @@ final class LogConditions {
                  WHEN split_part(action, ':', -1) IN ('update','save','enable','disable','transfer','status','permission')
                       THEN 'UPDATE' ELSE 'OTHER' END""";
     private final LogKind kind;
+    private boolean textSearch;
     private final StringBuilder where = new StringBuilder(" WHERE true");
     private final Map<String, Object> parameters = new HashMap<>();
 
@@ -63,6 +66,7 @@ final class LogConditions {
 
     private void contains(String column, String name, String value) {
         if (value != null) {
+            textSearch = true;
             where.append(" AND strpos(lower(").append(column).append("),lower(:").append(name).append(")) > 0");
             parameters.put(name, value);
         }
@@ -75,11 +79,11 @@ final class LogConditions {
         if (from != null && to != null && from.isAfter(to)) throw invalid();
         if (from != null) {
             where.append(" AND ").append(column).append(">=:").append(name).append("Start");
-            parameters.put(name + "Start", from.atOffset(java.time.ZoneOffset.UTC));
+            parameters.put(name + "Start", from.atOffset(ZoneOffset.UTC));
         }
         if (to != null) {
             where.append(" AND ").append(column).append("<=:").append(name).append("End");
-            parameters.put(name + "End", to.atOffset(java.time.ZoneOffset.UTC));
+            parameters.put(name + "End", to.atOffset(ZoneOffset.UTC));
         }
     }
 
@@ -145,15 +149,52 @@ final class LogConditions {
     }
 
     // Keep page and total on one statement snapshot. Separate subplans let the limited page seek its index.
-    JdbcClient.StatementSpec page(JdbcClient jdbc, String fields, String suffix, boolean skipRows) {
+    JdbcClient.StatementSpec page(JdbcClient jdbc, String fields, Cursor seek, long skip) {
         String source = " FROM " + kind.table + where;
-        // For numbered jumps, skip keys in the scoped index before reading wide rows or formatting targets.
-        String page = skipRows
-                ? " FROM " + kind.table + " JOIN (SELECT id" + source + suffix + ") keys USING (id)"
-                : source + suffix;
-        return jdbc.sql("SELECT totals.total, rows.* FROM (SELECT count(*) AS total" + source + ") totals"
-                + " LEFT JOIN (SELECT " + fields + page + ") rows ON true"
+        String order = " ORDER BY " + kind.time + " DESC,id DESC LIMIT :limit";
+        String totals = "SELECT count(*) AS total" + source;
+        String page = "SELECT " + fields;
+        String join = "true";
+        if (seek != null) {
+            page += source + " AND (" + kind.time + ",id)<(:when,:atId)" + order;
+            parameters.put("when", seek.time().atOffset(ZoneOffset.UTC));
+            parameters.put("atId", seek.id());
+        } else if (skip > 0) {
+            page += " FROM " + kind.table;
+            join = jump(source, order + " OFFSET :skip");
+            parameters.put("skip", skip);
+        } else {
+            page += source + order;
+            if (textSearch) return firstTextPage(jdbc, page, totals);
+        }
+        return jdbc.sql("SELECT totals.total, rows.* FROM (" + totals + ") totals"
+                + " LEFT JOIN (" + page + ") rows ON " + join
                 + " ORDER BY rows.event_at DESC, rows.id DESC").params(parameters);
+    }
+
+    // A first page without a lookahead contains every match. Avoid a second substring scan.
+    private JdbcClient.StatementSpec firstTextPage(JdbcClient jdbc, String page, String totals) {
+        return jdbc.sql("""
+                WITH page_rows AS MATERIALIZED (%s)
+                SELECT totals.total, rows.* FROM (
+                    SELECT CASE WHEN count(*) < :limit THEN count(*) ELSE (%s) END AS total FROM page_rows
+                ) totals LEFT JOIN page_rows rows ON true
+                ORDER BY rows.event_at DESC, rows.id DESC
+                """.formatted(page, totals)).params(parameters);
+    }
+
+    // Read keys from the nearer end, including the lookahead row. Only one CASE arm runs.
+    // The reverse offset skips older rows; clamp both bounds for a partial final page.
+    private String jump(String source, String forward) {
+        return """
+                rows.id = ANY(CASE
+                    WHEN totals.total <= :skip THEN ARRAY[]::uuid[]
+                    WHEN :skip <= totals.total - :skip THEN ARRAY(SELECT id%s%s)
+                    ELSE ARRAY(SELECT id%s ORDER BY %s ASC,id ASC
+                               LIMIT least(:limit, totals.total - :skip)
+                               OFFSET greatest(0, totals.total - :skip - :limit))
+                END)
+                """.formatted(source, forward, source, kind.time);
     }
 
     static ApiException invalid() { return new ApiException(CommonErrorCode.BAD_REQUEST); }

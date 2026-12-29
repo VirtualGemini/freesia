@@ -34,14 +34,9 @@ public class LogQueries {
         int page = positive(params.getOrDefault("current", "1"), Integer.MAX_VALUE);
         var filter = new LogConditions(kind, scope);
         filter.filter(params);
-        String order = " ORDER BY " + kind.time + " DESC,id DESC LIMIT :limit";
         var cursor = params.get("cursor");
         var seek = cursor == null ? null : Cursor.decode(cursor);
-        String after = " AND (" + kind.time + ",id)<(:when,:atId)";
-        var query = filter.page(jdbc, fields(kind, true), seek == null ? order + " OFFSET :skip" : after + order,
-                seek == null && page > 1);
-        if (seek == null) query.param("skip", (long) (page - 1) * size);
-        else query.param("when", seek.time().atOffset(ZoneOffset.UTC)).param("atId", seek.id());
+        var query = filter.page(jdbc, fields(kind, true), seek, (long) (page - 1) * size);
         return query.param("limit", size + 1).query(rs -> {
             rs.next(); // COUNT with a left join always returns at least one row.
             long total = rs.getLong("total");

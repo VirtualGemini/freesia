@@ -12,7 +12,7 @@ WINDOW = dict(apiTimeStart="2025-09-03T00:00:00Z", apiTimeEnd="2025-12-31T23:59:
 def pages(rows):
     # AuditAuthorization.require grants global log access, not an organization scope.
     result = dict(detail=1, latest=1, cursor=2, hot=1, recent=1, crossMonth=1, rare=1, none=1,
-                  half=1 + rows // 40, p90=1 + rows * 9 // 200, last=rows // 20)
+                  textMiss=1, textMatch=1, half=1 + rows // 40, p90=1 + rows * 9 // 200, last=rows // 20)
     if rows > 800_000:
         result["offset800k"] = 40_001
     return result
@@ -23,6 +23,7 @@ def expectations(cid, rows, names):
     account = UUID(read(cid, "SELECT id FROM freesia.sys_account WHERE username='bench_1'"))
     filters = dict(hot=dict(accountId=str(account)), recent=dict(apiTimeStart="2025-12-31T00:00:00Z"),
                    crossMonth=dict(apiTimeStart="2025-11-29T00:00:00Z", apiTimeEnd="2025-12-02T00:00:00Z"),
+                   textMiss=dict(requestUri="/absent"), textMatch=dict(requestUri="api"),
                    rare=dict(result=0, httpStatus=500, businessCode=500), none=dict(traceId="0" * 32))
     expected = {}
     # There is no live traffic yet. Use the original unbounded SQL so an incorrect

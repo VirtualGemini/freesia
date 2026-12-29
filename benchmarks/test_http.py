@@ -46,6 +46,8 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(cases["hot"]["total"], 2000)
             self.assertEqual(cases["rare"]["total"], 10)
             self.assertEqual(cases["none"]["records"], [])
+            self.assertEqual(cases["textMiss"]["records"], [])
+            self.assertEqual(cases["textMatch"]["total"], 10_000)
             self.assertEqual(cases["half"]["current"], 251)
             self.assertEqual(cases["p90"]["current"], 451)
             self.assertEqual(cases["last"]["current"], 500)

@@ -61,7 +61,8 @@ def run_suite(cid, args, manifest, path):
             raise ValueError("Unknown or unavailable case for this scale: " + ", ".join(cases))
         cases = {key: cases[key] for key in dict.fromkeys(args.case)}
 
-    report = dict(complete=False, dataset=manifest, runner=provenance(), environment=environment,
+    report = dict(compare_baseline=args.compare_baseline, complete=False, dataset=manifest, runner=provenance(),
+                  environment=environment,
                   protocol="simple", clients=args.clients, transactions_per_client=args.transactions,
                   rounds=ROUNDS, cache=args.cache,
                   checks={}, results=[])
@@ -83,7 +84,10 @@ def collect(cid, args, path, cases, report):
     save(path, report)
 
     for name, case in cases.items():
-        for part, sql in case.statements().items():
+        statements = case.statements()
+        if args.compare_baseline and case.baseline:
+            statements["baseline"] = case.baseline
+        for part, sql in statements.items():
             item = dict(case=name, statement=part, sql=sql, rounds=[])
             report["results"].append(item)
             save(path, report)
@@ -109,6 +113,8 @@ def main(argv=None):
     parser.add_argument("--clients", type=int, choices=(1, 8, 32), default=1)
     parser.add_argument("--transactions", type=int, default=1)
     parser.add_argument("--case", action="append")
+    parser.add_argument("--compare-baseline", action="store_true",
+                        help="Also measure the previous full statement for changed queries")
     parser.add_argument("--cache", choices=("warm", "restart"), default="warm")
     args = parser.parse_args(argv)
     if not re.fullmatch("[0-9a-f]{12}", args.run):
