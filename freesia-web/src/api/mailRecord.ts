@@ -86,6 +86,7 @@ export interface MailRecordDetail extends MailRecord {
 }
 
 export interface MailRecordQuery {
+  cursor?: string
   page?: number
   size?: number
   from?: string
@@ -96,7 +97,10 @@ export interface MailRecordQuery {
 }
 
 export function fetchMailRecordPage(params: MailRecordQuery) {
-  return request.get<MailPage<MailRecord>>({ url: '/api/mail-record/page', params })
+  return request.get<MailPage<MailRecord> & { nextCursor?: string | null }>({
+    url: '/api/mail-record/page',
+    params
+  })
 }
 
 export function fetchMailRecordGet(id: string) {

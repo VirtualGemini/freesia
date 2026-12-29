@@ -180,3 +180,51 @@ test('missing log values preserve the list and detail layout', async ({ page, ap
   expect(filledHeight).toBeGreaterThan(0)
   await expect(fields.nth(1)).toHaveJSProperty('clientHeight', filledHeight)
 })
+
+test('sent messages reuse only the adjacent boundary and reset it after local sorts', async ({
+  page,
+  api
+}) => {
+  const fixture = api.get('GET /api/mail-record/page') as { records: object[] }
+  const calls: Array<[number, string | null]> = []
+  await page.route('**/api/mail-record/page?*', async (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const number = Number(params.get('page'))
+    calls.push([number, params.get('cursor')])
+    await route.fulfill({
+      json: {
+        code: 200,
+        msg: 'OK',
+        data: {
+          page: number,
+          size: 20,
+          total: 120,
+          pages: 6,
+          nextCursor: number < 6 ? 'after-' + number : null,
+          records: fixture.records.map((row) => ({ ...row, accountName: 'page-' + number }))
+        }
+      }
+    })
+  })
+  await page.goto('/#/mail/mail-record')
+  const first = page.locator('.el-table__row').first()
+  await expect(first).toContainText('page-1')
+  const select = async (number: number) => {
+    await page.locator('.el-pager').getByText(String(number), { exact: true }).click()
+    await expect(first).toContainText('page-' + number)
+  }
+  await select(2)
+  await select(4)
+  await select(5)
+  await page.locator('.el-table__header th.is-sortable').first().click()
+  await select(6)
+  await select(2)
+  expect(calls).toEqual([
+    [1, null],
+    [2, 'after-1'],
+    [4, null],
+    [5, 'after-4'],
+    [6, null],
+    [2, null]
+  ])
+})
