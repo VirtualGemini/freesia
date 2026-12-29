@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.stream.Stream;
 
 import static com.freesia.system.notification.internal.template.dto.TemplateErrors.invalid;
 
@@ -68,10 +69,19 @@ public final class BuiltinTemplates {
         return Optional.ofNullable(templates.get(id)).map(t -> branded(t, products.forLanguage(t.language())));
     }
 
+    /** Filter and page these definitions before resolving display subjects. */
+    Collection<MailTemplate> definitions() {
+        return templates.values();
+    }
+
     public Collection<MailTemplate> all() {
-        var names = new HashMap<String, String>();
-        return templates.values().stream()
-                .map(t -> branded(t, names.computeIfAbsent(t.language(), products::forLanguage))).toList();
+        return branded(definitions()).toList();
+    }
+
+    Stream<MailTemplate> branded(Collection<MailTemplate> selected) {
+        if (selected.isEmpty()) return Stream.empty();
+        var names = products.snapshot();
+        return selected.stream().map(t -> branded(t, names.forLanguage(t.language())));
     }
 
     private static MailTemplate branded(MailTemplate t, String product) {

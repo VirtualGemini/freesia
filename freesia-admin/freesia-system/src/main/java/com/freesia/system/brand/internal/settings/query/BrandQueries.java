@@ -28,5 +28,5 @@ public final class BrandQueries implements ProductNames {
                         json.readValue(rs.getString(2), new TypeReference<Map<String, String>>() {}))).single();
     }
 
-    public String forLanguage(String language) { return current().product(language); }
+    @Override public Snapshot snapshot() { return current().productNames(); }
 }
