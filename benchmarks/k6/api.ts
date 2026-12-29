@@ -8,6 +8,7 @@ type Input = {
   language: string
   owner?: string
   password: string
+  writerPassword?: string
   organization: string
   name: string
   marker: string
@@ -20,6 +21,7 @@ type Input = {
 )
 
 export const input: Input = JSON.parse(open('/tmp/input.json'))
+export const createGroup = '/mail-group/create'
 export const logs = '/log/api/'
 
 export function request(method: string, path: string, token = '', body?: object, marker = 'Setup/1') {
