@@ -139,7 +139,20 @@ With `--writes`, a separate session and four additional VUs create two disabled 
 - Run the last two commands sequentially with the same clean revision, fixture, hardware and duration. Compare corresponding rounds per read stream; report write latency and throughput separately. This measures one configuration command, not general write capacity.
 - In `reports/*-http.json`, inspect `warmup` separately from `results[].cases`. Compare planned starts with completed iterations, HTTP requests and validated successes per second. All three rates use the full window, extended through the last validation if needed. P95 requires 100 samples and P99 requires 1,000 **per stream per round**. The 50 s example supports P95 only.
 - Missing or extra requests, dropped iterations, timeouts, other HTTP failures, invalid responses and mismatched audit counts invalidate the run. Missing k6 cgroup counters, CPU throttling, CPU usage or lifetime peak memory at 90% of the limit, or a start delay of 100 ms or more also stop the run. These checks cannot rule out host contention.
-- Observation includes setup. PostgreSQL reports the oldest sampled open transaction in milliseconds, including idle transactions, not the duration of every transaction. This is not the fixed-concurrency v1 test below. A complete report is not a capacity verdict or a maintenance test.
+- Observation includes setup. PostgreSQL reports the oldest sampled open transaction in milliseconds, including idle transactions, not the duration of every transaction. This is not the fixed-concurrency v1 test below. A complete report is not a capacity verdict.
+
+### Compare mixed writes with and without archiving
+
+```sh
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --archive control
+python3 benchmarks/http_runner.py --suite mixed --writes --scale 100k --index-build after --seconds 50 --archive run
+```
+
+Run sequentially on the same clean revision and hardware. Match the dataset hash, language, scale, index build, profile and resource limits. Both arms add [three older UTC days](./datasets/archive.sql) of 30,001 API logs each **in addition to** the primary scale. The dataset statistics describe the primary fixture before this addition. Foreground queries still cover September–December 2025 only. Both arms use the built-in PostgreSQL storage target and the same separate account with only API log query and archive permissions.
+
+- Only `run` submits one archive at +1 s in each measured round, never in warmup. A dedicated k6 user submits it via HTTP without retries. The regular worker processes August 1, 2 and 3, 2025 respectively by **creation time**. The submission is outside foreground rates. Allow up to 30 s of additional polling after foreground reconciliation.
+- [Checks](./mixed_archive.py) match the submission trace, manual and system audits, source digest, coverage and ordered events in all 31 ZIP parts per round, including object and manifest checksums. Control must produce no archives. No online rows are removed.
+- Compare each stream across whole rounds. In `results[].archive`, distinguish `queue_ms` from `running_ms`. Both `overlapping_reads` and `overlapping_writes` must be positive: these count this round’s operation audit transaction starts within the worker interval, not requests in the queue. A brief overlap does not establish tail latency during archiving, sustained capacity or cleanup performance.
 
 ## HTTP latency budgets · v1
 
