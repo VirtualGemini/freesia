@@ -26,7 +26,12 @@ def receipts(lines, expected):
 
 
 def reconcile(pg, number, lines, expected, cumulative):
-    entries = receipts(lines, expected)
+    return verify(pg, number, receipts(lines, expected), cumulative)
+
+
+def verify(pg, number, entries, cumulative):
+    # In a continuous series, indices span all windows in this round.
+    expected = len(entries)
     marker = f"Trial/{int(number)}"
     # Compare untrusted response values in memory, never interpolate them in SQL.
     writer = "(SELECT id FROM freesia.sys_account WHERE username='fixture-writer' AND NOT deleted)"

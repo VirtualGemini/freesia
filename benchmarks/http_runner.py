@@ -12,6 +12,7 @@ import mail_records
 import mixed_archive
 import mixed_cleanup
 import mixed_reads
+import mixed_recovery
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
 from http_budget import compare
@@ -66,7 +67,8 @@ def collect(services, owner, report, path):
     invoke(load, dict(config, owner=owner), preflight=True)
     report["preflight"] = True
     if report["suite"] == "mixed":
-        mixed_reads.collect(services, config, report, path)
+        suite = mixed_recovery if "steps" in report["profile"] else mixed_reads
+        suite.collect(services, config, report, path)
         return
     if hot:
         report["serial"] = hot_reads.probe(pg, load, config)
@@ -102,21 +104,23 @@ def main(argv=None):
     parser.add_argument("--confirm-large", choices=("1m", "10m", "100m"))
     parser.add_argument("--clients", type=int, choices=(1, 8, 32))
     parser.add_argument("--transactions", type=int)
-    parser.add_argument("--seconds", type=int, help="Mixed load window per round (10..600, default 10)")
+    parser.add_argument("--seconds", type=int, help="Seconds per mixed round or recovery step (default 10)")
     parser.add_argument("--writes", action="store_true", help="Add two mail group creations/s to --suite mixed")
-    maintenance = parser.add_mutually_exclusive_group()
-    maintenance.add_argument("--cleanup", choices=("control", "run"),
-                             help="Compare scheduled cleanup during mixed writes (20..600 seconds)")
-    maintenance.add_argument("--archive", choices=("control", "run"),
-                             help="Add matched historical data and optionally archive it during mixed writes")
+    experiment = parser.add_mutually_exclusive_group()
+    experiment.add_argument("--recovery", action="store_true",
+                            help="Run continuous mixed write steps at 1x, 2x, 3x and back (10..90 s per step)")
+    experiment.add_argument("--cleanup", choices=("control", "run"),
+                            help="Compare scheduled cleanup during mixed writes (20..600 seconds)")
+    experiment.add_argument("--archive", choices=("control", "run"),
+                            help="Add matched historical data and optionally archive it during mixed writes")
     parser.add_argument("--case", action="append")
     args = parser.parse_args(argv)
     params = parameters(args.scale)
     if params["rows"] >= 1_000_000 and args.confirm_large != args.scale:
         parser.error("Large datasets require --confirm-large matching --scale")
     mixed = args.suite == "mixed"
-    if (args.archive or args.cleanup) and not (mixed and args.writes):
-        parser.error("Maintenance requires --suite mixed --writes")
+    if (args.archive or args.cleanup or args.recovery) and not (mixed and args.writes):
+        parser.error("Mixed experiments require --suite mixed --writes")
     if args.cleanup and args.seconds is None:
         args.seconds = 20
     if args.cleanup and args.seconds < 20:
@@ -124,8 +128,10 @@ def main(argv=None):
     if mixed:
         if args.case or args.transactions is not None or args.clients is not None:
             parser.error("Mixed loads use fixed scenarios, rates and VU counts")
-        if args.seconds is not None and not 10 <= args.seconds <= 600:
-            parser.error("Expected 10..600 seconds")
+        # Leave room in the 1200 s process limit for setup and final drain.
+        maximum = 90 if args.recovery else 600
+        if args.seconds is not None and not 10 <= args.seconds <= maximum:
+            parser.error(f"Expected 10..{maximum} seconds")
     elif args.seconds is not None or args.writes:
         parser.error("--seconds and --writes require --suite mixed")
     if args.transactions is not None and not 1 <= args.transactions <= 1000:
@@ -153,7 +159,9 @@ def main(argv=None):
                   rounds=ROUNDS, scale=args.scale, language=args.language, index_build=build,
                   cases=list(dict.fromkeys(args.case or available)),
                   results=[], preflight=False)
-    if mixed:
+    if args.recovery:
+        report["profile"] = mixed_recovery.profile(args.seconds or 10)
+    elif mixed:
         report["profile"] = mixed_reads.profile(args.seconds or 10, writes=args.writes)
     else:
         report.update(clients=args.clients or 1, transactions_per_client=args.transactions or 1, warmup_per_client=1)
