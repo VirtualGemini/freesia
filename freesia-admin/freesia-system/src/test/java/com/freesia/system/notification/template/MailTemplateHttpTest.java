@@ -176,11 +176,46 @@ class MailTemplateHttpTest extends TemplateHttpFixture {
         error(get("/get?id=" + copy), 404, 12002);
     }
 
+    @Test void catalogTracksCommittedNamesButNeverPublishesARolledBackRevision() throws Exception {
+        String path = "/api/settings/brand";
+        int revision = data(call("GET", path, token, null)).path("revision").asInt();
+        var changes = Map.of("revision", revision, "fields", Map.of("product", "花", "productEn", "Flower"),
+                "images", Map.of());
+        assertCatalogNames("Freesia", "Freesia");
+        AuditFault.failBrand = true;
+        try {
+            assertThat(call("PUT", path, token, changes).statusCode()).isEqualTo(503);
+        } finally {
+            AuditFault.failBrand = false;
+        }
+        assertCatalogNames("Freesia", "Freesia");
+        data(call("PUT", path, token, changes));
+        try {
+            assertCatalogNames("花", "Flower");
+        } finally {
+            data(call("PUT", path, token, Map.of("revision", revision + 1,
+                    "fields", Map.of("product", "", "productEn", ""), "images", Map.of())));
+        }
+        assertCatalogNames("Freesia", "Freesia");
+    }
+
+    private void assertCatalogNames(String zh, String en) throws Exception {
+        var rows = data(get("/page?templateType=SYSTEM&sendType=LOGIN_CODE")).path("records");
+        assertThat(rows.size()).isEqualTo(2);
+        for (var row : rows) {
+            String product = "en".equals(row.path("language").asString()) ? en : zh;
+            assertThat(row.path("subject").asString()).isEqualTo(product + " — " + row.path("name").asString());
+        }
+    }
+
     @Import(OperationAuditProbe.Configuration.class)
     @TestConfiguration static class AuditFault implements OperationAuditProbe {
+        static volatile boolean failBrand;
         static volatile String failTarget;
         static volatile String loseEnableReceipt;
         @Override public void beforeOperation(OperationAudit event) {
+            if (failBrand && event.success() && event.action().equals("settings:brand:update"))
+                throw new ApiException(CommonErrorCode.SERVICE_UNAVAILABLE);
             if (event.success() && event.targetId() != null && event.targetId().equals(loseEnableReceipt)
                     && event.action().equals("system:mail-template:enable")) {
                 org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
