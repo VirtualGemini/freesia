@@ -10,7 +10,7 @@ from queries import read
 
 
 def install(cid):
-    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts", "mixed.ts"):
+    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts", "steps.ts", "mixed.ts"):
         docker("exec", "-i", cid, "sh", "-ec", "cat >/tmp/" + file,
                sql=(HERE / "k6" / file).read_text())
 

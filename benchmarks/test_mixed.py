@@ -39,7 +39,7 @@ class MixedK6Test(unittest.TestCase):
                       outcome({error_code: 1050}, 'latest') !== 'timeouts') {
                     throw new Error('Unexpected outcome classification')
                   }
-                  return {token:'never-export', writer:'never-export', paths:{detail:'/a', latest:'/b'}}
+                  return {token:'never-export', writer:'never-export', origin:0, paths:{detail:'/a', latest:'/b'}}
                 }
             """)
             streams = dict(detail=dict(rate=2, offset=0, marker="Trial/1"),
@@ -47,17 +47,31 @@ class MixedK6Test(unittest.TestCase):
                            createGroup=dict(rate=2, offset=185, marker="Trial/3"))
             raw = run_k6(cid, dict(seconds=2, vus=2, streams=streams), "probe")
             self.assertNotIn("never-export", raw)
-            results = json.loads(raw)
-            self.assertEqual(set(results), set(streams))
-            for case, spec in streams.items():
-                result = results[case]
-                n = 2 * spec["rate"]
-                for key in ("iterations", "http_reqs", "failures"):
-                    self.assertEqual(result[key], n)
-                for key in ("latency", "lag", "finish"):
-                    self.assertEqual(result[key]["count"], n)
-                for key in ("dropped_iterations", "valid", "wrong", "timeouts"):
-                    self.assertEqual(result[key], 0)
+            self.check_metrics(json.loads(raw), streams, 2)
+
+            # The same pinned binary must split native counters and trends even
+            # when the rate changes and two adjacent windows have the same rate.
+            steps = [1, 2, 3, 3, 1]
+            for stream in streams.values():
+                stream["markers"] = ["Trial/" + str(i) for i in range(len(steps))]
+            raw = run_k6(cid, dict(seconds=1, steps=steps, vus=2, streams=streams), "probe")
+            self.assertNotIn("never-export", raw)
+            series = json.loads(raw)
+            self.assertEqual(len(series["windows"]), len(steps))
+            for factor, metrics in zip(steps + [sum(steps)], series["windows"] + [series["totals"]]):
+                self.check_metrics(metrics, streams, factor)
+
+    def check_metrics(self, metrics, streams, factor):
+        self.assertEqual(set(metrics), set(streams))
+        for name, spec in streams.items():
+            row = metrics[name]
+            n = factor * spec["rate"]
+            for key in ("iterations", "http_reqs", "failures"):
+                self.assertEqual(row[key], n)
+            for key in ("latency", "lag", "finish"):
+                self.assertEqual(row[key]["count"], n)
+            for key in ("dropped_iterations", "valid", "wrong", "timeouts"):
+                self.assertEqual(row[key], 0)
 
 
 def samples(seconds):
