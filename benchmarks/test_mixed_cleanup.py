@@ -58,3 +58,42 @@ class CleanupTest(unittest.TestCase):
                 with cleanup.during("pg", date(2026, 8, 1), 1, 16, True):
                     pass
             arm.assert_not_called()
+
+    def test_watermark_and_schedule_are_mandatory(self):
+        day = date(2026, 8, 1)
+        with patch("mixed_cleanup.read", return_value="pending"), \
+                patch("mixed_cleanup.time.monotonic", side_effect=[0, 31]):
+            with self.assertRaisesRegex(RuntimeError, "did not advance"):
+                cleanup.completion("pg", day, 1, True)
+        with patch("mixed_cleanup.read", return_value=""):
+            with self.assertRaisesRegex(RuntimeError, "UTC schedule"):
+                cleanup.completion("pg", day, 1, False)
+
+    def test_exact_receipts_must_precede_the_completion_commit(self):
+        rows = [f"1000|{i*10}|{i*10+5}|t" for i in range(32)] + ["1|320|325|t"]
+        with patch("mixed_cleanup.read", return_value="\n".join(rows)):
+            self.assertEqual(len(cleanup.transactions("pg", 1, 326)), 33)
+            with self.assertRaisesRegex(RuntimeError, "transaction times"):
+                cleanup.transactions("pg", 1, 324)
+            with self.assertRaisesRegex(RuntimeError, "audit"):
+                cleanup.transactions("pg", 0, 326)
+        for tail in ("", "2|320|325|t", "1|320|325|f", "1|320|325|", "1|320||t", "1|314|325|t"):
+            with patch("mixed_cleanup.read", return_value="\n".join(rows[:-1] + [tail])):
+                with self.subTest(tail=tail), self.assertRaises(RuntimeError):
+                    cleanup.transactions("pg", 1, 326)
+
+    def test_poll_gaps_cannot_prove_transaction_overlap(self):
+        report = dict(cleanup=dict(mode="run"), dataset=dict(parameters={}))
+        markers = dict(latest=9, createGroup=16)
+        spans = [(10, 15), (30, 35)]
+        with patch("mixed_cleanup.read", return_value="10|f\n15|t\n20|f\n30|t\n35|f"):
+            actual = cleanup.overlap("pg", markers, spans)
+            self.assertEqual(actual, dict(cycle_ms=.025, batch_ms=.010, cycle_reads=2, cycle_writes=2,
+                                          batch_reads=1, batch_writes=1))
+        for starts in ("18|f\n20|t", "11|f", "11|t"):
+            trial = dict(round=1)
+            with patch("mixed_cleanup.completion"), patch("mixed_cleanup.transactions", return_value=spans), \
+                    patch("mixed_cleanup.snapshot", return_value=[]), patch("mixed_cleanup.read", side_effect=["f", starts]):
+                with self.subTest(starts=starts), self.assertRaisesRegex(RuntimeError, "overlap"):
+                    cleanup.reconcile("pg", report, date(2026, 8, 1), ["original"], trial, markers)
+                self.assertIn("batch_reads", trial["cleanup"])
