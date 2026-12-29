@@ -30,16 +30,21 @@ class MixedK6Test(unittest.TestCase):
                 export { options, default, handleSummary } from './mixed.ts'
                 export function setup() {
                   const bad = {status: 200, body: '{"code":200,"msg":"ok","data":{}}'}
-                  if (outcome(bad, 'latest') !== 'wrong' ||
+                  const write = {status: 200, headers:{'X-Trace-Id':'a'.repeat(32)},
+                    body:JSON.stringify({code:200, msg:'ok', data:'01900000-0000-7000-8000-000000000001'})}
+                  if (outcome({...write, headers:{}}, 'createGroup', 0) !== 'wrong' ||
+                      outcome({...write, body:bad.body}, 'createGroup', 0) !== 'wrong' ||
+                      outcome(bad, 'latest') !== 'wrong' ||
                       outcome({status: 500}, 'latest') !== 'failures' ||
                       outcome({error_code: 1050}, 'latest') !== 'timeouts') {
                     throw new Error('Unexpected outcome classification')
                   }
-                  return {token:'never-export', paths:{detail:'/a', latest:'/b'}}
+                  return {token:'never-export', writer:'never-export', paths:{detail:'/a', latest:'/b'}}
                 }
             """)
             streams = dict(detail=dict(rate=2, offset=0, marker="Trial/1"),
-                           latest=dict(rate=1, offset=100, marker="Trial/2"))
+                           latest=dict(rate=1, offset=100, marker="Trial/2"),
+                           createGroup=dict(rate=2, offset=185, marker="Trial/3"))
             raw = run_k6(cid, dict(seconds=2, vus=2, streams=streams), "probe")
             self.assertNotIn("never-export", raw)
             results = json.loads(raw)
@@ -69,13 +74,52 @@ def samples(seconds):
 class MixedReportTest(unittest.TestCase):
     def test_fixed_profile_and_no_implicit_large_load(self):
         with redirect_stderr(io.StringIO()), patch("http_runner.application") as app:
-            for args in (["--seconds", "10"], ["--suite", "mixed", "--scale", "10m"],
+            for args in (["--writes"], ["--suite", "hot", "--writes"], ["--suite", "mail", "--writes"],
+                         ["--suite", "mixed", "--writes", "--scale", "100m"], ["--seconds", "10"],
+                         ["--suite", "mixed", "--scale", "10m"],
                          ["--suite", "mixed", "--clients", "8"], ["--suite", "mixed", "--transactions", "1"],
                          ["--suite", "mixed", "--case", "latest"], ["--suite", "mixed", "--seconds", "9"],
                          ["--suite", "mixed", "--seconds", "601"]):
                 with self.subTest(args=args), self.assertRaises(SystemExit):
                     http_runner.main(args)
             app.assert_not_called()
+
+    def test_writes_preserve_all_read_rates_and_require_reconciliation_even_in_warmup(self):
+        profile = mixed_reads.profile(50, writes=True)
+        streams = profile["streams"].copy()
+        self.assertEqual(streams.pop("createGroup"), dict(rate=2, offset_ms=185))
+        self.assertEqual(streams, mixed_reads.profile(50)["streams"])
+        report = dict(profile=profile, results=[], environment=dict(k6={}))
+        config = dict(writerPassword="not-in-report")
+
+        def respond(cid, args, script):
+            raw = samples(args["seconds"])
+            raw["createGroup"] = raw["hot"].copy()
+            return json.dumps(raw) + "\nprivate-receipt"
+
+        def verify(pg, marker, lines, n, total):
+            self.assertEqual(lines, ["private-receipt"])
+            self.assertEqual(marker, {10: 8, 110: 16, 210: 24}[total])
+            if total == 210:
+                raise RuntimeError("Failed reconciliation")
+            return dict(committed=n, audited=n, access_audited=n)
+
+        with tempfile.TemporaryDirectory() as tmp, patch("mixed_reads.audit", return_value=1), \
+                patch("mixed_reads.window"), patch("mixed_reads.check_generator"), \
+                patch("mixed_reads.run_k6", side_effect=respond), patch("mixed_reads.reconcile", side_effect=verify):
+            path = Path(tmp) / "result.json"
+            with self.assertRaisesRegex(RuntimeError, "Failed reconciliation"):
+                mixed_reads.collect(dict(k6="load", postgres="pg"), config, report, path)
+            self.assertNotIn("not-in-report", path.read_text())
+            self.assertNotIn("private-receipt", path.read_text())
+        self.assertEqual(report["warmup"]["cases"]["createGroup"]["committed"], 10)
+        row = report["results"][0]["cases"]["createGroup"]
+        self.assertEqual(row["access_audited"], 100)
+        self.assertEqual(row["p95_ms"], 5)
+        self.assertIsNone(row["p99_ms"])
+        self.assertEqual(len(report["results"]), 2)
+        with self.assertRaises(ValueError):
+            mixed_reads.measurements(samples(50), 50, {k: v["rate"] for k, v in profile["streams"].items()})
 
     def test_common_denominator_includes_drain_and_floors_apply_per_case(self):
         for seconds in (10, 50, 200, 500):

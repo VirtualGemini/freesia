@@ -5,6 +5,7 @@ import math
 
 from http_metrics import window
 from k6_runner import audit, run_k6
+from mixed_writes import reconcile
 from reports_io import ROUNDS, save
 
 # Per-second starts and initial phase in milliseconds. A new stream gets its
@@ -14,9 +15,12 @@ STREAMS = dict(latest=(5, 0), detail=(4, 30), cursor=(3, 90), hot=(2, 145),
 COUNTS = ("iterations", "http_reqs", "dropped_iterations", "timeouts", "failures", "wrong", "valid")
 
 
-def profile(seconds):
+def profile(seconds, *, writes=False):
+    streams = dict(STREAMS)
+    if writes:
+        streams["createGroup"] = (2, 185)
     return dict(version=1, diagnostic_only=True, warmup_seconds=5, seconds=seconds, vus_per_stream=4,
-                streams={k: dict(rate=rate, offset_ms=offset) for k, (rate, offset) in STREAMS.items()})
+                streams={k: dict(rate=rate, offset_ms=offset) for k, (rate, offset) in streams.items()})
 
 
 def number(value):
@@ -25,13 +29,15 @@ def number(value):
     return value
 
 
-def measurements(raw, seconds):
+def measurements(raw, seconds, rates=None):
     """Use a common clock, including drain time; never average scenario percentiles."""
-    if set(raw) != set(STREAMS):
+    if rates is None:
+        rates = {name: rate for name, (rate, _) in STREAMS.items()}
+    if set(raw) != set(rates):
         raise ValueError("Missing or unexpected stream")
     elapsed = max(seconds * 1000, *(number(row["finish"]["max"]) for row in raw.values()))
     results = {}
-    for name, (rate, _) in STREAMS.items():
+    for name, rate in rates.items():
         row = raw[name]
         counts = {k: row[k] for k in COUNTS}
         if any(type(n) is not int or n < 0 for n in counts.values()):
@@ -69,11 +75,13 @@ def check_generator(trial, limits):
 
 def collect(services, config, report, path):
     plan = report["profile"]
+    rates = {name: spec["rate"] for name, spec in plan["streams"].items()}
+    cumulative = 0
     for index in range(ROUNDS + 1):
         seconds = plan["seconds"] if index else plan["warmup_seconds"]
-        markers = {name: index * len(STREAMS) + i for i, name in enumerate(STREAMS, 1)}
-        streams = {name: dict(rate=rate, offset=offset, marker=f"Trial/{markers[name]}")
-                   for name, (rate, offset) in STREAMS.items()}
+        markers = {name: index * len(rates) + i for i, name in enumerate(rates, 1)}
+        streams = {name: dict(rate=spec["rate"], offset=spec["offset_ms"], marker=f"Trial/{markers[name]}")
+                   for name, spec in plan["streams"].items()}
         trial = dict(round=index, seconds=seconds)
         if index:
             report["results"].append(trial)
@@ -83,9 +91,17 @@ def collect(services, config, report, path):
         with window(services, trial, observe_db=True):
             raw = run_k6(services["k6"], dict(config, streams=streams, seconds=seconds,
                                               vus=plan["vus_per_stream"]), "mixed")
-        trial.update(measurements(json.loads(raw), seconds))
+        metrics, *lines = raw.splitlines()
+        trial.update(measurements(json.loads(metrics), seconds, rates))
+        if lines and "createGroup" not in rates:
+            raise ValueError("Unexpected write receipts")
         for name, row in trial["cases"].items():
-            if row["accounted"]:
+            if not row["accounted"]:
+                continue
+            if name == "createGroup":
+                cumulative += row["valid"]
+                row.update(reconcile(services["postgres"], markers[name], lines, row["valid"], cumulative))
+            else:
                 row["audited"] = audit(services["postgres"], markers[name], row["valid"])
         if not all(row["accounted"] for row in trial["cases"].values()):
             raise RuntimeError("Invalid, missing or dropped mixed requests")
