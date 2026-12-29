@@ -9,6 +9,7 @@ import sys
 
 import hot_reads
 import mail_records
+import mixed_archive
 import mixed_reads
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
@@ -56,6 +57,11 @@ def collect(services, owner, report, path):
         config["mail"] = True
     if "createGroup" in report.get("profile", {}).get("streams", {}):
         config["writerPassword"] = secrets.token_hex(20)
+    if report.get("archive"):
+        config["archivePassword"] = secrets.token_hex(20)
+        config["archiveConfig"] = read(pg, """
+            SELECT id FROM freesia.sys_file_config WHERE storage=1 AND enabled AND NOT deleted
+        """)
     invoke(load, dict(config, owner=owner), preflight=True)
     report["preflight"] = True
     if report["suite"] == "mixed":
@@ -97,12 +103,16 @@ def main(argv=None):
     parser.add_argument("--transactions", type=int)
     parser.add_argument("--seconds", type=int, help="Mixed load window per round (10..600, default 10)")
     parser.add_argument("--writes", action="store_true", help="Add two mail group creations/s to --suite mixed")
+    parser.add_argument("--archive", choices=("control", "run"),
+                        help="Add matched historical data and optionally archive it during mixed writes")
     parser.add_argument("--case", action="append")
     args = parser.parse_args(argv)
     params = parameters(args.scale)
     if params["rows"] >= 1_000_000 and args.confirm_large != args.scale:
         parser.error("Large datasets require --confirm-large matching --scale")
     mixed = args.suite == "mixed"
+    if args.archive and not (mixed and args.writes):
+        parser.error("--archive requires --suite mixed --writes")
     if mixed:
         if args.case or args.transactions is not None or args.clients is not None:
             parser.error("Mixed loads use fixed scenarios, rates and VU counts")
@@ -139,9 +149,12 @@ def main(argv=None):
         report["profile"] = mixed_reads.profile(args.seconds or 10, writes=args.writes)
     else:
         report.update(clients=args.clients or 1, transactions_per_client=args.transactions or 1, warmup_per_client=1)
+    if args.archive:
+        report["archive"] = dict(mode=args.archive, rows_per_round=mixed_archive.ROWS, storage="postgres")
     save(path, report)
     try:
-        with application(run, params, args.language, build, observe=report["observe"]) as (services, dataset, owner):
+        with application(run, params, args.language, build, observe=report["observe"],
+                         extra_fixture=mixed_archive.fixture() if args.archive else "") as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
         if args.suite in ("logs", "hot"):

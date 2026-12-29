@@ -3,6 +3,7 @@
 import json
 import math
 
+import mixed_archive
 from http_metrics import window
 from k6_runner import audit, run_k6
 from mixed_writes import reconcile
@@ -76,6 +77,9 @@ def check_generator(trial, limits):
 def collect(services, config, report, path):
     plan = report["profile"]
     rates = {name: spec["rate"] for name, spec in plan["streams"].items()}
+    maintenance = report.get("archive", {}).get("mode")
+    if maintenance:
+        sources = {i: mixed_archive.snapshot(services["postgres"], i) for i in range(1, ROUNDS + 1)}
     cumulative = 0
     for index in range(ROUNDS + 1):
         seconds = plan["seconds"] if index else plan["warmup_seconds"]
@@ -87,12 +91,19 @@ def collect(services, config, report, path):
             report["results"].append(trial)
         else:
             report["warmup"] = trial
+        args = dict(config, streams=streams, seconds=seconds, vus=plan["vus_per_stream"])
+        if maintenance == "run" and index:
+            args["archive"] = dict(period=mixed_archive.period(index), marker=f"Archive/{index}")
         save(path, report)
         with window(services, trial, observe_db=True):
-            raw = run_k6(services["k6"], dict(config, streams=streams, seconds=seconds,
-                                              vus=plan["vus_per_stream"]), "mixed")
+            raw = run_k6(services["k6"], args, "mixed")
         metrics, *lines = raw.splitlines()
         trial.update(measurements(json.loads(metrics), seconds, rates))
+        if "archive" in args:
+            receipts = [line for line in lines if line.startswith("archive ")]
+            if len(receipts) != 1:
+                raise RuntimeError("Expected one archive receipt")
+            lines.remove(receipts[0])
         if lines and "createGroup" not in rates:
             raise ValueError("Unexpected write receipts")
         for name, row in trial["cases"].items():
@@ -106,6 +117,19 @@ def collect(services, config, report, path):
         if not all(row["accounted"] for row in trial["cases"].values()):
             raise RuntimeError("Invalid, missing or dropped mixed requests")
         check_generator(trial, report["environment"]["k6"])
+        if maintenance:
+            pg = services["postgres"]
+            if "archive" in args:
+                trial["archive"] = mixed_archive.reconcile(pg, index, markers, receipts[0])
+            mixed_archive.totals(pg, index if maintenance == "run" else 0)
+            if index:
+                if mixed_archive.snapshot(pg, index) != sources[index]:
+                    raise RuntimeError("Online archive source changed")
+                trial["unchanged_rows"] = mixed_archive.ROWS
+                if "archive" in trial:
+                    mixed_archive.require_overlap(trial["archive"])
         save(path, report)
         print(f"Mixed {'round ' + str(index) if index else 'warmup'}: "
               f"{sum(r['valid'] for r in trial['cases'].values())} validated and audited", flush=True)
+    if maintenance and any(mixed_archive.snapshot(pg, i) != digest for i, digest in sources.items()):
+        raise RuntimeError("Historical rows changed across rounds")

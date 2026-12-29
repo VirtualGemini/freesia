@@ -9,6 +9,9 @@ type Input = {
   owner?: string
   password: string
   writerPassword?: string
+  archivePassword?: string
+  archiveConfig?: string
+  archive?: { period: object; marker: string }
   organization: string
   name: string
   marker: string

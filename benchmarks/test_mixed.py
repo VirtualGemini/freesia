@@ -74,7 +74,9 @@ def samples(seconds):
 class MixedReportTest(unittest.TestCase):
     def test_fixed_profile_and_no_implicit_large_load(self):
         with redirect_stderr(io.StringIO()), patch("http_runner.application") as app:
-            for args in (["--writes"], ["--suite", "hot", "--writes"], ["--suite", "mail", "--writes"],
+            for args in (["--archive", "run"], ["--suite", "mixed", "--archive", "control"],
+                         ["--suite", "mixed", "--writes", "--archive", "run", "--scale", "1m"],
+                         ["--writes"], ["--suite", "hot", "--writes"], ["--suite", "mail", "--writes"],
                          ["--suite", "mixed", "--writes", "--scale", "100m"], ["--seconds", "10"],
                          ["--suite", "mixed", "--scale", "10m"],
                          ["--suite", "mixed", "--clients", "8"], ["--suite", "mixed", "--transactions", "1"],

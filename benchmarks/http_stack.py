@@ -44,9 +44,9 @@ def release(cid, secret):
            sql=secret)
 
 
-def provision(cid, params, language, build):
+def provision(cid, params, language, build, *, extra_fixture=""):
     check_space(params["rows"], free_bytes(cid))
-    script = variables(params) + (HERE / "datasets/http_guard.sql").read_text() + fixture_sql(build)
+    script = variables(params) + (HERE / "datasets/http_guard.sql").read_text() + fixture_sql(build) + extra_fixture
     result = json.loads(execute(cid, script))
     if not result["checks"] or not all(result["checks"].values()):
         raise RuntimeError("HTTP dataset verification failed")
@@ -65,7 +65,7 @@ def wait_app(cid):
 
 
 @contextmanager
-def application(run, params, language, build, *, observe=False):
+def application(run, params, language, build, *, observe=False, extra_fixture=""):
     image = docker("build", "-q", str(HERE.parent / "freesia-admin")).splitlines()[-1]
     network = "freesia-http-" + run
     with ExitStack() as stack:
@@ -103,7 +103,7 @@ def application(run, params, language, build, *, observe=False):
             execute(pg, "ALTER SYSTEM SET listen_addresses='';")
             docker("restart", pg)
             wait_ready(pg)
-        dataset = provision(pg, params, language, build)
+        dataset = provision(pg, params, language, build, extra_fixture=extra_fixture)
         if build == "after":
             execute(pg, "ALTER SYSTEM RESET listen_addresses;")
             docker("restart", pg)
