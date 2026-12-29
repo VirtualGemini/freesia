@@ -1,10 +1,16 @@
 """Exercise actual scenario accounting without an application or a reachable target."""
 
+import io
 import json
 import secrets
+import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
+from pathlib import Path
+from unittest.mock import patch
 
+import http_runner
+import mixed_reads
 from database import docker
 from http_stack import K6, service
 from k6_runner import install, run_k6
@@ -47,3 +53,101 @@ class MixedK6Test(unittest.TestCase):
                     self.assertEqual(result[key]["count"], n)
                 for key in ("dropped_iterations", "valid", "wrong", "timeouts"):
                     self.assertEqual(result[key], 0)
+
+
+def samples(seconds):
+    result = {}
+    for name, (rate, _) in mixed_reads.STREAMS.items():
+        n = rate * seconds
+        result[name] = dict(iterations=n, http_reqs=n, valid=n, dropped_iterations=0,
+                            timeouts=0, wrong=0, failures=0, lag=dict(count=n, max=1),
+                            finish=dict(count=n, max=seconds * 1000 - 10),
+                            latency={"count": n, "p(50)": 2, "p(95)": 5, "p(99)": 10, "max": 20})
+    return result
+
+
+class MixedReportTest(unittest.TestCase):
+    def test_fixed_profile_and_no_implicit_large_load(self):
+        with redirect_stderr(io.StringIO()), patch("http_runner.application") as app:
+            for args in (["--seconds", "10"], ["--suite", "mixed", "--scale", "10m"],
+                         ["--suite", "mixed", "--clients", "8"], ["--suite", "mixed", "--transactions", "1"],
+                         ["--suite", "mixed", "--case", "latest"], ["--suite", "mixed", "--seconds", "9"],
+                         ["--suite", "mixed", "--seconds", "601"]):
+                with self.subTest(args=args), self.assertRaises(SystemExit):
+                    http_runner.main(args)
+            app.assert_not_called()
+
+    def test_common_denominator_includes_drain_and_floors_apply_per_case(self):
+        for seconds in (10, 50, 200, 500):
+            raw = samples(seconds)
+            result = mixed_reads.measurements(raw, seconds)
+            self.assertEqual(result["elapsed_ms"], seconds * 1000)
+            self.assertEqual(sum(c["valid"] for c in result["cases"].values()), 20 * seconds)
+            for case in result["cases"].values():
+                self.assertTrue(case["accounted"])
+                self.assertEqual(case["planned_per_second"], case["successful_per_second"])
+                self.assertEqual(case["p95_ms"], 5 if case["valid"] >= 100 else None)
+                self.assertEqual(case["p99_ms"], 10 if case["valid"] >= 1000 else None)
+        raw["latest"]["finish"]["max"] = 501000
+        slow = mixed_reads.measurements(raw, 500)
+        self.assertEqual(slow["cases"]["detail"]["requests_per_second"], 2000 / 501)
+
+    def test_reject_incomplete_untrusted_or_inconsistent_streams(self):
+        for change in (dict(valid=999, wrong=1), dict(timeouts=1), dict(failures=1), dict(iterations=999),
+                       dict(http_reqs=1001), dict(dropped_iterations=1), dict(lag=dict(max=2, count=999))):
+            raw = samples(500)
+            raw["hot"].update(change)
+            report = mixed_reads.measurements(raw, 500)["cases"]["hot"]
+            self.assertFalse(report["accounted"])
+            self.assertIsNone(report["p99_ms"])
+        for change in (dict(iterations=True), dict(wrong=-1), dict(lag=dict(count=1000, max=float("nan")))):
+            raw = samples(500)
+            raw["hot"].update(change)
+            with self.assertRaises(ValueError):
+                mixed_reads.measurements(raw, 500)
+        del raw["hot"]
+        with self.assertRaises(ValueError):
+            mixed_reads.measurements(raw, 500)
+
+    def test_generator_saturation_and_missing_telemetry_fail_closed(self):
+        limits = dict(cpus=1, memory_bytes=1000)
+        trial = mixed_reads.measurements(samples(10), 10)
+        good = dict(usage_usec=500_000, throttled_usec=0, lifetime_memory_peak_bytes=500)
+        mixed_reads.check_generator(dict(trial, cgroup=dict(k6=good)), limits)
+        for counters in ({}, dict(good, throttled_usec=1), dict(good, usage_usec=9_000_000),
+                         dict(good, lifetime_memory_peak_bytes=900)):
+            with self.assertRaises(RuntimeError):
+                mixed_reads.check_generator(dict(trial, cgroup=dict(k6=counters)), limits)
+        trial["cases"]["hot"]["max_start_lag_ms"] = 100
+        with self.assertRaises(RuntimeError):
+            mixed_reads.check_generator(dict(trial, cgroup=dict(k6=good)), limits)
+
+    def test_warmup_and_rounds_use_distinct_markers_and_audit_failure_stops_run(self):
+        config = dict(password="never-export")
+        report = dict(profile=mixed_reads.profile(10), results=[], environment=dict(k6={}))
+        checked = []
+
+        def respond(cid, args, script):
+            self.assertEqual(script, "mixed")
+            for name, stream in args["streams"].items():
+                self.assertNotIn(stream["marker"], checked)
+                checked.append(stream["marker"])
+            return json.dumps(samples(args["seconds"]))
+
+        def verify(pg, marker, n):
+            self.assertIn(f"Trial/{marker}", checked)
+            if marker == 15:
+                raise RuntimeError("Audit mismatch")
+            return n
+
+        with tempfile.TemporaryDirectory() as tmp, patch("mixed_reads.audit", side_effect=verify), \
+                patch("mixed_reads.window"), patch("mixed_reads.check_generator"), \
+                patch("mixed_reads.run_k6", side_effect=respond):
+            path = Path(tmp) / "result.json"
+            with self.assertRaisesRegex(RuntimeError, "Audit mismatch"):
+                mixed_reads.collect(dict(k6="load", postgres="pg"), config, report, path)
+            self.assertNotIn("never-export", path.read_text())
+        self.assertEqual(len(checked), len(set(checked)))
+        self.assertEqual(report["warmup"]["cases"]["latest"]["audited"], 25)
+        self.assertEqual(report["results"][0]["cases"]["latest"]["audited"], 50)
+        self.assertEqual(len(report["results"]), 2)
