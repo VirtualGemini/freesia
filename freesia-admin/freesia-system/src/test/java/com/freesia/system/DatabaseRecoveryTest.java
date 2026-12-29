@@ -1,5 +1,6 @@
 package com.freesia.system;
 
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.system.notification.api.MailPurpose;
 import com.freesia.system.notification.internal.template.dto.MailTemplate;
 import com.freesia.system.notification.internal.template.query.BuiltinTemplates;
@@ -25,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DatabaseRecoveryTest {
+    private static final ProductNames PRODUCTS = () -> new ProductNames.Snapshot("Freesia", "Freesia");
+
     @ParameterizedTest
     @ValueSource(strings = {"zh", "en"})
     void backupRestoresDataAndMigrationHistoryWithoutReinitializing(String language) throws Exception {
@@ -32,7 +35,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(source, released);
         assertThat(baseline.migrate().migrationsExecuted).isOne();
-        var catalog = new BuiltinTemplates(baseline, languageCode -> "Freesia").all();
+        var catalog = new BuiltinTemplates(baseline, PRODUCTS).all();
         Map<String, String> expected;
         try (var connection = new SingleConnectionDataSource(source.connect(), true)) {
             var original = JdbcClient.create(connection);
@@ -60,7 +63,7 @@ class DatabaseRecoveryTest {
         String released = "classpath:db/migration/" + language;
         var baseline = runner(env, released);
         baseline.migrate();
-        var catalog = new BuiltinTemplates(baseline, languageCode -> "Freesia").all();
+        var catalog = new BuiltinTemplates(baseline, PRODUCTS).all();
         try (var connection = new SingleConnectionDataSource(env.connect(), true)) {
             var db = JdbcClient.create(connection);
             populate(db, language);
@@ -105,7 +108,7 @@ class DatabaseRecoveryTest {
 
     private static void verifyCatalog(JdbcClient db, Flyway flyway, Collection<MailTemplate> expected, String language) {
         // Built-ins live in resources. Their timestamps come from V1, not the latest migration or restart.
-        var catalog = new BuiltinTemplates(flyway, languageCode -> "Freesia");
+        var catalog = new BuiltinTemplates(flyway, PRODUCTS);
         assertThat(catalog.all()).containsExactlyInAnyOrderElementsOf(expected);
         for (var purpose : MailPurpose.values()) {
             if (!purpose.isTemplate()) continue;

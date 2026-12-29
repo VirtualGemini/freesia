@@ -1,7 +1,18 @@
 package com.freesia.system.brand.api;
 
-/** Resolve the product display name at delivery or provisioning time, not during startup. */
+/** Resolve display names at delivery or provisioning time, never during startup. */
 @FunctionalInterface
 public interface ProductNames {
-    String forLanguage(String language);
+    /** Both names belong to the same revision, with legacy and default fallbacks already applied. */
+    Snapshot snapshot();
+
+    default String forLanguage(String language) {
+        return snapshot().forLanguage(language);
+    }
+
+    record Snapshot(String zh, String en) {
+        public String forLanguage(String language) {
+            return "en".equalsIgnoreCase(language) ? en : zh;
+        }
+    }
 }

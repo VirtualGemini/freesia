@@ -2,6 +2,7 @@ package com.freesia.system.notification.internal.delivery.service;
 
 import com.freesia.common.audit.OperationAudit;
 import com.freesia.common.error.ApiException;
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.system.notification.api.*;
 import com.freesia.system.notification.internal.management.dto.MailErrorCode;
 import org.junit.jupiter.api.Test;
@@ -15,7 +16,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** Fast public-boundary checks. Persistence and the transport are intentionally absent: invalid input must not reach either. */
 class MailSenderInputTest {
-    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null, language -> "Freesia");
+    private static final ProductNames PRODUCTS = () -> new ProductNames.Snapshot("Freesia", "Freesia");
+
+    private final MailSender sender = new DeliverMail(new MailInputs(null), new ManagedMailExecutor(), null, null, null, null, null, PRODUCTS);
 
     @Test void synchronousFailuresUseErrorIdentityNotSharedCodes() {
         var invalid = sender.deliver(request(List.of("invalid"), null, List.of()));

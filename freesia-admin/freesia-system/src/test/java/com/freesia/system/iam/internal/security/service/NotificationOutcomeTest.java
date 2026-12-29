@@ -4,6 +4,7 @@ import com.freesia.common.error.ApiException;
 import com.freesia.system.iam.internal.security.dto.SecurityError;
 import com.freesia.framework.web.RuntimeLogMessages;
 import com.freesia.system.iam.internal.security.dto.SecurityRecord;
+import com.freesia.system.brand.api.ProductNames;
 import com.freesia.system.notification.api.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.support.StaticMessageSource;
@@ -19,6 +20,8 @@ import java.util.concurrent.CompletionStage;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class NotificationOutcomeTest {
+    private static final ProductNames PRODUCTS = () -> new ProductNames.Snapshot("Freesia", "Freesia");
+
     @Test void issuerAndAccountAreEncodedSeparatelyWhenProvisioning() {
         assertThat(Totp.uri("TEST", "someone+test", "A & B"))
                 .startsWith("otpauth://totp/A%20%26%20B:someone%2Btest?")
@@ -27,7 +30,7 @@ class NotificationOutcomeTest {
 
     @Test void oneNotificationUsesTheTransportResultEvenIfHistoryIsUnconfirmed() {
         var sender = new Sender();
-        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()), lang -> "Freesia");
+        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()), PRODUCTS);
         var account = new SecurityRecord(UUID.randomUUID(), "user", "zh", null, 0, null, null, null);
         int calls = 0;
         for (var purpose : new MailPurpose[]{MailPurpose.PASSWORD_CHANGED_NOTICE, MailPurpose.EMAIL_CHANGED_NOTICE}) {
@@ -45,8 +48,8 @@ class NotificationOutcomeTest {
     @Test void onlyDefiniteRejectionReleasesTheReservedCode() {
         var sender = new Sender();
         var store = new CodeStore();
-        var codes = new EmailCodes(store, sender, null, new RuntimeLogMessages(new StaticMessageSource()), lang -> "Freesia");
-        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()), lang -> "Freesia");
+        var codes = new EmailCodes(store, sender, null, new RuntimeLogMessages(new StaticMessageSource()), PRODUCTS);
+        var notices = new SecurityNotices(sender, new RuntimeLogMessages(new StaticMessageSource()), PRODUCTS);
         var pending = new EmailCodes.Pending(UUID.randomUUID(), "user@example.invalid", "LOGIN", "v", "digest",
                 "012345", "en", "user", MailPurpose.LOGIN_CODE);
         var mapper = JsonMapper.builder().build();
