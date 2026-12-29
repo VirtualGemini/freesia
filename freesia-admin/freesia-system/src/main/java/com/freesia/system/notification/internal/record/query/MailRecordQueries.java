@@ -27,6 +27,21 @@ public final class MailRecordQueries {
                                WHERE a.message_id=m.id ORDER BY a.id DESC LIMIT 1) l ON true
             LEFT JOIN freesia.mail_target t ON t.message_id=m.id
             """;
+    private static final String FIRST_PAGES = """
+            LEFT JOIN (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset) m ON true
+            """;
+    // Count logical messages, not targets or attempts. Select only IDs from the nearer
+    // end of the filtered order before expanding the chosen messages into recipient rows.
+    private static final String JUMP = """
+            LEFT JOIN freesia.mail_message m ON m.id=ANY(CASE
+                WHEN totals.total <= :offset THEN ARRAY[]::uuid[]
+                WHEN :offset <= totals.total - :offset THEN
+                    ARRAY(SELECT id FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset)
+                ELSE ARRAY(SELECT id FROM filtered ORDER BY created_at,id
+                           LIMIT least(:size, totals.total - :offset)
+                           OFFSET greatest(0, totals.total - :offset - :size))
+            END)
+            """;
     private final JdbcClient jdbc;
     public MailRecordQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
 
@@ -45,11 +60,11 @@ public final class MailRecordQueries {
             params.put("account", accountId);
         }
         params.put("size", size); params.put("offset", (long) (page - 1) * size);
+        String messages = page <= 2 ? FIRST_PAGES : JUMP;
         String sql = "WITH filtered AS NOT MATERIALIZED (SELECT m.* FROM freesia.mail_message m" + where + """
-                ), pg AS (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset),
-                totals AS (SELECT count(*) AS total FROM filtered)
+                ), totals AS (SELECT count(*) AS total FROM filtered)
                 SELECT totals.total,
-                """ + COLUMNS + " FROM totals LEFT JOIN pg m ON true " + JOINS + " ORDER BY m.created_at DESC,m.id DESC,t.id";
+                """ + COLUMNS + " FROM totals " + messages + JOINS + " ORDER BY m.created_at DESC,m.id DESC,t.id";
         return jdbc.sql(sql).params(params).query(rs -> {
             long total = 0;
             var records = new LinkedHashMap<UUID, MailRecord>();
