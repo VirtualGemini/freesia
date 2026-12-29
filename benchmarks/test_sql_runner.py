@@ -4,11 +4,14 @@ import io
 import json
 import subprocess
 import unittest
+from dataclasses import replace
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
 import benchmark
 import sql_runner
+import mail_queries
+import mail_records
 from database import cluster, execute
 
 
@@ -47,6 +50,29 @@ class RunnerTest(unittest.TestCase):
             execute(cid, "DELETE FROM freesia.sys_api_log WHERE id=(SELECT id FROM freesia.sys_api_log LIMIT 1)")
             with self.assertRaisesRegex(RuntimeError, "dataset"):
                 sql_runner.main(args)
+
+    def test_sent_message_full_and_baseline_match_the_independent_oracle(self):
+        with cluster() as (run, cid):
+            with patch("benchmark.cluster") as create:
+                create.return_value.__enter__.return_value = (run, cid)
+                benchmark.main(["prepare", "--scale", "10k"])
+            cases = mail_queries.scenarios(cid, 1000, mail_records.CASES)
+            for case in cases.values():
+                mail_queries.verify(cid, case)
+            for name in ("mailNext", "mailContinue"):
+                self.assertEqual(len(cases[name].expected["records"]), 21)
+            case = cases["mail90"]
+            for bad in (replace(case, full=case.full.replace("m.created_at DESC,m.id DESC,t.id", "m.created_at,m.id,t.id")),
+                        replace(case, baseline=cases["mailHalf"].full)):
+                with self.assertRaises(RuntimeError):
+                    mail_queries.verify(cid, bad)
+            path = sql_runner.main([run, "--suite", "mail", "--case", "mailContinue", "--compare-baseline"])
+            report = json.loads(path.read_text())
+            self.assertTrue(report["complete"])
+            self.assertEqual(report["checks"]["mailContinue"], dict(total=1000, rows=20))
+            self.assertEqual([r["statement"] for r in report["results"]], ["full", "baseline"])
+            with self.assertRaisesRegex(ValueError, "Unknown mail"):
+                sql_runner.main([run, "--suite", "mail", "--case", "latest"])
 
     def test_reject_non_fixture_input_and_resource_overrides(self):
         for args in (["../test"], ["0123456789ab", "--clients", "128"],
