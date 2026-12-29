@@ -6,7 +6,6 @@ import shutil
 import signal
 import subprocess
 import sys
-from contextlib import nullcontext
 
 import hot_reads
 import mail_records
@@ -14,7 +13,7 @@ from benchmark import HERE, SCALES, check_space, index_build, interrupt, paramet
 from database import docker
 from http_budget import compare
 from http_cases import expectations, pages
-from http_metrics import observe
+from http_metrics import window
 from http_stack import application
 from k6_runner import InvalidTrial, access_audit, audit, install, invoke
 from queries import read
@@ -30,29 +29,6 @@ def environment(services):
     arch, cores, ram = docker("info", "--format", "{{.Architecture}} {{.NCPU}} {{.MemTotal}}").split()
     result["engine"] = dict(architecture=arch, cpus=int(cores), memory_bytes=int(ram))
     result["version"] = docker("exec", services["k6"], "k6", "version")
-    return result
-
-
-def counters(services):
-    result = {}
-    for name, cid in services.items():
-        values = docker("exec", cid, "sh", "-c", """
-            cd /sys/fs/cgroup || exit 0
-            if test -r cpu.stat; then cat cpu.stat; fi
-            if test -r memory.peak; then echo peak $(cat memory.peak); fi
-        """)
-        result[name] = {key: int(value) for key, value in (line.split() for line in values.splitlines())}
-    return result
-
-
-def resources(before, after):
-    result = {}
-    for name, end in after.items():
-        start = before[name]
-        result[name] = {key: end[key] - start[key] for key in ("usage_usec", "throttled_usec")
-                        if key in end and key in start}
-        if "peak" in end:
-            result[name]["lifetime_memory_peak_bytes"] = end["peak"]
     return result
 
 
@@ -89,11 +65,10 @@ def collect(services, owner, report, path):
             trial = dict(case=name, round=number)
             report["results"].append(trial)
             save(path, report)
-            before = counters(services)
-            with observe(services, trial, hot=hot) if report["observe"] else nullcontext():
+            with window(services, trial, observe_db=report["observe"], hot=hot):
                 result = invoke(load, dict(config, marker=f"Trial/{sequence}",
                                            transactions=report["transactions_per_client"]))
-            trial.update(result, cgroup=resources(before, counters(services)))
+            trial.update(result)
             if mail:
                 trial["audited"] = access_audit(pg, mail_records.PATH, sequence, result["samples"])
             elif hot:

@@ -89,11 +89,13 @@ class HotReadTest(unittest.TestCase):
             http_metrics.timer("app", "hikaricp.connections.acquire")
 
     def test_activity_samples_distinguish_unobserved_from_zero(self):
-        for row, locks in (("0|0", None), ("3|0", 0), ("3|2", 2)):
+        for row, locks, age in (("0|0|", None, None), ("0|0|31", None, 31), ("3|0|1.2", 0, 1.2), ("3|2|4", 2, 4)):
             stop = Mock()
             stop.is_set.side_effect = [False, True]
             with patch("http_metrics.read", return_value=row):
-                self.assertEqual(http_metrics.sample_locks("pg", stop)["lock_samples"], locks)
+                result = http_metrics.sample_locks("pg", stop)
+                self.assertEqual(result["lock_samples"], locks)
+                self.assertEqual(result["max_observed_transaction_ms"], age)
 
     def test_k6_rejects_stale_brand_and_wrong_template_projections(self):
         network = "freesia-http-" + secrets.token_hex(6)
