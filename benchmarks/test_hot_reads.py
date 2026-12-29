@@ -75,6 +75,19 @@ class HotReadTest(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     hot_reads.audit("pg", "builtin", 2, 2)
 
+    def test_gc_pause_uses_cumulative_timer_deltas_not_a_rolling_maximum(self):
+        def snapshot(count, seconds, peak):
+            return json.dumps(dict(name="jvm.gc.pause", baseUnit="seconds", measurements=[
+                dict(statistic="COUNT", value=count), dict(statistic="TOTAL_TIME", value=seconds),
+                dict(statistic="MAX", value=peak)]))
+
+        with patch("http_metrics.docker", side_effect=[snapshot(7, .25, .1), snapshot(9, .375, .08)]):
+            start = http_metrics.timer("app", "jvm.gc.pause")
+            end = http_metrics.timer("app", "jvm.gc.pause")
+        self.assertEqual(http_metrics.delta(start, end), dict(count=2, total_ms=125))
+        with patch("http_metrics.docker", return_value=snapshot(3, .125, .08)), self.assertRaises(RuntimeError):
+            http_metrics.timer("app", "hikaricp.connections.acquire")
+
     def test_activity_samples_distinguish_unobserved_from_zero(self):
         for row, locks in (("0|0", None), ("3|0", 0), ("3|2", 2)):
             stop = Mock()

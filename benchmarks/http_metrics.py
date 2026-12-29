@@ -36,12 +36,12 @@ def delta(start, end):
     return difference
 
 
-def acquisitions(app):
+def timer(app, name):
     raw = docker("exec", app, "wget", "-q", "-T", "3", "-O", "-",
-                 "http://127.0.0.1:8080/actuator/metrics/hikaricp.connections.acquire")
+                 f"http://127.0.0.1:8080/actuator/metrics/{name}")
     metric = json.loads(raw)
-    if metric["name"] != "hikaricp.connections.acquire" or metric["baseUnit"] != "seconds":
-        raise RuntimeError("Unexpected connection acquisition metric")
+    if metric["name"] != name or metric["baseUnit"] != "seconds":
+        raise RuntimeError(f"Unexpected timer: {name}")
     values = {m["statistic"]: m["value"] for m in metric["measurements"]}
     return dict(count=int(values["COUNT"]), total_ms=1000 * values["TOTAL_TIME"])
 
@@ -65,8 +65,9 @@ def sample_locks(pg, stop):
 @contextmanager
 def observe(services, trial, *, hot):
     pg, app = services["postgres"], services["admin"]
-    start = acquisitions(app)
+    pool = timer(app, "hikaricp.connections.acquire")
     if hot:
+        pauses = timer(app, "jvm.gc.pause")
         initial = brand(pg)
     stop = Event()
     with ThreadPoolExecutor(max_workers=1) as workers:
@@ -78,4 +79,5 @@ def observe(services, trial, *, hot):
         trial["postgres_activity"] = waits.result()
     if hot:
         trial["brand_global"] = delta(initial, brand(pg))
-    trial["pool_acquire"] = delta(start, acquisitions(app))
+        trial["gc_pause"] = delta(pauses, timer(app, "jvm.gc.pause"))
+    trial["pool_acquire"] = delta(pool, timer(app, "hikaricp.connections.acquire"))
