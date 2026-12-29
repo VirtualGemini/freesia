@@ -16,7 +16,8 @@ export default function () {
   const owner = login('fixture-owner', input.owner)
   const options: { authMark: string; id: string }[] =
     response(request('GET', '/role/permission-options', owner))
-  const permission = input.products ? 'system:mail-template:query' : 'system:log:api:query'
+  const permission = input.products ? 'system:mail-template:query' :
+    input.mail ? 'system:mail-record:query' : 'system:log:api:query'
   const menu = options.find(item => item.authMark === permission)
   if (!menu) throw new Error('Missing reader permission')
   const role = response(request('POST', '/role', owner, {
@@ -30,7 +31,7 @@ export default function () {
   if (input.products) {
     response(request('PUT', '/settings/brand', owner, { revision: 0, fields: input.products, images: {} }))
   }
-  const restricted = input.products ? '/mail-template/page' : logs + 'list'
+  const restricted = input.products ? '/mail-template/page' : input.mail ? '/mail-record/page' : logs + 'list'
   response(request('GET', restricted), 401, 10003)
   response(request('GET', restricted, login()), 403)
   response(request('PUT', '/role/' + role + '/permissions', owner, {
@@ -39,6 +40,7 @@ export default function () {
   const token = login()
   response(request('GET', '/log/operation/list', token), 403)
   if (input.products) response(request('GET', '/settings/brand', token), 403)
+  if (!input.products && input.mail) response(request('GET', '/mail-account/page', token), 403)
   for (const name of Object.keys(input.cases)) {
     validate(request('GET', target(token, name), name === 'brand' ? '' : token), name)
   }

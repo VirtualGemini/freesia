@@ -1,5 +1,6 @@
 import http from 'k6/http'
 import { type Template, validateHot } from './hot.ts'
+import { type MailPage, validateMail } from './mail.ts'
 
 type Entry = { id: string; httpStatus: number; businessCode: number; result: number }
 type Page = { path: string; records: Entry[]; total?: number; current?: number }
@@ -13,7 +14,8 @@ type Input = {
   clients: number
   transactions: number
 } & (
-  | { products?: undefined; cases: Record<string, Page> }
+  | { products?: undefined; mail: true; cases: Record<string, MailPage> }
+  | { products?: undefined; mail?: false; cases: Record<string, Page> }
   | { products: Record<string, string>; cases: Record<string, { path: string; records: Template[] }> }
 )
 
@@ -54,6 +56,7 @@ export function validate(res: ReturnType<typeof request>, name: string): string 
     validateHot(data, name, input.cases[name].records, input.products)
     return ''
   }
+  if (input.mail) return validateMail(data, input.cases[name])
   const expected = input.cases[name]
   const rows = name === 'detail' ? [data] : data.records
   if (!Array.isArray(rows) || rows.length !== expected.records.length) throw new Error('Wrong page size')
@@ -76,6 +79,12 @@ export function validate(res: ReturnType<typeof request>, name: string): string 
 
 export function target(token: string, name: string): string {
   if (input.products) return input.cases[name].path
+  if (input.mail) {
+    const { path, previous } = input.cases[name]
+    if (!previous) return path
+    const prior = request('GET', input.cases[previous].path, token)
+    return path + '&cursor=' + encodeURIComponent(validate(prior, previous))
+  }
   const path = logs + input.cases[name].path
   if (name !== 'cursor') return path
   const first = request('GET', logs + input.cases.latest.path, token)

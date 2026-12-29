@@ -9,13 +9,14 @@ import sys
 from contextlib import nullcontext
 
 import hot_reads
+import mail_records
 from benchmark import HERE, SCALES, check_space, index_build, interrupt, parameters, provenance
 from database import docker
 from http_budget import compare
 from http_cases import expectations, pages
 from http_metrics import observe
 from http_stack import application
-from k6_runner import InvalidTrial, audit, install, invoke
+from k6_runner import InvalidTrial, access_audit, audit, install, invoke
 from queries import read
 from reports_io import REPORTS, ROUNDS, save
 
@@ -59,8 +60,13 @@ def collect(services, owner, report, path):
     pg, load = services["postgres"], services["k6"]
     rows = report["dataset"]["api"]["rows"]
     hot = report["suite"] == "hot"
-    cases = (hot_reads.expectations(report["language"], report["cases"]) if hot
-             else expectations(pg, rows, report["cases"]))
+    mail = report["suite"] == "mail"
+    if mail:
+        cases = mail_records.expectations(pg, report["dataset"]["parameters"]["controls"], report["cases"])
+    elif hot:
+        cases = hot_reads.expectations(report["language"], report["cases"])
+    else:
+        cases = expectations(pg, rows, report["cases"])
     report["checks"] = {k: dict(total=v.get("total"), rows=len(v["records"])) for k, v in cases.items()}
     save(path, report)
     install(load)
@@ -69,6 +75,8 @@ def collect(services, owner, report, path):
                   password=secrets.token_hex(20), cases=cases)
     if hot:
         config["products"] = hot_reads.PRODUCTS
+    if mail:
+        config["mail"] = True
     invoke(load, dict(config, owner=owner), preflight=True)
     report["preflight"] = True
     if hot:
@@ -86,15 +94,19 @@ def collect(services, owner, report, path):
                 result = invoke(load, dict(config, marker=f"Trial/{sequence}",
                                            transactions=report["transactions_per_client"]))
             trial.update(result, cgroup=resources(before, counters(services)))
-            trial["audited"] = (hot_reads.audit(pg, name, sequence, result["samples"]) if hot
-                                else audit(pg, sequence, result["samples"]))
+            if mail:
+                trial["audited"] = access_audit(pg, mail_records.PATH, sequence, result["samples"])
+            elif hot:
+                trial["audited"] = hot_reads.audit(pg, name, sequence, result["samples"])
+            else:
+                trial["audited"] = audit(pg, sequence, result["samples"])
             save(path, report)
             print(f"{name} #{number} n={result['samples']} p50={result['p50_ms']:.2f} ms", flush=True)
 
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("--suite", choices=("logs", "hot"), default="logs")
+    parser.add_argument("--suite", choices=("logs", "hot", "mail"), default="logs")
     parser.add_argument("--observe", action="store_true", help="Sample pool acquisition and PostgreSQL activity")
     parser.add_argument("--language", choices=("en", "zh"), default="en")
     parser.add_argument("--scale", choices=SCALES, default="10k")
@@ -113,7 +125,9 @@ def main(argv=None):
     if hot and args.scale != "10k":
         parser.error("Hot reads use the 10k fixture only")
     available = hot_reads.PATHS if hot else pages(params["rows"])
-    if set(args.case or []) - available.keys():
+    if args.suite == "mail":
+        available = mail_records.CASES
+    if set(args.case or []) - set(available):
         parser.error("Expected a scenario available at this scale: " + ", ".join(available))
     check_space(params["rows"], shutil.disk_usage(HERE).free)
     build = index_build(args.scale, args.index_build)
@@ -134,7 +148,8 @@ def main(argv=None):
         with application(run, params, args.language, build, observe=report["observe"]) as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
-        report["latency_budget"] = compare(report)
+        if args.suite != "mail":  # No frozen HTTP budget for message queries.
+            report["latency_budget"] = compare(report)
     except (Exception, KeyboardInterrupt) as exc:
         report["failure"] = dict(kind=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
         if isinstance(exc, InvalidTrial):

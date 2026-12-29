@@ -66,12 +66,12 @@ class HotReadTest(unittest.TestCase):
                 http_metrics.delta(dict(n=2), dict(n=end))
 
     def test_async_audit_checks_subject_route_trace_and_deadline(self):
-        with patch("hot_reads.read", side_effect=["1|1|1", "2|2|2"]) as query, patch("hot_reads.time.sleep"):
+        with patch("k6_runner.read", side_effect=["1|1|1", "2|2|2"]) as query, patch("k6_runner.time.sleep"):
             self.assertEqual(hot_reads.audit("pg", "brand", 1, 2), 2)
             self.assertIn("account_id IS NULL", query.call_args.args[1])
             self.assertIn("request_uri='/api/brand'", query.call_args.args[1])
         for invalid in ("2|1|2", "2|2|1", "3|3|3", "1|1|1"):
-            with patch("hot_reads.read", return_value=invalid), patch("hot_reads.time.monotonic", side_effect=[0, 11]):
+            with patch("k6_runner.read", return_value=invalid), patch("k6_runner.time.monotonic", side_effect=[0, 11]):
                 with self.assertRaises(RuntimeError):
                     hot_reads.audit("pg", "builtin", 2, 2)
 
