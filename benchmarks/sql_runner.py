@@ -1,4 +1,4 @@
-"""Measure read-only API log statements against a retained benchmark run."""
+"""Measure read-only API log or mail statements against a retained benchmark run."""
 
 import argparse
 import fcntl
@@ -10,6 +10,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+import mail_queries
+import mail_records
 from benchmark import HERE, SCALES, dataset, interrupt, parameters, provenance, variables
 from database import container, docker, wait_ready
 from pgbench import measure
@@ -17,7 +19,7 @@ from queries import read, scenarios, verify
 from reports_io import REPORTS, ROUNDS, save
 
 
-def preflight(cid, run, manifest):
+def preflight(cid, run, manifest, suite):
     profiles = (parameters(scale) for scale in SCALES)
     params = next((p for p in profiles if p == manifest["parameters"]), None)
     language, build = manifest["language"], manifest["index_build"]
@@ -44,9 +46,10 @@ def preflight(cid, run, manifest):
         WHERE name IN ('shared_buffers','work_mem','max_parallel_workers_per_gather',
                        'effective_cache_size','random_page_cost','seq_page_cost','jit')
     """)
-    indexes = read(cid, """
+    tables = "'mail_message','mail_attempt','mail_target'" if suite == "mail" else "'sys_api_log'"
+    indexes = read(cid, f"""
         SELECT json_object_agg(indexrelname,pg_relation_size(indexrelid))
-        FROM pg_stat_user_indexes WHERE schemaname='freesia' AND relname='sys_api_log'
+        FROM pg_stat_user_indexes WHERE schemaname='freesia' AND relname IN ({tables})
     """)
     return dict(index_bytes=json.loads(indexes),
                 pgbench=docker("exec", cid, "pgbench", "--version"), settings=json.loads(settings),
@@ -54,14 +57,20 @@ def preflight(cid, run, manifest):
 
 
 def run_suite(cid, args, manifest, path):
-    environment = preflight(cid, args.run, manifest)
-    cases = scenarios(cid, manifest["api"]["rows"])
-    if args.case:
-        if set(args.case) - cases.keys():
-            raise ValueError("Unknown or unavailable case for this scale: " + ", ".join(cases))
-        cases = {key: cases[key] for key in dict.fromkeys(args.case)}
+    environment = preflight(cid, args.run, manifest, args.suite)
+    if args.suite == "mail":
+        names = list(dict.fromkeys(args.case or mail_records.CASES))
+        if set(names) - set(mail_records.CASES):
+            raise ValueError("Unknown mail case")
+        cases = mail_queries.scenarios(cid, manifest["parameters"]["controls"], names)
+    else:
+        cases = scenarios(cid, manifest["api"]["rows"])
+        if args.case:
+            if set(args.case) - cases.keys():
+                raise ValueError("Unknown or unavailable case for this scale: " + ", ".join(cases))
+            cases = {key: cases[key] for key in dict.fromkeys(args.case)}
 
-    report = dict(compare_baseline=args.compare_baseline, complete=False, dataset=manifest, runner=provenance(),
+    report = dict(suite=args.suite, compare_baseline=args.compare_baseline, complete=False, dataset=manifest, runner=provenance(),
                   environment=environment,
                   protocol="simple", clients=args.clients, transactions_per_client=args.transactions,
                   rounds=ROUNDS, cache=args.cache,
@@ -78,8 +87,9 @@ def run_suite(cid, args, manifest, path):
 
 
 def collect(cid, args, path, cases, report):
+    check = mail_queries.verify if args.suite == "mail" else verify
     for name, case in cases.items():
-        total, size = verify(cid, case)
+        total, size = check(cid, case)
         report["checks"][name] = dict(total=total, rows=size)
     save(path, report)
 
@@ -110,6 +120,7 @@ def collect(cid, args, path, cases, report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run")
+    parser.add_argument("--suite", choices=("logs", "mail"), default="logs")
     parser.add_argument("--clients", type=int, choices=(1, 8, 32), default=1)
     parser.add_argument("--transactions", type=int, default=1)
     parser.add_argument("--case", action="append")

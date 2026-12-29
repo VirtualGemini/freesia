@@ -1,13 +1,11 @@
 """Brand and built-in template probes for the disposable HTTP fixture."""
 
 import hashlib
-import time
 from uuid import UUID
 
 from benchmark import MIGRATIONS
 from http_metrics import brand, delta
-from k6_runner import invoke
-from queries import read
+from k6_runner import access_audit, invoke
 from reports_io import ROUNDS
 
 PRODUCTS = {"productEn": "Benchmark", "productZh": "基准品牌"}
@@ -58,23 +56,7 @@ def expectations(language, names):
 
 
 def audit(pg, name, number, expected, *, serial=False):
-    # Access logs are asynchronous, unlike the synchronous operation audits on log queries.
-    actor = "account_id IS NULL" if name == "brand" else "account_id IS NOT NULL AND username='fixture-reader'"
-    sql = f"""
-        SELECT count(*), count(DISTINCT trace_id),
-               count(*) FILTER (WHERE request_method='GET' AND request_uri='/api{PATHS[name].split('?')[0]}'
-                    AND http_status=200 AND business_code=200 AND result=1 AND {actor})
-        FROM freesia.sys_api_log
-        WHERE api_time >= '2026-01-01' AND user_agent='{"Probe" if serial else "Trial"}/{int(number)}'
-    """
-    deadline = time.monotonic() + 10
-    while True:
-        counts = list(map(int, read(pg, sql).split("|")))
-        if counts == [expected] * 3:
-            return expected
-        if counts[0] >= expected or time.monotonic() >= deadline:
-            raise RuntimeError(f"Access audit mismatch: expected {expected}, found {counts}")
-        time.sleep(.1)
+    return access_audit(pg, PATHS[name], number, expected, anonymous=name == "brand", serial=serial)
 
 
 def probe(pg, load, config):

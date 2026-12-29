@@ -24,6 +24,7 @@
           :data="data"
           :columns="displayColumns"
           :pagination="error ? undefined : pagination"
+          @sort-change="page.reset"
           @pagination:size-change="handleSizeChange"
           @pagination:current-change="handleCurrentChange"
         />
@@ -39,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+  import { adjacentPages } from '@/utils/table/adjacent-pages'
   import { fitTextColumn } from '@/utils/table/column-width'
   import { ElTag } from 'element-plus'
   import { useI18n } from 'vue-i18n'
@@ -78,10 +80,10 @@
   }
   const searchForm = ref<SearchForm>({})
 
-  async function page(params: MailRecordQuery) {
+  const page = adjacentPages(async (params: MailRecordQuery) => {
     const result = await fetchMailRecordPage(params)
     return { ...result, current: result.page }
-  }
+  }, 'page')
   const {
     columns,
     columnChecks,
@@ -249,6 +251,7 @@
     owner,
     (id) => {
       detailVersion++
+      page.reset()
       cancelRequest()
       clearData()
       detailVisible.value = false

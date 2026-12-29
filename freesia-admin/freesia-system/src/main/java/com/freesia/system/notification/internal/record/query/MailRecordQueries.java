@@ -1,6 +1,7 @@
 package com.freesia.system.notification.internal.record.query;
 
 import com.freesia.common.error.ApiException;
+import com.freesia.framework.data.cursor.Cursor;
 import com.freesia.system.notification.api.MailAddressMask;
 import com.freesia.system.notification.api.MailInputError;
 import com.freesia.system.notification.api.MailPurpose;
@@ -27,10 +28,30 @@ public final class MailRecordQueries {
                                WHERE a.message_id=m.id ORDER BY a.id DESC LIMIT 1) l ON true
             LEFT JOIN freesia.mail_target t ON t.message_id=m.id
             """;
+    private static final String FIRST_PAGES = """
+            LEFT JOIN (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset) m ON true
+            """;
+    private static final String CONTINUE = """
+            LEFT JOIN (SELECT * FROM filtered WHERE (created_at,id)<(:when,:atId)
+                       ORDER BY created_at DESC,id DESC LIMIT :size) m ON true
+            """;
+    // Count logical messages, not targets or attempts. Select only IDs from the nearer
+    // end of the filtered order before expanding the chosen messages into recipient rows.
+    private static final String JUMP = """
+            LEFT JOIN freesia.mail_message m ON m.id=ANY(CASE
+                WHEN totals.total <= :offset THEN ARRAY[]::uuid[]
+                WHEN :offset <= totals.total - :offset THEN
+                    ARRAY(SELECT id FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset)
+                ELSE ARRAY(SELECT id FROM filtered ORDER BY created_at,id
+                           LIMIT least(:size, totals.total - :offset)
+                           OFFSET greatest(0, totals.total - :offset - :size))
+            END)
+            """;
     private final JdbcClient jdbc;
     public MailRecordQueries(JdbcClient jdbc) { this.jdbc = jdbc; }
 
-    public MailRecord.Page page(int page, int size, Instant from, Instant to, MailPurpose purpose, UUID accountId, Result result) {
+    public MailRecord.Page page(int page, int size, Instant from, Instant to, MailPurpose purpose,
+                                UUID accountId, Result result, String cursor) {
         if (page < 1 || size < 1 || size > 100 || (from != null && to != null && !from.isBefore(to))) {
             throw new ApiException(MailInputError.INVALID_INPUT);
         }
@@ -44,12 +65,23 @@ public final class MailRecordQueries {
             where.append(" AND EXISTS(SELECT 1 FROM freesia.mail_attempt a WHERE a.message_id=m.id AND a.account_id=:account)");
             params.put("account", accountId);
         }
-        params.put("size", size); params.put("offset", (long) (page - 1) * size);
+        long offset = (long) (page - 1) * size;
+        String messages;
+        if (cursor == null) {
+            messages = page <= 2 ? FIRST_PAGES : JUMP;
+            params.put("size", size);
+            params.put("offset", offset);
+        } else {
+            var seek = Cursor.decode(cursor);
+            messages = CONTINUE;
+            params.put("when", Timestamp.from(seek.time()));
+            params.put("atId", seek.id());
+            params.put("size", size + 1);
+        }
         String sql = "WITH filtered AS NOT MATERIALIZED (SELECT m.* FROM freesia.mail_message m" + where + """
-                ), pg AS (SELECT * FROM filtered ORDER BY created_at DESC,id DESC LIMIT :size OFFSET :offset),
-                totals AS (SELECT count(*) AS total FROM filtered)
+                ), totals AS (SELECT count(*) AS total FROM filtered)
                 SELECT totals.total,
-                """ + COLUMNS + " FROM totals LEFT JOIN pg m ON true " + JOINS + " ORDER BY m.created_at DESC,m.id DESC,t.id";
+                """ + COLUMNS + " FROM totals " + messages + JOINS + " ORDER BY m.created_at DESC,m.id DESC,t.id";
         return jdbc.sql(sql).params(params).query(rs -> {
             long total = 0;
             var records = new LinkedHashMap<UUID, MailRecord>();
@@ -58,7 +90,16 @@ public final class MailRecordQueries {
                 UUID id = rs.getObject("id", UUID.class);
                 if (id != null) addSummary(records, rs, id);
             }
-            return new MailRecord.Page(List.copyOf(records.values()), total, page, size, Math.ceilDiv(total, size));
+            // Only a numbered page has a known rank. A cursor can outlive inserts or removals;
+            // check for one extra distinct message, never one extra recipient.
+            boolean more = cursor == null ? offset + size < total : records.size() > size;
+            if (records.size() > size) records.pollLastEntry();
+            String next = null;
+            if (more) {
+                var last = records.lastEntry().getValue();
+                next = new Cursor(last.createdAt(), last.id()).encode();
+            }
+            return new MailRecord.Page(List.copyOf(records.values()), total, page, size, Math.ceilDiv(total, size), next);
         });
     }
 

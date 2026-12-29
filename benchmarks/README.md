@@ -82,6 +82,21 @@ The [runner](./http_runner.py) builds the backend from this checkout. It starts 
 
 The runner removes its own containers, anonymous volumes and network on exit. After a hard kill, inspect `docker ps -a --filter label=org.freesia.http=freesia-http-<run>` and the matching network. Remove only verified resources of that run, including anonymous volumes. Keep reports and credentials local.
 
+## Measure sent message pagination
+
+```sh
+make benchmark-prepare SCALE=100k INDEX_BUILD=after
+RUN=YOUR_RUN_ID
+python3 benchmarks/sql_runner.py "$RUN" --suite mail --compare-baseline --clients 8 --transactions 125
+make benchmark-clean RUN="$RUN"
+python3 benchmarks/http_runner.py --suite mail --scale 100k --clients 8 --transactions 40
+```
+
+The `100k` fixture contains **10,000 messages**, not 100,000. Every tenth message has two recipients and every twentieth has a retry. No mail is sent. Use `--case` to select the first page (`mailFirst`), next page (`mailNext`), numbered jumps (`mailHalf`, `mail90`, `mailLast`), continuation after 90% (`mailContinue`), sender filter (`mailSender`) or no matches (`mailEmpty`).
+
+- [SQL](./mail_queries.py) compares complete statements with exact totals. Where the query changed, `baseline` uses forward OFFSET. Cursor queries fetch one extra message. The [independent reference](./mail_records.py) checks message order, latest sender, attempt count and ordered masked recipients outside timing.
+- HTTP obtains the previous page's cursor before timing, checks permissions and validates each response and its asynchronous access log. These are diagnostic runs: there is no mail latency budget, and 320 samples per round do not establish P99.
+
 ## Measure brand and template reads
 
 ```sh

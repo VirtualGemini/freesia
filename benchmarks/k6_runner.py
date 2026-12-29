@@ -2,6 +2,7 @@
 
 import json
 import math
+import time
 
 from benchmark import HERE
 from database import docker
@@ -9,7 +10,7 @@ from queries import read
 
 
 def install(cid):
-    for file in ("api.ts", "hot.ts", "preflight.ts", "trial.ts"):
+    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts"):
         docker("exec", "-i", cid, "sh", "-ec", "cat >/tmp/" + file,
                sql=(HERE / "k6" / file).read_text())
 
@@ -69,3 +70,23 @@ def audit(pg, number, expected):
     if counts != [expected] * 3:
         raise RuntimeError(f"Audit count mismatch: expected {expected}, found {counts}")
     return expected
+
+
+def access_audit(pg, path, number, expected, *, anonymous=False, serial=False):
+    # Access logs are asynchronous, unlike the synchronous operation audits on log queries.
+    actor = "account_id IS NULL" if anonymous else "account_id IS NOT NULL AND username='fixture-reader'"
+    sql = f"""
+        SELECT count(*), count(DISTINCT trace_id),
+               count(*) FILTER (WHERE request_method='GET' AND request_uri='/api{path.split('?')[0]}'
+                    AND http_status=200 AND business_code=200 AND result=1 AND {actor})
+        FROM freesia.sys_api_log
+        WHERE api_time >= '2026-01-01' AND user_agent='{"Probe" if serial else "Trial"}/{int(number)}'
+    """
+    deadline = time.monotonic() + 10
+    while True:
+        counts = list(map(int, read(pg, sql).split("|")))
+        if counts == [expected] * 3:
+            return expected
+        if counts[0] >= expected or time.monotonic() >= deadline:
+            raise RuntimeError(f"Access audit mismatch: expected {expected}, found {counts}")
+        time.sleep(.1)

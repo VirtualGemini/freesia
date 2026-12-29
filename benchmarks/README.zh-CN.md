@@ -82,6 +82,21 @@ make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor C
 
 退出时自动删除本轮容器、匿名卷和网络。若被强制终止，用 `docker ps -a --filter label=org.freesia.http=freesia-http-<run>` 检查容器及同名网络，只清理核实属于本轮的资源及匿名卷。报告与凭据不提交。
 
+## 测量发送记录分页
+
+```sh
+make benchmark-prepare SCALE=100k INDEX_BUILD=after
+RUN=YOUR_RUN_ID
+python3 benchmarks/sql_runner.py "$RUN" --suite mail --compare-baseline --clients 8 --transactions 125
+make benchmark-clean RUN="$RUN"
+python3 benchmarks/http_runner.py --suite mail --scale 100k --clients 8 --transactions 40
+```
+
+`100k` 数据集包含 **1 万条发送记录**，不是 10 万条。每 10 封邮件中有 1 封包含两位收件人，每 20 封有 1 封重试，不会实际发信。可用 `--case` 选择首页（`mailFirst`）、下一页（`mailNext`）、按页码跳转（`mailHalf`、`mail90`、`mailLast`）、90% 深度后续页（`mailContinue`）、发件账号筛选（`mailSender`）或无匹配（`mailEmpty`）。
+
+- [SQL](./mail_queries.py) 对比含精确总数的完整语句。仅为查询发生变化的场景提供正向 OFFSET 对照（`baseline`）。游标查询多取一封邮件。计时外使用[独立查询](./mail_records.py)核对邮件顺序、最后一次发件账号、尝试次数及有序脱敏收件人。
+- HTTP 在计时前获取上一页的游标，检查权限，逐次核对响应及异步访问日志。本套件仅用于诊断，未设定发送记录的延迟预算，每轮 320 个样本不足以评估 P99。
+
 ## 测量品牌与模板读取
 
 ```sh

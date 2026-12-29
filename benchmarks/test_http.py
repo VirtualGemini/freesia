@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import hot_reads
 import http_runner
+import mail_records
 from benchmark import dataset, parameters
 from database import cluster, docker, execute
 from http_budget import LIMITS_MS, compare
@@ -22,7 +23,8 @@ from k6_runner import InvalidTrial, audit, install, summary
 
 class HttpTest(unittest.TestCase):
     def test_no_arbitrary_targets_large_loads_or_inapplicable_cases(self):
-        for args in (["--url", "http://localhost"], ["--scale", "1m"], ["--scale", "100m", "--confirm-large", "10m"],
+        for args in (["--suite", "mail", "--case", "cursor"], ["--case", "mailNext"],
+                     ["--url", "http://localhost"], ["--scale", "1m"], ["--scale", "100m", "--confirm-large", "10m"],
                      ["--case", "offset800k"], ["--case", "organization"], ["--case", "denied"],
                      ["--clients", "64"], ["--transactions", "0"], ["--transactions", "1001"]):
             with self.subTest(args=args), redirect_stderr(io.StringIO()), patch("http_runner.application") as app:
@@ -51,6 +53,24 @@ class HttpTest(unittest.TestCase):
             self.assertEqual(cases["half"]["current"], 251)
             self.assertEqual(cases["p90"]["current"], 451)
             self.assertEqual(cases["last"]["current"], 500)
+
+    def test_message_oracle_counts_retries_and_recipients_once(self):
+        with cluster() as (_, cid):
+            execute(cid, dataset("zh", parameters("10k")))
+            cases = mail_records.expectations(cid, 1000, mail_records.CASES)
+            self.assertEqual(cases["mailSender"]["total"], 142)
+            self.assertEqual(cases["mailEmpty"]["records"], [])
+            self.assertEqual(cases["mailLast"]["page"], 50)
+            first = cases["mailFirst"]["records"][0]
+            self.assertEqual(first["attemptCount"], 2)
+            self.assertEqual([t["role"] for t in first["targets"]], ["TO", "CC"])
+            for name in ("mailContinue", "mailNext"):
+                after = cases[name]
+                prior = cases[after["previous"]]
+                self.assertEqual(prior["page"] + 1, after["page"])
+                self.assertEqual(len({row["id"] for row in prior["records"] + after["records"]}), 40)
+            self.assertEqual(set(mail_records.expectations(cid, 1000, ["mailContinue"])),
+                             {"mail90", "mailContinue"})
 
     def test_reject_incomplete_or_invalid_metrics_and_hold_back_small_tails(self):
         for n in (1, 99, 100, 999, 1000):
@@ -114,6 +134,7 @@ class HttpTest(unittest.TestCase):
                    sql=json.dumps(dict(cases=dict(latest=data))))
             script = """
                 import { validate, input } from './api.ts'
+                import { validateMail } from './mail.ts'
                 import { handleSummary as summarize } from './trial.ts'
                 export default function () {
                   const page = input.cases.latest
@@ -126,6 +147,16 @@ class HttpTest(unittest.TestCase):
                         {data: {...page, nextCursor: null}}, {data: {...page, records: [...page.records].reverse()}},
                         {data: {...page, records: page.records.slice(1)}}]) {
                     try { check({...res, ...bad}); return } catch {}
+                  }
+                  const row = {id:'one', accountId:'s', accountName:'sender', attemptCount:2,
+                    purpose:'LOGIN_CODE', result:'SMTP_ACCEPTED',
+                    targets:[{code:'A', role:'TO', address:'a*****b@example.invalid', result:'SMTP_ACCEPTED'}]}
+                  const mail = {page:1, size:20, pages:1, total:1, records:[row]}
+                  validateMail(mail, mail)
+                  for (const bad of [{nextCursor:'extra'}, {total:2}, {records:[{...row, targets:[]}]},
+                        {records:[{...row, accountId:'other'}]}, {records:[{...row, attemptCount:1}]},
+                        {records:[{...row, targets:[{...row.targets[0], address:'unmasked@example.invalid'}]}]}]) {
+                    try { validateMail({...mail, ...bad}, mail); return } catch {}
                   }
                   if (summarize({metrics: {}, setup_data: 'not-for-export'}).stdout.includes('not-for-export')) return
                   console.log('verified')

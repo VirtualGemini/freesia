@@ -31,6 +31,7 @@
         :data="data"
         :columns="columns"
         :pagination="pagination"
+        @sort-change="page.reset"
         @pagination:size-change="handleSizeChange"
         @pagination:current-change="handleCurrentChange"
       />
@@ -82,7 +83,8 @@
     formatBytes
   } from '../utils'
   import { formatDisplayTime } from '@/utils/time'
-  import { adjacentPages, linkedQuery } from '../log-query'
+  import { adjacentPages } from '@/utils/table/adjacent-pages'
+  import { linkedQuery } from '../log-query'
 
   const props = defineProps<{
     kind: LogKind
@@ -106,6 +108,7 @@
   const detailVisible = ref(false)
   const currentRecord = ref<LogDetail>()
   let detailRequest = 0
+  const page = adjacentPages(props.list)
   const {
     columns,
     columnChecks,
@@ -121,7 +124,7 @@
     handleCurrentChange
   } = useTable({
     core: {
-      apiFn: adjacentPages<BaseLogQuery, LogRecord>(props.list),
+      apiFn: page,
       apiParams: { current: 1, size: 20 },
       immediate: false,
       columnsFactory: () => [
@@ -354,6 +357,7 @@
       if (!inactive) enter()
       return
     }
+    page.reset()
     cancelRequest()
     clearData()
     previousLink = ''

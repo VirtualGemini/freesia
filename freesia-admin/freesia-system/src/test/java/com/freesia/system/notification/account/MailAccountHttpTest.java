@@ -227,6 +227,84 @@ class MailAccountHttpTest {
         }
     }
 
+    @Test void sentMessagesPageBeforeJoiningRecipientsAndAllParticipatingSenders() throws Exception {
+        var role = role("SELF", List.of("system:mail-record:query"));
+        var reader = operator(List.of(role));
+        UUID sender = UUID.randomUUID(), latest = UUID.randomUUID();
+        // All 53 matching messages tie. Each has two recipients, two failed attempts by
+        // the filtered sender and a successful retry by a different sender.
+        var ids = jdbc.sql("""
+                INSERT INTO freesia.mail_message(purpose,language,created_at,result,acceptance,attempt_count)
+                SELECT 'NOTIFICATION','en','2025-02-01 00:00:00.123456Z','SMTP_ACCEPTED','ACCEPTED',3
+                FROM generate_series(1,53) RETURNING id
+                """).query(UUID.class).list();
+        for (UUID id : ids) {
+            jdbc.sql("""
+                    INSERT INTO freesia.mail_target(message_id,display_code,role,masked_address,result)
+                    VALUES (?,repeat('A',16),'TO','a_b@example.test','SMTP_ACCEPTED'),
+                           (?,repeat('B',16),'CC','c*****d@example.test','SMTP_ACCEPTED')
+                    """).params(id, id).update();
+            jdbc.sql("""
+                    INSERT INTO freesia.mail_attempt(message_id,account_id,account_name,result,execution_owner)
+                    VALUES (?,?,'Original','NOT_ACCEPTED_TEMPORARY','test'),
+                           (?,?,'Original','NOT_ACCEPTED_TEMPORARY','test'),
+                           (?,?,'Latest','SMTP_ACCEPTED','test')
+                    """).params(id, sender, id, sender, id, latest).update();
+        }
+        var ordered = jdbc.sql("""
+                SELECT DISTINCT message_id FROM freesia.mail_attempt WHERE account_id=? ORDER BY message_id DESC
+                """).param(sender).query(String.class).list();
+        var path = "/api/mail-record/page?accountId=" + sender + "&purpose=NOTIFICATION&result=SMTP_ACCEPTED"
+                + "&from=2025-02-01T00:00:00.123456Z&to=2025-02-02T00:00:00Z&size=10";
+        for (int number : List.of(1, 5, 3, 2, 4, 6, 7, Integer.MAX_VALUE)) {
+            var page = data(call("GET", path + "&page=" + number, reader, null));
+            assertThat(page.path("total").asLong()).isEqualTo(53);
+            assertThat(page.path("page").asInt()).isEqualTo(number);
+            assertThat(page.path("pages").asInt()).isEqualTo(6);
+            int start = (int) Math.min(53, (number - 1L) * 10);
+            var actual = new ArrayList<String>();
+            for (var record : page.path("records")) {
+                actual.add(record.path("id").asString());
+                assertThat(record.path("accountId").asString()).isEqualTo(latest.toString());
+                assertThat(record.path("attemptCount").asInt()).isEqualTo(3);
+                var targets = record.path("targets");
+                assertThat(targets.size()).isEqualTo(2);
+                assertThat(targets.get(0).path("address").asString()).isEqualTo("a*****b@example.test");
+                assertThat(targets.get(1).path("address").asString()).isEqualTo("c*****d@example.test");
+            }
+            assertThat(actual).containsExactlyElementsOf(ordered.subList(start, Math.min(53, start + 10)));
+            assertThat(page.hasNonNull("nextCursor")).isEqualTo(number < 6);
+            if (number < 6) {
+                var next = data(call("GET", path + "&page=" + (number + 1) + "&cursor="
+                        + page.path("nextCursor").asString(), reader, null));
+                assertThat(next).isEqualTo(data(call("GET", path + "&page=" + (number + 1), reader, null)));
+            }
+        }
+        var excluded = path.replace("2025-02-02T00:00:00Z", "2025-02-01T00:00:00.123456Z")
+                .replace("from=2025-02-01T00:00:00.123456Z", "from=2025-01-01T00:00:00Z");
+        assertThat(data(call("GET", excluded, reader, null)).path("total").asInt()).isZero();
+        var fifth = data(call("GET", path + "&page=5", reader, null));
+        String after = "&page=6&cursor=" + fifth.path("nextCursor").asString();
+        // Newer messages move numbered pages but cannot change the continuation boundary.
+        jdbc.sql("""
+                WITH added AS (
+                    INSERT INTO freesia.mail_message(purpose,language,created_at,result,acceptance)
+                    SELECT 'NOTIFICATION','en','2025-02-01 01:00Z','SMTP_ACCEPTED','ACCEPTED' FROM generate_series(1,10)
+                    RETURNING id)
+                INSERT INTO freesia.mail_attempt(message_id,account_id,result,execution_owner)
+                SELECT id,?,'SMTP_ACCEPTED','test' FROM added
+                """).param(sender).update();
+        var last = data(call("GET", path + after, reader, null));
+        assertThat(last.path("total").asInt()).isEqualTo(63);
+        assertThat(last.path("records").size()).isEqualTo(3);
+        assertThat(last.path("records").get(0).path("id").asString()).isEqualTo(ordered.get(50));
+        assertThat(last.hasNonNull("nextCursor")).isFalse();
+        assertThat(data(call("GET", excluded + after, reader, null)).path("total").asInt()).isZero();
+        error(call("GET", path + "&cursor=!", reader, null), 400, 400);
+        rolePermissions(role, List.of("system:mail-account:query"));
+        forbidden(call("GET", path + after, reader, null));
+    }
+
     @Test void groupEnableIsIndependentAndCannotBeSmuggledThroughAnOrdinaryEdit() throws Exception {
         String group = group();
         var editor = operator(List.of(role("SELF", List.of("system:mail-group:update"))));
