@@ -67,14 +67,16 @@ public final class TemplateQueries {
                     .params(params).param("limit", size).param("offset", offset).query((rs, n) -> row(rs, false, List.of())).list());
         }
         // Keep built-ins after custom rows in stable purpose/language order.
-        List<MailTemplate> defaults = "CUSTOM".equals(f.templateType()) ? List.of() : builtins.all().stream()
+        List<MailTemplate> defaults = "CUSTOM".equals(f.templateType()) ? List.of() : builtins.definitions().stream()
                 .filter(t -> (!specified(f.name()) || t.name().toLowerCase(Locale.ROOT).contains(f.name().toLowerCase(Locale.ROOT)))
                         && (!specified(f.sendType()) || f.sendType().equals(t.sendType())) && (!specified(f.language()) || f.language().equals(t.language()))
                         && (f.enabled() == null || f.enabled() == t.enabled()) && !specified(f.remark())
                         && within(t.createTime(), f.createTimeStart(), f.createTimeEnd())
                         && within(t.updateTime(), f.updateTimeStart(), f.updateTimeEnd()))
                 .sorted(Comparator.comparing(MailTemplate::sendType).thenComparing(MailTemplate::language)).toList();
-        defaults.stream().skip(Math.max(0L, offset - count)).limit(size - records.size()).map(MailTemplate::summary).forEach(records::add);
+        int from = Math.clamp(offset - count, 0, defaults.size());
+        int to = Math.min(defaults.size(), from + size - records.size());
+        builtins.branded(defaults.subList(from, to)).map(MailTemplate::summary).forEach(records::add);
         long total = count + defaults.size();
         return new Page(List.copyOf(records), total, page, size, Math.ceilDiv(total, size));
     }
