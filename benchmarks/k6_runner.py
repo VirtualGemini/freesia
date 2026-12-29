@@ -10,23 +10,26 @@ from queries import read
 
 
 def install(cid):
-    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts"):
+    for file in ("api.ts", "hot.ts", "mail.ts", "preflight.ts", "trial.ts", "mixed.ts"):
         docker("exec", "-i", cid, "sh", "-ec", "cat >/tmp/" + file,
                sql=(HERE / "k6" / file).read_text())
 
 
-def invoke(cid, config, preflight=False):
+def run_k6(cid, config, script):
     # Keep credentials and raw responses out of Docker inspect, logs and reports.
-    script = "preflight" if preflight else "trial"
     command = """
         umask 077
         trap 'rm -f /tmp/input.json' EXIT
         cat >/tmp/input.json
         timeout 1200 k6 run -q --no-usage-report --address '' --log-format raw "$@"
     """
-    flags = ("--summary-mode=disabled", "--log-output=stdout") if preflight else ()
-    output = docker("exec", "-i", cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
-                    sql=json.dumps(config))
+    flags = ("--summary-mode=disabled", "--log-output=stdout") if script == "preflight" else ()
+    return docker("exec", "-i", cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
+                  sql=json.dumps(config))
+
+
+def invoke(cid, config, preflight=False):
+    output = run_k6(cid, config, "preflight" if preflight else "trial")
     if preflight:
         if output != "preflight-ok":
             raise RuntimeError("HTTP preflight failed: login, grants or query contract")
