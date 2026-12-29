@@ -123,18 +123,23 @@ The [hot suite](./hot_reads.py) uses only the 10k fixture. Compare anonymous bra
 - After checking that login alone reads no brand, run three isolated single requests per case before timing. For the database-enforced singleton, `serial` reports SELECT calls per probe and the duplicate share `sum(max(calls_i - 1, 0)) / sum(calls_i)` (null if none). This is not a latency saving. Concurrent totals cannot identify per-request duplicates or infer general keys from normalized SQL.
 - [Observation](./http_metrics.py) is automatic for hot reads and optional for logs. Only the isolated stack enables statement statistics and Actuator metrics. Hot rounds record singleton calls, shared blocks and execution time. The application-wide `gc_pause` reports JVM pause count and cumulative milliseconds per window, not pauses attributable to a particular request. Hikari acquisition time includes more than queueing. PostgreSQL samples active TCP sessions and lock waits at 100 ms intervals plus polling cost. No active samples means null; zero observed waits does not rule out contention. Windows include setup and may include audit or background work. Compare like instrumentation only.
 
-## Mix API log reads at a fixed arrival rate
+## Compare mixed reads with and without business writes
 
 ```sh
 python3 benchmarks/http_runner.py --suite mixed --language zh
 python3 benchmarks/http_runner.py --suite mixed --scale 100k --index-build after --seconds 50
+python3 benchmarks/http_runner.py --suite mixed --scale 100k --index-build after --seconds 50 --writes
 ```
 
-The [diagnostic profile](./mixed_reads.py) schedules 20 starts/s: first page 5, detail 4, cursor 3, hot account, final day, combined failures and no match 2 each. Each [k6 stream](./k6/mixed.ts) has four dedicated virtual users and a staggered start. Requests do not wait for previous responses to schedule the next arrival. One 5 s warmup precedes three rounds of 10–600 s each (default 10). Each window gets a fresh shared session and real cursor outside timing. Business operations are reads; their operation audits are real writes.
+The [diagnostic profile](./mixed_reads.py) schedules 20 starts/s: first page 5, detail 4, cursor 3, hot account, final day, combined failures and no match 2 each. Each [k6 stream](./k6/mixed.ts) has four dedicated virtual users and a staggered start. Requests do not wait for previous responses to schedule the next arrival. One 5 s warmup precedes three rounds of 10–600 s each (default 10). Each window gets a fresh reader session and real cursor outside timing. Reads still write operation audits.
 
+With `--writes`, a separate session and four additional VUs create two disabled mail groups per second through the real HTTP API. The seven read rates stay unchanged. The writer has only the create permission. No mail is sent. Including warmup, the runner creates at most 3,610 groups in the disposable database.
+
+- [Reconciliation](./mixed_writes.py) runs after every window. Each returned UUID and trace must match the committed group, creator, operation audit and POST access log. Only asynchronous access logs may arrive late (up to 10 s). Never retry writes. Only aggregate metrics are saved for `createGroup`, never receipt IDs.
+- Run the last two commands sequentially with the same clean revision, fixture, hardware and duration. Compare corresponding rounds per read stream; report write latency and throughput separately. This measures one configuration command, not general write capacity.
 - In `reports/*-http.json`, inspect `warmup` separately from `results[].cases`. Compare planned starts with completed iterations, HTTP requests and validated successes per second. All three rates use the full window, extended through the last validation if needed. P95 requires 100 samples and P99 requires 1,000 **per stream per round**. The 50 s example supports P95 only.
 - Missing or extra requests, dropped iterations, timeouts, other HTTP failures, invalid responses and mismatched audit counts invalidate the run. Missing k6 cgroup counters, CPU throttling, CPU usage or lifetime peak memory at 90% of the limit, or a start delay of 100 ms or more also stop the run. These checks cannot rule out host contention.
-- Observation includes setup. PostgreSQL reports the oldest sampled open transaction in milliseconds, including idle transactions, not the duration of every transaction. This is not the fixed-concurrency v1 test below. A complete report is not a capacity verdict, a business-write test or a maintenance test.
+- Observation includes setup. PostgreSQL reports the oldest sampled open transaction in milliseconds, including idle transactions, not the duration of every transaction. This is not the fixed-concurrency v1 test below. A complete report is not a capacity verdict or a maintenance test.
 
 ## HTTP latency budgets · v1
 

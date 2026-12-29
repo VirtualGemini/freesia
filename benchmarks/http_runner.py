@@ -54,6 +54,8 @@ def collect(services, owner, report, path):
         config["products"] = hot_reads.PRODUCTS
     if mail:
         config["mail"] = True
+    if "createGroup" in report.get("profile", {}).get("streams", {}):
+        config["writerPassword"] = secrets.token_hex(20)
     invoke(load, dict(config, owner=owner), preflight=True)
     report["preflight"] = True
     if report["suite"] == "mixed":
@@ -93,7 +95,8 @@ def main(argv=None):
     parser.add_argument("--confirm-large", choices=("1m", "10m", "100m"))
     parser.add_argument("--clients", type=int, choices=(1, 8, 32))
     parser.add_argument("--transactions", type=int)
-    parser.add_argument("--seconds", type=int, help="Mixed read window per round (10..600, default 10)")
+    parser.add_argument("--seconds", type=int, help="Mixed load window per round (10..600, default 10)")
+    parser.add_argument("--writes", action="store_true", help="Add two mail group creations/s to --suite mixed")
     parser.add_argument("--case", action="append")
     args = parser.parse_args(argv)
     params = parameters(args.scale)
@@ -102,11 +105,11 @@ def main(argv=None):
     mixed = args.suite == "mixed"
     if mixed:
         if args.case or args.transactions is not None or args.clients is not None:
-            parser.error("Mixed reads use fixed scenarios, rates and VU counts")
+            parser.error("Mixed loads use fixed scenarios, rates and VU counts")
         if args.seconds is not None and not 10 <= args.seconds <= 600:
             parser.error("Expected 10..600 seconds")
-    elif args.seconds is not None:
-        parser.error("--seconds requires --suite mixed")
+    elif args.seconds is not None or args.writes:
+        parser.error("--seconds and --writes require --suite mixed")
     if args.transactions is not None and not 1 <= args.transactions <= 1000:
         parser.error("Expected 1..1000 transactions per client")
     hot = args.suite == "hot"
@@ -133,7 +136,7 @@ def main(argv=None):
                   cases=list(dict.fromkeys(args.case or available)),
                   results=[], preflight=False)
     if mixed:
-        report["profile"] = mixed_reads.profile(args.seconds or 10)
+        report["profile"] = mixed_reads.profile(args.seconds or 10, writes=args.writes)
     else:
         report.update(clients=args.clients or 1, transactions_per_client=args.transactions or 1, warmup_per_client=1)
     save(path, report)

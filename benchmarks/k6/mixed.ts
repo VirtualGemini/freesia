@@ -1,6 +1,6 @@
 import exec from 'k6/execution'
 import { Counter, Trend } from 'k6/metrics'
-import { input, login, request, target, validate } from './api.ts'
+import { createGroup, input, login, request, response, target, validate } from './api.ts'
 
 type Stream = { rate: number; marker: string; offset: number }
 const { streams, seconds, vus } = input as typeof input & {
@@ -40,26 +40,42 @@ const finish = new Trend('finish_ms', true)
 
 export function setup() {
   const token = login()
-  return { token, paths: Object.fromEntries(names.map(name => [name, target(token, name)])) }
+  const writer = input.writerPassword ? login('fixture-writer', input.writerPassword) : ''
+  const paths = Object.fromEntries(Object.keys(input.cases).map(name => [name, target(token, name)]))
+  return { token, writer, paths }
 }
 
-export function outcome(res: ReturnType<typeof request>, name: string) {
+const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+export function outcome(res: ReturnType<typeof request>, name: string, index: number) {
   if (res.error_code === 1050 || res.error_code === 1211) return 'timeouts'
   if (res.status !== 200) return 'failures'
   try {
-    validate(res, name)
+    if (name === 'createGroup') {
+      const id = response(res)
+      const trace = res.headers['X-Trace-Id']
+      if (typeof id !== 'string' || !uuid7.test(id) || !/^[0-9a-f]{32}$/.test(trace)) return 'wrong'
+      // Only synthetic receipts, sent to the runner through a private tmpfs file.
+      console.log(index + ' ' + id + ' ' + trace)
+    } else {
+      validate(res, name)
+    }
     return 'valid'
   } catch {
     return 'wrong'
   }
 }
 
-export default function ({ token, paths }: ReturnType<typeof setup>) {
+export default function ({ token, writer, paths }: ReturnType<typeof setup>) {
   const { name, startTime, iterationInTest } = exec.scenario
   const { rate, marker, offset } = streams[name]
   lag.add(Math.max(0, Date.now() - startTime - iterationInTest * 1000 / rate))
-  const res = request('GET', paths[name], token, undefined, marker)
-  outcomes[outcome(res, name)].add(1)
+  const res = name === 'createGroup'
+    ? request('POST', createGroup, writer, {
+        name: 'Mixed-' + marker + '-' + iterationInTest, active: 0, sort: iterationInTest
+      }, marker)
+    : request('GET', paths[name], token, undefined, marker)
+  outcomes[outcome(res, name, iterationInTest)].add(1)
   finish.add(Date.now() - startTime + offset)
 }
 

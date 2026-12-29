@@ -19,11 +19,14 @@ def run_k6(cid, config, script):
     # Keep credentials and raw responses out of Docker inspect, logs and reports.
     command = """
         umask 077
-        trap 'rm -f /tmp/input.json' EXIT
+        trap 'rm -f /tmp/input.json /tmp/receipts' EXIT
         cat >/tmp/input.json
         timeout 1200 k6 run -q --no-usage-report --address '' --log-format raw "$@"
+        if [ -f /tmp/receipts ]; then echo; cat /tmp/receipts; fi
     """
     flags = ("--summary-mode=disabled", "--log-output=stdout") if script == "preflight" else ()
+    if script == "mixed" and config.get("writerPassword"):
+        flags = ("--console-output=/tmp/receipts",)
     return docker("exec", "-i", cid, "sh", "-ec", command, "run", *flags, "/tmp/" + script + ".ts",
                   sql=json.dumps(config))
 
