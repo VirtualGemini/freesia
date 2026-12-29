@@ -3,7 +3,7 @@
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from threading import Event
 
 from database import docker
@@ -48,18 +48,24 @@ def timer(app, name):
 
 def sample_locks(pg, stop):
     polls = active = waiting = 0
+    oldest = None
     while not stop.is_set():
         counts = read(pg, """
-            SELECT count(*), count(*) FILTER (WHERE wait_event_type='Lock')
+            SELECT count(*) FILTER (WHERE state='active'),
+                   count(*) FILTER (WHERE state='active' AND wait_event_type='Lock'),
+                   max(extract(epoch FROM clock_timestamp() - xact_start) * 1000)
             FROM pg_stat_activity WHERE datname=current_database() AND client_addr IS NOT NULL
-                AND backend_type='client backend' AND state='active'
+                AND backend_type='client backend'
         """)
-        sessions, blocked = map(int, counts.split("|"))
+        sessions, blocked, age = counts.split("|")
+        if age:
+            oldest = max(oldest or 0, float(age))
         polls += 1
-        active += sessions
-        waiting += blocked
+        active += int(sessions)
+        waiting += int(blocked)
         stop.wait(.1)
-    return dict(polls=polls, active_samples=active, lock_samples=waiting if active else None)
+    return dict(polls=polls, active_samples=active, lock_samples=waiting if active else None,
+                max_observed_transaction_ms=oldest)
 
 
 @contextmanager
@@ -81,3 +87,34 @@ def observe(services, trial, *, hot):
         trial["brand_global"] = delta(initial, brand(pg))
         trial["gc_pause"] = delta(pauses, timer(app, "jvm.gc.pause"))
     trial["pool_acquire"] = delta(pool, timer(app, "hikaricp.connections.acquire"))
+
+
+def counters(services):
+    result = {}
+    for name, cid in services.items():
+        values = docker("exec", cid, "sh", "-c", """
+            cd /sys/fs/cgroup || exit 0
+            if test -r cpu.stat; then cat cpu.stat; fi
+            if test -r memory.peak; then echo peak $(cat memory.peak); fi
+        """)
+        result[name] = {key: int(value) for key, value in (line.split() for line in values.splitlines())}
+    return result
+
+
+def resources(before, after):
+    result = {}
+    for name, end in after.items():
+        start = before[name]
+        result[name] = {key: end[key] - start[key] for key in ("usage_usec", "throttled_usec")
+                        if key in end and key in start}
+        if "peak" in end:
+            result[name]["lifetime_memory_peak_bytes"] = end["peak"]
+    return result
+
+
+@contextmanager
+def window(services, trial, *, observe_db, hot=False):
+    before = counters(services)
+    with observe(services, trial, hot=hot) if observe_db else nullcontext():
+        yield
+    trial["cgroup"] = resources(before, counters(services))
