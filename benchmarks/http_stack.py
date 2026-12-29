@@ -65,7 +65,7 @@ def wait_app(cid):
 
 
 @contextmanager
-def application(run, params, language, build, *, observe=False, extra_fixture=""):
+def application(run, params, language, build, *, observe=False, extra_fixture="", track_commits=False):
     image = docker("build", "-q", str(HERE.parent / "freesia-admin")).splitlines()[-1]
     network = "freesia-http-" + run
     with ExitStack() as stack:
@@ -73,6 +73,8 @@ def application(run, params, language, build, *, observe=False, extra_fixture=""
         stack.callback(docker, "network", "rm", nid)
         # The initial password is only needed on the first boot.
         instrumentation = " -c shared_preload_libraries=pg_stat_statements" if observe else ""
+        if track_commits:
+            instrumentation += " -c track_commit_timestamp=on"
         pg = service(stack, network, "postgres", IMAGE, 2, "768m", f"""
             if [ ! -f "$PGDATA/PG_VERSION" ]; then
                 until test -s /tmp/secret; do sleep .1; done
