@@ -12,16 +12,24 @@ const trends = ['http_req_duration', 'start_lag_ms', 'finish_ms']
 const key = (metric: string, name: string) => metric + '{scenario:' + name + '}'
 
 export const options = {
-  scenarios: Object.fromEntries(names.map(name => {
-    const { rate, offset } = streams[name]
-    // k6 starts at t=0. Stop midway between the last intended and next arrival,
-    // not on the timer boundary where a racing tick can add an extra request.
-    return [name, {
-      executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: vus,
-      startTime: offset + 'ms', duration: Math.round(seconds * 1000 - 500 / rate) + 'ms',
-      gracefulStop: '155s'
-    }]
-  })),
+  scenarios: {
+    ...(input.archive ? {
+      maintenance: {
+        executor: 'shared-iterations', vus: 1, iterations: 1, exec: 'submitArchive',
+        startTime: '1s', maxDuration: '155s'
+      }
+    } : {}),
+    ...Object.fromEntries(names.map(name => {
+      const { rate, offset } = streams[name]
+      // k6 starts at t=0. Stop midway between the last intended and next arrival,
+      // not on the timer boundary where a racing tick can add an extra request.
+      return [name, {
+        executor: 'constant-arrival-rate', rate, timeUnit: '1s', preAllocatedVUs: vus,
+        startTime: offset + 'ms', duration: Math.round(seconds * 1000 - 500 / rate) + 'ms',
+        gracefulStop: '155s'
+      }]
+    })),
+  },
   // Materialize per-scenario submetrics, including zero drops. Admission is in Python.
   thresholds: Object.fromEntries(names.flatMap(name => [
     ...counters.map(metric => [key(metric, name), ['count>=0']]),
@@ -42,10 +50,24 @@ export function setup() {
   const token = login()
   const writer = input.writerPassword ? login('fixture-writer', input.writerPassword) : ''
   const paths = Object.fromEntries(Object.keys(input.cases).map(name => [name, target(token, name)]))
-  return { token, writer, paths }
+  const archiver = input.archivePassword ? login('fixture-archiver', input.archivePassword) : ''
+  return { token, writer, paths, archiver }
 }
 
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
+// One independent submission, never counted in the eight foreground streams.
+export function submitArchive({ archiver }: ReturnType<typeof setup>) {
+  if (!input.archive) throw new Error('Missing archive window')
+  const res = request('POST', '/log/archives', archiver,
+    { ...input.archive.period, configId: input.archiveConfig }, input.archive.marker)
+  const id = response(res)
+  const trace = res.headers['X-Trace-Id']
+  if (typeof id !== 'string' || !uuid7.test(id) || !/^[0-9a-f]{32}$/.test(trace)) {
+    throw new Error('Invalid archive response')
+  }
+  console.log('archive ' + id + ' ' + trace)
+}
 
 export function outcome(res: ReturnType<typeof request>, name: string, index: number) {
   if (res.error_code === 1050 || res.error_code === 1211) return 'timeouts'
