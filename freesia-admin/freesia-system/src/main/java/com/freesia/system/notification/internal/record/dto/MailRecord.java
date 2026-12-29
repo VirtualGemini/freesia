@@ -19,5 +19,5 @@ public record MailRecord(UUID id, MailPurpose purpose, String language, Instant 
     @Schema(name = "MailRecordDetail")
     public record Detail(@JsonUnwrapped MailRecord summary, List<Attempt> attempts) {}
     @Schema(name = "MailRecordPage")
-    public record Page(List<MailRecord> records, long total, int page, int size, long pages) {}
+    public record Page(List<MailRecord> records, long total, int page, int size, long pages, String nextCursor) {}
 }

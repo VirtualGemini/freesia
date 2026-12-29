@@ -273,10 +273,36 @@ class MailAccountHttpTest {
                 assertThat(targets.get(1).path("address").asString()).isEqualTo("c*****d@example.test");
             }
             assertThat(actual).containsExactlyElementsOf(ordered.subList(start, Math.min(53, start + 10)));
+            assertThat(page.hasNonNull("nextCursor")).isEqualTo(number < 6);
+            if (number < 6) {
+                var next = data(call("GET", path + "&page=" + (number + 1) + "&cursor="
+                        + page.path("nextCursor").asString(), reader, null));
+                assertThat(next).isEqualTo(data(call("GET", path + "&page=" + (number + 1), reader, null)));
+            }
         }
         var excluded = path.replace("2025-02-02T00:00:00Z", "2025-02-01T00:00:00.123456Z")
                 .replace("from=2025-02-01T00:00:00.123456Z", "from=2025-01-01T00:00:00Z");
         assertThat(data(call("GET", excluded, reader, null)).path("total").asInt()).isZero();
+        var fifth = data(call("GET", path + "&page=5", reader, null));
+        String after = "&page=6&cursor=" + fifth.path("nextCursor").asString();
+        // Newer messages move numbered pages but cannot change the continuation boundary.
+        jdbc.sql("""
+                WITH added AS (
+                    INSERT INTO freesia.mail_message(purpose,language,created_at,result,acceptance)
+                    SELECT 'NOTIFICATION','en','2025-02-01 01:00Z','SMTP_ACCEPTED','ACCEPTED' FROM generate_series(1,10)
+                    RETURNING id)
+                INSERT INTO freesia.mail_attempt(message_id,account_id,result,execution_owner)
+                SELECT id,?,'SMTP_ACCEPTED','test' FROM added
+                """).param(sender).update();
+        var last = data(call("GET", path + after, reader, null));
+        assertThat(last.path("total").asInt()).isEqualTo(63);
+        assertThat(last.path("records").size()).isEqualTo(3);
+        assertThat(last.path("records").get(0).path("id").asString()).isEqualTo(ordered.get(50));
+        assertThat(last.hasNonNull("nextCursor")).isFalse();
+        assertThat(data(call("GET", excluded + after, reader, null)).path("total").asInt()).isZero();
+        error(call("GET", path + "&cursor=!", reader, null), 400, 400);
+        rolePermissions(role, List.of("system:mail-account:query"));
+        forbidden(call("GET", path + after, reader, null));
     }
 
     @Test void groupEnableIsIndependentAndCannotBeSmuggledThroughAnOrdinaryEdit() throws Exception {

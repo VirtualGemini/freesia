@@ -31,8 +31,10 @@ class MailRecordController {
     R<MailRecord.Page> page(@RequestHeader("Authorization") String token, @RequestParam(defaultValue="1") int page,
                             @RequestParam(defaultValue="20") int size, @RequestParam(required=false) Instant from,
                             @RequestParam(required=false) Instant to, @RequestParam(required=false) MailPurpose purpose,
-                            @RequestParam(required=false) UUID accountId, @RequestParam(required=false) Result result) {
-        return R.ok(management.read(management.actor(token), VIEW, () -> queries.page(page, size, from, to, purpose, accountId, result)));
+                            @RequestParam(required=false) UUID accountId, @RequestParam(required=false) Result result,
+                            @RequestParam(required=false) String cursor) {
+        return R.ok(management.read(management.actor(token), VIEW,
+                () -> queries.page(page, size, from, to, purpose, accountId, result, cursor)));
     }
 
     @Operation(summary = "notification.message.openapi.mail-record.get")
