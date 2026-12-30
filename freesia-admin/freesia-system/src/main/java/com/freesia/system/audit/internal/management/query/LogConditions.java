@@ -40,6 +40,7 @@ final class LogConditions {
                  WHEN split_part(action, ':', -1) LIKE 'force%' THEN 'FORCE'
                  WHEN split_part(action, ':', -1) IN ('update','save','enable','disable','transfer','status','permission')
                       THEN 'UPDATE' ELSE 'OTHER' END""";
+    private static final Set<String> EXACT_SEARCH = Set.of("traceId", "sessionId", "result", "httpStatus", "businessCode");
     private final LogKind kind;
     private boolean textSearch;
     private final StringBuilder where = new StringBuilder(" WHERE true");
@@ -165,15 +166,17 @@ final class LogConditions {
             parameters.put("skip", skip);
         } else {
             page += source + order;
-            if (textSearch) return firstTextPage(jdbc, page, totals);
+            if (textSearch || !Collections.disjoint(EXACT_SEARCH, parameters.keySet())) {
+                return firstFilteredPage(jdbc, page, totals);
+            }
         }
         return jdbc.sql("SELECT totals.total, rows.* FROM (" + totals + ") totals"
                 + " LEFT JOIN (" + page + ") rows ON " + join
                 + " ORDER BY rows.event_at DESC, rows.id DESC").params(parameters);
     }
 
-    // A first page without a lookahead contains every match. Avoid a second substring scan.
-    private JdbcClient.StatementSpec firstTextPage(JdbcClient jdbc, String page, String totals) {
+    // Only an unskipped first page without a lookahead proves the exact total. Avoid rescanning those matches.
+    private JdbcClient.StatementSpec firstFilteredPage(JdbcClient jdbc, String page, String totals) {
         return jdbc.sql("""
                 WITH page_rows AS MATERIALIZED (%s)
                 SELECT totals.total, rows.* FROM (
