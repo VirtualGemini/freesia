@@ -41,7 +41,7 @@ make benchmark-prepare SCALE=10k
 RUN=YOUR_RUN_ID
 make benchmark-sql RUN="$RUN" CASE=latest CLIENTS=8 TRANSACTIONS=125
 make benchmark-sql RUN="$RUN" CASE=detail BENCH_CACHE=restart
-python3 benchmarks/sql_runner.py "$RUN" --case last --case textMiss --compare-baseline
+python3 benchmarks/sql_runner.py "$RUN" --case failureMiss --case failureDay --compare-baseline
 make benchmark-clean RUN="$RUN"
 ```
 
@@ -51,13 +51,18 @@ make benchmark-clean RUN="$RUN"
 | --- | --- |
 | 详情、首页、跨相同时间戳的游标续页 | `detail`、`latest`、`cursor` |
 | 热点账号、单组织、空权限范围 | `hot`、`organization`、`denied` |
-| 最后一天、跨月、失败记录、无匹配 | `recent`、`crossMonth`、`rare`、`none` |
+| 最后一天、跨月 | `recent`、`crossMonth` |
+| 失败、失败且 HTTP 500、另加业务码 500 | `failure`、`failureStatus`、`rare` |
+| 失败且 HTTP 503（无匹配）、最后一天失败且 HTTP 500 | `failureMiss`、`failureDay` |
+| Trace ID 命中 / 未命中、会话 ID | `trace`、`none`、`session` |
 | 路径子串，无匹配 / 全匹配 | `textMiss`、`textMatch` |
 | 页码跳转 | `half`、`p90`（90% 深度）、`last`、`offset800k`（仅百万行及以上） |
 
 计时前重新核对清单与实际数据，校验 ID、顺序及精确总数。每个列表分别测量取页（20+1）、精确计数、同一快照下的完整查询，**不能将拆分耗时相加**。单独运行的 EXPLAIN 以 JSON 记录缓冲区及临时块等信息。
 
-跳页的 `page` 仅用于诊断不含计数的正向取页。只有 `full` 使用精确总数从较近的一端取键。子串筛选的首页若没有下一条记录，则直接用本页行数作为总数。增加 `--compare-baseline` 可为这些场景测量旧版完整查询（`baseline`）。对比时使用两条完整语句，不用拆分耗时替代。
+跳页的 `page` 仅用于诊断不含计数的正向取页。只有 `full` 使用精确总数从较近的一端取键。
+
+子串、Trace ID、会话 ID、结果、HTTP 状态或业务码筛选的首页，若未取到第 21 条，就用本页行数作为精确总数；否则仍完整计数。`failureDay` 在 10 万行样本中恰好命中 20 条。用 `--compare-baseline` 对比完整语句 `full` 与优化前的 `baseline`，不要用拆分耗时替代。
 
 - `CLIENTS` 从 1（默认）逐级增加至 8、32。通过本地只读套接字使用简单协议，每个客户端每轮执行 `TRANSACTIONS` 次（1–1,000，默认 1），共三轮。先小规模试跑，单条语句限时 150 秒，单个 pgbench 进程限时 900 秒。
 - `BENCH_CACHE=warm` 在三轮测量前每个客户端预热一次，不计入样本。`restart` 每轮前只重启隔离实例，每个客户端测一次。**不会清空宿主机缓存。**
@@ -89,7 +94,7 @@ make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor C
 
 [运行器](./http_runner.py) 从当前工作区构建后端，在独立 Docker 内部网络启动 PostgreSQL 18.4 和 test 环境后端（各 2 CPU、768 MiB）、Valkey 8.1.6（1 CPU、128 MiB）与 k6 1.6.1（1 CPU、256 MiB）。不映射端口、不接收外部目标、不共享数据卷。先运行 Flyway 和 `bootstrap-admin`，再装载数据。仅在临时库将初始清理阈值延长至 365,000 天，防止历史样本被定时清理。规模、空间和大样本确认规则同上。
 
-- [预检](./k6/preflight.ts) 通过 HTTP 创建普通账号，验证未登录返回 401、授权前返回 403、授权后可查询全局访问日志但不可查询操作日志。仅 SQL 使用的 `organization` 和 `denied` 不是 HTTP 筛选条件。所有列表均使用固定历史窗口，排除本轮产生的日志。
+- [预检](./k6/preflight.ts) 通过 HTTP 创建普通账号，验证未登录返回 401、授权前返回 403、授权后可查询全局访问日志但不可查询操作日志。SQL 基准另有权限范围和筛选组合，HTTP 场景以[接口清单](./http_cases.py)为准。所有列表均使用固定历史窗口，排除本轮产生的日志。
 - 每个场景每位虚拟用户先预热一次，再运行[三轮固定请求量测试](./k6/trial.ts)。并发 1、8 或 32，每位用户每轮请求 1–1,000 次，默认均为 1。每轮共用一个新登录的普通账号会话。登录和获取真实游标不计时。单次请求超时 150 秒，单轮测量限时 15 分钟。
 - 每次请求校验 HTTP 状态、业务码、有序 ID 和事件结果，列表还需与[独立 SQL](./http_cases.py) 的页码、游标边界及精确总数一致。日志接口避免递归写入访问日志；带筛选的查询及详情必须逐次提交成功的操作审计，且 Trace ID 唯一。错误、缺失或丢弃迭代、审计不一致都会使本次测试无效。
 - 只采用标记完成的 `reports/<run>-http.json`。延迟取 k6 响应耗时（发送、等待、接收），不含建连、代理或浏览器耗时。吞吐从场景开始算至最后一次校验完成。分位数采用 k6 Trend，与 SQL 的样本下限相同，但算法不是最近秩法。CPU 计数含准备阶段，内存峰值覆盖容器生命周期。运行完成不代表容量或延迟达标，深页单独评估，不对分位数求平均。

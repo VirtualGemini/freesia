@@ -41,7 +41,7 @@ make benchmark-prepare SCALE=10k
 RUN=YOUR_RUN_ID
 make benchmark-sql RUN="$RUN" CASE=latest CLIENTS=8 TRANSACTIONS=125
 make benchmark-sql RUN="$RUN" CASE=detail BENCH_CACHE=restart
-python3 benchmarks/sql_runner.py "$RUN" --case last --case textMiss --compare-baseline
+python3 benchmarks/sql_runner.py "$RUN" --case failureMiss --case failureDay --compare-baseline
 make benchmark-clean RUN="$RUN"
 ```
 
@@ -51,13 +51,18 @@ make benchmark-clean RUN="$RUN"
 | --- | --- |
 | Detail, latest page, next page across a timestamp tie | `detail`, `latest`, `cursor` |
 | Hot account, one organization, empty scope | `hot`, `organization`, `denied` |
-| Final day, cross-month, failures, no match | `recent`, `crossMonth`, `rare`, `none` |
+| Final day, cross-month | `recent`, `crossMonth` |
+| Failure alone, with HTTP 500, also with business code 500 | `failure`, `failureStatus`, `rare` |
+| Failure with HTTP 503 (no match), final-day failure with HTTP 500 | `failureMiss`, `failureDay` |
+| Trace ID hit / miss, session ID | `trace`, `none`, `session` |
 | URI substring, no matches / all rows | `textMiss`, `textMatch` |
 | Numbered jumps | `half`, `p90` (90% depth), `last`, `offset800k` (1m+ only) |
 
 The runner rechecks the manifest and live fixture. It verifies IDs, order and total before timing. Each list uses a 20+1 page, exact count and the complete single-snapshot query. **Never sum the separate timings.** The separate JSON EXPLAIN includes buffers and temporary blocks.
 
-For jumps, `page` is a forward-only diagnostic without a total. Only `full` uses the exact count to select keys from the nearer end. First-page substring searches reuse the page count when there is no lookahead row. Add `--compare-baseline` to time the previous full query as `baseline` for these cases. Compare the two complete statements, not isolated parts.
+For jumps, `page` is a forward-only diagnostic without a total. Only `full` uses the exact count to select keys from the nearer end.
+
+On the first page, substring, trace ID, session ID, result, HTTP status and business code filters reuse the page count only when there is no 21st row. Otherwise the query still counts all matches. At 100k, `failureDay` matches exactly 20 rows. Use `--compare-baseline` to compare complete statements (`full` and the previous `baseline`), not isolated parts.
 
 - Use `CLIENTS=1` (default), then 8 and 32. Each of three rounds runs `TRANSACTIONS` per client (1–1,000; default 1) over a local read-only socket, simple protocol. Start small: a statement times out at 150 s, a pgbench process at 900 s.
 - `BENCH_CACHE=warm` runs one unmeasured transaction per client before the three rounds. `restart` restarts only the fixture before each round and measures one transaction per client. This does **not** flush host caches.
@@ -89,7 +94,7 @@ make benchmark-http SCALE=100k INDEX_BUILD=after BENCH_LANGUAGE=zh CASE=cursor C
 
 The [runner](./http_runner.py) builds the backend from this checkout. It starts PostgreSQL 18.4 and the test-profile backend (each 2 CPUs, 768 MiB), Valkey 8.1.6 (1 CPU, 128 MiB) and k6 1.6.1 (1 CPU, 256 MiB) on an internal Docker network. No host ports, external targets or shared volumes. Flyway and `bootstrap-admin` run before loading. Only the disposable database starts with a 365,000-day cleanup threshold to retain the historic fixture. The scale, space and confirmation rules above apply.
 
-- [Preflight](./k6/preflight.ts) creates a reader via HTTP. Verify anonymous 401, 403 before granting access, then global API log access but no operation log access. The SQL-only `organization` and `denied` cases are not HTTP filters. All lists use the fixed historical window to exclude live traffic.
+- [Preflight](./k6/preflight.ts) creates a reader via HTTP. Verify anonymous 401, 403 before granting access, then global API log access but no operation log access. SQL includes additional scope and filter combinations; the [HTTP case list](./http_cases.py) is separate. All lists use the fixed historical window to exclude live traffic.
 - Each case gets one untimed request per virtual user, then three [fixed-work rounds](./k6/trial.ts). Use 1, 8 or 32 clients, 1–1,000 requests each (both default to 1). Each round shares one fresh reader session. Login and fetching the real cursor are outside timing. Each HTTP request has a 150 s timeout and each measured round a 15 min limit.
 - Every sample checks HTTP and business status, ordered IDs, event results and, for lists, page metadata and exact total against [independent SQL](./http_cases.py). Log routes exclude recursive access logging. Filtered queries and details must each commit one successful operation audit with a distinct trace. Errors, missing or dropped iterations and audit mismatches invalidate the run.
 - Use only complete `reports/<run>-http.json` files. Latency is k6 response duration (send, wait, receive), not connection setup, proxy or browser time. Throughput uses scenario start through final validation. k6 trend percentiles use the same sample floors as SQL, not its nearest-rank estimator. CPU counters include setup; memory peaks cover container lifetime. A completed run is not a capacity or latency pass. Compare deep jumps separately; never average percentiles.
