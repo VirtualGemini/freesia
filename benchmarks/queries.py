@@ -33,7 +33,7 @@ class Scenario:
         return {"page": self.page, "count": self.count, "full": self.full}
 
 
-def listing(predicate="TRUE", offset=0, seek="", *, text_search=False):
+def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False):
     source = f" FROM {TABLE} WHERE {predicate}"
     count = "SELECT count(*) AS total" + source
     reference = "SELECT id" + source + ORDER + f" OFFSET {offset}"
@@ -55,7 +55,7 @@ def listing(predicate="TRUE", offset=0, seek="", *, text_search=False):
                            LIMIT least(21, totals.total - {offset})
                            OFFSET greatest(0, totals.total - {offset} - 21))
             END)""" + order
-    elif text_search and not seek:
+    elif reuse_page_count and not seek:
         full = f"""WITH page_rows AS MATERIALIZED ({page})
             SELECT totals.total, rows.* FROM (
                 SELECT CASE WHEN count(*) < 21 THEN count(*) ELSE ({count}) END AS total FROM page_rows
@@ -86,10 +86,18 @@ def scenarios(cid, rows):
         "denied": listing("FALSE"),
         "recent": listing("api_time >= '2025-12-31 00:00Z'"),
         "crossMonth": listing("api_time >= '2025-11-29 00:00Z' AND api_time <= '2025-12-02 00:00Z'"),
-        "rare": listing("result=0 AND http_status=500 AND business_code=500"),
-        "none": listing("trace_id='00000000000000000000000000000000'"),
-        "textMiss": listing("strpos(lower(request_uri),lower('/absent')) > 0", text_search=True),
-        "textMatch": listing("strpos(lower(request_uri),lower('api')) > 0", text_search=True),
+        "failure": listing("result=0", reuse_page_count=True),
+        "failureStatus": listing("result=0 AND http_status=500", reuse_page_count=True),
+        "failureMiss": listing("result=0 AND http_status=503", reuse_page_count=True),
+        "failureDay": listing("result=0 AND api_time >= '2025-12-31 00:00Z' "
+                              "AND api_time <= '2025-12-31 23:59:59.999999Z' AND http_status=500",
+                              reuse_page_count=True),
+        "rare": listing("result=0 AND http_status=500 AND business_code=500", reuse_page_count=True),
+        "trace": listing("trace_id=md5('freesia-v1:1')", reuse_page_count=True),
+        "none": listing("trace_id='00000000000000000000000000000000'", reuse_page_count=True),
+        "session": listing("session_id='fixture-bench_1-0'", reuse_page_count=True),
+        "textMiss": listing("strpos(lower(request_uri),lower('/absent')) > 0", reuse_page_count=True),
+        "textMatch": listing("strpos(lower(request_uri),lower('api')) > 0", reuse_page_count=True),
         "half": listing(offset=rows // 2),
         "p90": listing(offset=rows * 9 // 10),
         "last": listing(offset=rows - 20),

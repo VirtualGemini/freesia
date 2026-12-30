@@ -26,13 +26,13 @@ def window(predicate):
 def comparisons(group):
     """First statement in each pair is the current application query."""
     if group == "codes":
-        return {name: dict(current=listing(predicate).full, window=window(predicate))
+        return {name: dict(current=listing(predicate, reuse_page_count=True).full, window=window(predicate))
                 for name, predicate in CODES.items()}
     if group != "uri":
         raise ValueError("Unknown filter group")
     # Fixed ASCII fixtures only. LIKE is not a drop-in replacement for arbitrary input.
     return {name: dict(current=listing(f"strpos(lower(request_uri),lower('{term}')) > 0",
-                                       text_search=True).full,
+                                       reuse_page_count=True).full,
                        pattern=listing(f"lower(request_uri) LIKE lower('%{term}%') ESCAPE '!'",
-                                       text_search=True).full)
+                                       reuse_page_count=True).full)
             for name, term in TERMS.items()}
