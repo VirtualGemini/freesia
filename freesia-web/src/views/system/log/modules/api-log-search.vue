@@ -10,7 +10,8 @@
 
 <script setup lang="ts">
   import { pickerInstant } from '@/utils/time'
-  import { fetchApiLogHttpStatuses, type ApiLogQuery } from '@/api/log'
+  import type { ApiLogQuery } from '@/api/log'
+  import type { LogFilterSelect } from './filter-options'
   import { HTTP_METHOD_OPTIONS, LOG_RESULT_OPTIONS } from '../constants'
 
   type ApiLogSearchForm = {
@@ -28,6 +29,7 @@
   }
 
   interface Props {
+    select: LogFilterSelect
     modelValue: ApiLogSearchForm
   }
 
@@ -46,16 +48,6 @@
     set: (value) => emit('update:modelValue', value)
   })
 
-  const httpStatusOptions = ref<{ label: string; value: number }[]>([])
-
-  async function loadOptions() {
-    const statuses = await fetchApiLogHttpStatuses().catch(() => [])
-    httpStatusOptions.value = statuses.map((code) => ({ label: String(code), value: code }))
-  }
-
-  onMounted(loadOptions)
-  defineExpose({ loadOptions })
-
   const formItems = computed(() => [
     {
       label: 'pages.system.log.api.search.requestUri',
@@ -73,7 +65,7 @@
       label: 'pages.system.log.api.search.httpStatus',
       key: 'httpStatus',
       type: 'select',
-      props: { options: httpStatusOptions.value, clearable: true, filterable: true }
+      props: props.select('httpStatuses')
     },
     {
       label: 'pages.system.log.common.search.result',

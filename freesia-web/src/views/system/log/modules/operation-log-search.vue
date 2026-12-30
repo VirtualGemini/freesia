@@ -9,7 +9,7 @@
 </template>
 
 <script setup lang="ts">
-  import { useLogOptions } from './filter-options'
+  import type { LogFilterSelect } from './filter-options'
   import { pickerInstant } from '@/utils/time'
   import type { OperationLogQuery } from '@/api/log'
   import { LOG_RESULT_OPTIONS, OPERATION_TYPE_OPTIONS } from '../constants'
@@ -31,6 +31,7 @@
   }
 
   interface Props {
+    select: LogFilterSelect
     modelValue: OperationLogSearchForm
   }
 
@@ -43,8 +44,6 @@
   const props = defineProps<Props>()
   const emit = defineEmits<Emits>()
 
-  const { select, loadOptions } = useLogOptions('operation')
-  defineExpose({ loadOptions })
   const searchBarRef = ref()
   const formData = computed({
     get: () => props.modelValue,
@@ -56,7 +55,7 @@
       label: 'pages.system.log.operation.search.moduleName',
       key: 'moduleName',
       type: 'select',
-      props: select('modules')
+      props: props.select('modules')
     },
     {
       label: 'pages.system.log.operation.search.operationType',
@@ -110,7 +109,7 @@
       label: 'pages.system.log.operation.search.outcomeCode',
       key: 'outcomeCode',
       type: 'select',
-      props: select('outcomeCodes')
+      props: props.select('outcomeCodes')
     },
     {
       label: 'pages.system.log.common.search.clientIp',
