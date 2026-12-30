@@ -24,6 +24,21 @@ public class GroupQueries {
             """;
     private static final String FROM=" FROM freesia.mail_group g WHERE NOT g.deleted";
     private static final String SELECT=FIELDS+FROM;
+
+    // The scalar count also runs for skipped rows. Keep it for small result sets.
+    private static final int AGGREGATE_FROM = 10;
+    private static final String PAGE_ORDER = " ORDER BY g.sort,g.id LIMIT :limit OFFSET :offset";
+    private static final String PAGE_COUNTS = """
+            SELECT g.id,g.name,g.enabled::int active,g.sort,coalesce(c.n,0) account_count,
+                   g.remark,g.created_at create_time,g.updated_at update_time
+            FROM (SELECT g.*%s) g
+            LEFT JOIN (
+                SELECT a.group_id,count(*) n FROM freesia.mail_account a
+                WHERE NOT a.deleted GROUP BY a.group_id
+            ) c ON c.group_id=g.id
+            ORDER BY g.sort,g.id
+            """;
+
     public GroupQueries(JdbcClient jdbc) { this.jdbc=jdbc; }
     public Group get(UUID id){return jdbc.sql(SELECT+" AND g.id=:id").param("id",id).query(Group.class).optional().orElseThrow(MailFields::groupMissing);}
     public List<Group> list(){return jdbc.sql(SELECT+" ORDER BY g.sort,g.id").query(Group.class).list();}
@@ -37,7 +52,10 @@ public class GroupQueries {
         add(where,args,"us","g.updated_at>=:us",input.updateTimeStart()); add(where,args,"ue","g.updated_at<=:ue",input.updateTimeEnd());
         long total=jdbc.sql("SELECT count(*)"+where).params(args).query(Long.class).single();
         if (offset >= total) return new MailPage<>(List.of(), total, page, size);
-        var rows=jdbc.sql(FIELDS+where+" ORDER BY g.sort,g.id LIMIT :limit OFFSET :offset").params(args)
+        String pageWindow = where + PAGE_ORDER;
+        String sql = Math.min(total, offset + size) < AGGREGATE_FROM
+                ? FIELDS + pageWindow : PAGE_COUNTS.formatted(pageWindow);
+        var rows = jdbc.sql(sql).params(args)
                 .param("limit",size).param("offset",offset).query(Group.class).list();
         return new MailPage<>(rows,total,page,size);
     }
