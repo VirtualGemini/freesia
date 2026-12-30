@@ -83,6 +83,18 @@ Each [trial](./filter_runner.py) creates a fresh offline fixture (`10k` or `100k
 
 In complete `reports/*-filters.json` files, compare plans and warmed pgbench rounds separately from writes. `build` records ordinary index creation time, WAL and size, plus table locks held before commit, not online migration downtime. After one checkpoint, `writes` replays three consecutive 10,000-row batches with fresh IDs and traces. Compare the same batch number across trials: table growth and full-page writes affect later batches. WAL deltas cover the cluster. This single-writer probe does not measure sustained or mixed-load throughput.
 
+### Sparse URI matches
+
+```sh
+python3 benchmarks/filter_runner.py uri-tail --scale 100k --clients 8 --transactions 13
+```
+
+This [read-only comparison](./uri_tail.py) changes 51 synthetic routes in a [disposable V1 fixture](./datasets/uri_tail.sql) before timing. No extra index, extension or write replay. The application still uses `current`. After finding the 21st match, the experimental `probe` inspects up to 21 **unfiltered** older rows. Only a shorter tail proves the exact total; otherwise it runs the full count. A miss still searches all history.
+
+- `old21` and `old22` leave one or two older rows. Controls cover a miss, 20 old hits, hits at both ends, all rows, a common route, an exactly full tail and a match beyond the limit. Both queries must return identical ordered fields, lookahead and totals before timing.
+- Three rounds alternate which query runs first. Each side targets 20 starts/s (seed 42); the example gives 104 reads per side per round. Latencies exclude each transaction’s schedule lag; inspect `max_lag_ms` separately.
+- In `trials[0].pairs`, positive changes mean more table and index block accesses per read or higher P95. These are logical accesses, not disk reads. A TPS difference over 2%, CPU throttling or missing throttle counter, maintenance, temporary writes or invalid samples suppress deltas, not the underlying rounds. A complete report does not imply a speedup.
+
 ## Measure authenticated HTTP queries
 
 Run from a clean checkout. No local k6, Node installation, retained dataset or running application is needed.
