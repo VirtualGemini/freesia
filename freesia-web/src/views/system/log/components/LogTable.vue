@@ -3,7 +3,7 @@
     <component
       v-if="canQuery"
       :is="searchComponent"
-      ref="searchBar"
+      :select="filterSelect"
       v-show="showSearchBar"
       v-model="searchForm"
       @search="handleSearch"
@@ -62,6 +62,8 @@
   import { useI18n } from 'vue-i18n'
   import type { ColumnOption } from '@/types/component'
   import {
+    fetchApiLogHttpStatuses,
+    fetchLogOptions,
     type LogKind,
     type BaseLogQuery,
     type LogRecord,
@@ -85,6 +87,7 @@
   import { formatDisplayTime } from '@/utils/time'
   import { adjacentPages } from '@/utils/table/adjacent-pages'
   import { linkedQuery } from '../log-query'
+  import { useLogOptions } from '../modules/filter-options'
 
   const props = defineProps<{
     kind: LogKind
@@ -102,9 +105,16 @@
   const route = useRoute()
   const router = useRouter()
   const canQuery = computed(() => hasAuth(logPermissions[kind].query))
-  const searchBar = ref<{ loadOptions?: () => Promise<void> }>()
   const searchForm = ref<BaseLogQuery>({})
   const showSearchBar = useSearchBarVisibility()
+  const active = ref(false)
+  const canLoad = computed(() => active.value && canQuery.value && route.path === `/log/${kind}`)
+  const { select: filterSelect, refresh: refreshOptions } = useLogOptions(
+    canLoad,
+    showSearchBar,
+    async () =>
+      kind === 'api' ? { httpStatuses: await fetchApiLogHttpStatuses() } : fetchLogOptions(kind)
+  )
   const detailVisible = ref(false)
   const currentRecord = ref<LogDetail>()
   let detailRequest = 0
@@ -331,17 +341,16 @@
     }
   }
   async function refresh() {
-    if (!canQuery.value) return
-    void searchBar.value?.loadOptions?.()
+    if (!canLoad.value) return
+    void refreshOptions()
     const result = await fetchData()
     if (!result || result.total == null) return
     const last = Math.max(1, Math.ceil(result.total / pagination.size))
     if (pagination.current > last) await handleCurrentChange(last)
   }
   let previousLink = ''
-  let inactive = false
   function enter() {
-    if (!canQuery.value || route.path !== `/log/${kind}`) return
+    if (!canLoad.value) return
     const query = linkedQuery(route.query, kind)
     const link = JSON.stringify(query)
     if (link !== previousLink) {
@@ -353,10 +362,7 @@
     } else void refresh()
   }
   watch(canQuery, (allowed) => {
-    if (allowed) {
-      if (!inactive) enter()
-      return
-    }
+    if (allowed) return enter()
     page.reset()
     cancelRequest()
     clearData()
@@ -366,21 +372,16 @@
     detailVisible.value = false
     currentRecord.value = undefined
   })
-  onMounted(enter)
-  onActivated(() => {
-    if (inactive) {
-      inactive = false
-      enter()
-    }
-  })
-  watch(
-    () => route.fullPath,
-    () => {
-      if (!inactive) enter()
-    }
-  )
+  function activate() {
+    if (active.value) return
+    active.value = true
+    enter()
+  }
+  onMounted(activate)
+  onActivated(activate)
+  watch(() => route.fullPath, enter)
   function leave() {
-    inactive = true
+    active.value = false
     detailRequest++
     detailVisible.value = false
     currentRecord.value = undefined
