@@ -33,6 +33,13 @@ class Scenario:
         return {"page": self.page, "count": self.count, "full": self.full}
 
 
+def first_page(page, total):
+    return f"""WITH page_rows AS MATERIALIZED ({page})
+        SELECT totals.total, rows.* FROM (
+            SELECT CASE WHEN count(*) < 21 THEN count(*) ELSE ({total}) END AS total FROM page_rows
+        ) totals LEFT JOIN page_rows rows ON true ORDER BY rows.event_at DESC, rows.id DESC"""
+
+
 def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False):
     source = f" FROM {TABLE} WHERE {predicate}"
     count = "SELECT count(*) AS total" + source
@@ -56,10 +63,7 @@ def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False):
                            OFFSET greatest(0, totals.total - {offset} - 21))
             END)""" + order
     elif reuse_page_count and not seek:
-        full = f"""WITH page_rows AS MATERIALIZED ({page})
-            SELECT totals.total, rows.* FROM (
-                SELECT CASE WHEN count(*) < 21 THEN count(*) ELSE ({count}) END AS total FROM page_rows
-            ) totals LEFT JOIN page_rows rows ON true""" + order
+        full = first_page(page, count)
     else:
         return Scenario(reference, page, count, baseline)
     return Scenario(reference, page, count, full, baseline)

@@ -2,10 +2,10 @@
 
 import unittest
 
-from benchmark import dataset, parameters
+from benchmark import HERE, dataset, parameters
 from database import cluster, execute
-from filter_queries import comparisons
-from queries import TABLE, read
+from filter_queries import comparisons, uri_tail_cases
+from queries import TABLE, read, verify
 
 
 class FilterQueryTest(unittest.TestCase):
@@ -26,3 +26,17 @@ class FilterQueryTest(unittest.TestCase):
                         self.assertEqual(original, alternate)
                         self.assertEqual(int(original.split("|")[0]), expected[name])
                         self.assertEqual(len(original.splitlines()), max(1, min(21, expected[name])))
+
+    def test_uri_tail_probe_preserves_lookahead_and_hidden_matches(self):
+        with cluster() as (_, cid):
+            execute(cid, dataset("en", parameters("10k"), "after"))
+            execute(cid, (HERE / "datasets/uri_tail.sql").read_text())
+            expected = dict(old21=21, old22=22, miss=0, old20=20, split=2, all=10000,
+                            brand=497, capped=41, beyond=22)
+            cases = uri_tail_cases()
+            self.assertEqual(set(cases), set(expected))
+            for name, (current, probe) in cases.items():
+                with self.subTest(case=name):
+                    total = expected[name]
+                    self.assertEqual(verify(cid, current), (total, min(21, total)))
+                    self.assertEqual(read(cid, current.full), read(cid, probe))
