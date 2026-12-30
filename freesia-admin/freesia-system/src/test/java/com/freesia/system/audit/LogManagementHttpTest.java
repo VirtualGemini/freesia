@@ -8,6 +8,7 @@ import com.freesia.system.SystemTestApplication;
 import com.freesia.system.TestInfrastructure;
 import com.freesia.system.audit.api.ClientAgent;
 import com.freesia.system.audit.internal.lifecycle.dto.Archives.ArchivePeriod;
+import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
 import com.freesia.system.audit.internal.lifecycle.service.ArchiveWorker;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeAll;
@@ -62,6 +63,7 @@ class LogManagementHttpTest {
     }
     @Autowired MeterRegistry metrics;
     @Autowired ArchiveWorker worker;
+    @Autowired ArchiveQueries archiveQueries;
 
     @Autowired JdbcClient jdbc;
     @LocalServerPort int port;
@@ -399,6 +401,57 @@ class LogManagementHttpTest {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(503);
         assertThat(jdbc.sql("SELECT outcome_code FROM freesia.sys_operation_log WHERE trace_id=?")
                 .param(trace(response)).query(String.class).list()).containsExactly(outcome);
+    }
+
+    @Test
+    void manualRetryRejectsAnEmptyWindowOnlyBeforeAnyProgress() throws Exception {
+        String archives = "/api/log/archives";
+        String at = "2024-01-10T12:00:00";
+        var previous = archiveQueries.policy(false);
+        var config = data(call("GET", "/api/settings/log", token, null)).at("/destinations/0/id").asString();
+        UUID id = null;
+        try {
+            jdbc.sql("UPDATE freesia.sys_log_policy SET config_id=?").param(UUID.fromString(config)).update();
+            jdbc.sql("""
+                    INSERT INTO freesia.sys_login_log(event_type,result,outcome_code,client_ip,event_time,created_at)
+                    SELECT 'LOGIN',1,'RETRY_FIXTURE','127.0.0.1',now(),? FROM generate_series(1,2)
+                    """).param(LocalDateTime.parse(at).atOffset(java.time.ZoneOffset.UTC)).update();
+            String preview = archives + "/preview?kind=login&from=" + at + "&to=" + at + "&deviceTimeZone=UTC";
+            assertThat(data(call("GET", preview, token, null)).path("count").asLong()).isEqualTo(2);
+            String body = json.writeValueAsString(Map.of("kind", "login", "from", at, "to", at,
+                    "deviceTimeZone", "UTC", "configId", config));
+            id = UUID.fromString(data(call("POST", archives, token, body)).asString());
+            assertThat(archiveQueries.job(id).expected()).isEqualTo(2);
+
+            String retry = archives + "/" + id + "/retry";
+            String fail = "UPDATE freesia.sys_log_archive SET state='FAILED',failure='WRITE',finished_at=now() WHERE id=?";
+            jdbc.sql(fail).param(id).update();
+            data(call("POST", retry, token, null));
+            assertThat(archiveQueries.job(id).state()).isEqualTo("QUEUED");
+
+            jdbc.sql(fail).param(id).update();
+            jdbc.sql("DELETE FROM freesia.sys_login_log WHERE outcome_code='RETRY_FIXTURE'").update();
+            var failed = archiveQueries.job(id);
+            var rejected = call("POST", retry, token, null);
+            assertThat(rejected.statusCode()).isEqualTo(409);
+            assertThat(json.readTree(rejected.body()).path("code").asInt()).isEqualTo(14004);
+            assertThat(archiveQueries.job(id)).isEqualTo(failed);
+            assertThat(jdbc.sql("""
+                    SELECT outcome_code FROM freesia.sys_operation_log WHERE action='system:log:archive:retry'
+                        AND target_type='LOG_ARCHIVE' AND target_id=? AND trace_id=? AND result=0
+                    """).params(id.toString(), trace(rejected)).query(String.class).list()).containsExactly("ARCHIVE_EMPTY");
+
+            jdbc.sql("UPDATE freesia.sys_log_archive SET processed=1 WHERE id=?").param(id).update();
+            data(call("POST", retry, token, null));
+            var resumed = archiveQueries.job(id);
+            assertThat(resumed.state()).isEqualTo("QUEUED");
+            assertThat(resumed.processed()).isOne();
+            assertThat(resumed.retryCount()).isEqualTo(2);
+        } finally {
+            if (id != null) jdbc.sql("DELETE FROM freesia.sys_log_archive WHERE id=?").param(id).update();
+            jdbc.sql("DELETE FROM freesia.sys_login_log WHERE outcome_code='RETRY_FIXTURE'").update();
+            jdbc.sql("UPDATE freesia.sys_log_policy SET config_id=?").param(previous.configId()).update();
+        }
     }
 
     @Test

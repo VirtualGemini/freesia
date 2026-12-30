@@ -2,6 +2,7 @@ package com.freesia.system.audit.internal.lifecycle.service;
 
 import com.freesia.common.error.ApiException;
 import com.freesia.system.TestInfrastructure;
+import com.freesia.system.audit.internal.lifecycle.dto.Archives.Window;
 import com.freesia.system.audit.internal.lifecycle.query.ArchiveQueries;
 import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.query.LogQueries;
@@ -15,6 +16,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
 
@@ -34,7 +36,10 @@ class ArchiveVolumeTest {
     private UUID job;
 
     @BeforeEach void enqueue() {
-        jdbc.sql("TRUNCATE freesia.sys_operation_log, freesia.sys_log_coverage, freesia.sys_log_volume, freesia.sys_log_archive, freesia.sys_login_log").update();
+        jdbc.sql("""
+                TRUNCATE freesia.sys_operation_log, freesia.sys_log_coverage, freesia.sys_log_volume,
+                    freesia.sys_log_archive, freesia.sys_login_log, freesia.sys_api_log
+                """).update();
         jdbc.sql("""
                 UPDATE freesia.sys_log_policy SET auto_archive=true, last_run=NULL,
                     config_id=(SELECT id FROM freesia.sys_file_config WHERE storage=1)
@@ -45,6 +50,50 @@ class ArchiveVolumeTest {
                 """).update();
         worker.scheduled(day);
         job = jdbc.sql("SELECT id FROM freesia.sys_log_archive WHERE state='QUEUED'").query(UUID.class).single();
+    }
+
+    @Test void pendingCheckMatchesExactCountsByKindAndHalfOpenIngestionWindow() {
+        worker.runNext();
+        var object = queries.volumes(job).getFirst().objectId();
+        var start = day.atStartOfDay().atOffset(ZoneOffset.UTC);
+        var window = new Window(start.toInstant(), start.plusSeconds(1).toInstant());
+        insertLogs(start.minusNanos(1000));
+        insertLogs(start.plusSeconds(1));
+        for (var kind : LogKind.values()) assertPending(kind, window, 0);
+
+        // The same UUID may appear in all three tables. Coverage only applies to its own kind.
+        var first = insertLogs(start);
+        var last = insertLogs(start.plusNanos(999_999_000));
+        for (var kind : LogKind.values()) {
+            assertPending(kind, window, 2);
+            String cover = "INSERT INTO freesia.sys_log_coverage(kind,log_id,object_id) VALUES (?,?,?)";
+            jdbc.sql(cover).params(kind.key, first, object).update();
+            assertPending(kind, window, 1);
+            jdbc.sql(cover).params(kind.key, last, object).update();
+            assertPending(kind, window, 0);
+        }
+    }
+
+    private void assertPending(LogKind kind, Window window, long expected) {
+        assertThat(queries.remaining(kind, window)).as("count for %s", kind).isEqualTo(expected);
+        assertThat(queries.hasRemaining(kind, window)).as("pending for %s", kind).isEqualTo(expected > 0);
+    }
+
+    private UUID insertLogs(OffsetDateTime createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_login_log(id,created_at,event_type,result,outcome_code,client_ip,event_time)
+                VALUES (?,?,'LOGIN',1,'OK','127.0.0.1',now())
+                """).params(id, createdAt).update();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_operation_log(id,created_at,action,result,outcome_code,occurred_at)
+                VALUES (?,?,'system:log:login:query',1,'OK',now())
+                """).params(id, createdAt).update();
+        jdbc.sql("""
+                INSERT INTO freesia.sys_api_log(id,created_at,client_ip,request_method,request_uri,http_status,result,cost_time_ms,api_time)
+                VALUES (?,?,'127.0.0.1','GET','/api/account/info',200,1,0,now())
+                """).params(id, createdAt).update();
+        return id;
     }
 
     @Test void operationExportsNeverIncludeOnlineContext() {

@@ -68,12 +68,24 @@ public class ArchiveQueries {
         return jdbc.sql("SELECT count(*) FROM freesia.sys_log_coverage WHERE object_id=:object")
                 .param("object", object).query(Integer.class).single();
     }
+
     public long remaining(LogKind kind, Window window) {
-        return jdbc.sql("SELECT count(*) FROM " + kind.table + " l WHERE l.created_at>=:start AND l.created_at<:end"
-                + " AND NOT EXISTS (SELECT 1 FROM freesia.sys_log_coverage c WHERE c.kind=:kind AND c.log_id=l.id)")
-                .param("start", utc(window.start())).param("end", utc(window.end())).param("kind", kind.key)
-                .query(Long.class).single();
+        return pending(kind, window, "SELECT count(*) %s").query(Long.class).single();
     }
+
+    public boolean hasRemaining(LogKind kind, Window window) {
+        // Plan the anti-join for a fully covered window, but stop consuming it at the first uncovered row.
+        return pending(kind, window, "WITH pending AS MATERIALIZED (SELECT 1 %s) SELECT EXISTS(SELECT FROM pending)")
+                .query(Boolean.class).single();
+    }
+
+    private JdbcClient.StatementSpec pending(LogKind kind, Window window, String statement) {
+        String from = "FROM " + kind.table + " l WHERE l.created_at>=:start AND l.created_at<:end"
+                + " AND NOT EXISTS (SELECT 1 FROM freesia.sys_log_coverage c WHERE c.kind=:kind AND c.log_id=l.id)";
+        return jdbc.sql(statement.formatted(from))
+                .param("start", utc(window.start())).param("end", utc(window.end())).param("kind", kind.key);
+    }
+
     public boolean active(LogKind kind, Window window) {
         return jdbc.sql("""
                 SELECT EXISTS(SELECT FROM freesia.sys_log_archive WHERE kind=:kind AND state IN ('QUEUED','RUNNING')
