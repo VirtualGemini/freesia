@@ -294,6 +294,7 @@ function mountLists(t, { cacheAccounts = false } = {}) {
   mocks['@/hooks/core/useOverlayRules'] = load('hooks/core/useOverlayRules.ts')
   mocks['@/hooks/core/useFormSubmission'] = load('hooks/core/useFormSubmission.ts')
   mocks['@/hooks/core/useOverlayPreparation'] = load('hooks/core/useOverlayPreparation.ts')
+  mocks['@/hooks/core/useFilterOptions'] = load('hooks/core/useFilterOptions.ts')
   mocks['@/hooks/core/useTable'] = load('hooks/core/useTable.ts')
   mocks['@/components/core/base/freesia-overflow-tooltip/index.vue'] = load(
     'components/core/base/freesia-overflow-tooltip/index.vue'

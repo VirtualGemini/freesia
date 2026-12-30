@@ -207,6 +207,7 @@
   import { Upload } from '@element-plus/icons-vue'
   import { useMediaQuery } from '@vueuse/core'
   import { useI18n } from 'vue-i18n'
+  import { useFilterOptions } from '@/hooks/core/useFilterOptions'
   import { useTable } from '@/hooks/core/useTable'
   import { mittBus } from '@/utils/sys'
   import { useSearchBarVisibility } from '@/hooks/core/useSearchBarVisibility'
@@ -302,7 +303,6 @@
     uploadTimeRange?: [string, string]
   }
 
-  const fileTypeOptions = ref<string[]>([])
   const fileSizeUnitOptions = computed<{ label: string; value: FileSizeUnit }[]>(() => [
     { label: t('pages.system.fileManage.search.units.B'), value: 'B' },
     { label: t('pages.system.fileManage.search.units.KB'), value: 'KB' },
@@ -325,6 +325,16 @@
   const freesiaTableRef = ref()
   const selectedRows = ref<FileRecord[]>([])
 
+  const canAccess = hasAuth
+  const canQuery = computed(() => hasAuth('system:file:query'))
+  const active = ref(false)
+  const owner = computed(() => (active.value ? browserSessionId.value : ''))
+  const fileTypes = useFilterOptions(
+    computed(() => canQuery.value && owner.value),
+    showSearchBar,
+    fetchFileTypes
+  )
+
   const searchItems = computed(() => [
     {
       label: 'pages.system.fileManage.search.name',
@@ -341,7 +351,8 @@
       props: {
         clearable: true,
         filterable: true,
-        options: fileTypeOptions.value.map((type) => ({ label: type, value: type })),
+        loading: fileTypes.loading.value,
+        options: (fileTypes.options.value ?? []).map((type) => ({ label: type, value: type })),
         placeholder: 'pages.system.fileManage.search.placeholders.type',
         popperClass: 'file-type-select-dropdown'
       }
@@ -365,10 +376,6 @@
     }
   ])
 
-  const canAccess = hasAuth
-  const canQuery = computed(() => hasAuth('system:file:query'))
-  const active = ref(false)
-  const owner = computed(() => (active.value ? browserSessionId.value : ''))
   let viewVersion = 0
   onMounted(() => {
     active.value = true
@@ -566,7 +573,7 @@
     }
     notifyDeleted(row.id)
     if (version !== viewVersion) return
-    void loadFileTypes()
+    void fileTypes.refreshAfterWrite()
     ElMessage.success(t('pages.system.fileManage.messages.deleteSuccess'))
     void refreshRemove()
   }
@@ -617,7 +624,7 @@
         .join(' ')
       ElMessage.warning(t('pages.system.fileManage.failedBatch', { names }))
     } else ElMessage.success(t('common.batchDeleteSuccess'))
-    void loadFileTypes()
+    void fileTypes.refreshAfterWrite()
     freesiaTableRef.value?.elTableRef?.clearSelection()
     selectedRows.value = []
     void refreshRemove()
@@ -802,7 +809,7 @@
       handleUploadDialogClose()
       if (canQuery.value) {
         void refreshCreate()
-        void loadFileTypes()
+        void fileTypes.refreshAfterWrite()
       }
     } catch (error) {
       if (version !== uploadVersion) return
@@ -838,12 +845,6 @@
     }
   }
 
-  async function loadFileTypes() {
-    const version = viewVersion
-    const types = await fetchFileTypes()
-    if (version === viewVersion) fileTypeOptions.value = types
-  }
-
   // The cached table must see files created by other consumers, including the avatar editor.
   watch(
     [owner, canQuery],
@@ -856,11 +857,7 @@
       handleUploadDialogClose()
       resetUploadForm()
       selectedRows.value = []
-      fileTypeOptions.value = []
-      if (owner.value && canQuery.value) {
-        void refreshData()
-        void loadFileTypes()
-      }
+      if (owner.value && canQuery.value) void refreshData()
     },
     { flush: 'sync' }
   )
