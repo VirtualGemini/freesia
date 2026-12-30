@@ -7,6 +7,7 @@ import com.freesia.system.audit.internal.management.dto.LogKind;
 import com.freesia.system.audit.internal.management.dto.LogRecord;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -128,6 +129,68 @@ class LogPaginationTest {
         assertThat(empty.total()).isZero();
         assertThat(empty.records()).isEmpty();
         assertThat(empty.nextCursor()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 20, 200})
+    void uriTotalsIncludeMatchingRowsTiedWithAndBeyondTheLookahead(int size) {
+        var global = DataRange.global(scope.actor());
+        var filter = Map.of("requestUri", "文件/o'NEIL%_", "size", "" + size);
+        String route = "/api/文件/O'Neil%_";
+        // The oldest match in this group ties with the lookahead, even at the minimum page size.
+        insertRoutes(size + 2, route, "2025-05-01");
+        var ids = jdbc.sql("SELECT id FROM freesia.sys_api_log WHERE request_uri=? ORDER BY api_time DESC,id DESC")
+                .param(route).query(UUID.class).list();
+        var first = logs.list(LogKind.API, global, filter);
+        assertThat(first.total()).isEqualTo(size + 2);
+        assertThat(first.records()).extracting(LogRecord::id).containsExactlyElementsOf(ids.subList(0, size));
+        assertThat(first.nextCursor()).isNotNull();
+
+        // These are not matches: % and _ are literal. There are now size + 1 rows after the lookahead.
+        insertRoutes(size, "/api/文件/O'NeilXYZ", "2025-04-30");
+        assertThat(logs.list(LogKind.API, global, filter)).isEqualTo(first);
+        insertRoutes(1, route, "2025-04-29");
+        var updated = logs.list(LogKind.API, global, filter);
+        assertThat(updated.total()).isEqualTo(size + 3);
+        assertThat(updated.records()).isEqualTo(first.records());
+        var next = new HashMap<>(filter);
+        next.put("current", "2");
+        next.put("cursor", updated.nextCursor());
+        var second = logs.list(LogKind.API, global, next);
+        assertThat(second.total()).isEqualTo(updated.total());
+        assertThat(second.records().getFirst().id()).isEqualTo(ids.get(size));
+        next.remove("cursor");
+        assertThat(logs.list(LogKind.API, global, next)).isEqualTo(second);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {20, 21, 22})
+    void sparseUriSearchHonorsAdditionalFiltersAndScope(int matching) {
+        insertRoutes(matching, "/api/old", "2025-01-01");
+        insertRoutes(100, "/api/other", "2025-02-01");
+        jdbc.sql("UPDATE freesia.sys_api_log SET organization_id=? WHERE request_uri='/api/old'").param(org).update();
+        var global = DataRange.global(scope.actor());
+        var filter = Map.of("requestUri", "/OLD");
+        var first = logs.list(LogKind.API, global, filter);
+        assertThat(first.total()).isEqualTo(matching);
+        assertThat(first.records()).hasSize(20);
+        assertThat(first.nextCursor() != null).isEqualTo(matching > 20);
+
+        // An older match outside the scope or date range must not leak into the total.
+        insertRoutes(1, "/api/old", "2024-12-31");
+        assertThat(logs.list(LogKind.API, global, filter).total()).isEqualTo(matching + 1);
+        assertThat(logs.list(LogKind.API, scope, filter).total()).isEqualTo(matching);
+        assertThat(logs.list(LogKind.API, global, Map.of("requestUri", "/old",
+                "apiTimeStart", "2025-01-01T00:00:00Z")).total()).isEqualTo(matching);
+        assertThat(logs.list(LogKind.API, global, Map.of("requestUri", "absent")).total()).isZero();
+    }
+
+    private void insertRoutes(int count, String route, String date) {
+        jdbc.sql("""
+                INSERT INTO freesia.sys_api_log(result,api_time,request_method,request_uri,client_ip,http_status,cost_time_ms)
+                SELECT 1,CAST(:date AS timestamp) AT TIME ZONE 'UTC','GET',:route,'127.0.0.1',200,1
+                FROM generate_series(1,:count)
+                """).param("date", date).param("route", route).param("count", count).update();
     }
 
     @ParameterizedTest
