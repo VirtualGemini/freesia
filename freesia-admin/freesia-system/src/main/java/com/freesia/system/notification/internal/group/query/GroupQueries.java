@@ -36,6 +36,7 @@ public class GroupQueries {
         add(where,args,"cs","g.created_at>=:cs",input.createTimeStart()); add(where,args,"ce","g.created_at<=:ce",input.createTimeEnd());
         add(where,args,"us","g.updated_at>=:us",input.updateTimeStart()); add(where,args,"ue","g.updated_at<=:ue",input.updateTimeEnd());
         long total=jdbc.sql("SELECT count(*)"+where).params(args).query(Long.class).single();
+        if (offset >= total) return new MailPage<>(List.of(), total, page, size);
         var rows=jdbc.sql(FIELDS+where+" ORDER BY g.sort,g.id LIMIT :limit OFFSET :offset").params(args)
                 .param("limit",size).param("offset",offset).query(Group.class).list();
         return new MailPage<>(rows,total,page,size);
