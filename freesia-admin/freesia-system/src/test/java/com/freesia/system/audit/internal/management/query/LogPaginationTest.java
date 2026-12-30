@@ -15,6 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -84,6 +85,49 @@ class LogPaginationTest {
         var beyond = logs.list(kind, scope, Map.of("current", "2147483647", "size", "200", "username", "EAD"));
         assertThat(beyond.total()).isEqualTo(53);
         assertThat(beyond.records()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(LogKind.class)
+    void exactFiltersKeepScopedTotalsAcrossTheLookaheadBoundary(LogKind kind) {
+        seed(kind, 22);
+        String status = kind == LogKind.API ? ",http_status=500" : "";
+        jdbc.sql("UPDATE " + kind.table + " SET trace_id='shared',session_id='batch',result=0"
+                + status + " WHERE username='Reader'").update();
+        var ids = expected(kind);
+        assertThat(ids).hasSize(22);
+        var codes = kind == LogKind.API
+                ? Map.of("result", "0", "httpStatus", "500")
+                : Map.of("result", "0");
+        for (var filter : List.of(Map.of("traceId", "shared"), Map.of("sessionId", "batch"), codes)) {
+            var params = new HashMap<>(filter);
+            for (int size : List.of(23, 22, 21, 20)) {
+                params.put("size", "" + size);
+                var first = logs.list(kind, scope, params);
+                assertThat(first.total()).isEqualTo(ids.size());
+                assertThat(first.records()).extracting(LogRecord::id)
+                        .containsExactlyElementsOf(ids.subList(0, Math.min(size, ids.size())));
+                if (size >= ids.size()) {
+                    assertThat(first.nextCursor()).isNull();
+                } else {
+                    assertThat(first.nextCursor()).isNotNull();
+                    var next = new HashMap<>(params);
+                    next.put("current", "2");
+                    var jump = logs.list(kind, scope, next);
+                    next.put("cursor", first.nextCursor());
+                    var tail = logs.list(kind, scope, next);
+                    assertThat(tail).isEqualTo(jump);
+                    assertThat(tail.total()).isEqualTo(ids.size());
+                    assertThat(tail.records()).extracting(LogRecord::id)
+                            .containsExactlyElementsOf(ids.subList(size, ids.size()));
+                    assertThat(tail.nextCursor()).isNull();
+                }
+            }
+        }
+        var empty = logs.list(kind, scope, Map.of("traceId", "shared", "result", "1"));
+        assertThat(empty.total()).isZero();
+        assertThat(empty.records()).isEmpty();
+        assertThat(empty.nextCursor()).isNull();
     }
 
     @ParameterizedTest
