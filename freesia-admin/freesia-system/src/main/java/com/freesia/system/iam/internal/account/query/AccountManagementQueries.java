@@ -116,6 +116,8 @@ public class AccountManagementQueries {
         String sql = "SELECT a.id,a.enabled,a.session_version " + condition + ORDER;
         if (filter == null) {
             long total = jdbc.sql("SELECT count(*) " + condition).params(params).query(Long.class).single();
+            // The count and candidate query share the same repeatable-read snapshot.
+            if (offset >= total) return new Selection(Map.of(), total);
             var page = jdbc.sql(sql + " LIMIT :size OFFSET :offset").params(params).param("size", limit).param("offset", offset)
                     .query(AccountManagementQueries::candidate).list();
             return new Selection(activity.statuses(page, asOf), total);

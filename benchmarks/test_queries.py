@@ -35,8 +35,13 @@ class QueryTest(unittest.TestCase):
                 self.assertEqual(verify(cid, case), (2000, max(0, min(21, 2000 - offset))))
             self.assertEqual(results["hot"], (2000, 21))
             self.assertEqual(results["recent"], (2000, 21))
-            self.assertEqual(results["rare"], (10, 10))
-            self.assertEqual(results["none"], (0, 0))
+            filtered = {"failure": 10, "failureStatus": 10, "failureMiss": 0, "failureDay": 2,
+                        "rare": 10, "trace": 1, "none": 0, "session": 2000}
+            for name, total in filtered.items():
+                with self.subTest(case=name):
+                    self.assertEqual(results[name], (total, min(total, 21)))
+                    self.assertTrue(cases[name].baseline)
+                    self.assertNotEqual(cases[name].full, cases[name].baseline)
             self.assertEqual(results["denied"], (0, 0))
             self.assertTrue(0 < results["organization"][0] < 10_000)
             self.assertEqual(results["detail"], (1, 1))

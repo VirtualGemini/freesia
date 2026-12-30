@@ -837,7 +837,12 @@ class OrganizationManagementTest {
         assertThat(page.path("total").asInt()).isOne();
         assertThat(page.at("/records/0/accountId").asString()).isEqualTo(id);
         assertThat(page.at("/records/0/email").asString()).isEqualTo("Profile@example.org");
-        assertThat(accountPage(token, path + "&email=missing").path("total").asInt()).isZero();
+        var missingEmail = accountPage(token, path + "&email=missing");
+        assertThat(missingEmail.path("total").asInt()).isZero();
+        assertThat(missingEmail.path("records").size()).isZero();
+        var beyond = accountPage(token, path + "&current=3");
+        assertThat(beyond.path("total").asInt()).isEqualTo(2);
+        assertThat(beyond.path("records").size()).isZero();
     }
 
     @Test

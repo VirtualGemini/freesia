@@ -48,7 +48,7 @@ def build_index(cid, name, definition):
 
 def bound_plans(cid):
     # A literal failure predicate can hide a partial index's generic-plan limitation.
-    sql = listing(OUTCOME.format("$1", "$2", "$3")).full
+    sql = listing(OUTCOME.format("$1", "$2", "$3"), reuse_page_count=True).full
     return {mode: json.loads(read(cid, f"""
         SET plan_cache_mode=force_{mode}_plan;
         PREPARE probe(int,int,int) AS {sql};
