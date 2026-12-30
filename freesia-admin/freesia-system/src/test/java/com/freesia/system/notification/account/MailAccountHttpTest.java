@@ -113,6 +113,51 @@ class MailAccountHttpTest {
         }
     }
 
+    @Test void groupPagesRetainOrderedEmptyGroupsAndCountOnlyUndeletedAccounts() throws Exception {
+        String prefix = "Counts-" + UUID.randomUUID();
+        // Sorting is deliberately different from insertion order, with a tie across the page boundary.
+        var ids = jdbc.sql("""
+                WITH added AS (
+                    INSERT INTO freesia.mail_group(name,sort,deleted)
+                    SELECT :prefix || n::text, CASE WHEN n=12 THEN -1 ELSE 0 END, n=13
+                    FROM generate_series(1,13) n RETURNING id,sort,deleted)
+                SELECT id FROM added WHERE NOT deleted ORDER BY sort,id
+                """).param("prefix", prefix).query(String.class).list();
+        assertThat(ids).hasSize(12);
+        String first = ids.getFirst(), secondPage = ids.get(10), last = ids.getLast();
+        create(sender(first));
+        create(sender(secondPage));
+        String disabled = create(sender(first)), deleted = create(sender(last));
+        data(call("PUT", "/api/mail-account/update-enabled?id=" + disabled + "&enabled=0", owner, null));
+        data(call("DELETE", "/api/mail-account/delete?id=" + deleted, owner, null));
+        data(call("PUT", "/api/mail-group/update-enabled?id=" + last + "&active=0", owner, null));
+
+        String reader = operator(List.of(role("SELF", List.of("system:mail-group:query"))));
+        String path = "/api/mail-group/page?name=" + prefix.toLowerCase(java.util.Locale.ROOT) + "&size=10&page=";
+        var counts = Map.of(first, 2L, secondPage, 1L);
+        for (int number : List.of(1, 2, 3, Integer.MAX_VALUE)) {
+            var page = data(call("GET", path + number, reader, null));
+            assertThat(page.path("total").asLong()).isEqualTo(12);
+            assertThat(page.path("pages").asLong()).isEqualTo(2);
+            assertThat(page.path("page").asInt()).isEqualTo(number);
+            assertThat(page.path("size").asInt()).isEqualTo(10);
+            var actual = new ArrayList<String>();
+            for (var row : page.path("records")) {
+                String id = row.path("id").asString();
+                actual.add(id);
+                assertThat(row.path("accountCount").isNumber()).isTrue();
+                assertThat(row.path("accountCount").asLong()).isEqualTo(counts.getOrDefault(id, 0L));
+                assertThat(row.path("active").asInt()).isEqualTo(id.equals(last) ? 0 : 1);
+            }
+            int start = (int) Math.min(ids.size(), (number - 1L) * 10);
+            assertThat(actual).containsExactlyElementsOf(ids.subList(start, Math.min(start + 10, ids.size())));
+            if (number <= 2) {
+                var detail = data(call("GET", "/api/mail-group/get?id=" + actual.getFirst(), reader, null));
+                assertThat(page.path("records").get(0)).isEqualTo(detail);
+            }
+        }
+    }
+
     @Test void accountsRequireALiveGroupAndBatchDeletionNeverPartiallyDeletes() throws Exception {
         var input = sender(UUID.randomUUID().toString());
         error(call("POST", "/api/mail-account/create", owner, input), 404, 12002);
