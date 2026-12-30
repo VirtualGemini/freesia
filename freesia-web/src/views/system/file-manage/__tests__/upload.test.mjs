@@ -45,6 +45,7 @@ async function open(t, replies, { putStatus = 200, direct = true } = {}) {
     'vue-i18n': { useI18n: () => ({ t: (key) => key.split('.').reduce((v, k) => v[k], zh) }) },
     '@vueuse/core': { useMediaQuery: noop },
     '@/hooks/core/useAuth': { useAuth: () => ({ hasAuth: (k) => k === 'system:file:upload' }) },
+    '@/hooks/core/useFilterOptions': require('../../../../hooks/core/useFilterOptions.ts'),
     '@/hooks/core/useSearchBarVisibility': { useSearchBarVisibility: () => vue.ref(false) },
     '@/hooks/core/useTable': { useTable: () => ({ cancelRequest: noop, clearData: noop }) },
     '@/utils/http/browser-session': { browserSessionId: vue.ref('demo') },
