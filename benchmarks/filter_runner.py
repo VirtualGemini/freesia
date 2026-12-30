@@ -8,6 +8,7 @@ import signal
 import subprocess
 import sys
 
+import uri_tail
 from benchmark import HERE, check_space, interrupt, load_fixture, parameters, provenance
 from database import cluster, execute
 from filter_queries import OUTCOME, comparisons
@@ -21,6 +22,7 @@ INDEXES = {
         "composite": "(result,http_status,business_code,api_time DESC,id DESC)",
         "partial": "(http_status,business_code,api_time DESC,id DESC) WHERE result=0",
     },
+    "uri-tail": {},
     "uri": {"trigram": "USING gin (lower(request_uri) gin_trgm_ops)"},
 }
 EXPLAIN = "EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) "
@@ -150,6 +152,9 @@ def main(argv=None):
                 environment = preflight(cid, run, manifest, "logs")
                 trial = dict(index=name, dataset=manifest, baseline_environment=environment, results=[])
                 report["trials"].append(trial)
+                if args.group == "uri-tail":
+                    uri_tail.collect(cid, args, trial, save_progress)
+                    continue
                 if definition:
                     trial["build"] = build_index(cid, name, definition)
                 # Refresh statistics for every arm, including the URI expression index.
