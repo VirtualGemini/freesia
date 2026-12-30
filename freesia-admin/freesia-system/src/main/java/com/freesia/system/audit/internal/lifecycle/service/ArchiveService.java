@@ -133,7 +133,7 @@ public final class ArchiveService {
             if (!"FAILED".equals(job.state()) || queries.active(job.type(), job.window())) throw ArchiveError.BUSY.error();
             var target = storage.enabled(policy.configId());
             if (target == null) throw ArchiveError.DESTINATION.error();
-            if (job.processed() == 0 && queries.remaining(job.type(), job.window()) == 0) throw ArchiveError.EMPTY.error();
+            if (job.processed() == 0 && !queries.hasRemaining(job.type(), job.window())) throw ArchiveError.EMPTY.error();
             if (writes.retry(id, target.id(), target.name(), actor) != 1) throw ArchiveError.BUSY.error();
             return new Audited<>(true, ArchiveAudit.snapshot(queries.job(id)));
         });
