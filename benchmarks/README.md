@@ -115,6 +115,8 @@ Each [trial](./filter_runner.py) creates a fresh offline fixture (`10k` or `100k
 
 In complete `reports/*-filters.json` files, compare plans and warmed pgbench rounds separately from writes. `build` records ordinary index creation time, WAL and size, plus table locks held before commit, not online migration downtime. After one checkpoint, `writes` replays three consecutive 10,000-row batches with fresh IDs and traces. Compare the same batch number across trials: table growth and full-page writes affect later batches. WAL deltas cover the cluster. This single-writer probe does not measure sustained or mixed-load throughput.
 
+Run `python3 benchmarks/uri_costs.py REPORT.json` on a complete URI report to [review the three plans per term and paired writes offline](./evidence/uri-costs-100k.md). The reviewer reports GIN use only for scans that actually ran. SQL P95 is unavailable below 100 samples per round.
+
 ## Measure authenticated HTTP queries
 
 Run from a clean checkout. No local k6, Node installation, retained dataset or running application is needed.
