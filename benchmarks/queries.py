@@ -12,7 +12,8 @@ FIELDS = ("id,username,organization_id,session_id,trace_id,result,country_name,p
           "city_name,isp,country_code,user_agent,created_at,account_id AS subject_id,"
           "host(client_ip) AS ip,api_time AS event_at,request_method,request_uri,http_status,"
           "business_code,cost_time_ms,request_size,response_size")
-ORDER = " ORDER BY api_time DESC,id DESC LIMIT 21"
+SORT = " ORDER BY api_time DESC,id DESC LIMIT "
+ORDER = SORT + "21"
 
 
 def read(cid, sql):
@@ -33,18 +34,19 @@ class Scenario:
         return {"page": self.page, "count": self.count, "full": self.full}
 
 
-def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False):
+def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False, limit=21):
+    ordered = SORT + str(limit)
     source = f" FROM {TABLE} WHERE {predicate}"
     count = "SELECT count(*) AS total" + source
-    reference = "SELECT id" + source + ORDER + f" OFFSET {offset}"
+    reference = "SELECT id" + source + ordered + f" OFFSET {offset}"
     order = " ORDER BY rows.event_at DESC, rows.id DESC"
     # Keep the isolated page probe independent of the total, even on deep jumps.
     if seek:
-        page = "SELECT " + FIELDS + source + " AND " + seek + ORDER
+        page = "SELECT " + FIELDS + source + " AND " + seek + ordered
     elif offset:
         page = f"SELECT {FIELDS} FROM {TABLE} JOIN ({reference}) keys USING (id)"
     else:
-        page = "SELECT " + FIELDS + source + ORDER
+        page = "SELECT " + FIELDS + source + ordered
     baseline = f"SELECT totals.total, rows.* FROM ({count}) totals LEFT JOIN ({page}) rows ON true" + order
     if offset and not seek:
         full = f"""SELECT totals.total, rows.* FROM ({count}) totals
@@ -52,20 +54,20 @@ def listing(predicate="TRUE", offset=0, seek="", *, reuse_page_count=False):
                 WHEN totals.total <= {offset} THEN ARRAY[]::uuid[]
                 WHEN {offset} <= totals.total - {offset} THEN ARRAY({reference})
                 ELSE ARRAY(SELECT id{source} ORDER BY api_time ASC,id ASC
-                           LIMIT least(21, totals.total - {offset})
-                           OFFSET greatest(0, totals.total - {offset} - 21))
+                           LIMIT least({limit}, totals.total - {offset})
+                           OFFSET greatest(0, totals.total - {offset} - {limit}))
             END)""" + order
     elif reuse_page_count and not seek:
         full = f"""WITH page_rows AS MATERIALIZED ({page})
             SELECT totals.total, rows.* FROM (
-                SELECT CASE WHEN count(*) < 21 THEN count(*) ELSE ({count}) END AS total FROM page_rows
+                SELECT CASE WHEN count(*) < {limit} THEN count(*) ELSE ({count}) END AS total FROM page_rows
             ) totals LEFT JOIN page_rows rows ON true""" + order
     else:
         return Scenario(reference, page, count, baseline)
     return Scenario(reference, page, count, full, baseline)
 
 
-def scenarios(cid, rows):
+def fixture_keys(cid):
     # Resolve fixtures outside measured statements. Re-serialize typed literals:
     # never feed arbitrary database text to pgbench's script interpreter.
     account, org, at, key = read(cid, f"""
@@ -74,15 +76,20 @@ def scenarios(cid, rows):
                to_char(api_time AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US'), l.id
         FROM {TABLE} l ORDER BY api_time DESC,l.id DESC LIMIT 1 OFFSET 19
     """).split("|")
-    cursor = f"'{UUID(key)}'::uuid"
-    seek = f"(api_time,id)<('{datetime.fromisoformat(at).isoformat()}+00'::timestamptz,{cursor})"
+    return UUID(account), UUID(org), datetime.fromisoformat(at), UUID(key)
+
+
+def scenarios(cid, rows, *, keys=None):
+    account, org, at, key = keys or fixture_keys(cid)
+    cursor = f"'{key}'::uuid"
+    seek = f"(api_time,id)<('{at.isoformat()}+00'::timestamptz,{cursor})"
     detail = f" FROM {TABLE} WHERE id={cursor}"
     cases = {
         "detail": Scenario("SELECT id" + detail, "SELECT " + FIELDS + detail, "", ""),
         "latest": listing(),
         "cursor": listing(offset=20, seek=seek),
-        "hot": listing(f"account_id='{UUID(account)}'"),
-        "organization": listing(f"organization_id IN ('{UUID(org)}')"),
+        "hot": listing(f"account_id='{account}'"),
+        "organization": listing(f"organization_id IN ('{org}')"),
         "denied": listing("FALSE"),
         "recent": listing("api_time >= '2025-12-31 00:00Z'"),
         "crossMonth": listing("api_time >= '2025-11-29 00:00Z' AND api_time <= '2025-12-02 00:00Z'"),

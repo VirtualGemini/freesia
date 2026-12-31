@@ -69,6 +69,14 @@ On the first page, substring, trace ID, session ID, result, HTTP status and busi
 - In `reports/<run>-sql-<UTC>.json`, use only complete runs. Each round includes TPS excluding initial connection, sample count and nearest-rank latencies. P95 needs 100 samples, P99 needs 1,000; otherwise the field is null. Never average percentiles. Available cgroup counters cover both PostgreSQL and pgbench; memory peak is for the cgroup lifetime, not the round.
 - Failures or incomplete logs stop the run. CI checks correctness on 10k, not speed. Keep hardware, clean revisions, index build, client count and cache mode fixed for comparisons. These are repeated fixed inputs, not HTTP latency or mixed-load capacity.
 
+## Explain the HTTP log lists
+
+On a retained fixture, run `python3 benchmarks/sql_runner.py "$RUN" --suite log-plans` before cleanup. Repeat `--case` to select lists. See the [10k plan rehearsal](./evidence/log-plans-10k.md) and [10m SQL findings](./evidence/log-plans-10m.md).
+
+- Unlike the simple-protocol suite, [these probes](./log_plans.py) bind the [HTTP time window and filters](./http_cases.py), cursor, limit and offsets. They check the 20+1 rows and exact total against an independent offset query and the verified fixture. A numbered `page` supplies that known total **only for diagnosis** so both directions remain available. Only `full` shows what actually ran together.
+- Per list: page, count and full, each under forced custom and generic PostgreSQL plans. Each read-only session executes the prepared statement once for correctness and once for JSON EXPLAIN ANALYZE. Check `Actual Loops` before attributing work; zero means skipped. Use root shared hits + reads for logical block visits. Never add nested counters or subtract independent timings.
+- Inspect only complete reports. No pgbench rounds, automatic JDBC plan selection, HTTP traffic or latency verdict. The historical filter is a benchmark input, not the UI default.
+
 ## Compare filter plans and index costs
 
 ```sh

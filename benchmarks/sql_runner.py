@@ -10,6 +10,8 @@ import subprocess
 import sys
 from datetime import datetime, timezone
 
+import http_cases
+import log_plans
 import mail_queries
 import mail_records
 from benchmark import HERE, SCALES, dataset, interrupt, parameters, provenance, variables
@@ -58,7 +60,13 @@ def preflight(cid, run, manifest, suite):
 
 def run_suite(cid, args, manifest, path):
     environment = preflight(cid, args.run, manifest, args.suite)
-    if args.suite == "mail":
+    if args.suite == "log-plans":
+        available = http_cases.pages(manifest["api"]["rows"])
+        del available["detail"]
+        cases = list(dict.fromkeys(args.case or available))
+        if set(cases) - available.keys():
+            raise ValueError("Unknown or unavailable HTTP list: " + ", ".join(available))
+    elif args.suite == "mail":
         names = list(dict.fromkeys(args.case or mail_records.CASES))
         if set(names) - set(mail_records.CASES):
             raise ValueError("Unknown mail case")
@@ -70,14 +78,19 @@ def run_suite(cid, args, manifest, path):
                 raise ValueError("Unknown or unavailable case for this scale: " + ", ".join(cases))
             cases = {key: cases[key] for key in dict.fromkeys(args.case)}
 
-    report = dict(suite=args.suite, compare_baseline=args.compare_baseline, complete=False, dataset=manifest, runner=provenance(),
-                  environment=environment,
-                  protocol="simple", clients=args.clients, transactions_per_client=args.transactions,
-                  rounds=ROUNDS, cache=args.cache,
-                  checks={}, results=[])
+    report = dict(suite=args.suite, complete=False, dataset=manifest, runner=provenance(),
+                  environment=environment, checks={}, results=[])
+    if args.suite == "log-plans":
+        report.update(protocol="sql-prepare", cases=cases, clients=1)
+    else:
+        report.update(compare_baseline=args.compare_baseline, protocol="simple", clients=args.clients,
+                      transactions_per_client=args.transactions, rounds=ROUNDS, cache=args.cache)
     save(path, report)
     try:
-        collect(cid, args, path, cases, report)
+        if args.suite == "log-plans":
+            log_plans.collect(cid, cases, report, path)
+        else:
+            collect(cid, args, path, cases, report)
     except (Exception, KeyboardInterrupt) as exc:
         report["failure"] = dict(kind=type(exc).__name__, exit_code=getattr(exc, "returncode", None))
         save(path, report)
@@ -120,7 +133,7 @@ def collect(cid, args, path, cases, report):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("run")
-    parser.add_argument("--suite", choices=("logs", "mail"), default="logs")
+    parser.add_argument("--suite", choices=("logs", "mail", "log-plans"), default="logs")
     parser.add_argument("--clients", type=int, choices=(1, 8, 32), default=1)
     parser.add_argument("--transactions", type=int, default=1)
     parser.add_argument("--case", action="append")
@@ -134,6 +147,9 @@ def main(argv=None):
         parser.error("Use 1..1000 transactions per client, exactly 1 with --cache restart")
     if any(not name.isalnum() for name in args.case or []):
         parser.error("Expected a scenario name")
+    if args.suite == "log-plans" and (args.compare_baseline or args.clients != 1
+                                      or args.transactions != 1 or args.cache != "warm"):
+        parser.error("Plan probes do not support pgbench or baseline options")
     cid = container(args.run)
     with (REPORTS / f"{args.run}.json").open() as file:
         fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
