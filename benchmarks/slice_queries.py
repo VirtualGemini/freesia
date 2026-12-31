@@ -117,8 +117,10 @@ def oracle(cid, filters):
         LEFT JOIN (SELECT {FIELDS} {source} {ORDER}) page ON true
         ORDER BY page.event_at DESC,page.id DESC) r"""
     binds = {k: ("timestamptz" if k.startswith("apiTime") else "int", v) for k, v in filters.items()}
-    statement, call = prepare(sql, binds)
-    page = [json.loads(line) for line in read(cid, f"{statement}; {call}").splitlines()]
+    if binds:
+        statement, call = prepare(sql, binds)
+        sql = f"{statement}; {call}"
+    page = [json.loads(line) for line in read(cid, sql).splitlines()]
     total = page[0]["total"]
     if len(page) != max(1, min(21, total)) or sum(r["id"] is not None for r in page) != min(21, total):
         raise RuntimeError("Invalid reference lookahead")

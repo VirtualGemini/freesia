@@ -54,6 +54,7 @@ class SliceQueriesTest(unittest.TestCase):
                                   ELSE timestamptz '2025-10-04' END
                 FROM ranked WHERE l.id=ranked.id AND n<=68;
             """)
+            self.assertEqual(oracle(cid, {})[0], 10_000)
             build(cid, END)
             for size in (0, 20, 21, 22):
                 self.assertEqual(self.verify(cid, dict(TRIPLE, businessCode=size)), size)
