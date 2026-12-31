@@ -7,6 +7,7 @@ from contextlib import redirect_stderr
 from unittest.mock import patch
 
 import benchmark
+import log_costs
 import log_plans
 import sql_runner
 from database import cluster, execute
@@ -72,6 +73,12 @@ class LogPlanTest(unittest.TestCase):
                         self.assertIn("api_time<=", item["prepared"])
             self.assertIn("(api_time,id)<", plans["cursor", "page", "custom"]["prepared"])
             self.assertNotIn("(api_time,id)<", plans["cursor", "count", "custom"]["prepared"])
+            costs = log_costs.review(report)
+            self.assertEqual(len(costs), 2 * len(names))
+            for (name, mode), (root, count) in costs.items():
+                plan = plans[name, "full", mode]["explain"]["Plan"]
+                self.assertEqual(root, plan["Shared Hit Blocks"] + plan["Shared Read Blocks"])
+                self.assertEqual(count == 0, name in {"rare", "none", "textMiss"})
             with self.assertRaisesRegex(ValueError, "unavailable"):
                 sql_runner.main([*args, "--case", "offset800k"])
             with patch("log_plans.probe", side_effect=RuntimeError("interrupted")):
@@ -80,6 +87,8 @@ class LogPlanTest(unittest.TestCase):
             failed, = set(REPORTS.glob(run + "-sql-*.json")) - {path}
             partial = json.loads(failed.read_text())
             self.assertFalse(partial["complete"])
+            with self.assertRaisesRegex(ValueError, "complete"):
+                log_costs.review(partial)
             self.assertEqual(partial["pending"], dict(case="last", statement="page", mode="custom"))
 
     def test_rare_count_boundary_with_tied_rows(self):
