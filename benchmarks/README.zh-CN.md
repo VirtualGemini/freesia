@@ -206,3 +206,26 @@ python3 benchmarks/http_runner.py --suite mixed --writes --recovery --scale 100k
 | 任意深跳页，单独评估 | 1,500 | 3,000 |
 
 完整报告的 `latency_budget.cases` 按轮依次比较两项分位数：均在预算内为 `within`，任一超出为 `exceeded`，输入有未提交改动、并发不符或样本不足为 `insufficient`。不对各轮分位数取平均。小样本仅验证工具。对外声明容量之前，须在同一版本和硬件上使用 `INDEX_BUILD=after` 验证千万与亿行的全部相关场景，并另行完成混合负载验收。
+
+### 复现与复核 v1 基线
+
+在 `bcf22ce450575fd3a12aabc903ed75918c3a0053`（#112）的**干净工作树**中依次执行两组万行演练。原始 JSON 仅保留在本地。
+
+```sh
+python3 benchmarks/http_runner.py --suite logs --scale 10k --language en --index-build after --observe --clients 8 --transactions 125
+python3 benchmarks/http_runner.py --suite hot --scale 10k --language en --index-build after --observe --clients 8 --transactions 125
+```
+
+在包含[离线复核工具](./http_baseline.py)的工作树中，分别传入报告路径、预期套件和固定版本：
+
+```sh
+BASE=bcf22ce450575fd3a12aabc903ed75918c3a0053
+python3 benchmarks/http_baseline.py LOGS_REPORT.json --suite logs --scale 10k --revision "$BASE"
+python3 benchmarks/http_baseline.py HOT_REPORT.json --suite hot --scale 10k --revision "$BASE"
+```
+
+工具核对数据集输入指纹、服务资源上限、场景与轮次完整性、审计数量及 v1 预算。口径不符时拒绝生成结果，**有效但超预算的轮次照常展示**。使用原始精度判断，Markdown 只显示两位小数。硬件、镜像 ID 和资源观测另行记录。报告本身不能证明宿主机没有其他负载。
+
+- **万行**：13 个日志场景、5 个热点场景，合计 54,000 次计时请求。仅验证流程，不评估容量。
+- **千万和亿行**：须另行授权。日志命令使用对应的 `--scale` 和同值的 `--confirm-large`，再按相同规模复核。每组必须包含 `offset800k` 在内的 14 个场景，共 42,000 次计时请求。热点套件仍只用万行。保留超时与中断记录，不以跑通的子集替代全量结果。
+- 对超预算场景再做数据库和运行时诊断。不单凭逻辑块增加判断用户体验退化。保留精确分页、鉴权和审计校验，混合负载独立验收。
