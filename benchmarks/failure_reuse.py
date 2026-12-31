@@ -28,13 +28,17 @@ HISTORIES = dict(steady=["failure"] * 16, switch=["success"] * 9 + ["failure"] *
                  alternating=["failure", "recent"] * 8)
 
 
-def inputs(case):
+def inputs(case, *, shape="triple"):
     success = case == "success"
     code = 200 if success else 500
     filters = dict(result=int(success), businessCode=code, httpStatus=code)
     if case == "recent":
         filters["apiTimeStart"] = "2025-12-31T00:00:00Z"
-    parts, binds = statements(filters, 0, 0)
+    if shape == "dual":
+        del filters["businessCode"]
+    elif shape == "unfiltered":
+        filters = {}
+    parts, binds = statements(filters, 0, 0, historical=shape == "triple")
     names = []
 
     def bind(match):
@@ -97,15 +101,20 @@ def stage(cid, profile, rows):
     return histogram, keys
 
 
-def reference(cid, case):
+def reference(cid, case, *, shape="triple"):
     result, code = (1, 200) if case == "success" else (0, 500)
     start = "2025-12-31" if case == "recent" else WINDOW["apiTimeStart"]
-    source = f"""FROM {TABLE} WHERE (result,http_status,business_code)=({result},{code},{code})
-                 AND api_time BETWEEN '{start}' AND '{WINDOW["apiTimeEnd"]}'"""
-    total, *ids = read(cid, f"SELECT count(*) {source}; SELECT id {source}{ORDER}").splitlines()
-    if not ids or len(ids) != min(int(total), 21):
+    source = f"FROM {TABLE}"
+    if shape != "unfiltered":
+        source += f" WHERE result={result} AND http_status={code}"
+    if shape == "triple":
+        source += f""" AND business_code={code} AND api_time BETWEEN '{start}' AND '{WINDOW["apiTimeEnd"]}'"""
+    # Do not infer business_code from status: the UI does not filter on it.
+    page = f"SELECT id,result,coalesce(business_code::text,'null'),http_status {source}{ORDER}"
+    total, *records = read(cid, f"SELECT count(*) {source}; {page}").splitlines()
+    if not records or len(records) != min(int(total), 21):
         raise RuntimeError("Invalid reference page")
-    return ",".join(f"{total}:{key}:{result}:{code}:{code}" for key in ids)
+    return ",".join(total + ":" + record.replace("|", ":") for record in records)
 
 
 def enable_observation(cid, password):
@@ -174,10 +183,18 @@ def decode(lines, cases, sql, expected):
     return dict(pid=int(pid), driver=driver, java=java, threshold=int(threshold), samples=samples)
 
 
-def collect(cid, jvm, password, report, path):
-    sql = inputs("failure")[0]
-    if any(inputs(case)[0] != sql for case in ("success", "recent")):
+def observe(jvm, password, cases, expected, *, shape="triple"):
+    statements = [inputs(case, shape=shape) for case in cases]
+    sql = statements[0][0]
+    if any(query != sql for query, _ in statements):
         raise RuntimeError("Cases must share a statement")
+    payload = "\n".join([password, sql, *(values for _, values in statements)])
+    lines = docker("exec", "-i", jvm, "java", "-cp", "/tmp:/tmp/pg.jar", "FailureProbe",
+                   sql=payload).splitlines()
+    return decode(lines, cases, sql, expected)
+
+
+def collect(cid, jvm, password, report, path):
     for profile in ("original", "linked", "independent"):
         histogram, keys = stage(cid, profile, report["dataset"]["api"]["rows"])
         expected = {case: reference(cid, case) for case in ("failure", "success", "recent")}
@@ -189,24 +206,21 @@ def collect(cid, jvm, password, report, path):
         for history, cases in HISTORIES.items():
             report["pending"] = dict(profile=profile, history=history)
             save(path, report)
-            payload = "\n".join([password, sql, *(inputs(case)[1] for case in cases)])
-            lines = docker("exec", "-i", jvm, "java", "-cp", "/tmp:/tmp/pg.jar", "FailureProbe",
-                           sql=payload).splitlines()
-            session = decode(lines, cases, sql, expected)
+            session = observe(jvm, password, cases, expected)
             sessions[history] = session
             del report["pending"]
             save(path, report)
             print(profile, history, " ".join(s["mode"][0] for s in session["samples"]), flush=True)
 
 
-def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+def run(argv, description, suffix, study):
+    parser = argparse.ArgumentParser(description=description, allow_abbrev=False)
     parser.add_argument("--scale", choices=("10k", "100k"), default="10k")
     args = parser.parse_args(argv)
     params = parameters(args.scale)
     check_space(params["rows"], shutil.disk_usage(HERE).free)
     REPORTS.mkdir(exist_ok=True)
-    path = REPORTS / f"{secrets.token_hex(6)}-failure-reuse.json"
+    path = REPORTS / f"{secrets.token_hex(6)}-{suffix}.json"
     print(f"Failure plan report: {path}", flush=True)
     report = dict(complete=False, runner=provenance(), profiles={})
     save(path, report)
@@ -225,7 +239,7 @@ def main(argv=None):
                 enable_observation(cid, password)
                 with observer(cid, classes) as jvm:
                     report["jre_image"] = docker("inspect", "--format", "{{.Image}}", jvm)
-                    collect(cid, jvm, password, report, path)
+                    study(cid, jvm, password, report, path)
                 if provenance() != report["runner"]:
                     raise RuntimeError("Benchmark inputs changed")
     except (Exception, KeyboardInterrupt) as exc:
@@ -235,6 +249,10 @@ def main(argv=None):
     report["complete"] = True
     save(path, report)
     return path
+
+
+def main(argv=None):
+    return run(argv, __doc__, "failure-reuse", collect)
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ public final class FailureProbe {
         try (var query = db.createStatement();
                 var rows = query.executeQuery("""
                         SELECT name, custom_plans, generic_plans FROM pg_prepared_statements
-                        WHERE NOT from_sql AND statement LIKE 'WITH page_rows AS MATERIALIZED%'
+                        WHERE NOT from_sql AND (statement LIKE 'WITH page_rows AS MATERIALIZED%'
+                            OR statement LIKE 'SELECT totals.total, rows.* FROM%')
                         """)) {
             if (!rows.next()) return "-\t0\t0";
             String counts = rows.getString(1) + "\t" + rows.getLong(2) + "\t" + rows.getLong(3);
