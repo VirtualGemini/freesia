@@ -240,6 +240,8 @@ For a report ending in `InvalidTrial`, append `--diagnose-interruption` to the o
 
 [10k rehearsal on #115](./evidence/http-v1-10k-rehearsal.md): all 54 rounds passed strict review and stayed within v1. No real timeout occurred. The interrupted 10m run remains incomplete.
 
+[10m timeout diagnostic on #115](./evidence/http-v1-10m-timeouts.md): all 14 cases started. Of 42 rounds, 12 stayed within v1, 21 exceeded it, 3 timed out and 6 were skipped. The combined failure filter and both URI searches timed out. All 477 starts in those rounds had successful audits. **Strict review rejected the run.**
+
 On a **new clean revision** containing this option, append `--continue-on-timeout` to the logs runner command above. Rehearse at 10k first. Use that revision for review; do not splice results into the #112 baseline. Default runs still stop on the first invalid round.
 
 - Only a measured 15-minute limit with consistent k6 counts and no validation errors qualifies. The runner waits for a distinct successful operation audit for **every started request**, including interrupted ones (150 s polling deadline). It then skips the remaining rounds of that case without retrying and warms the next one. Preflight, warmup, request, audit and process failures still stop the run.
