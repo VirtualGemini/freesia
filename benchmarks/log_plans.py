@@ -26,7 +26,7 @@ FILTERS = {
 REUSE = {"result", "traceId", "requestUri", "businessCode", "httpStatus"}
 
 
-def statements(filters, offset, total, cursor=None):
+def predicate(filters):
     params = {**WINDOW, **filters}
     if params.keys() - FILTERS.keys():
         raise ValueError("Unsupported HTTP filter")
@@ -36,6 +36,11 @@ def statements(filters, offset, total, cursor=None):
         if name in params:
             where.append(clause)
             binds[name] = (kind, params[name])
+    return " AND ".join(where), binds
+
+
+def statements(filters, offset, total, cursor=None):
+    where, binds = predicate(filters)
     seek = ""
     skip = 0
     if cursor:
@@ -45,8 +50,8 @@ def statements(filters, offset, total, cursor=None):
         skip = ":skip"
         binds.update(skip=("bigint", offset), known=("bigint", total))
 
-    case = listing(" AND ".join(where), skip, seek, limit=":limit",
-                   reuse_page_count=bool(REUSE.intersection(params)))
+    case = listing(where, skip, seek, limit=":limit",
+                   reuse_page_count=bool(REUSE.intersection(filters)))
     parts = case.statements()
     if skip:
         # Remove only the count scan. Retain both CASE arms and the wide
@@ -96,7 +101,10 @@ def verify(records, part, expected, total):
             raise RuntimeError("Inconsistent result code")
 
 
-def probe(cid, mode, sql, binds, part, expected, total):
+def execute_plan(cid, mode, sql, binds):
+    """Return the original CSV projection and the plan for the same prepared query."""
+    if mode not in ("custom", "generic"):
+        raise ValueError("Unknown plan mode")
     statement, call = prepare(sql, binds)
     # Check the unwrapped EXECUTE in wire order, then explain that same
     # prepared statement on the same connection. Preserve unexecuted nodes.
@@ -113,11 +121,16 @@ def probe(cid, mode, sql, binds, part, expected, total):
         SELECT custom_plans, generic_plans FROM pg_prepared_statements WHERE name='probe';
     """)
     data, plan = output.split("\nPLAN\n")
-    verify(list(csv.DictReader(io.StringIO(data))), part, expected, total)
     raw, counters = plan.rsplit("\n", 1)
     if counters != {"custom": "2|0", "generic": "0|2"}[mode]:
         raise RuntimeError("Unexpected plan mode")
     explain, = json.loads(raw)
+    return data, statement, explain
+
+
+def probe(cid, mode, sql, binds, part, expected, total):
+    data, statement, explain = execute_plan(cid, mode, sql, binds)
+    verify(list(csv.DictReader(io.StringIO(data))), part, expected, total)
     root = explain["Plan"]
     cardinality = {"count": 1, "page": len(expected), "full": max(1, len(expected))}
     if root["Actual Loops"] != 1 or root["Actual Rows"] != cardinality[part]:
