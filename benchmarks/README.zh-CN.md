@@ -95,6 +95,8 @@ make benchmark-clean RUN="$RUN"
 
 沿用上面的 JDBC 环境，运行 `python3 benchmarks/slice_summaries.py --scale 100k`，省略参数时使用 1 万行。仅使用临时库。先检查 `benchmarks/reports/*-slice-summaries.json` 的 `complete`，再查看 `passed`。[静态读取对照](./evidence/slice-summaries-100k.md)包含未汇总的尾段和回表查询，单列构建成本，不评估写入维护。
 
+对完整报告运行 `python3 benchmarks/slice_routing.py REPORT.json`，离线比较查询前的选择规则。[回退分析](./evidence/slice-routing-100k.md)将回退原句计为零收益，不算目标达标。
+
 ## 验证 URI 搜索首页
 
 运行 `python3 benchmarks/uri_scan.py` 使用 1 万行临时数据，或加上 `--scale 100k` 复现 [10 万行窗口计数对照](./evidence/uri-scan-100k.md)。脚本会标记少量 URI 以验证边界，结束后清理临时环境。只分析 `benchmarks/reports/*-uri-scan.json` 中已完成的报告。完成仅代表结果校验通过，不代表性能达标。
