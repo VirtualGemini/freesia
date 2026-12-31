@@ -6,6 +6,7 @@ from benchmark import interrupt
 from database import execute
 from failure_reuse import HISTORIES, observe, reference, run, stage
 from filter_runner import build_index
+from plan_visits import nodes, visits
 from reports_io import save
 
 DEFINITION = "(api_time DESC,id DESC) WHERE result=0"
@@ -14,16 +15,6 @@ SHAPES = {
     "triple": HISTORIES,
     "unfiltered": {"steady": ["all"] * 16},
 }
-
-
-def nodes(plan):
-    yield plan
-    for child in plan.get("Plans", []):
-        yield from nodes(child)
-
-
-def visits(plan):
-    return plan["Shared Hit Blocks"] + plan["Shared Read Blocks"]
 
 
 def attribute(sample, total):
