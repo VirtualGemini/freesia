@@ -71,7 +71,7 @@ make benchmark-clean RUN="$RUN"
 
 ## 分析 HTTP 日志列表的执行计划
 
-清理隔离实例前运行 `python3 benchmarks/sql_runner.py "$RUN" --suite log-plans`。可重复传入 `--case` 指定列表。参见[万行执行计划演练](./evidence/log-plans-10k.md)。
+清理隔离实例前运行 `python3 benchmarks/sql_runner.py "$RUN" --suite log-plans`。可重复传入 `--case` 指定列表。参见[万行执行计划演练](./evidence/log-plans-10k.md)和[千万行 SQL 归因](./evidence/log-plans-10m.md)。
 
 - 与简单协议基准不同，[诊断脚本](./log_plans.py)绑定 [HTTP 历史时间范围和筛选条件](./http_cases.py)、游标、条数和偏移量。用独立的偏移查询和已核验的数据集校验 20+1 条记录与精确总数。跳页的 `page` **只在诊断时**传入已知总数，保留正反向分支。实际一条语句内执行了哪些分支要看 `full`。
 - 每个列表分别检查取页、计数、完整语句的定制计划与通用计划。每个只读会话强制使用其中一种计划，执行一次预编译语句校验结果，再执行一次 JSON EXPLAIN ANALYZE。先看 `Actual Loops`，为零表示未执行。逻辑块访问次数取根节点共享命中与读取之和，不累加嵌套节点，不对独立计时做减法。
