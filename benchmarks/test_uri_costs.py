@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from uri_costs import percentiles, plan_cost
+from uri_costs import percentiles, plan_cost, write_table
 
 
 def branch(kind, hits, rows, loops=1):
@@ -58,3 +58,27 @@ class UriCostsTest(unittest.TestCase):
                 percentiles(rounds[:2] + [dict(sample, **bad)], 120)
         with self.assertRaises(ValueError):
             percentiles(rounds[:2], 120)
+
+
+class UriReplayTest(unittest.TestCase):
+    def setUp(self):
+        def batch(rate):
+            return dict(rows=10000, elapsed_ms=10_000_000 / rate, rows_per_second=rate, wal_bytes=100)
+        self.base = dict(writes=[batch(1000), batch(2000), batch(3000)])
+        build = dict(bytes=1024, elapsed_ms=4, wal_bytes=500, locks=["ShareLock"])
+        self.indexed = dict(build=build, writes=[batch(950), batch(1899), batch(3300)])
+
+    def test_pair_by_position_without_pooling_or_build_wal(self):
+        self.indexed["writes"][0]["wal_bytes"] = 160
+        output = list(write_table(self.base, self.indexed))
+        self.assertIn("2/3 batches", output[-1])
+        self.assertIn("300 → 360 bytes (+20.00%)", output[-1])
+
+    def test_reject_incomplete_build_or_inconsistent_replay(self):
+        for target, changes in (
+            (self.indexed["build"], dict(locks=[])), (self.base, dict(writes=[])),
+            (self.indexed["writes"][1], dict(rows=9999)), (self.base["writes"][0], dict(wal_bytes=0)),
+            (self.indexed["writes"][2], dict(rows_per_second=5000)),
+        ):
+            with patch.dict(target, changes), self.assertRaises(ValueError):
+                list(write_table(self.base, self.indexed))

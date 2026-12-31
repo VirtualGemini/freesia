@@ -109,10 +109,45 @@ def read_table(base, indexed, samples):
             yield cells[case, arm]
 
 
+def replay(batch):
+    rate = batch["rows_per_second"]
+    duration = batch["elapsed_ms"]
+    if (batch["rows"] != 10_000 or not 0 < duration < math.inf or batch["wal_bytes"] <= 0
+            or not math.isclose(rate, 10_000_000 / duration)):
+        raise ValueError("Inconsistent replay batch")
+    return rate, batch["wal_bytes"]
+
+
+def write_table(base, indexed):
+    build = indexed["build"]
+    if (not 0 < build["elapsed_ms"] < math.inf or build["bytes"] <= 0 or build["wal_bytes"] <= 0
+            or "ShareLock" not in build["locks"]):
+        raise ValueError("Incomplete GIN build evidence")
+    if any(len(t["writes"]) != ROUNDS for t in (base, indexed)):
+        raise ValueError("Missing replay batches")
+    yield (f"Build: {build['bytes']:,} bytes, {build['elapsed_ms']} ms, {build['wal_bytes']:,} WAL bytes, "
+           f"locks: {', '.join(build['locks'])}.")
+    yield ""
+    yield "| Batch | V1 rows/s | GIN rows/s | Change | V1 WAL bytes | GIN WAL bytes |"
+    yield "| ---: | ---: | ---: | ---: | ---: | ---: |"
+    within = old = new = 0
+    for i, (a, b) in enumerate(zip(base["writes"], indexed["writes"]), 1):
+        before, wal = replay(a)
+        after, candidate = replay(b)
+        within += after >= 0.95 * before
+        old += wal
+        new += candidate
+        yield (f"| {i} | {before:,.0f} | {after:,.0f} | {after / before - 1:+.2%} | "
+               f"{wal:,} | {candidate:,} |")
+    yield ""
+    yield (f"Throughput loss at most 5%: {within}/{ROUNDS} batches. "
+           f"Replay WAL: {old:,} → {new:,} bytes ({new / old - 1:+.2%}).")
+
+
 def render(report):
     base, indexed = matched_trials(report)
     samples = report["clients"] * report["transactions_per_client"]
-    return "\n".join(read_table(base, indexed, samples))
+    return "\n".join([*read_table(base, indexed, samples), "", *write_table(base, indexed)])
 
 
 if __name__ == "__main__":
