@@ -77,6 +77,8 @@ On a retained fixture, run `python3 benchmarks/sql_runner.py "$RUN" --suite log-
 - Per list: page, count and full, each under forced custom and generic PostgreSQL plans. Each read-only session executes the prepared statement once for correctness and once for JSON EXPLAIN ANALYZE. Check `Actual Loops` before attributing work; zero means skipped. Use root shared hits + reads for logical block visits. Never add nested counters or subtract independent timings.
 - Inspect only complete reports. No pgbench rounds, automatic JDBC plan selection, HTTP traffic or latency verdict. The historical filter is a benchmark input, not the UI default.
 
+Replay a saved report offline with `python3 benchmarks/log_costs.py REPORT.json`. The [query cost analysis](./evidence/log-query-costs.md) separates the full count from all other shared visits in the same statement. A skipped count costs zero even if the standalone count probe was expensive.
+
 ## Observe JDBC plan reuse
 
 Run `python3 benchmarks/failure_reuse.py` for 10k rows or add `--scale 100k` for the [combined failure study](./evidence/failure-reuse-100k.md). Requires JDK 25, pgJDBC 42.7.15 in the default local Maven cache and Docker access to `eclipse-temurin:25-jre-alpine`.
