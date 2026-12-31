@@ -206,3 +206,26 @@ Run separately from archive and cleanup. After a 5 s warmup, each of three round
 | Deep jumps, evaluated separately | 1,500 | 3,000 |
 
 In a complete report, `latency_budget.cases` compares both tails per round in order: `within`, `exceeded` if either limit is exceeded, or `insufficient` for dirty inputs, different concurrency or too few samples. Never average rounds. A small fixture only validates the tool. Capacity claims require all relevant cases at both 10m and 100m on the same revision and hardware with `INDEX_BUILD=after`, plus separate mixed-load validation.
+
+### Reproduce and review the v1 baseline
+
+Run in a **clean checkout** of `bcf22ce450575fd3a12aabc903ed75918c3a0053` (#112). Run the two 10k rehearsals sequentially. Keep the JSON files local.
+
+```sh
+python3 benchmarks/http_runner.py --suite logs --scale 10k --language en --index-build after --observe --clients 8 --transactions 125
+python3 benchmarks/http_runner.py --suite hot --scale 10k --language en --index-build after --observe --clients 8 --transactions 125
+```
+
+From the checkout containing the [offline reviewer](./http_baseline.py), supply each report path, the expected suite and the pinned revision:
+
+```sh
+BASE=bcf22ce450575fd3a12aabc903ed75918c3a0053
+python3 benchmarks/http_baseline.py LOGS_REPORT.json --suite logs --scale 10k --revision "$BASE"
+python3 benchmarks/http_baseline.py HOT_REPORT.json --suite hot --scale 10k --revision "$BASE"
+```
+
+The reviewer checks fixture fingerprints, service limits, complete case and round coverage, audit counts and v1 comparisons. It rejects incompatible evidence but **prints valid over-budget rounds**. Compare unrounded values; Markdown rounds to two decimals. Record hardware, image IDs and resource observations separately. A report cannot prove host isolation.
+
+- **10k:** 13 log cases and 5 hot cases, 54,000 timed requests. This tests the procedure, not capacity.
+- **10m and 100m:** only with separate approval, use the logs command with matching `--scale` and `--confirm-large`, then review at that scale. Each requires 14 cases including `offset800k` (42,000 timed requests). Hot reads stay at 10k. Keep timeouts and incomplete runs visible; never replace them with a smaller successful subset.
+- Investigate budget misses with database and runtime diagnostics. Block counts alone do not establish a user-visible regression. Preserve exact pagination, authorization and audit checks. Evaluate mixed load separately.
