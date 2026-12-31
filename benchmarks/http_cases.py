@@ -18,13 +18,17 @@ def pages(rows):
     return result
 
 
+def filters_for(cid):
+    account = UUID(read(cid, "SELECT id FROM freesia.sys_account WHERE username='bench_1'"))
+    return dict(hot=dict(accountId=str(account)), recent=dict(apiTimeStart="2025-12-31T00:00:00Z"),
+                crossMonth=dict(apiTimeStart="2025-11-29T00:00:00Z", apiTimeEnd="2025-12-02T00:00:00Z"),
+                textMiss=dict(requestUri="/absent"), textMatch=dict(requestUri="api"),
+                rare=dict(result=0, httpStatus=500, businessCode=500), none=dict(traceId="0" * 32))
+
+
 def expectations(cid, rows, names):
     queries = scenarios(cid, rows)
-    account = UUID(read(cid, "SELECT id FROM freesia.sys_account WHERE username='bench_1'"))
-    filters = dict(hot=dict(accountId=str(account)), recent=dict(apiTimeStart="2025-12-31T00:00:00Z"),
-                   crossMonth=dict(apiTimeStart="2025-11-29T00:00:00Z", apiTimeEnd="2025-12-02T00:00:00Z"),
-                   textMiss=dict(requestUri="/absent"), textMatch=dict(requestUri="api"),
-                   rare=dict(result=0, httpStatus=500, businessCode=500), none=dict(traceId="0" * 32))
+    filters = filters_for(cid)
     expected = {}
     # There is no live traffic yet. Use the original unbounded SQL so an incorrect
     # historical window in the HTTP client cannot silently change both sides.
