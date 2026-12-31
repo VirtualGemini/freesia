@@ -9,7 +9,7 @@ from pathlib import Path
 
 from benchmark import HERE, parameters
 from hot_reads import PATHS
-from http_baseline import CHECKS, FIXTURES, LIMITS, markdown, review
+from http_baseline import CHECKS, FIXTURES, LIMITS, diagnose, markdown, review
 from http_budget import compare
 from http_cases import pages
 
@@ -92,3 +92,53 @@ class BaselineTest(unittest.TestCase):
             report["results"][1].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 review(report, REVISION, "10k")
+
+
+def interrupted():
+    report = fixture("logs", "10m")
+    report.pop("latency_budget")
+    report["results"][3].update(p95_ms=300.001, p99_ms=400, max_ms=500)
+    counts = dict(expected=1000, iterations=185, errors=0, dropped=807)
+    return dict(report, complete=False, results=report["results"][:18] + [dict(case="rare", round=1)],
+                failure=dict(kind="InvalidTrial", counts=counts))
+
+
+class InterruptionTest(unittest.TestCase):
+    def test_diagnostic_cli_never_returns_success_or_prints_unreviewed_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text(json.dumps(dict(interrupted(), secret="never-publish")))
+            command = [sys.executable, str(HERE / "http_baseline.py"), str(path),
+                       "--scale", "10m", "--revision", REVISION, "--suite", "logs"]
+            strict = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual((strict.returncode, strict.stdout), (2, ""))
+            diagnostic = subprocess.run([*command, "--diagnose-interruption"], capture_output=True, text=True)
+            self.assertEqual(diagnostic.returncode, 1)
+            for text in ("INCOMPLETE", "18/42", "23 rounds not started", "185/1,000", "807 dropped",
+                         "8 unaccounted", "Not a valid baseline"):
+                self.assertIn(text, diagnostic.stdout)
+            self.assertEqual(diagnostic.stdout.count("| exceeded |"), 1)
+            self.assertEqual(diagnostic.stdout.count("| within |"), 17)
+            self.assertNotIn("| rare |", diagnostic.stdout)
+            self.assertNotIn("never-publish", diagnostic.stdout)
+
+    def test_diagnostics_require_a_verified_prefix_and_an_unfinished_next_round(self):
+        report = interrupted()
+        rows = report["results"]
+        for bad in (fixture(), dict(report, preflight=False), dict(report, latency_budget={}),
+                    dict(report, runner=dict(commit=REVISION, inputs_dirty=True)),
+                    dict(report, cases=report["cases"][:-1]), dict(report, results=[]),
+                    dict(report, results=rows[1:]), dict(report, results=rows[:-1]),
+                    dict(report, results=[dict(rows[0], audited=999), *rows[1:]]),
+                    dict(report, results=[*rows[:-1], dict(case="rare", round=2)]),
+                    dict(report, failure=dict(kind="KeyboardInterrupt"))):
+            with self.assertRaises(ValueError):
+                diagnose(bad, REVISION, "10m")
+
+    def test_diagnostics_reject_inconsistent_failure_counts(self):
+        for change in (dict(expected=8), dict(errors=-1), dict(errors=186), dict(iterations=True),
+                       dict(dropped=816), dict(iterations=1000, dropped=0)):
+            report = interrupted()
+            report["failure"]["counts"].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                diagnose(report, REVISION, "10m")
