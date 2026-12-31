@@ -83,6 +83,12 @@ Run `python3 benchmarks/failure_reuse.py` for 10k rows or add `--scale 100k` for
 
 After socket-only loading, a temporary Java client shares the offline database's loopback. No ports are published. The runner replaces only its disposable fixture between controls and removes both containers. Inspect complete `benchmarks/reports/*-failure-reuse.json` files for actual plans and counter deltas, not timing.
 
+## Screen a failure-only time index
+
+With the same JDBC prerequisites, run `python3 benchmarks/failure_index.py` (10k) or add `--scale 100k`. Run `python3 benchmarks/failure_index_writes.py` separately for rotating write controls on a fresh 10k fixture. Neither command accepts a target database or keeps the temporary cluster.
+
+See the [read and write results](./evidence/failure-index-100k.md). In `benchmarks/reports/*-failure-index*.json`, check `complete` before comparing paired calls or individual write rounds. Completion verifies execution, not acceptance.
+
 ## Check URI first pages
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
