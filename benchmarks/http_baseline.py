@@ -1,4 +1,4 @@
-"""Review a complete fixed-concurrency HTTP suite offline, without publishing raw reports."""
+"""Review a complete HTTP suite or separately diagnose a stopped trial offline."""
 
 import argparse
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 from benchmark import parameters
 from hot_reads import PATHS
-from http_budget import compare
+from http_budget import LIMITS_MS, compare
 from http_cases import pages
 from reports_io import ROUNDS
 
@@ -28,10 +28,9 @@ def check(condition, message):
         raise ValueError(message)
 
 
-def review(report, revision, scale):
-    """Check coverage independently of the runner's per-case budget annotations."""
-    check(report["complete"] is True and report["preflight"] is True and "failure" not in report,
-          "Incomplete HTTP run")
+def expected_rounds(report, revision, scale):
+    """Validate the frozen inputs independently of how far the runner got."""
+    check(report["preflight"] is True, "Expected successful HTTP preflight")
     check(re.fullmatch("[0-9a-f]{40}", revision) and report["runner"]["commit"] == revision
           and report["runner"]["inputs_dirty"] is False, "Expected the pinned clean revision")
     suite = report["suite"]
@@ -52,10 +51,12 @@ def review(report, revision, scale):
         check(service["cpus"] == cpus and service["memory_bytes"] == mib * 2**20,
               f"Unexpected {name} resource limits")
     cases = list(PATHS if suite == "hot" else pages(params["rows"]))
-    expected = [(name, n) for name in cases for n in range(1, ROUNDS + 1)]
-    trials = report["results"]
-    check(report["cases"] == cases and [(t["case"], t["round"]) for t in trials] == expected,
-          "Expected every case and round in runner order")
+    check(report["cases"] == cases, "Expected all cases in runner order")
+    return [(name, n) for name in cases for n in range(1, ROUNDS + 1)]
+
+
+def check_trials(trials, expected):
+    check([(t["case"], t["round"]) for t in trials] == expected, "Unexpected HTTP round sequence")
     for t in trials:
         check(t["samples"] == t["audited"] == 1000 and t["errors"] == t["dropped"] == 0,
               "Incomplete requests or audit mismatch")
@@ -63,6 +64,13 @@ def review(report, revision, scale):
               and 0 < t["elapsed_ms"] < math.inf
               and math.isclose(t["requests_per_second"], 1000 * t["samples"] / t["elapsed_ms"]),
               "Invalid timings or throughput")
+
+
+def review(report, revision, scale):
+    """Check coverage independently of the runner's per-case budget annotations."""
+    check(report["complete"] is True and "failure" not in report,
+          "Incomplete HTTP run")
+    check_trials(report["results"], expected_rounds(report, revision, scale))
     budget = compare(report)
     check(report["latency_budget"] == budget, "Stored budget differs from recomputed v1 comparisons")
     return budget["cases"]
@@ -78,17 +86,53 @@ def markdown(report, revision, scale):
         f'{len(cases)} cases, {len(trials)} rounds, {sum(t["samples"] for t in trials):,} audited requests. '
         f'Rounds over v1 limits: {exceeded}. No capacity verdict.',
         "",
+    ]
+    return "\n".join(lines + table(trials))
+
+
+def table(trials):
+    lines = [
         "| Case | Round | P50 ms | P95 ms | P99 ms | Max ms | Req/s | P95/P99 limits (ms) | v1 |",
         "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
     for t in trials:
-        name, number = t["case"], t["round"]
-        case = cases[name]
+        p95, p99 = LIMITS_MS[t["case"]]
+        status = "exceeded" if t["p95_ms"] > p95 or t["p99_ms"] > p99 else "within"
         fields = ("p50_ms", "p95_ms", "p99_ms", "max_ms", "requests_per_second")
         values = " | ".join(f"{t[key]:.2f}" for key in fields)
-        lines.append(f'| {name} | {number} | {values} | {case["p95_ms"]}/{case["p99_ms"]} '
-                     f'| {case["comparisons"][number - 1]} |')
-    return "\n".join(lines)
+        lines.append(f'| {t["case"]} | {t["round"]} | {values} | {p95}/{p99} | {status} |')
+    return lines
+
+
+def diagnose(report, revision, scale):
+    """Only a stopped k6 trial following an unbroken sequence of audited rounds."""
+    check(report["complete"] is False and "latency_budget" not in report
+          and report["failure"]["kind"] == "InvalidTrial", "Expected a rejected k6 trial")
+    expected = expected_rounds(report, revision, scale)
+    results = report["results"]
+    check(0 < len(results) <= len(expected), "Missing or extra rounds")
+    trials = results[:-1]
+    check_trials(trials, expected[:len(trials)])
+    name, number = expected[len(trials)]
+    check(results[-1] == dict(case=name, round=number), "Expected a final unfinished round")
+    counts = report["failure"]["counts"]
+    done, errors, dropped = (counts[k] for k in ("iterations", "errors", "dropped"))
+    check(counts["expected"] == 1000 and all(type(n) is int and n >= 0 for n in (done, errors, dropped))
+          and errors <= done and done + dropped <= 1000 and (done < 1000 or errors),
+          "Inconsistent rejected trial counts")
+    lines = [
+        f'### INCOMPLETE · {report["suite"]} · {scale} · `{revision}`',
+        "",
+        f'{len(trials)}/{len(expected)} audited rounds ({len(trials) * 1000:,} requests). '
+        f'{len(expected) - len(results)} rounds not started. **Not a valid baseline.**',
+        "",
+        f'Stopped at `{name}` round {number}: {done}/1,000 iterations, {errors} errors, {dropped} dropped, '
+        f'{1000 - done - dropped} unaccounted for. No latency or audit result for this round.',
+        "",
+        "Earlier rounds only (diagnostic comparisons):",
+        "",
+    ]
+    return "\n".join(lines + table(trials))
 
 
 if __name__ == "__main__":
@@ -97,10 +141,15 @@ if __name__ == "__main__":
     parser.add_argument("--suite", choices=("logs", "hot"), required=True)
     parser.add_argument("--revision", required=True, help="Expected full Git commit ID")
     parser.add_argument("--scale", choices=FIXTURES, required=True)
+    parser.add_argument("--diagnose-interruption", action="store_true",
+                        help="Print diagnostic evidence for a rejected trial and exit 1, never certify a subset")
     args = parser.parse_args()
     try:
         report = json.loads(args.report.read_text())
         check(report["suite"] == args.suite, "Unexpected HTTP suite")
+        if args.diagnose_interruption:
+            print(diagnose(report, args.revision, args.scale))
+            raise SystemExit(1)
         print(markdown(report, args.revision, args.scale))
     except (OSError, ValueError, KeyError, TypeError, OverflowError, AttributeError) as error:
         parser.error(f"Invalid HTTP baseline: {error}")

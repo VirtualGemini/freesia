@@ -229,3 +229,9 @@ The reviewer checks fixture fingerprints, service limits, complete case and roun
 - **10k:** 13 log cases and 5 hot cases, 54,000 timed requests. This tests the procedure, not capacity.
 - **10m and 100m:** only with separate approval, use the logs command with matching `--scale` and `--confirm-large`, then review at that scale. Each requires 14 cases including `offset800k` (42,000 timed requests). Hot reads stay at 10k. Keep timeouts and incomplete runs visible; never replace them with a smaller successful subset.
 - Investigate budget misses with database and runtime diagnostics. Block counts alone do not establish a user-visible regression. Preserve exact pagination, authorization and audit checks. Evaluate mixed load separately.
+
+### Interrupted runs
+
+[10m diagnostic, 2026-12-31](./evidence/http-v1-10m.md): 18 of 42 rounds completed. First page, cursor and hot account exceeded v1 in all three rounds. Detail, recent and cross-month reads stayed within both limits. The combined failure filter hit the 15-minute limit with 185/1,000 completed, 807 dropped and 8 unaccounted for. The final 23 rounds did not start. **No capacity claim.**
+
+For a report ending in `InvalidTrial`, append `--diagnose-interruption` to the offline review command with the matching scale. It prints only earlier audited rounds and the rejected trial counts, then exits **1**. The default reviewer still rejects incomplete runs without printing a table.
