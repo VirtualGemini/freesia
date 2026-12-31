@@ -2,12 +2,16 @@
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.StringJoiner;
 import org.postgresql.PGConnection;
 
@@ -20,6 +24,7 @@ public final class FailureProbe {
                 var rows = query.executeQuery("""
                         SELECT name, custom_plans, generic_plans FROM pg_prepared_statements
                         WHERE NOT from_sql AND (statement LIKE 'WITH page_rows AS MATERIALIZED%'
+                            OR statement LIKE 'WITH covered AS MATERIALIZED%'
                             OR statement LIKE 'SELECT totals.total, rows.* FROM%')
                         """)) {
             if (!rows.next()) return "-\t0\t0";
@@ -41,7 +46,29 @@ public final class FailureProbe {
         throw new SQLException("No auto_explain JSON notice");
     }
 
-    private static void execute(Connection db, String sql, String line) throws SQLException {
+    // Hash the ordered labels and nullable values. Normalize binary/text timestamp output.
+    private static String fingerprint(ResultSet rows) throws SQLException, NoSuchAlgorithmException {
+        var hash = MessageDigest.getInstance("SHA-256");
+        var fields = rows.getMetaData();
+        for (int i = 1; i <= fields.getColumnCount(); i++) {
+            hash.update(fields.getColumnLabel(i).getBytes(StandardCharsets.UTF_8));
+            hash.update((byte) 0);
+            String value = rows.getString(i);
+            if (value != null) {
+                if ("event_at".equals(fields.getColumnLabel(i)) || "created_at".equals(fields.getColumnLabel(i))) {
+                    var time = rows.getObject(i, OffsetDateTime.class).toInstant();
+                    value = Long.toString(time.getEpochSecond() * 1_000_000 + time.getNano() / 1000);
+                }
+                hash.update((byte) 1);
+                hash.update(value.getBytes(StandardCharsets.UTF_8));
+            }
+            hash.update((byte) 0);
+        }
+        return HexFormat.of().formatHex(hash.digest());
+    }
+
+    private static void execute(Connection db, String sql, String line, boolean full)
+            throws SQLException, NoSuchAlgorithmException {
         // Reopen the statement as a request-scoped JdbcClient would. The driver owns its cache.
         try (var query = db.prepareStatement(sql)) {
             String[] values = line.split(" ");
@@ -52,7 +79,7 @@ public final class FailureProbe {
             var page = new StringJoiner(",");
             try (var rows = query.executeQuery()) {
                 while (rows.next()) {
-                    page.add(rows.getString("total") + ":" + rows.getString("id") + ":"
+                    page.add(full ? fingerprint(rows) : rows.getString("total") + ":" + rows.getString("id") + ":"
                             + rows.getString("result") + ":" + rows.getString("business_code")
                             + ":" + rows.getString("http_status"));
                 }
@@ -76,7 +103,7 @@ public final class FailureProbe {
                         + "\t" + db.getMetaData().getDriverVersion() + "\t" + Runtime.version());
             }
             String sql = input.readLine();
-            for (String line; (line = input.readLine()) != null; ) execute(db, sql, line);
+            for (String line; (line = input.readLine()) != null; ) execute(db, sql, line, args.length != 0);
         }
     }
 }

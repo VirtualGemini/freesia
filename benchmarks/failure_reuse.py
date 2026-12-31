@@ -39,13 +39,17 @@ def inputs(case, *, shape="triple"):
     elif shape == "unfiltered":
         filters = {}
     parts, binds = statements(filters, 0, 0, historical=shape == "triple")
+    return bind_query(parts["full"], binds)
+
+
+def bind_query(query, binds):
     names = []
 
     def bind(match):
         names.append(match[1])
         return "?"
 
-    sql = re.sub(r"(?<!:):([A-Za-z]+)", bind, parts["full"])
+    sql = re.sub(r"(?<!:):([A-Za-z]+)", bind, query)
     return " ".join(sql.split()), " ".join(str(binds[name][1]) for name in names)
 
 
@@ -185,12 +189,16 @@ def decode(lines, cases, sql, expected):
 
 def observe(jvm, password, cases, expected, *, shape="triple"):
     statements = [inputs(case, shape=shape) for case in cases]
+    return observe_bound(jvm, password, cases, expected, statements)
+
+
+def observe_bound(jvm, password, cases, expected, statements, *, full=False):
     sql = statements[0][0]
     if any(query != sql for query, _ in statements):
         raise RuntimeError("Cases must share a statement")
     payload = "\n".join([password, sql, *(values for _, values in statements)])
     lines = docker("exec", "-i", jvm, "java", "-cp", "/tmp:/tmp/pg.jar", "FailureProbe",
-                   sql=payload).splitlines()
+                   *(["full"] if full else []), sql=payload).splitlines()
     return decode(lines, cases, sql, expected)
 
 
