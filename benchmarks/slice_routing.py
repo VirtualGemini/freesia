@@ -1,18 +1,22 @@
 """Review saved slice-summaries JSON offline. Never execute a query or choose a live plan."""
 
+import argparse
+import json
 import re
-from collections import defaultdict
-from typing import NamedTuple
+from collections import Counter, defaultdict
+from datetime import timedelta
+from pathlib import Path
+from typing import NamedTuple, Optional
 
 from log_plans import prepare
 from plan_visits import visits
-from slice_queries import END, queries
+from slice_queries import END, START, instant, midnight, queries
 from slice_summaries import PROFILES, filters_for, matrix
 
 
 class Request(NamedTuple):
     filters: tuple
-    stop: str
+    stop: Optional[str]
 
 
 class Outcome(NamedTuple):
@@ -117,3 +121,73 @@ def review(report):
     if report["passed"] is not all(o.passed for group in groups.values() for o in group):
         raise ValueError("Inconsistent overall verdict")
     return groups
+
+
+def policies(request):
+    # Only for the collector's known shapes. Missing dates are unbounded, not
+    # the first and last timestamps of this particular fixture.
+    params = dict(request.filters)
+    if not params or not request.stop:
+        return ()
+    routes = ["Any coverage"]
+    if "apiTimeStart" in params and "apiTimeEnd" in params:
+        lo = instant(params["apiTimeStart"])
+        hi = instant(params["apiTimeEnd"]) + timedelta(microseconds=1)
+        if instant(START) <= lo < hi <= instant(request.stop):
+            routes.append("Contained")
+            if lo == midnight(lo) and hi == midnight(hi):
+                routes.append("Whole days")
+    return routes
+
+
+def render(report):
+    groups = review(report)
+    lines = ["| Rule | Passed targets | Selected misses | Increased visits | V1 targets | Passed controls |",
+             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+    for rule in ("V1", "Any coverage", "Contained", "Whole days"):
+        targets = controls = wins = misses = increased = fallback = safe = 0
+        for request, group in groups.items():
+            selected = rule in policies(request)
+            for outcome in group:
+                if outcome.control:
+                    controls += 1
+                    safe += int(not selected or outcome.passed)
+                else:
+                    targets += 1
+                    wins += int(selected and outcome.passed)
+                    misses += int(selected and not outcome.passed)
+                    increased += int(selected and outcome.increased)
+                    fallback += int(not selected)
+        lines.append(f"| {rule} | {wins}/{targets} | {misses} | {increased} | {fallback} | {safe}/{controls} |")
+
+    # Hindsight bounds, not additional policies. For each fixed request key
+    # choose all observations or none, never a subset of the calls.
+    ceiling = uncontested = errors = 0
+    lines.append("")
+    for request, group in groups.items():
+        targets = [o for o in group if not o.control]
+        wins = sum(o.passed for o in targets)
+        misses = len(targets) - wins
+        ceiling += wins
+        errors += min(wins, misses)
+        if not misses:
+            uncontested += wins
+        elif wins:
+            modes = Counter((*o.modes, o.passed) for o in targets)
+            detail = ", ".join(f"{a}/{b} {'pass' if ok else 'miss'}: {n}"
+                               for (a, b, ok), n in sorted(modes.items()))
+            lines.append(f"Mixed: {dict(request.filters)}, stop={request.stop}: {detail}")
+    lines.extend([f"Per-call maximum passes: {ceiling}",
+                  f"Maximum passes without selecting a miss by request: {uncontested}",
+                  f"Minimum wrong route decisions by request: {errors}"])
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    args = parser.parse_args()
+    try:
+        print(render(json.loads(args.report.read_text())))
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        parser.error(f"Cannot review slice routing: {error}")

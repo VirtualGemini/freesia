@@ -4,7 +4,7 @@ import unittest
 
 from log_plans import prepare
 from slice_queries import END, HALF, queries
-from slice_routing import Request, review
+from slice_routing import Request, render, review
 from slice_summaries import PROFILES, filters_for, matrix, screen
 
 
@@ -93,3 +93,23 @@ class SliceRoutingTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     review(report)
                 obj[field] = old
+
+    def test_no_hindsight_and_no_credit_for_fallback(self):
+        result = render(fixture())
+        self.assertIn("| V1 | 0/390 | 0 | 0 | 390 | 202/202 |", result)
+        self.assertIn("| Any coverage | 381/390 | 9 | 9 | 0 | 202/202 |", result)
+        self.assertIn("| Contained | 211/390 | 0 | 0 | 179 | 202/202 |", result)
+        self.assertIn("| Whole days | 195/390 | 0 | 0 | 195 | 202/202 |", result)
+        self.assertIn("generic/generic pass: 7", result)
+        self.assertIn("without selecting a miss by request: 374", result)
+        self.assertIn("wrong route decisions by request: 7", result)
+
+    def test_below_threshold_is_not_always_a_regression(self):
+        report = fixture()
+        trial = report["profiles"]["original"]["trials"][0]
+        sample = trial["candidate"]["samples"][0]
+        sample["explain"]["Plan"]["Shared Hit Blocks"] = sample["visits"] = 71
+        trial["pairs"][0].update(passed=False, change_pct=-29)
+        result = render(report)
+        self.assertIn("| Any coverage | 380/390 | 10 | 9 | 0 | 202/202 |", result)
+        self.assertIn("wrong route decisions by request: 8", result)
