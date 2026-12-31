@@ -91,6 +91,10 @@ With the same JDBC prerequisites, run `python3 benchmarks/failure_index.py` (10k
 
 See the [read and write results](./evidence/failure-index-100k.md). In `benchmarks/reports/*-failure-index*.json`, check `complete` before comparing paired calls or individual write rounds. Completion verifies execution, not acceptance.
 
+## Screen daily log summaries
+
+Run `python3 benchmarks/slice_summaries.py --scale 100k` with the JDBC prerequisites above (default: 10k). It uses only a disposable fixture. In `benchmarks/reports/*-slice-summaries.json`, require `complete` before interpreting `passed`. The [static read comparison](./evidence/slice-summaries-100k.md) includes raw tails, detail lookups and separate build costs, not write maintenance.
+
 ## Check URI first pages
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
