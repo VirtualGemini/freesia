@@ -9,6 +9,7 @@ from unittest.mock import patch
 import filter_runner
 from database import container
 from reports_io import REPORTS
+from uri_costs import render
 
 
 class FilterRunnerTest(unittest.TestCase):
@@ -25,6 +26,8 @@ class FilterRunnerTest(unittest.TestCase):
             with self.subTest(group=group):
                 report = json.loads(filter_runner.main([group]).read_text())
                 self.assertTrue(report["complete"])
+                if group == "uri":
+                    self.check_uri_review(report)
                 trials = report["trials"]
                 self.assertEqual([t["index"] for t in trials], indexes)
                 self.assertEqual(len({t["dataset"]["run"] for t in trials}), len(indexes))
@@ -48,6 +51,25 @@ class FilterRunnerTest(unittest.TestCase):
                     for result in trial["results"]:
                         self.assertIn("Shared Hit Blocks", result["explain"]["Plan"])
                         self.assertEqual([r["samples"] for r in result["rounds"]], [1, 1, 1])
+
+    def check_uri_review(self, report):
+        # Reuse the smoke run: do not start another cluster for the offline reviewer.
+        output = render(report)
+        self.assertEqual(output.count("n/a / n/a / n/a"), 15)
+        base, indexed = report["trials"]
+        items = indexed["results"]
+        for target, changes in (
+            (report, dict(complete=False)),
+            (indexed["dataset"], dict(run=base["dataset"]["run"])),
+            (indexed["baseline_environment"], dict(cpus=0)),
+            (indexed["build"], dict(ddl="wrong")),
+            (indexed, dict(results=items[:-1])),
+            (indexed, dict(results=items[:-1] + items[:1])),
+            (items[0], dict(total=1)),
+            (items[0], dict(sql=base["results"][0]["sql"])),
+        ):
+            with self.subTest(field=list(changes)), patch.dict(target, changes), self.assertRaises(ValueError):
+                render(report)
 
     def test_mismatch_stops_before_replay_and_preserves_incomplete_report(self):
         before = set(REPORTS.glob("*-filters.json"))
