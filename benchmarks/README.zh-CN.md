@@ -77,6 +77,10 @@ make benchmark-clean RUN="$RUN"
 - 每个列表分别检查取页、计数、完整语句的定制计划与通用计划。每个只读会话强制使用其中一种计划，执行一次预编译语句校验结果，再执行一次 JSON EXPLAIN ANALYZE。先看 `Actual Loops`，为零表示未执行。逻辑块访问次数取根节点共享命中与读取之和，不累加嵌套节点，不对独立计时做减法。
 - 只使用完整报告。不运行 pgbench 或 HTTP，不模拟 JDBC 自动选计划，不判断延迟达标与否。历史时间范围是基准输入，不是页面默认条件。
 
+## 验证 URI 搜索首页
+
+运行 `python3 benchmarks/uri_scan.py` 使用 1 万行临时数据，或加上 `--scale 100k` 复现 [10 万行窗口计数对照](./evidence/uri-scan-100k.md)。脚本会标记少量 URI 以验证边界，结束后清理临时环境。只分析 `benchmarks/reports/*-uri-scan.json` 中已完成的报告。完成仅代表结果校验通过，不代表性能达标。
+
 ## 对比筛选计划与索引成本
 
 ```sh
