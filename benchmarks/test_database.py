@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from database import cluster, container, docker, execute
+from database import cluster, container, docker, execute, wait_ready
 
 GUARD = (Path(__file__).parent / "datasets/guard.sql").read_text()
 
@@ -17,6 +17,22 @@ class IsolationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     container(name)
             call.assert_not_called()
+
+    def test_jdbc_load_is_socket_only_before_isolated_loopback(self):
+        with self.assertRaises(ValueError), cluster(keep=True, jdbc=True):
+            self.fail("Must not retain a JDBC fixture")
+        with cluster(jdbc=True) as (run, cid):
+            execute(cid, GUARD)
+            execute(cid, "ALTER SYSTEM SET listen_addresses='127.0.0.1'")
+            docker("restart", cid)
+            wait_ready(cid)
+            self.assertEqual(execute(cid, "SHOW listen_addresses"), "127.0.0.1")
+            self.assertEqual(docker("inspect", "--format", "{{.HostConfig.NetworkMode}}", cid), "none")
+            self.assertFalse(docker("port", cid))
+            with self.assertRaises(subprocess.CalledProcessError):
+                execute(cid, GUARD)
+        with self.assertRaises(RuntimeError):
+            container(run)
 
     def test_refuse_populated_and_foreign_databases_and_release_volume(self):
         with self.assertRaises(subprocess.CalledProcessError) as populated:

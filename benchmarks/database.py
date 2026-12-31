@@ -53,14 +53,20 @@ def wait_ready(cid):
 
 
 @contextmanager
-def cluster(keep=False):
+def cluster(keep=False, *, jdbc=False):
+    if jdbc and keep:
+        raise ValueError("JDBC probes require a disposable cluster")
+    # JDBC loads under the same socket-only guard, then enables loopback via
+    # ALTER SYSTEM and a restart. A command-line GUC would override that change.
+    init = ("-e", "POSTGRES_INITDB_ARGS=--set=listen_addresses=") if jdbc else ()
+    listen = () if jdbc else ("-c", "listen_addresses=")
     run = secrets.token_hex(6)
     # --rm also removes the image's anonymous data volume on exit.
     cid = docker("run", "-d", "--rm", "--name", f"freesia-bench-{run}", "--label", LABEL,
                  "--network", "none", "--cpus", "2", "--memory", "768m",
                  "-e", f"POSTGRES_USER={DATABASE}", "-e", f"POSTGRES_DB={DATABASE}",
-                 "-e", "POSTGRES_PASSWORD", IMAGE,
-                 "postgres", "-c", "listen_addresses=", "-c", "timezone=UTC",
+                 "-e", "POSTGRES_PASSWORD", *init, IMAGE,
+                 "postgres", *listen, "-c", "timezone=UTC",
                  env={**os.environ, "POSTGRES_PASSWORD": secrets.token_urlsafe(32)})
     ready = False
     try:

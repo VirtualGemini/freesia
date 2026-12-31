@@ -77,6 +77,12 @@ On a retained fixture, run `python3 benchmarks/sql_runner.py "$RUN" --suite log-
 - Per list: page, count and full, each under forced custom and generic PostgreSQL plans. Each read-only session executes the prepared statement once for correctness and once for JSON EXPLAIN ANALYZE. Check `Actual Loops` before attributing work; zero means skipped. Use root shared hits + reads for logical block visits. Never add nested counters or subtract independent timings.
 - Inspect only complete reports. No pgbench rounds, automatic JDBC plan selection, HTTP traffic or latency verdict. The historical filter is a benchmark input, not the UI default.
 
+## Observe JDBC plan reuse
+
+Run `python3 benchmarks/failure_reuse.py` for 10k rows or add `--scale 100k` for the [combined failure study](./evidence/failure-reuse-100k.md). Requires JDK 25, pgJDBC 42.7.15 in the default local Maven cache and Docker access to `eclipse-temurin:25-jre-alpine`.
+
+After socket-only loading, a temporary Java client shares the offline database's loopback. No ports are published. The runner replaces only its disposable fixture between controls and removes both containers. Inspect complete `benchmarks/reports/*-failure-reuse.json` files for actual plans and counter deltas, not timing.
+
 ## Check URI first pages
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
