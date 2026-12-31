@@ -95,6 +95,8 @@ See the [read and write results](./evidence/failure-index-100k.md). In `benchmar
 
 Run `python3 benchmarks/slice_summaries.py --scale 100k` with the JDBC prerequisites above (default: 10k). It uses only a disposable fixture. In `benchmarks/reports/*-slice-summaries.json`, require `complete` before interpreting `passed`. The [static read comparison](./evidence/slice-summaries-100k.md) includes raw tails, detail lookups and separate build costs, not write maintenance.
 
+Compare routing rules offline with `python3 benchmarks/slice_routing.py REPORT.json` on a complete saved report. The [routing analysis](./evidence/slice-routing-100k.md) counts fallback as zero savings, not a passing target.
+
 ## Check URI first pages
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
