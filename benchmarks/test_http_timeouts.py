@@ -2,6 +2,8 @@
 
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from contextlib import ExitStack, nullcontext, redirect_stderr, redirect_stdout
@@ -9,6 +11,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 import http_runner
+from benchmark import HERE
+from database import docker
+from http_stack import K6
 from http_baseline import diagnose, review
 from k6_runner import audit
 from test_http_baseline import REVISION, fixture
@@ -88,6 +93,49 @@ class TimeoutTest(unittest.TestCase):
         self.assertNotIn("| rare |", output)
         self.assertEqual(output.count("| within |"), 34)
 
+    def test_cli_only_prints_timeout_evidence_on_explicit_diagnosis_and_exits_nonzero(self):
+        report, _, _ = self.simulate({"Trial/39": TIMEOUT})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "report.json"
+            path.write_text(json.dumps(dict(report, token="never-publish")))
+            args = [sys.executable, str(HERE / "http_baseline.py"), str(path), "--suite", "logs",
+                    "--scale", "10k", "--revision", REVISION]
+            strict = subprocess.run(args, capture_output=True, text=True)
+            self.assertEqual((strict.returncode, strict.stdout), (2, ""))
+            diagnostic = subprocess.run([*args, "--diagnose-interruption"], capture_output=True, text=True)
+            self.assertEqual(diagnostic.returncode, 1)
+            self.assertIn("38/39", diagnostic.stdout)
+            self.assertNotIn("never-publish", diagnostic.stdout)
+
+    def test_native_k6_accounts_for_interrupted_iterations_without_exporting_setup(self):
+        # Use the actual trial script, a short deadline and no network or HTTP server.
+        script = (HERE / "k6/trial.ts").read_text()
+        self.assertIn("maxDuration: '15m'", script)
+        script = script.replace("maxDuration: '15m'", "maxDuration: '1s'")
+        command = """
+            cd /tmp
+            cat >api.ts <<'EOF'
+            import { sleep } from 'k6'
+            export const input = { clients: 2, transactions: 25 }
+            export function login() { return 'never-publish' }
+            export function target() { return 'ignored' }
+            export function request() { sleep(.3); return { timings: { duration: 300 } } }
+            export function validate() {}
+EOF
+            cat >trial.ts
+            k6 run -q --no-usage-report --address '' /tmp/trial.ts
+        """
+        raw = docker("run", "--rm", "-i", "--network", "none", "--cpus", "1", "--memory", "256m",
+                     "--entrypoint", "sh", K6, "-ec", command, sql=script)
+        self.assertNotIn("never-publish", raw)
+        data = json.loads(raw)
+        self.assertGreaterEqual(data["duration_ms"], 1000)
+        self.assertEqual(data["errors"], 0)
+        self.assertEqual(data["started"] + data["dropped"], 50)
+        self.assertGreater(data["dropped"], 0)
+        self.assertEqual(data["iterations"], data["latency"]["count"])
+        self.assertIn(data["started"] - data["iterations"], range(3))
+
     def test_default_warmup_drain_and_later_errors_stop_immediately(self):
         _, events, _ = self.simulate({"Trial/1": TIMEOUT}, enabled=False, failure="InvalidTrial")
         self.assertEqual(len(events), 2)
@@ -109,7 +157,8 @@ class TimeoutTest(unittest.TestCase):
     def test_not_every_shortfall_is_a_duration_limit(self):
         for change in (dict(duration_ms=899999), dict(duration_ms=None), dict(duration_ms=float("inf")),
                        dict(errors=1), dict(errors=False), dict(dropped=806), dict(started=194, dropped=806),
-                       dict(started=184, dropped=816), dict(elapsed=0), dict(latency={"count": 184})):
+                       dict(started=184, dropped=816), dict(elapsed=0), dict(elapsed=910000),
+                       dict(latency={"count": 184})):
             with self.subTest(change=change):
                 _, events, _ = self.simulate({"Trial/1": dict(TIMEOUT, **change)}, failure="InvalidTrial")
                 self.assertEqual(len(events), 2)

@@ -75,12 +75,12 @@ class HttpTest(unittest.TestCase):
     def test_reject_incomplete_or_invalid_metrics_and_hold_back_small_tails(self):
         for n in (1, 99, 100, 999, 1000):
             times = {"count": n, "p(50)": 1, "p(95)": 2, "p(99)": 3, "max": 4}
-            raw = dict(iterations=n, dropped=0, errors=0, elapsed=2000, latency=times)
+            raw = dict(started=n, iterations=n, dropped=0, errors=0, elapsed=2000, latency=times)
             stats = summary(raw, n)
             self.assertEqual(stats["requests_per_second"], n / 2)
             self.assertEqual(stats["p95_ms"], 2 if n >= 100 else None)
             self.assertEqual(stats["p99_ms"], 3 if n >= 1000 else None)
-            for mutation in (dict(iterations=n-1), dict(dropped=1), dict(errors=1),
+            for mutation in (dict(started=None), dict(iterations=n-1), dict(dropped=1), dict(errors=1),
                              dict(latency=dict(times, count=n+1)), dict(elapsed=0),
                              dict(latency=dict(times, max=float("nan")))):
                 with self.assertRaises(ValueError):
