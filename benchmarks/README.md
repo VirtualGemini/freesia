@@ -235,3 +235,10 @@ The reviewer checks fixture fingerprints, service limits, complete case and roun
 [10m diagnostic, 2026-12-31](./evidence/http-v1-10m.md): 18 of 42 rounds completed. First page, cursor and hot account exceeded v1 in all three rounds. Detail, recent and cross-month reads stayed within both limits. The combined failure filter hit the 15-minute limit with 185/1,000 completed, 807 dropped and 8 unaccounted for. The final 23 rounds did not start. **No capacity claim.**
 
 For a report ending in `InvalidTrial`, append `--diagnose-interruption` to the offline review command with the matching scale. It prints only earlier audited rounds and the rejected trial counts, then exits **1**. The default reviewer still rejects incomplete runs without printing a table.
+
+### Collect later log cases after a timeout
+
+On a **new clean revision** containing this option, append `--continue-on-timeout` to the logs runner command above. Rehearse at 10k first. Use that revision for review; do not splice results into the #112 baseline. Default runs still stop on the first invalid round.
+
+- Only a measured 15-minute limit with consistent k6 counts and no validation errors qualifies. The runner waits for a distinct successful operation audit for **every started request**, including interrupted ones (150 s polling deadline). It then skips the remaining rounds of that case without retrying and warms the next one. Preflight, warmup, request, audit and process failures still stop the run.
+- Any such timeout leaves `complete: false`, no suite budget and a nonzero exit. If traversal finishes, `--diagnose-interruption` checks every slot in the full report, lists timeouts and skips separately, and prints comparisons only for fully audited rounds (exit **1**). An audit confirms server work, not a completed client response.

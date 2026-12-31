@@ -19,9 +19,13 @@ from http_budget import compare
 from http_cases import expectations, pages
 from http_metrics import window
 from http_stack import application
-from k6_runner import InvalidTrial, access_audit, audit, install, invoke
+from k6_runner import InvalidTrial, access_audit, audit, duration_limit, install, invoke
 from queries import read
 from reports_io import REPORTS, ROUNDS, save
+
+
+class IncompleteSuite(RuntimeError):
+    """Finished traversing the cases but at least one round timed out."""
 
 
 def environment(services):
@@ -80,10 +84,25 @@ def collect(services, owner, report, path):
             trial = dict(case=name, round=number)
             report["results"].append(trial)
             save(path, report)
-            with window(services, trial, observe_db=report["observe"], hot=hot):
-                result = invoke(load, dict(config, marker=f"Trial/{sequence}",
-                                           transactions=report["transactions_per_client"]))
-            trial.update(result)
+            observations = {}
+            transactions = report["transactions_per_client"]
+            with window(services, observations, observe_db=report["observe"], hot=hot):
+                try:
+                    result = invoke(load, dict(config, marker=f"Trial/{sequence}", transactions=transactions))
+                except InvalidTrial as exc:
+                    if not (report.get("continue_on_timeout") and exc.timeout
+                            and duration_limit(exc.timeout, config["clients"] * transactions, config["clients"])):
+                        raise
+                    trial["timeout"] = exc.timeout
+            if "timeout" in trial:
+                save(path, report)
+                trial["drained"] = audit(pg, sequence, trial["timeout"]["started"], drain=True)
+                report["results"].extend(dict(case=name, round=n, skipped=True)
+                                         for n in range(number + 1, ROUNDS + 1))
+                save(path, report)
+                print(f"{name} #{number} timed out; skipping {ROUNDS - number} rounds", flush=True)
+                break
+            trial.update(observations, **result)
             if mail:
                 trial["audited"] = access_audit(pg, mail_records.PATH, sequence, result["samples"])
             elif hot:
@@ -97,6 +116,8 @@ def collect(services, owner, report, path):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--suite", choices=("logs", "hot", "mail", "mixed"), default="logs")
+    parser.add_argument("--continue-on-timeout", action="store_true",
+                        help="Logs only: skip remaining rounds of a timed-out case, then fail the suite")
     parser.add_argument("--observe", action="store_true", help="Sample pool acquisition and PostgreSQL activity")
     parser.add_argument("--language", choices=("en", "zh"), default="en")
     parser.add_argument("--scale", choices=SCALES, default="10k")
@@ -115,6 +136,8 @@ def main(argv=None):
                             help="Add matched historical data and optionally archive it during mixed writes")
     parser.add_argument("--case", action="append")
     args = parser.parse_args(argv)
+    if args.continue_on_timeout and args.suite != "logs":
+        parser.error("--continue-on-timeout requires --suite logs")
     params = parameters(args.scale)
     if params["rows"] >= 1_000_000 and args.confirm_large != args.scale:
         parser.error("Large datasets require --confirm-large matching --scale")
@@ -159,6 +182,8 @@ def main(argv=None):
                   rounds=ROUNDS, scale=args.scale, language=args.language, index_build=build,
                   cases=list(dict.fromkeys(args.case or available)),
                   results=[], preflight=False)
+    if args.continue_on_timeout:
+        report["continue_on_timeout"] = True
     if args.recovery:
         report["profile"] = mixed_recovery.profile(args.seconds or 10)
     elif mixed:
@@ -179,6 +204,8 @@ def main(argv=None):
                          extra_fixture=extra, track_commits=bool(args.cleanup)) as (services, dataset, owner):
             report.update(dataset=dataset, environment=environment(services))
             collect(services, owner, report, path)
+        if args.continue_on_timeout and any("timeout" in t for t in report["results"]):
+            raise IncompleteSuite("Log round timed out; diagnostic results only")
         if args.suite in ("logs", "hot"):
             report["latency_budget"] = compare(report)
         if args.recovery:

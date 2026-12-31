@@ -10,6 +10,7 @@ from benchmark import parameters
 from hot_reads import PATHS
 from http_budget import LIMITS_MS, compare
 from http_cases import pages
+from k6_runner import duration_limit
 from reports_io import ROUNDS
 
 # SHA-256 of English V1 and the HTTP fixture script at bcf22ce, not of the database files.
@@ -58,6 +59,7 @@ def expected_rounds(report, revision, scale):
 def check_trials(trials, expected):
     check([(t["case"], t["round"]) for t in trials] == expected, "Unexpected HTTP round sequence")
     for t in trials:
+        check(not {"timeout", "skipped", "drained"}.intersection(t), "Expected a measured round")
         check(t["samples"] == t["audited"] == 1000 and t["errors"] == t["dropped"] == 0,
               "Incomplete requests or audit mismatch")
         check(0 < t["p50_ms"] <= t["p95_ms"] <= t["p99_ms"] <= t["max_ms"] < math.inf
@@ -104,8 +106,52 @@ def table(trials):
     return lines
 
 
+def diagnose_timeouts(report, revision, scale):
+    """Validate every planned slot, including skipped suffixes of timed-out cases."""
+    check(report["complete"] is False and "latency_budget" not in report
+          and report["suite"] == "logs" and report.get("continue_on_timeout") is True,
+          "Expected an incomplete log timeout run")
+    expected = expected_rounds(report, revision, scale)
+    results = report["results"]
+    check(len(results) == len(expected), "Missing or extra rounds")
+    trials, limits = [], []
+    skip = None
+    for row, (name, number) in zip(results, expected):
+        if skip == name:
+            check(row == dict(case=name, round=number, skipped=True) and row["skipped"] is True,
+                  "Expected the remaining rounds of the timed-out case to be skipped")
+        elif "timeout" in row:
+            counts = row["timeout"]
+            check(duration_limit(counts, 1000, 8)
+                  and row == dict(case=name, round=number, timeout=counts, drained=counts["started"]),
+                  "Unverified timeout or missing server audits")
+            skip = name
+            done, started = counts["iterations"], counts["started"]
+            limits.append(f'- `{name}` round {number}: {done}/1,000 completed, {counts["dropped"]} dropped, '
+                          f'{started - done} interrupted; {started} server audits. Skipped {ROUNDS - number}.')
+        else:
+            check_trials([row], [(name, number)])
+            trials.append(row)
+    check(limits, "Expected at least one timed-out round")
+    skipped = len(expected) - len(trials) - len(limits)
+    lines = [
+        f'### INCOMPLETE · logs · {scale} · `{revision}`',
+        "",
+        f'{len(trials)}/{len(expected)} audited rounds ({len(trials) * 1000:,} requests). '
+        f'{len(limits)} timed out, {skipped} skipped. **Not a valid baseline.**',
+        "",
+        *limits,
+        "",
+        "Diagnostic comparisons for complete rounds only:",
+        "",
+    ]
+    return "\n".join(lines + table(trials))
+
+
 def diagnose(report, revision, scale):
-    """Only a stopped k6 trial following an unbroken sequence of audited rounds."""
+    """Do not reinterpret an unrelated fatal failure as a duration limit."""
+    if report.get("failure", {}).get("kind") == "IncompleteSuite":
+        return diagnose_timeouts(report, revision, scale)
     check(report["complete"] is False and "latency_budget" not in report
           and report["failure"]["kind"] == "InvalidTrial", "Expected a rejected k6 trial")
     expected = expected_rounds(report, revision, scale)
