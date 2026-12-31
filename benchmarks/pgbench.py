@@ -7,7 +7,7 @@ from database import DATABASE, docker
 
 # Each process owns its logs. Capture stdout and transaction logs separately
 # from stderr. No sampled logging, retries, connection churn or pgbench vacuum.
-SCRIPT = """
+_SCRIPT = """
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 cd "$dir"
@@ -23,12 +23,14 @@ stats() {
     echo ---
 }
 stats
-timeout 900 pgbench -n -M simple --exit-on-abort -h /var/run/postgresql \
+timeout 900 pgbench -n %s --exit-on-abort -h /var/run/postgresql \
     -U "$1" -c "$2" -j "$3" -t "$4" -l -f - "$1"
 echo ---
 stats
 cat pgbench_log.*
 """
+SCRIPT = _SCRIPT % "-M simple"
+PREPARED_WRITES = _SCRIPT % "-M prepared -D iteration=0"
 
 
 def parse(output, clients, transactions):

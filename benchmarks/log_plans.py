@@ -26,8 +26,8 @@ FILTERS = {
 REUSE = {"result", "traceId", "requestUri", "businessCode", "httpStatus"}
 
 
-def predicate(filters):
-    params = {**WINDOW, **filters}
+def predicate(filters, *, historical=True):
+    params = {**WINDOW, **filters} if historical else filters
     if params.keys() - FILTERS.keys():
         raise ValueError("Unsupported HTTP filter")
     where = ["true", "TRUE"]  # LogConditions starts with true, global DataRange adds TRUE.
@@ -39,8 +39,8 @@ def predicate(filters):
     return " AND ".join(where), binds
 
 
-def statements(filters, offset, total, cursor=None):
-    where, binds = predicate(filters)
+def statements(filters, offset, total, cursor=None, *, historical=True):
+    where, binds = predicate(filters, historical=historical)
     seek = ""
     skip = 0
     if cursor:

@@ -83,6 +83,12 @@ make benchmark-clean RUN="$RUN"
 
 通过 Unix 套接字装载后，临时 Java 客户端与离线数据库共享回环网络，不映射端口。脚本只替换临时库中的对照数据，结束后清理两个容器。仅查看 `benchmarks/reports/*-failure-reuse.json` 中已完成的报告，核对实际执行计划与计数变化，不用于延迟验收。
 
+## 验证仅覆盖失败日志的时间索引
+
+沿用上面的 JDBC 环境，运行 `python3 benchmarks/failure_index.py` 使用 1 万行数据，或加上 `--scale 100k`。单独运行 `python3 benchmarks/failure_index_writes.py`，在新的 1 万行临时库中轮换写入对照顺序。两个命令都不接受外部数据库，结束后自动清理。
+
+参见[读写对照结果](./evidence/failure-index-100k.md)。检查 `benchmarks/reports/*-failure-index*.json` 的 `complete` 后，再逐次对比查询或逐轮核对写入。执行完成不代表性能达标。
+
 ## 验证 URI 搜索首页
 
 运行 `python3 benchmarks/uri_scan.py` 使用 1 万行临时数据，或加上 `--scale 100k` 复现 [10 万行窗口计数对照](./evidence/uri-scan-100k.md)。脚本会标记少量 URI 以验证边界，结束后清理临时环境。只分析 `benchmarks/reports/*-uri-scan.json` 中已完成的报告。完成仅代表结果校验通过，不代表性能达标。
