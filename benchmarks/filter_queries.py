@@ -1,6 +1,6 @@
 """Diagnostic SQL only. Compare complete first pages, including exact totals."""
 
-from queries import FIELDS, ORDER, TABLE, listing
+from queries import FIELDS, SORT, TABLE, listing
 
 OUTCOME = "result={} AND http_status={} AND business_code={}"
 FAILURE = OUTCOME.format(0, 500, 500)
@@ -13,12 +13,12 @@ CODES = {
 TERMS = {"miss": "/absent", "all": "api", "anonymous": "brand", "short": "ro", "long": "account"}
 
 
-def window(predicate):
+def window(predicate, limit=21):
     # The anchor preserves the zero-total row. Only the first 21 IDs need a wide projection.
     return f"""SELECT coalesce(k.total,0) AS total, rows.*
         FROM (VALUES(1)) anchor(a)
         LEFT JOIN (SELECT count(*) OVER () AS total,id FROM {TABLE}
-                   WHERE {predicate}{ORDER}) k ON true
+                   WHERE {predicate}{SORT}{limit}) k ON true
         LEFT JOIN (SELECT {FIELDS} FROM {TABLE}) rows ON rows.id=k.id
         ORDER BY rows.event_at DESC,rows.id DESC"""
 
