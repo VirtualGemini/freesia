@@ -52,9 +52,9 @@ def mark_edges(cid):
 def reference(cid, binds, total):
     # Independent literal substring predicate, separate count, and no join by key.
     # Compare psql CSV verbatim, including NULLs, header and the order of ties.
-    source = f"""FROM {TABLE}
-        WHERE api_time BETWEEN :apiTimeStart AND :apiTimeEnd
-        AND position(lower(:requestUri) in lower(request_uri)) > 0"""
+    source = f"FROM {TABLE} WHERE api_time BETWEEN :apiTimeStart AND :apiTimeEnd"
+    if "requestUri" in binds:
+        source += " AND position(lower(:requestUri) in lower(request_uri)) > 0"
     sql = f"""SELECT totals.total, page.* FROM (SELECT count(*) AS total {source}) totals
         LEFT JOIN (SELECT {FIELDS} {source}{ORDER}) page ON true
         ORDER BY page.event_at DESC, page.id DESC"""

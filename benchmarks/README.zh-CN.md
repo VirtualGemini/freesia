@@ -101,6 +101,8 @@ make benchmark-clean RUN="$RUN"
 
 运行 `python3 benchmarks/uri_scan.py` 使用 1 万行临时数据，或加上 `--scale 100k` 复现 [10 万行窗口计数对照](./evidence/uri-scan-100k.md)。脚本会标记少量 URI 以验证边界，结束后清理临时环境。只分析 `benchmarks/reports/*-uri-scan.json` 中已完成的报告。完成仅代表结果校验通过，不代表性能达标。
 
+运行 `python3 benchmarks/uri_cover.py --scale 100k`（默认 1 万行），[分别核对先取主键和新增覆盖索引的效果](./evidence/uri-cover-100k.md)。脚本先后使用两个临时数据库。查看 `benchmarks/reports/*-uri-cover.json` 时，先确认 `complete`，再看各组的 `passed`。这里比较的是共享块访问次数，不是延迟。
+
 ## 对比筛选计划与索引成本
 
 ```sh

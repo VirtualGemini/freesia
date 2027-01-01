@@ -101,6 +101,8 @@ Compare routing rules offline with `python3 benchmarks/slice_routing.py REPORT.j
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
 
+Run `python3 benchmarks/uri_cover.py --scale 100k` (default: 10k) to [separate the effects of fetching keys first and adding a covering index](./evidence/uri-cover-100k.md). Two disposable databases run in sequence. In `benchmarks/reports/*-uri-cover.json`, check `complete` before reading each pair’s `passed` flag. This compares shared block visits, not latency.
+
 ## Compare filter plans and index costs
 
 ```sh
