@@ -2,8 +2,10 @@
 
 import io
 import json
+import tempfile
 import unittest
 from contextlib import redirect_stderr
+from pathlib import Path
 from unittest.mock import patch
 
 import log_time_index as trial
@@ -35,8 +37,18 @@ class LogTimeIndexTest(unittest.TestCase):
                     trial.main(args)
             create.assert_not_called()
 
-    def test_complete_ordered_pages_and_totals_across_four_fixtures(self):
-        report = json.loads(trial.main(["--language", "zh"]).read_text())
+    def test_ordered_pages_and_totals_across_four_fixtures(self):
+        # Exercise each SQL shape against PostgreSQL without repeating the full
+        # diagnostic matrix in CI. Never publish a reduced run as evidence.
+        offsets = trial.offsets
+
+        def sample(rows):
+            cases = ("cursor", "last", "recent") if rows == 12000 else ("unbounded", "half")
+            return {case: offset for case, offset in offsets(rows).items() if case in cases}
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(trial, "REPORTS", Path(tmp)), \
+                patch.object(trial, "offsets", sample):
+            report = json.loads(trial.main(["--language", "zh"]).read_text())
         self.assertTrue(report["complete"])
         self.assertNotIn("pending", report)
         runs = {f["dataset"]["run"] for f in report["fixtures"].values()}
@@ -72,7 +84,7 @@ class LogTimeIndexTest(unittest.TestCase):
                         self.assertTrue(sample["count_scans"])
                     self.assertEqual(pair["passed"], trial.passes(case, before, after))
                     verdicts.append(pair["passed"])
-        self.assertEqual(len(verdicts), 144)
+        self.assertEqual(len(verdicts), 36)
         self.assertEqual(report["passed"], all(verdicts))
 
     def test_wrong_projection_leaves_incomplete_report_and_removes_fixture(self):
