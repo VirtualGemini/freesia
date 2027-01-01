@@ -11,7 +11,7 @@ def visits(plan):
     return plan["Shared Hit Blocks"] + plan["Shared Read Blocks"]
 
 
-def count_visits(root, *, reuse, rows):
+def count_node(root, *, reuse, rows):
     """Identify the full count, not a worker aggregate or the count of page_rows."""
     aggregates = [n for n in nodes(root) if n["Node Type"] == "Aggregate"
                   and n["Partial Mode"] in ("Simple", "Finalize")]
@@ -30,4 +30,8 @@ def count_visits(root, *, reuse, rows):
         raise ValueError("Unexpected count execution")
     if bool(visits(count)) != bool(expected):
         raise ValueError("Inconsistent count visits")
-    return visits(count)
+    return count
+
+
+def count_visits(root, *, reuse, rows):
+    return visits(count_node(root, reuse=reuse, rows=rows))
