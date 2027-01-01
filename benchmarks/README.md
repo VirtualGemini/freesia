@@ -91,6 +91,10 @@ With the same JDBC prerequisites, run `python3 benchmarks/failure_index.py` (10k
 
 See the [read and write results](./evidence/failure-index-100k.md). In `benchmarks/reports/*-failure-index*.json`, check `complete` before comparing paired calls or individual write rounds. Completion verifies execution, not acceptance.
 
+## Check a single-column log time index
+
+Run `python3 benchmarks/log_time_index.py --scale 100k` (default: 10k) to [compare the same lists before and after adding a time index](./evidence/log-time-index-100k.md). Four disposable databases run in sequence. In `benchmarks/reports/*-log-time-index.json`, check `complete` before `passed`. The comparison measures shared block visits, not latency.
+
 ## Screen daily log summaries
 
 Run `python3 benchmarks/slice_summaries.py --scale 100k` with the JDBC prerequisites above (default: 10k). It uses only a disposable fixture. In `benchmarks/reports/*-slice-summaries.json`, require `complete` before interpreting `passed`. The [static read comparison](./evidence/slice-summaries-100k.md) includes raw tails, detail lookups and separate build costs, not write maintenance.
