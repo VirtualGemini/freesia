@@ -115,6 +115,8 @@ python3 benchmarks/filter_runner.py uri --scale 100k --clients 8 --transactions 
 
 只看已完成的 `reports/*-filters.json`，分开比较执行计划、预热后的 pgbench 结果与写入成本。`build` 记录普通建索引的耗时、WAL、体积和提交前持有的表锁，不代表线上迁移停写时间。一次检查点后，`writes` 连续回放三批各 1 万行，生成新的 ID 和跟踪标识。表增长与整页写入会影响后续批次，须按相同批次对比。WAL 增量覆盖整个实例，单连接批量写入不代表持续或混合负载吞吐。
 
+对完整的 URI 报告运行 `python3 benchmarks/uri_costs.py REPORT.json`，即可[离线核对每个搜索词的三份计划及对应批次的写入成本](./evidence/uri-costs-100k.md)。只有实际执行了索引扫描才算使用 GIN。单轮不足 100 个样本时不显示 SQL P95。
+
 ## 测量已登录的 HTTP 查询
 
 使用干净的工作区，无需本机安装 k6、Node，也不依赖已保留的数据集或运行中的应用。
