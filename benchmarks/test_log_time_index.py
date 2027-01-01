@@ -8,6 +8,7 @@ from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
+import log_page_probe as probe
 import log_time_index as trial
 from database import container
 from reports_io import REPORTS
@@ -16,19 +17,19 @@ from reports_io import REPORTS
 class LogTimeIndexTest(unittest.TestCase):
     def test_pages_track_live_size(self):
         for rows in (10_000, 12_000, 100_000, 120_000):
-            self.assertEqual(trial.offsets(rows), dict(
+            self.assertEqual(probe.offsets(rows), dict(
                 latest=0, cursor=20, offset8pct=rows * 8 // 100, half=rows // 2,
                 p90=rows * 9 // 10, last=rows - 20, recent=0, crossMonth=0, unbounded=0))
 
     def test_gate_includes_both_plans_and_uses_root_not_count(self):
-        for case in trial.TARGETS + trial.CONTROLS:
+        for case in probe.TARGETS + probe.CONTROLS:
             limit = 105 if case in ("recent", "crossMonth", "unbounded") else 70
             before = dict(visits=100, count=80, temp=0)
             after = dict(visits=limit, count=60, temp=0)
-            self.assertTrue(trial.passes(case, before, after))
-            self.assertFalse(trial.passes(case, before, dict(after, visits=limit + 1, count=10)))
-            self.assertFalse(trial.passes(case, dict(before, temp=1), after))
-            self.assertFalse(trial.passes(case, before, dict(after, temp=1)))
+            self.assertTrue(probe.passes(case, before, after))
+            self.assertFalse(probe.passes(case, before, dict(after, visits=limit + 1, count=10)))
+            self.assertFalse(probe.passes(case, dict(before, temp=1), after))
+            self.assertFalse(probe.passes(case, before, dict(after, temp=1)))
 
     def test_only_fixed_offline_experiments(self):
         with patch.object(trial, "cluster") as create, redirect_stderr(io.StringIO()):
@@ -40,14 +41,14 @@ class LogTimeIndexTest(unittest.TestCase):
     def test_ordered_pages_and_totals_across_four_fixtures(self):
         # Exercise each SQL shape against PostgreSQL without repeating the full
         # diagnostic matrix in CI. Never publish a reduced run as evidence.
-        offsets = trial.offsets
+        offsets = probe.offsets
 
         def sample(rows):
             cases = ("cursor", "last", "recent") if rows == 12000 else ("unbounded", "half")
             return {case: offset for case, offset in offsets(rows).items() if case in cases}
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(trial, "REPORTS", Path(tmp)), \
-                patch.object(trial, "offsets", sample):
+                patch.object(probe, "offsets", sample):
             report = json.loads(trial.main(["--language", "zh"]).read_text())
         self.assertTrue(report["complete"])
         self.assertNotIn("pending", report)
@@ -82,14 +83,14 @@ class LogTimeIndexTest(unittest.TestCase):
                     for sample in (before, after):
                         self.assertEqual(sample["visits"], sample["count"] + sample["outside"])
                         self.assertTrue(sample["count_scans"])
-                    self.assertEqual(pair["passed"], trial.passes(case, before, after))
+                    self.assertEqual(pair["passed"], probe.passes(case, before, after))
                     verdicts.append(pair["passed"])
         self.assertEqual(len(verdicts), 36)
         self.assertEqual(report["passed"], all(verdicts))
 
     def test_wrong_projection_leaves_incomplete_report_and_removes_fixture(self):
         before = set(REPORTS.glob("*-log-time-index.json"))
-        with patch.object(trial, "execute_plan", return_value=("bad", "", {"Plan": {}})):
+        with patch.object(probe, "execute_plan", return_value=("bad", "", {"Plan": {}})):
             with self.assertRaisesRegex(RuntimeError, "projection"):
                 trial.main([])
         path, = set(REPORTS.glob("*-log-time-index.json")) - before
