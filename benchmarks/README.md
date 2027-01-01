@@ -278,6 +278,8 @@ For a report ending in `InvalidTrial`, append `--diagnose-interruption` to the o
 
 [10m timeout diagnostic on #115](./evidence/http-v1-10m-timeouts.md): all 14 cases started. Of 42 rounds, 12 stayed within v1, 21 exceeded it, 3 timed out and 6 were skipped. The combined failure filter and both URI searches timed out. All 477 starts in those rounds had successful audits. **Strict review rejected the run.**
 
+[Round costs and shared limits](./evidence/http-round-costs-10m.md): run `python3 benchmarks/http_round_costs.py REPORT.json --scale 10m --revision COMMIT` on a saved observed log report. Use its scale and full runner commit. The table compares CPU, throttling and pool acquisition with each round’s v1 gap. Incomplete reports exit **1**; invalid reports exit **2**. This does not replace strict review.
+
 On a **new clean revision** containing this option, append `--continue-on-timeout` to the logs runner command above. Rehearse at 10k first. Use that revision for review; do not splice results into the #112 baseline. Default runs still stop on the first invalid round.
 
 - Only a measured 15-minute limit with consistent k6 counts and no validation errors qualifies. The runner waits for a distinct successful operation audit for **every started request**, including interrupted ones (150 s polling deadline). It then skips the remaining rounds of that case without retrying and warms the next one. Preflight, warmup, request, audit and process failures still stop the run.
