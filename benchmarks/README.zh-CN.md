@@ -280,6 +280,8 @@ python3 benchmarks/http_baseline.py HOT_REPORT.json --suite hot --scale 10k --re
 
 [逐轮成本与同门槛对照](./evidence/http-round-costs-10m.md)：对已保存且开启观测的日志报告执行 `python3 benchmarks/http_round_costs.py REPORT.json --scale 10m --revision COMMIT`，填写报告对应的规模和完整提交哈希。逐轮对照 v1 预算差值、CPU、限流和连接获取耗时。报告不完整时退出码为 **1**，无效时为 **2**，不能代替严格验收。
 
+[相同请求能否合并查询？](./evidence/log-coalescing.md) 运行 `python3 benchmarks/log_coalescing.py`，离线比较不同就绪顺序与等待上限。仅推算最多能省下多少条列表 SQL，不代表实测重复率或接口延迟。
+
 在**包含此选项的干净新版本**上，给上方日志运行命令追加 `--continue-on-timeout`。先做万行演练，复核时指定新版本，不与 #112 的基线拼接。默认仍在首个无效轮次停止。
 
 - 仅当计时轮达到 15 分钟、k6 计数一致且无校验错误时才允许继续。运行器等待**所有已启动请求**（包括中断请求）各自对应一条成功且追踪号唯一的操作审计，轮询期限为 150 秒。核对后跳过该场景剩余轮次，不重试，预热下一场景。预检、预热、请求、审计或进程失败仍会停止。

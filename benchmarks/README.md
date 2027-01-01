@@ -280,6 +280,8 @@ For a report ending in `InvalidTrial`, append `--diagnose-interruption` to the o
 
 [Round costs and shared limits](./evidence/http-round-costs-10m.md): run `python3 benchmarks/http_round_costs.py REPORT.json --scale 10m --revision COMMIT` on a saved observed log report. Use its scale and full runner commit. The table compares CPU, throttling and pool acquisition with each round’s v1 gap. Incomplete reports exit **1**; invalid reports exit **2**. This does not replace strict review.
 
+[Can identical reads share one statement?](./evidence/log-coalescing.md) Run `python3 benchmarks/log_coalescing.py` offline to compare synthetic arrival orders and wait limits. The table bounds list statements, not HTTP latency or observed duplicate rates.
+
 On a **new clean revision** containing this option, append `--continue-on-timeout` to the logs runner command above. Rehearse at 10k first. Use that revision for review; do not splice results into the #112 baseline. Default runs still stop on the first invalid round.
 
 - Only a measured 15-minute limit with consistent k6 counts and no validation errors qualifies. The runner waits for a distinct successful operation audit for **every started request**, including interrupted ones (150 s polling deadline). It then skips the remaining rounds of that case without retrying and warms the next one. Preflight, warmup, request, audit and process failures still stop the run.
