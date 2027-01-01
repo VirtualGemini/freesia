@@ -95,6 +95,10 @@ make benchmark-clean RUN="$RUN"
 
 运行 `python3 benchmarks/log_time_index.py --scale 100k`（默认 1 万行），[对比增加时间索引前后相同的列表查询](./evidence/log-time-index-100k.md)。脚本依次使用四个临时数据库。查看 `benchmarks/reports/*-log-time-index.json` 时，先确认 `complete`，再看 `passed`。这里比较的是共享块访问次数，不是延迟。
 
+## 区分日志维护对查询的影响
+
+运行 `python3 benchmarks/log_maintenance.py --scale 100k`（默认 1 万行），[对比顺序追加和历史补写](./evidence/log-maintenance-100k.md)在删除前后的查询开销。每个临时库分别复制出四份，测试不维护、仅 ANALYZE、仅 VACUUM 和两者一起执行。先确认 `benchmarks/reports/*-log-maintenance.json` 中的 `complete` 为真。结果不代表维护成本或响应时间。
+
 ## 验证日志按日汇总
 
 沿用上面的 JDBC 环境，运行 `python3 benchmarks/slice_summaries.py --scale 100k`，省略参数时使用 1 万行。仅使用临时库。先检查 `benchmarks/reports/*-slice-summaries.json` 的 `complete`，再查看 `passed`。[静态读取对照](./evidence/slice-summaries-100k.md)包含未汇总的尾段和回表查询，单列构建成本，不评估写入维护。

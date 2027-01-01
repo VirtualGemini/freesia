@@ -95,6 +95,10 @@ See the [read and write results](./evidence/failure-index-100k.md). In `benchmar
 
 Run `python3 benchmarks/log_time_index.py --scale 100k` (default: 10k) to [compare the same lists before and after adding a time index](./evidence/log-time-index-100k.md). Four disposable databases run in sequence. In `benchmarks/reports/*-log-time-index.json`, check `complete` before `passed`. The comparison measures shared block visits, not latency.
 
+## Separate log maintenance effects
+
+Run `python3 benchmarks/log_maintenance.py --scale 100k` (default: 10k) to [compare ordered inserts and historical backfill](./evidence/log-maintenance-100k.md) before and after deletion. Each disposable fixture supplies independent copies for no maintenance, ANALYZE, VACUUM and both. Require `complete` in `benchmarks/reports/*-log-maintenance.json`. The results measure query work, not maintenance cost or latency.
+
 ## Screen daily log summaries
 
 Run `python3 benchmarks/slice_summaries.py --scale 100k` with the JDBC prerequisites above (default: 10k). It uses only a disposable fixture. In `benchmarks/reports/*-slice-summaries.json`, require `complete` before interpreting `passed`. The [static read comparison](./evidence/slice-summaries-100k.md) includes raw tails, detail lookups and separate build costs, not write maintenance.
