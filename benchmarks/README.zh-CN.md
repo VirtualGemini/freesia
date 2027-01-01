@@ -91,6 +91,10 @@ make benchmark-clean RUN="$RUN"
 
 参见[读写对照结果](./evidence/failure-index-100k.md)。检查 `benchmarks/reports/*-failure-index*.json` 的 `complete` 后，再逐次对比查询或逐轮核对写入。执行完成不代表性能达标。
 
+## 验证日志时间单列索引
+
+运行 `python3 benchmarks/log_time_index.py --scale 100k`（默认 1 万行），[对比增加时间索引前后相同的列表查询](./evidence/log-time-index-100k.md)。脚本依次使用四个临时数据库。查看 `benchmarks/reports/*-log-time-index.json` 时，先确认 `complete`，再看 `passed`。这里比较的是共享块访问次数，不是延迟。
+
 ## 验证日志按日汇总
 
 沿用上面的 JDBC 环境，运行 `python3 benchmarks/slice_summaries.py --scale 100k`，省略参数时使用 1 万行。仅使用临时库。先检查 `benchmarks/reports/*-slice-summaries.json` 的 `complete`，再查看 `passed`。[静态读取对照](./evidence/slice-summaries-100k.md)包含未汇总的尾段和回表查询，单列构建成本，不评估写入维护。
