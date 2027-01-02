@@ -1,12 +1,13 @@
 """Check exact rows, rollback and invalidation against the same committed events."""
 
 import io
+import subprocess
 import unittest
 from contextlib import redirect_stderr
 from unittest.mock import patch
 
 from benchmark import load_fixture, parameters
-from database import cluster, execute
+from database import DATABASE, cluster, execute
 from http_cases import WINDOW
 from log_plans import prepare
 from log_seal import ACTIVE, COLD, PARENT, install, listing, publish
@@ -31,6 +32,42 @@ class SealTest(unittest.TestCase):
             listing({}, scope="user SQL")
         with self.assertRaises(ValueError):
             publish(ACTIVE)
+
+    def test_concurrent_backfill_and_reseal(self):
+        with cluster() as (run, cid):
+            load_fixture(run, cid, parameters("10k"), "en", "after")
+            install(cid)
+            leaf = COLD[0]
+            state = f"SELECT valid FROM freesia.seal_state WHERE leaf='{leaf}'::regclass"
+            # The old reader must see both pre-delete data and its valid seal.
+            # A stale writer that sees an invalid seal must not bypass a reseal.
+            with subprocess.Popen(
+                ["docker", "exec", "-i", cid, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
+                 "-U", DATABASE, "-d", DATABASE],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+            ) as session:
+                try:
+                    session.stdin.write(f"BEGIN ISOLATION LEVEL REPEATABLE READ; {state};\n")
+                    session.stdin.flush()
+                    self.assertEqual(session.stdout.readline().strip(), "t")
+                    execute(cid, f"DELETE FROM {leaf} WHERE id=(SELECT id FROM {leaf} ORDER BY id LIMIT 1)")
+                    self.assertEqual(read(cid, state), "f")
+                    session.stdin.write(f"{state}; COMMIT; BEGIN ISOLATION LEVEL REPEATABLE READ; {state};\n")
+                    session.stdin.flush()
+                    self.assertEqual(session.stdout.readline().strip(), "t")
+                    self.assertEqual(session.stdout.readline().strip(), "f")
+                    execute(cid, publish(leaf))
+                    _, error = session.communicate(
+                        f"\\set VERBOSITY verbose\nUPDATE {leaf} SET result=0 "
+                        f"WHERE id=(SELECT id FROM {leaf} ORDER BY id LIMIT 1); COMMIT;\n", timeout=10)
+                    self.assertNotEqual(session.returncode, 0)
+                    self.assertIn("40001", error)
+                finally:
+                    if session.poll() is None:
+                        session.kill()
+            self.assertEqual(read(cid, state), "t")
+            self.assertEqual(read(cid, "SELECT sum(n) FROM freesia.seal_groups"),
+                             read(cid, f"SELECT count(*) FROM {PARENT} WHERE tableoid <> '{ACTIVE}'::regclass"))
 
     def test_seal_lifecycle(self):
         with cluster() as (run, cid):
