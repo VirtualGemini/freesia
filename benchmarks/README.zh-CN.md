@@ -107,6 +107,8 @@ make benchmark-clean RUN="$RUN"
 
 对完整报告运行 `python3 benchmarks/slice_routing.py REPORT.json`，离线比较查询前的选择规则。[回退分析](./evidence/slice-routing-100k.md)将回退原句计为零收益，不算目标达标。
 
+运行 `python3 benchmarks/seal_trial.py` 复现[物理分区与精确汇总对照](./evidence/log-seal-100k.md)。串行使用 10 万行读库和 1 万行写入种子库，结束自动清理。写入未达标，不用于应用迁移。
+
 ## 验证 URI 搜索首页
 
 运行 `python3 benchmarks/uri_scan.py` 使用 1 万行临时数据，或加上 `--scale 100k` 复现 [10 万行窗口计数对照](./evidence/uri-scan-100k.md)。脚本会标记少量 URI 以验证边界，结束后清理临时环境。只分析 `benchmarks/reports/*-uri-scan.json` 中已完成的报告。完成仅代表结果校验通过，不代表性能达标。
