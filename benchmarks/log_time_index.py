@@ -1,9 +1,6 @@
 """Screen one extra api_time B-tree on unchanged API list statements."""
 
 import argparse
-import csv
-import hashlib
-import io
 import json
 import secrets
 import shutil
@@ -13,18 +10,15 @@ import sys
 
 from benchmark import HERE, check_space, interrupt, load_fixture, parameters, provenance
 from database import cluster, execute
-from http_cases import filters_for, pages
-from log_plans import execute_plan, statements
-from plan_visits import count_node, nodes, visits
-from queries import FIELDS, SORT, TABLE, fixture_keys, read
+from http_cases import filters_for
+from log_page_probe import passes, probe_pages
+from queries import SORT, TABLE, read
 from reports_io import REPORTS, save
 from sql_runner import preflight
 
 INDEX = "api_time_trial"
 DDL = f"CREATE INDEX {INDEX} ON {TABLE} (api_time)"
 STAGES = ("initial", "appended", "deleted", "vacuumed")
-TARGETS = ("latest", "cursor", "offset8pct", "half", "p90", "last")
-CONTROLS = ("recent", "crossMonth", "unbounded")
 
 
 def advance(cid, stage, size, profile, arm):
@@ -74,52 +68,6 @@ def snapshot(cid, profile, rows):
     return state
 
 
-def offsets(rows):
-    current = dict(pages(rows), offset8pct=1 + (rows * 8 // 100) // 20, unbounded=1)
-    return {case: (current[case] - 1) * 20 for case in TARGETS + CONTROLS}
-
-
-def reference(cid, case, offset, rows):
-    # Independent of seek keys, reverse jumps and the HTTP date binds. All
-    # events are historical. Check the exact projection, including lookahead.
-    condition = {
-        "recent": "api_time >= '2025-12-31 00:00Z'",
-        "crossMonth": "api_time BETWEEN '2025-11-29 00:00Z' AND '2025-12-02 00:00Z'",
-    }.get(case, "true")
-    data = read(cid, rf"""
-        \pset format csv
-        \pset tuples_only off
-        SELECT (SELECT count(*) FROM {TABLE} WHERE {condition}) AS total,{FIELDS}
-        FROM {TABLE} WHERE {condition} ORDER BY api_time DESC,id DESC LIMIT 21 OFFSET {offset};
-    """)
-    records = list(csv.DictReader(io.StringIO(data)))
-    total = int(records[0]["total"]) if records else 0
-    if not total or (condition == "true" and total != rows) or len(records) != min(21, total - offset):
-        raise RuntimeError("Unexpected reference total or page length")
-    return data, total
-
-
-def measure(cid, mode, sql, binds, expected, length):
-    data, prepared, explain = execute_plan(cid, mode, sql, binds)
-    root = explain["Plan"]
-    if data != expected or root["Actual Rows"] != length or root["Actual Loops"] != 1:
-        raise RuntimeError("Invalid projection, order or total")
-    count = count_node(root, reuse=False, rows=length)
-    if visits(count) > visits(root):
-        raise RuntimeError("Invalid count attribution")
-    scans = [n for n in nodes(count) if n["Actual Loops"] and "Scan" in n["Node Type"]]
-    return dict(prepared=prepared, explain=explain, visits=visits(root), count=visits(count),
-                outside=visits(root) - visits(count),
-                count_scans=[n.get("Index Name", n["Node Type"]) for n in scans],
-                heap_fetches=sum(n.get("Heap Fetches", 0) for n in scans),
-                temp=root["Temp Read Blocks"] + root["Temp Written Blocks"])
-
-
-def passes(case, before, after):
-    limit = 70 if case in TARGETS else 105
-    return not (before["temp"] or after["temp"]) and after["visits"] * 100 <= before["visits"] * limit
-
-
 def collect(cid, report, path, profile, arm, size):
     filters = filters_for(cid)
     for stage in STAGES:
@@ -135,28 +83,13 @@ def collect(cid, report, path, profile, arm, size):
             raise RuntimeError("Unmatched stage fixtures")
         if state["ordered_ids"] != report["results"][f"tied.{stage}"]["v1"]["ordered_ids"]:
             raise RuntimeError("Timestamp distribution changed the page order")
-        _, _, at, key = fixture_keys(cid)
-        for case, offset in offsets(rows).items():
-            expected, total = reference(cid, case, offset, rows)
-            cursor = (at.isoformat() + "+00:00", str(key)) if case == "cursor" else None
-            parts, binds = statements(filters.get(case, {}), offset, total, cursor, historical=case != "unbounded")
-            inputs = dict(offset=offset, total=total, binds=binds,
-                          csv_sha256=hashlib.sha256(expected.encode()).hexdigest())
-            for mode in ("custom", "generic"):
-                name = f"{case}.{mode}"
-                report["pending"].update(case=case, mode=mode)
-                pair = group["pairs"].setdefault(name, dict(inputs=inputs))
-                if pair["inputs"] != inputs:
-                    raise RuntimeError("Mismatched binds or reference")
-                sample = measure(cid, mode, parts["full"], binds, expected, min(21, total - offset))
-                pair[arm] = sample
-                if arm == "trial":
-                    before = pair["v1"]
-                    if sample["prepared"] != before["prepared"]:
-                        raise RuntimeError("Mismatched SQL")
-                    pair["passed"] = passes(case, before, sample)
-                    print(f"{profile}.{stage}.{name} {before['visits']}->{sample['visits']} "
-                          f"passed={pair['passed']}", flush=True)
+        probe_pages(cid, rows, filters, group["pairs"], arm, "v1", report["pending"])
+        if arm == "trial":
+            for name, pair in group["pairs"].items():
+                before, sample = pair["v1"], pair["trial"]
+                pair["passed"] = passes(name.split(".")[0], before, sample)
+                print(f"{profile}.{stage}.{name} {before['visits']}->{sample['visits']} "
+                      f"passed={pair['passed']}", flush=True)
         del report["pending"]
         save(path, report)
 
