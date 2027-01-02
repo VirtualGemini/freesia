@@ -12,7 +12,7 @@ from http_cases import WINDOW
 from log_plans import prepare
 from log_spans import guard, install, listing, refresh
 from queries import TABLE, fixture_keys, read
-from span_trial import main
+from span_trial import literal, main
 
 START = WINDOW["apiTimeStart"]
 CUT = "2025-12-31T23:00:00Z"
@@ -60,6 +60,8 @@ class SpanTest(unittest.TestCase):
 
                 self.assertEqual(rows(raw), rows(model), (filters, kwargs))
 
+            a, b, params = listing(WINDOW)
+            self.assertEqual(read(cid, literal(a, params)), read(cid, literal(b, params)))
             check({}, scope="FALSE")
             check({}, scope="organization_id=:org")
             check(WINDOW, cursor=(at.isoformat() + "+00:00", str(key)))

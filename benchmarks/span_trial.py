@@ -37,7 +37,10 @@ def literal(sql, binds):
     # Only prepare()'s validated fixture literals; no user text or metacommands.
     statement, call = prepare(sql, binds)
     values = call.removeprefix("EXECUTE probe(").removesuffix(")").split(",")
-    return re.sub(r"\$(\d+)", lambda m: values[int(m[1]) - 1], statement.split(" AS ", 1)[1])
+    header, body = statement.split(" AS ", 1)
+    types = header.removeprefix("PREPARE probe(").removesuffix(")").split(",")
+    typed = [f"{value}::{kind}" for value, kind in zip(values, types)]
+    return re.sub(r"\$(\d+)", lambda m: typed[int(m[1]) - 1], body)
 
 
 def plans(cid, queries, binds, control):
