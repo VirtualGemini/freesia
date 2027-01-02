@@ -1,7 +1,10 @@
 """Verify projections and transaction boundaries without asserting a planner choice."""
 
+import io
 import subprocess
 import unittest
+from contextlib import redirect_stderr
+from unittest.mock import patch
 
 from benchmark import load_fixture, parameters
 from database import DATABASE, cluster, execute
@@ -9,6 +12,7 @@ from http_cases import WINDOW
 from log_plans import prepare
 from log_spans import guard, install, listing, refresh
 from queries import TABLE, fixture_keys, read
+from span_trial import main
 
 START = WINDOW["apiTimeStart"]
 CUT = "2025-12-31T23:00:00Z"
@@ -18,6 +22,13 @@ LATE = f"""INSERT INTO {TABLE}(api_time,client_ip,request_method,request_uri,htt
 
 
 class SpanTest(unittest.TestCase):
+    def test_no_external_or_scale_flags(self):
+        with patch("span_trial.cluster") as start, redirect_stderr(io.StringIO()):
+            for arg in ("--scale=10m", "--dsn=external", "--run=0123456789ab"):
+                with self.assertRaises(SystemExit):
+                    main([arg])
+            start.assert_not_called()
+
     def test_fail_closed(self):
         for filters, kwargs in [
             ({}, dict(scope="FALSE")), (WINDOW, dict(scope="organization_id=:org")),
