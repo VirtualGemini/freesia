@@ -6,12 +6,19 @@ from itertools import product
 from pathlib import Path
 
 from http_cases import pages
-from plan_visits import count_visits, visits
+from plan_visits import count_node
 
 MODES = ("custom", "generic")
 
 
-def review(report):
+def shared_blocks(plan):
+    values = plan["Shared Hit Blocks"], plan["Shared Read Blocks"]
+    if any(type(value) is not int or value < 0 for value in values):
+        raise ValueError("Invalid shared block counters")
+    return values
+
+
+def review_buffers(report):
     if (report["suite"] != "log-plans" or report["complete"] is not True
             or "failure" in report or "pending" in report):
         raise ValueError("Expected a complete log-plans report")
@@ -37,15 +44,30 @@ def review(report):
         if (not 0 <= check["total"] <= size or check["current"] != current[name] or check["rows"] != rows
                 or root["Actual Loops"] != 1 or root["Actual Rows"] != max(1, rows)):
             raise ValueError("Inconsistent result size")
-        total = visits(root)
+        total = shared_blocks(root)
         reuse = "WITH page_rows AS MATERIALIZED" in item["prepared"]
-        count = count_visits(root, reuse=reuse, rows=rows)
-        if total <= 0 or not 0 <= count <= total:
+        count = shared_blocks(count_node(root, reuse=reuse, rows=rows))
+        if not sum(total) or any(part > whole for part, whole in zip(count, total)):
             raise ValueError("Inconsistent full statement counters")
         result[name, mode] = total, count
     if pending:
         raise ValueError("Missing probes")
     return result
+
+
+def review(report):
+    return {key: (sum(root), sum(count)) for key, (root, count) in review_buffers(report).items()}
+
+
+def render_buffers(report):
+    result = review_buffers(report)
+    lines = ["| List | Mode | Root hits | Root reads | Count hits | Count reads | Other hits | Other reads |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+    for name, mode in product(report["cases"], MODES):
+        (hits, reads), (count_hits, count_reads) = result[name, mode]
+        lines.append(f"| {name} | {mode} | {hits:,} | {reads:,} | {count_hits:,} | {count_reads:,} | "
+                     f"{hits - count_hits:,} | {reads - count_reads:,} |")
+    return "\n".join(lines)
 
 
 def render(report):
@@ -62,8 +84,10 @@ def render(report):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--buffers", action="store_true", help="Split shared visits into hits and reads")
     args = parser.parse_args()
     try:
-        print(render(json.loads(args.report.read_text())))
+        report = json.loads(args.report.read_text())
+        print(render_buffers(report) if args.buffers else render(report))
     except (OSError, KeyError, TypeError, ValueError) as error:
         parser.error(f"Cannot attribute shared visits: {error}")
