@@ -36,7 +36,9 @@ def reset(cid, indexed):
     return build
 
 
-def replay(cid, period, clients, phase, account, org):
+def replay(cid, period, clients, phase, account, org, *, table=TABLE):
+    if table not in (TABLE, "freesia.seal_log"):
+        raise ValueError("Unexpected benchmark write target")
     size = {"warm": 2000, "timed": 8000}[phase]
     # One failure per period. Rotate its position so it does not always
     # land on the same client when the period is a multiple of the writer count.
@@ -45,7 +47,7 @@ def replay(cid, period, clients, phase, account, org):
 \set failed CASE WHEN (:n % {period}) = ((:n / {period} + 42) % {period}) THEN 1 ELSE 0 END
 \set status 200 + 300 * :failed
 \set outcome 1 - :failed
-INSERT INTO {TABLE} (creator_id,creator_name,account_id,username,organization_id,
+INSERT INTO {table} (creator_id,creator_name,account_id,username,organization_id,
     session_id,trace_id,client_ip,user_agent,api_time,request_method,request_uri,
     http_status,business_code,result,cost_time_ms,request_size,response_size)
 VALUES ('{account}','bench_1','{account}','bench_1','{org}',
@@ -68,7 +70,7 @@ VALUES ('{account}','bench_1','{account}','bench_1','{org}',
             FROM generate_series(0,{size-1}) n
         )
         SELECT count(*),count(DISTINCT trace_id),count(*) FILTER (WHERE result=0)
-        FROM expected JOIN {TABLE} USING(trace_id,session_id,result)
+        FROM expected JOIN {table} USING(trace_id,session_id,result)
         WHERE http_status=500-300*result AND business_code=http_status AND account_id='{account}'
     """)
     if wal <= 0 or receipts != f"{size}|{size}|{size//period}":
