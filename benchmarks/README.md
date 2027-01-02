@@ -107,6 +107,8 @@ Run `python3 benchmarks/slice_summaries.py --scale 100k` with the JDBC prerequis
 
 Compare routing rules offline with `python3 benchmarks/slice_routing.py REPORT.json` on a complete saved report. The [routing analysis](./evidence/slice-routing-100k.md) counts fallback as zero savings, not a passing target.
 
+Run `python3 benchmarks/seal_trial.py` for the [physical partition trial](./evidence/log-seal-100k.md). It uses separate disposable 100k read and 10k write fixtures. The write gate failed; this is not an application migration.
+
 ## Check URI first pages
 
 Run `python3 benchmarks/uri_scan.py` on a disposable 10k fixture or add `--scale 100k` to reproduce the [URI window comparison](./evidence/uri-scan-100k.md). The runner marks a few URIs for boundary cases and removes its own fixture. Inspect only complete `benchmarks/reports/*-uri-scan.json` reports. Completion verifies results, not performance.
