@@ -79,6 +79,8 @@ On a retained fixture, run `python3 benchmarks/sql_runner.py "$RUN" --suite log-
 
 Replay a saved report offline with `python3 benchmarks/log_costs.py REPORT.json`. The [query cost analysis](./evidence/log-query-costs.md) separates the full count from all other shared visits in the same statement. A skipped count costs zero even if the standalone count probe was expensive.
 
+Add `--buffers` to [split hits and reads](./evidence/log-buffers-10m.md) for the full statement, count and remaining work. Shared reads are not a measure of physical disk traffic.
+
 ## Observe JDBC plan reuse
 
 Run `python3 benchmarks/failure_reuse.py` for 10k rows or add `--scale 100k` for the [combined failure study](./evidence/failure-reuse-100k.md). Requires JDK 25, pgJDBC 42.7.15 in the default local Maven cache and Docker access to `eclipse-temurin:25-jre-alpine`.
