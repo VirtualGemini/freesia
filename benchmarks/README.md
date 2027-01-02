@@ -81,6 +81,8 @@ Replay a saved report offline with `python3 benchmarks/log_costs.py REPORT.json`
 
 Add `--buffers` to [split hits and reads](./evidence/log-buffers-10m.md) for the full statement, count and remaining work. Shared reads are not a measure of physical disk traffic.
 
+Run `python3 benchmarks/log_residency.py --scale 100k` (default: 10k rehearsal) to [compare shared buffer budgets](./evidence/log-residency-100k.md). Requires Docker with cgroup v2. One disposable cluster restarts at 2, 16, 16 and 2 MiB. In `benchmarks/reports/*-log-residency.json`, require `complete` and check `matched` per comparison. Plan reads and 40-call batch costs are separate measurements, not HTTP percentiles.
+
 ## Observe JDBC plan reuse
 
 Run `python3 benchmarks/failure_reuse.py` for 10k rows or add `--scale 100k` for the [combined failure study](./evidence/failure-reuse-100k.md). Requires JDK 25, pgJDBC 42.7.15 in the default local Maven cache and Docker access to `eclipse-temurin:25-jre-alpine`.

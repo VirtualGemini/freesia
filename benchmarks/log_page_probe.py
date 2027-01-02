@@ -22,6 +22,7 @@ def reference(cid, case, offset, rows):
     # Independent of seek keys, reverse jumps and the HTTP date binds. All
     # events are historical. Check the exact projection, including lookahead.
     condition = {
+        "hot": "username = 'bench_1'",
         "recent": "api_time >= '2025-12-31 00:00Z'",
         "crossMonth": "api_time BETWEEN '2025-11-29 00:00Z' AND '2025-12-02 00:00Z'",
     }.get(case, "true")

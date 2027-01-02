@@ -81,6 +81,8 @@ make benchmark-clean RUN="$RUN"
 
 加上 `--buffers`，可分别查看整句、计数及其余部分的[共享块命中与读入](./evidence/log-buffers-10m.md)。读入次数不代表物理磁盘读取次数。
 
+运行 `python3 benchmarks/log_residency.py --scale 100k`（默认 1 万行演练），[对比共享缓冲区大小的影响](./evidence/log-residency-100k.md)。需要支持 cgroup v2 的 Docker。同一个临时库依次按 2、16、16、2 MiB 重启。确认 `benchmarks/reports/*-log-residency.json` 中的 `complete` 为真，再逐项核对 `matched`。执行计划的读入次数与每批 40 次调用的开销分开测量，不能当作 HTTP 响应时间分位数。
+
 ## 观察 JDBC 执行计划复用
 
 运行 `python3 benchmarks/failure_reuse.py` 使用 1 万行数据，或加上 `--scale 100k` 复现[组合失败筛选实验](./evidence/failure-reuse-100k.md)。需要 JDK 25、默认 Maven 本地缓存中的 pgJDBC 42.7.15，以及 Docker 可用的 `eclipse-temurin:25-jre-alpine` 镜像。
